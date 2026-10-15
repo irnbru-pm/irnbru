@@ -38,14 +38,21 @@ still apply: approval to execute does not grant write authority over immutable
 global installations or bypass a separate Authorization Gate.
 See [the decision](docs/adr/0002-execution-approval-limits.md).
 
-## Open design question: execution outside managed installations
+## First increment
+
+Start with Node/npm to prove immutable global installations and narrowly
+authorized installation changes. Machine-wide execution control follows later;
+the first increment does not prevent execution of unmanaged tools.
+
+## Later: execution outside managed installations
 
 The broader ambition is to prevent unvalidated, unverified code from running,
 including tools installed into a user's home directory. Machine-wide execution
-control and an exception for user-built software are under consideration, not
-accepted boundaries or implemented guarantees. The admission criteria, scope of
-any local-build exception, and coverage of interpreted code remain undecided;
-they must respect the execution boundary above.
+control is intended future work, not a prerequisite for the first increment or
+an implemented guarantee. Investigate Apple's Endpoint Security system-extension
+mechanism before choosing an implementation. The admission criteria, scope of
+any exception for user-built software, and coverage of interpreted code remain
+undecided; they must respect the execution boundary above.
 
 # Brief
 
