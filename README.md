@@ -30,14 +30,22 @@ authority. Initially, every installation change requires fresh human Approval;
 durable policy cannot authorize installation changes automatically. The Approval
 surface and enforcement mechanisms remain to be decided.
 
+## Execution boundary
+
+Approval permits an execution to proceed; it does not guarantee that the approved
+code behaves safely or contain its subsequent behavior. Existing protections
+still apply: approval to execute does not grant write authority over immutable
+global installations or bypass a separate Authorization Gate.
+See [the decision](docs/adr/0002-execution-approval-limits.md).
+
 ## Open design question: execution outside managed installations
 
 The broader ambition is to prevent unvalidated, unverified code from running,
 including tools installed into a user's home directory. Machine-wide execution
 control and an exception for user-built software are under consideration, not
-accepted boundaries or implemented guarantees. We still need to define what
-validation establishes, how a user-authorized build is distinguished from an
-attacker invoking a compiler, and how interpreted code is handled.
+accepted boundaries or implemented guarantees. The admission criteria, scope of
+any local-build exception, and coverage of interpreted code remain undecided;
+they must respect the execution boundary above.
 
 # Brief
 
