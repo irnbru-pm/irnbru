@@ -1,0 +1,45 @@
+# Automic Vault
+
+A package manager built around security, package integrity, and access control.
+It patches supported tools to enforce declared security boundaries and authorize
+their operations. It takes an opinionated view of whole developer ecosystems:
+runtimes, their package managers, and the tools they install.
+
+Security and access control are the reason to use it. Effortless setup is not
+the product thesis.
+
+av5 begins as a separate experiment. Existing Automic Vault users' migration
+journeys will be designed later.
+
+The existing [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
+[architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md),
+and [positioning](https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md)
+are the reference for shared terms and security boundaries. This experiment
+explores a package-manager-first product direction; the brief below contains
+proposals whose enforcement details remain to be decided.
+
+# Brief
+
+We are an app. Setup requires adding /opt/av/bin to the /etc PATH. We install ecosystems to /Library/Ecosystem per macOS conventions but add stubs to /opt/av/bin or /usr/local/bin if you prefer so things work.
+
+- Start with only a few packages:
+  - Node (vendored)
+  - npm
+    - isotope
+    - `npm i` has an Authorization Gate
+    - `npm i -g` has an Installation Gate
+      - global installs are immutable via automic:vault user & group
+      - `/Library/Node` is the destination
+  - Pythons only provided via `uv`
+    - we install small shims,
+    - `uv` is vendored but ideally we install Python Foundation codesigned Pythons (so it may not be possible to use vendored `uv` :/)
+    - Pythons install to /Library/Python/
+  - Rust/Cargo via `rustup`
+    - we do some fancy engineering to provide shims so you don’t need to source its .env)
+    - `crate install` defaults to immutable storage in `/Library/Rust/` using Installation Gate
+  - `gh`
+    - same as the current Automic Vault `gh`
+  - `aws`
+    - same as the current Automic Vault `aws`
+
+Relative to AV v2,3,4 we are not focused on Secrets as much as providing a secure, modern package manager.
