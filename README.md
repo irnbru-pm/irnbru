@@ -28,7 +28,9 @@ Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
 authority. Initially, every installation change requires fresh human Approval;
 durable policy cannot authorize installation changes automatically. The Approval
-surface and enforcement mechanisms remain to be decided.
+surface initially consists of ordinary Mac approval windows, with no Touch ID
+or iPhone requirement. Enforcement mechanisms remain to be decided.
+See [the Approval surface decision](docs/adr/0003-initial-approval-windows.md).
 
 ## Execution boundary
 

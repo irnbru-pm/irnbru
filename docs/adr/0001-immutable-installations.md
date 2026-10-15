@@ -16,6 +16,8 @@ exact change. Durable policy cannot authorize installation changes automatically
 support for such policy is deferred. Approval authorizes the change, while the
 write authority used to perform it remains limited to that change.
 
-The Approval surface and enforcement mechanisms remain undecided. This invariant
+The initial Approval surface is an ordinary Mac approval window, as recorded in
+[ADR 0003](0003-initial-approval-windows.md). Enforcement mechanisms remain
+undecided. This invariant
 does not expand the existing threat model to claim protection against root or
 kernel compromise.
