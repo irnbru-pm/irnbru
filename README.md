@@ -18,6 +18,12 @@ are the reference for shared terms and security boundaries. This experiment
 explores a package-manager-first product direction; the brief below contains
 proposals whose enforcement details remain to be decided.
 
+## Installation invariant
+
+Our installations must be immutable except for explicit escalation.
+See [the decision](docs/adr/0001-immutable-installations.md).
+The scope, duration, and authorization of that escalation remain to be decided.
+
 # Brief
 
 We are an app. Setup requires adding /opt/av/bin to the /etc PATH. We install ecosystems to /Library/Ecosystem per macOS conventions but add stubs to /opt/av/bin or /usr/local/bin if you prefer so things work.
