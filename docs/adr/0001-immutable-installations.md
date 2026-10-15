@@ -1,7 +1,9 @@
 # Installations require explicit escalation to change
 
-av5 installations must be immutable except for explicit escalation, so ordinary
-execution cannot silently change the managed tools. This constrains installation
+Globally installed tools managed by av5 must be immutable except for explicit
+escalation, so ordinary execution cannot silently change the managed tools.
+Project dependencies and user-local installations are outside this immutability
+requirement. This constrains installation
 and update mechanisms: changes require explicit escalation rather than ordinary
 write access.
 

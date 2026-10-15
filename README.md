@@ -20,13 +20,24 @@ proposals whose enforcement details remain to be decided.
 
 ## Installation invariant
 
-Our installations must be immutable except for explicit escalation.
+Globally installed tools managed by av5 must be immutable except for explicit
+escalation. Project dependencies and user-local installations are outside this
+immutability requirement.
 See [the decision](docs/adr/0001-immutable-installations.md).
 Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
 authority. Initially, every installation change requires fresh human Approval;
 durable policy cannot authorize installation changes automatically. The Approval
 surface and enforcement mechanisms remain to be decided.
+
+## Open design question: execution outside managed installations
+
+The broader ambition is to prevent unvalidated, unverified code from running,
+including tools installed into a user's home directory. Machine-wide execution
+control and an exception for user-built software are under consideration, not
+accepted boundaries or implemented guarantees. We still need to define what
+validation establishes, how a user-authorized build is distinguished from an
+attacker invoking a compiler, and how interpreted code is handled.
 
 # Brief
 
