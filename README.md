@@ -24,7 +24,9 @@ Our installations must be immutable except for explicit escalation.
 See [the decision](docs/adr/0001-immutable-installations.md).
 Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
-authority. The authorization and enforcement mechanisms remain to be decided.
+authority. Initially, every installation change requires fresh human Approval;
+durable policy cannot authorize installation changes automatically. The Approval
+surface and enforcement mechanisms remain to be decided.
 
 # Brief
 

@@ -9,5 +9,11 @@ Escalation authorizes one exact change, not a temporary unlock of managed
 installations. Unrelated installations remain protected throughout;
 package-provided code never inherits general installation write authority.
 
-The authorization and enforcement mechanisms remain undecided. This invariant does not expand the
-existing threat model to claim protection against root or kernel compromise.
+Initially, every installation change requires fresh human Approval for that
+exact change. Durable policy cannot authorize installation changes automatically;
+support for such policy is deferred. Approval authorizes the change, while the
+write authority used to perform it remains limited to that change.
+
+The Approval surface and enforcement mechanisms remain undecided. This invariant
+does not expand the existing threat model to claim protection against root or
+kernel compromise.
