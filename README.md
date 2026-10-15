@@ -44,6 +44,11 @@ Start with Node/npm to prove immutable global installations and narrowly
 authorized installation changes. Machine-wide execution control follows later;
 the first increment does not prevent execution of unmanaged tools.
 
+Both project-local `npm install` and global `npm install -g` require fresh human
+Approval in the first increment. Project dependencies remain user-writable;
+Approval for a local install does not make them immutable or contain the
+approved operation's subsequent behavior.
+
 ## Later: execution outside managed installations
 
 The broader ambition is to prevent unvalidated, unverified code from running,
@@ -62,7 +67,7 @@ We are an app. Setup requires adding /opt/av/bin to the /etc PATH. We install ec
   - Node (vendored)
   - npm
     - isotope
-    - `npm i` has an Authorization Gate
+    - `npm i` has an Authorization Gate requiring fresh human Approval initially
     - `npm i -g` has an Installation Gate
       - global installs are immutable via automic:vault user & group
       - `/Library/Node` is the destination
