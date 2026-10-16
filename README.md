@@ -57,6 +57,11 @@ Approval in the first increment. Project dependencies remain user-writable;
 Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
 
+Global npm installation accepts arbitrary npm packages, subject to Approval and
+protected installation; it is not restricted to an Automic Vault-curated catalog.
+Installing a package does not make it an Isotope or imply that Automic Vault has
+reviewed its behavior. Package compatibility still requires validation.
+
 ## Later: execution outside managed installations
 
 The broader ambition is to prevent unvalidated, unverified code from running,
