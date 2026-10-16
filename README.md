@@ -47,8 +47,10 @@ authorized installation changes. Machine-wide execution control follows later;
 the first increment does not prevent execution of unmanaged tools.
 
 Deliver Node/npm as an Isotope and keep it updated through the existing Isotope
-maintenance process. Runtime version selection remains to be decided. Installing
-an updated Isotope remains subject to the global installation Approval boundary.
+maintenance process. av5 manages one active Node version; Isotope updates replace
+it. Side-by-side runtime versions and per-project version selection are outside
+the product's scope. Installing an updated Isotope remains subject to the global
+installation Approval boundary.
 
 Both project-local `npm install` and global `npm install -g` require fresh human
 Approval in the first increment. Project dependencies remain user-writable;
