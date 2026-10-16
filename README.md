@@ -46,6 +46,10 @@ Start with Node/npm to prove immutable global installations and narrowly
 authorized installation changes. Machine-wide execution control follows later;
 the first increment does not prevent execution of unmanaged tools.
 
+Deliver Node/npm as an Isotope and keep it updated through the existing Isotope
+maintenance process. Runtime version selection remains to be decided. Installing
+an updated Isotope remains subject to the global installation Approval boundary.
+
 Both project-local `npm install` and global `npm install -g` require fresh human
 Approval in the first increment. Project dependencies remain user-writable;
 Approval for a local install does not make them immutable or contain the
