@@ -16,6 +16,12 @@ exact change. Durable policy cannot authorize installation changes automatically
 support for such policy is deferred. Approval authorizes the change, while the
 write authority used to perform it remains limited to that change.
 
+Install Approval binds a resolved installation plan, including selected package
+versions, dependencies, destination, and the artifacts actually installed. A
+changed plan or substituted artifact invalidates the original Approval rather
+than inheriting its authority. This applies to both local and global npm installs;
+it does not make project dependencies immutable after installation.
+
 One install Approval explicitly includes package-provided installation scripts,
 without a separate script Approval. Those scripts receive no authority to modify
 protected installations. Publishing a global installation is a separate,

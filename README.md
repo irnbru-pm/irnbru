@@ -57,6 +57,10 @@ Approval in the first increment. Project dependencies remain user-writable;
 Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
 
+Install Approval covers a resolved plan identifying the selected package versions,
+dependencies, and destination, and binds the artifacts actually installed. A
+changed plan or substituted artifact cannot proceed under the original Approval.
+
 Global npm installation accepts arbitrary npm packages, subject to Approval and
 protected installation; it is not restricted to an Automic Vault-curated catalog.
 Installing a package does not make it an Isotope or imply that Automic Vault has
