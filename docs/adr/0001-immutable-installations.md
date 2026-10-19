@@ -23,6 +23,11 @@ The first increment supports global package installation, upgrade, and uninstall
 each with fresh Approval. A failed upgrade must preserve the previous working
 installation; failure must not leave a partially replaced global tool.
 
+A global installation that would replace a command exposed by another installed
+package must abort and identify the conflict, preserving the existing command.
+The conflicting package must be explicitly removed before replacement; install
+Approval does not authorize taking over another package's command.
+
 Install Approval binds a resolved installation plan, including selected package
 versions, dependencies, destination, and exact package inputs. A
 changed plan or substituted package input invalidates the original Approval rather

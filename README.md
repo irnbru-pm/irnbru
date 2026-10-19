@@ -89,6 +89,10 @@ The first increment includes global package installation, upgrade, and uninstall
 Each requires fresh Approval. A failed upgrade must preserve the previous
 working installation.
 
+Abort a global installation if it would replace a command exposed by another
+installed package. Identify the conflict and preserve the existing command;
+the conflicting package must be explicitly removed before replacement.
+
 Deliver Node/npm as an Isotope and keep it updated through the existing Isotope
 maintenance process. av5 manages one active Node version; Isotope updates replace
 it. Side-by-side runtime versions and per-project version selection are outside
