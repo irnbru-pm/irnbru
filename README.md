@@ -15,6 +15,15 @@ av5 owns the tools it installs and manages their full lifecycle. It does not
 adopt, wrap, harden, or update installations managed by other package managers.
 Its protection and lifecycle guarantees apply to its own installations.
 
+Ecosystem installation is an explicit user action. Installing the av5 app does
+not itself install Node/npm.
+
+Retain the Detector subsystem for Secret exposure. Detectors may inspect existing
+tool installations and recommend switching to an av5-managed ecosystem when they
+find an Exposure. They do not adopt or modify those installations. The ability of
+an agent to run `npm install` is not, by itself, a Finding; execution-control gaps
+are outside detection's scope.
+
 The existing [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
 [architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md),
 and [positioning](https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md)
