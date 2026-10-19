@@ -61,6 +61,11 @@ still apply: approval to execute does not grant write authority over immutable
 global installations or bypass a separate Authorization Gate.
 See [the decision](docs/adr/0002-execution-approval-limits.md).
 
+Installation scripts are a narrower exception: run them under a macOS system
+sandbox profile to restrict their installation-time authority. The profile,
+execution account, and supported macOS versions still require validation. See
+[the sandbox decision](docs/adr/0004-sandbox-installation-scripts.md).
+
 ## First increment
 
 Start with Node/npm to prove immutable global installations and narrowly

@@ -44,8 +44,10 @@ The same Approval covers files generated or downloaded by those inputs'
 installation scripts for publication within the approved installation destination.
 It does not assert that these output bytes were known or reviewed before Approval.
 This permits script-produced output, not substitution of the approved package
-inputs or expansion of the protected publication destination. It does not promise
-to contain the scripts' ordinary execution after Approval.
+inputs or expansion of the protected publication destination. Installation
+scripts run under the scoped sandbox described in
+[ADR 0004](0004-sandbox-installation-scripts.md); Approval does not bypass that
+sandbox or establish that script-produced output is safe.
 
 The initial Approval surface is an ordinary Mac approval window, as recorded in
 [ADR 0003](0003-initial-approval-windows.md). Enforcement mechanisms remain
