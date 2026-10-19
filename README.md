@@ -114,7 +114,10 @@ Cache writes occur only through a controlled path, without giving package code
 general cache-write authority. Every execution, including a cache hit, defaults
 to fresh Approval; Authorization Policy controls tied to Verified Launchers may
 authorize execution automatically. Execution permission does not grant install
-or cache-write authority. Both policies support Verified Launcher rules. One
+or cache-write authority. Execution rules may permit one named package, including
+its future versions, or explicitly permit any package for a Verified Launcher.
+An execution rule never authorizes installing an update. Both policies support
+Verified Launcher rules. One
 approval window may cover a cache installation and its requested execution,
 with separate decisions that must both allow it. The exact policy controls and privilege mechanism
 remain undecided; a sandboxed setuid helper is a candidate.

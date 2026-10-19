@@ -19,7 +19,16 @@ preserving their separate scopes; both must allow the operation to proceed.
 Installation authorization includes the approved installation scripts, not
 permission to run the installed command afterward.
 
+Execution policy supports a Verified Launcher rule for a named package and an
+explicit broader rule permitting any package through the execution gate. A
+named-package rule expresses continuing trust in that package, including future
+versions; an update does not itself require renewed execution permission.
+Installing the update remains independently subject to installation policy.
+These rules do not remove live Launcher verification, request validation, or
+protected installation integrity checks. Exact package identity matching and
+argument scope remain to be designed.
+
 This revises the earlier fresh-human-Approval-only installation policy in
 ADR 0001. Fresh Approval remains the default; an applicable Verified Launcher
-policy can authorize the complete operation automatically. Exact rule granularity
-and UI labels remain to be decided.
+policy can authorize the complete operation automatically. Installation rule
+granularity and UI labels remain to be decided.
