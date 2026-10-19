@@ -22,7 +22,15 @@ Retain the Detector subsystem for Secret exposure. Detectors may inspect existin
 tool installations and recommend switching to an av5-managed ecosystem when they
 find an Exposure. They do not adopt or modify those installations. The ability of
 an agent to run `npm install` is not, by itself, a Finding; execution-control gaps
-are outside detection's scope.
+are outside detection's scope. Do not add `sudo` detection or general privilege
+and execution-security checks.
+
+Initially, exposed npm credentials are reported without migration; installing
+Node/npm does not by itself resolve that Exposure. Credential migration will be
+designed and implemented one Tool at a time, in separately reviewable changes
+that Max can vet before proceeding to the next Tool. Do not port the existing
+migration catalog wholesale. This does not adopt other managers' installations:
+migration concerns the Tool's credentials and configuration.
 
 The existing [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
 [architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md),
