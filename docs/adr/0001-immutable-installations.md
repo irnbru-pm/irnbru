@@ -17,8 +17,8 @@ support for such policy is deferred. Approval authorizes the change, while the
 write authority used to perform it remains limited to that change.
 
 Install Approval binds a resolved installation plan, including selected package
-versions, dependencies, destination, and the artifacts actually installed. A
-changed plan or substituted artifact invalidates the original Approval rather
+versions, dependencies, destination, and exact package inputs. A
+changed plan or substituted package input invalidates the original Approval rather
 than inheriting its authority. This applies to both local and global npm installs;
 it does not make project dependencies immutable after installation.
 
@@ -32,6 +32,13 @@ without a separate script Approval. Those scripts receive no authority to modify
 protected installations. Publishing a global installation is a separate,
 narrowly privileged step within the same approved operation; the installer must
 not run package-provided scripts with publication authority.
+
+The same Approval covers files generated or downloaded by those inputs'
+installation scripts for publication within the approved installation destination.
+It does not assert that these output bytes were known or reviewed before Approval.
+This permits script-produced output, not substitution of the approved package
+inputs or expansion of the protected publication destination. It does not promise
+to contain the scripts' ordinary execution after Approval.
 
 The initial Approval surface is an ordinary Mac approval window, as recorded in
 [ADR 0003](0003-initial-approval-windows.md). Enforcement mechanisms remain

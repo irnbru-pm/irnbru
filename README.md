@@ -58,8 +58,11 @@ Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
 
 Install Approval covers a resolved plan identifying the selected package versions,
-dependencies, and destination, and binds the artifacts actually installed. A
-changed plan or substituted artifact cannot proceed under the original Approval.
+dependencies, destination, and exact package inputs. A changed plan or substituted
+package input cannot proceed under the original Approval. The same Approval
+covers files generated or downloaded by those inputs' installation scripts for
+publication within the approved installation destination; those output bytes
+need not be known before Approval.
 
 Before Approval, av5 may download package metadata and artifacts into staging.
 It must not execute package-provided code or change project files or protected
