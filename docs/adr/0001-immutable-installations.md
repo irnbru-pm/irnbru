@@ -5,8 +5,9 @@ by adopting, wrapping, or hardening another package manager's installation.
 
 Globally installed tools managed by av5 must be immutable except for explicit
 escalation, so ordinary execution cannot silently change the managed tools.
-Project dependencies and user-local installations are outside this immutability
-requirement. This constrains installation
+The managed npm/npx cache is also protected under
+[ADR 0006](0006-protected-npm-cache.md). Project dependencies and other user-local
+installations are outside this immutability requirement. This constrains installation
 and update mechanisms: changes require explicit escalation rather than ordinary
 write access.
 

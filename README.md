@@ -50,8 +50,9 @@ not just the lines changed in the fork. See
 ## Installation invariant
 
 Globally installed tools managed by av5 must be immutable except for explicit
-escalation. Project dependencies and user-local installations are outside this
-immutability requirement.
+escalation. The managed npm/npx cache is also protected, as specified in
+[ADR 0006](docs/adr/0006-protected-npm-cache.md). Project dependencies and other
+user-local installations are outside this immutability requirement.
 See [the decision](docs/adr/0001-immutable-installations.md).
 Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
@@ -103,6 +104,13 @@ Both project-local `npm install` and global `npm install -g` require fresh human
 Approval in the first increment. Project dependencies remain user-writable;
 Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
+
+npm/npx uses a protected av5-owned cache under `/opt/av`. Cache installation
+requires resolved-plan Approval, and execution through npm/npx is gated too.
+Cache writes occur only through a controlled path, without giving package code
+general cache-write authority. The policy for repeated cached execution and the
+privilege mechanism remain undecided; a sandboxed setuid helper is a candidate.
+See [the cache decision](docs/adr/0006-protected-npm-cache.md).
 
 Install Approval covers a resolved plan identifying the selected package versions,
 dependencies, destination, and exact package inputs. A changed plan or substituted
