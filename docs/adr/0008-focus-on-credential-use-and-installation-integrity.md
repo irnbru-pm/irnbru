@@ -1,5 +1,11 @@
 # Focus on credential use and installation integrity
 
+The goal is to bring app-style identity and permissions to the command line:
+protect developer credentials, let users control their use by verified software,
+and preserve the installed tools that enforce those decisions. macOS app
+permissions and TCC are the model for the experience, not a claim that av5
+implements identical operating-system enforcement.
+
 av5 remains a package manager whose security purpose is protected credential
 custody, authorization of supported Secret Use, and managed installations that
 ordinary same-user code cannot modify. Owning installation lets av5 deliver and
@@ -29,6 +35,10 @@ credential authority merely by having some valid signature; it must satisfy the
 gate's expected identity and integrity requirements. After Secret Application,
 the Target still controls the Secret it receives.
 
-Machine-wide execution control remains outside the current increment. The Mac
-app security model is inspiration, not a claim that all app and CLI enforcement
-behaviors are identical. Validate concrete boundaries before making guarantees.
+General execution control is not required to deliver this purpose. Machine-wide
+execution control remains deferred, with no mechanism or delivery commitment in
+this increment. Validate concrete credential and installation boundaries before
+making guarantees. Shared concepts and claims continue to follow the canonical
+[domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
+[architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md),
+and [positioning](https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md).

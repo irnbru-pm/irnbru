@@ -2,7 +2,8 @@
 
 Run package installation scripts under a macOS system sandbox profile, allowing
 them to prepare the approved installation without acquiring authority to change
-other protected installations. This adds an installation-time boundary while
+other protected installations. Preserving those installations protects the tools
+that participate in credential use. This adds an installation-time boundary while
 preserving the separate, narrowly privileged publication step. It does not
 introduce general-purpose sandboxing of installed tools during ordinary use.
 

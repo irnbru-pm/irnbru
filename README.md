@@ -1,6 +1,8 @@
 # Automic Vault
 
-A package manager built around security, package integrity, and access control.
+A package manager bringing app-style identity and permissions to the command
+line: protected credentials, authorized credential use, and protected tool
+installations.
 It patches supported tools to enforce declared security boundaries and authorize
 their operations. It takes an opinionated view of whole developer ecosystems:
 runtimes, their package managers, and the tools they install. Owning installation
@@ -71,10 +73,10 @@ See [the Approval surface decision](docs/adr/0003-initial-approval-windows.md).
 
 ## Execution boundary
 
-Approval permits an execution to proceed; it does not guarantee that the approved
-code behaves safely or contain its subsequent behavior. Existing protections
-still apply: approval to execute does not grant write authority over immutable
-global installations or bypass a separate Authorization Gate.
+Authorization permits a supported operation; it does not guarantee that the
+participating code behaves safely or contain its subsequent behavior. After
+Secret Application, the Target controls the Secret it receives. Credential use
+does not grant installation write authority or bypass another Authorization Gate.
 See [the decision](docs/adr/0002-execution-approval-limits.md).
 
 Installation scripts are a narrower exception: run them under a macOS system
@@ -90,8 +92,9 @@ execution account, and supported macOS versions still require validation. See
 ## First increment
 
 Start with Node/npm to prove immutable global installations and narrowly
-authorized installation changes. Machine-wide execution control follows later;
-the first increment does not prevent execution of unmanaged tools.
+authorized installation changes, establishing the installation foundation for
+protected credential use. General execution control is deferred; the first
+increment does not prevent execution of unmanaged tools.
 
 The first increment does not include the existing Homebrew gate.
 
@@ -156,15 +159,12 @@ scripts; those scripts do not require a separate Approval. Scripts receive no
 authority to modify protected installations. Publishing a global installation
 is a separate, narrowly privileged step within the approved operation.
 
-## Later: execution outside managed installations
+## Deferred execution control
 
-The broader ambition is to prevent unvalidated, unverified code from running,
-including tools installed into a user's home directory. Machine-wide execution
-control is intended future work, not a prerequisite for the first increment or
-an implemented guarantee. Investigate Apple's Endpoint Security system-extension
-mechanism before choosing an implementation. The admission criteria, scope of
-any exception for user-built software, and coverage of interpreted code remain
-undecided; they must respect the execution boundary above.
+General npm/npx execution approval and machine-wide execution control are outside
+this increment. They are not prerequisites for protected credential custody,
+authorized Secret Use, or installation integrity. Their mechanism and scope
+remain undecided; see [the scope decision](docs/adr/0008-focus-on-credential-use-and-installation-integrity.md).
 
 # Brief
 

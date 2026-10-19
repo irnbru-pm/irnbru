@@ -1,5 +1,10 @@
 # Installations require explicit escalation to change
 
+Protected installations preserve the tools and runtimes on which credential
+custody and authorized Secret Use depend. This supports the app-style identity
+and permission model described in
+[ADR 0008](0008-focus-on-credential-use-and-installation-integrity.md).
+
 av5 owns its installations and their lifecycle. It does not establish protection
 by adopting, wrapping, or hardening another package manager's installation.
 
