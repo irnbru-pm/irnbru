@@ -7,9 +7,13 @@ preserving the separate, narrowly privileged publication step. It does not
 introduce general-purpose sandboxing of installed tools during ordinary use.
 
 Permit broad filesystem reads, subject to existing OS permissions, for build
-compatibility. Deny filesystem writes outside the approved installation paths;
-this does not grant write access to other installations sharing a parent prefix.
-Temporary files and caches must fit within the allowed installation workspace
+compatibility. For global installs, deny filesystem writes outside the approved
+package workspace; this does not grant write access to other installations
+sharing a parent prefix. For project-local installs, permit writes throughout
+the approved project directory, including outside `node_modules`, so scripts can
+generate project files. Deny writes outside that directory. The writable scope
+is part of the approved operation.
+Temporary files and caches must fit within the applicable writable workspace
 rather than introduce unrestricted writes elsewhere.
 
 The profile's scope is filesystem write confinement. Do not add sensitive-file

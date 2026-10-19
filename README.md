@@ -72,7 +72,9 @@ See [the decision](docs/adr/0002-execution-approval-limits.md).
 Installation scripts are a narrower exception: run them under a macOS system
 sandbox profile to restrict their installation-time authority. Permit broad
 filesystem reads for compatibility, subject to existing OS permissions, while
-confining filesystem writes to the approved installation paths. The profile adds
+confining filesystem writes to the approved package workspace for global installs
+or the approved project directory for local installs. Local scripts may write
+project files outside `node_modules`. The profile adds
 no sensitive-file read exclusions or network restrictions in this increment. The profile,
 execution account, and supported macOS versions still require validation. See
 [the sandbox decision](docs/adr/0004-sandbox-installation-scripts.md).
