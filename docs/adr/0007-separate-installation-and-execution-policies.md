@@ -26,8 +26,14 @@ not an unconditional denial. The gate has a configurable Default Policy that
 starts at Approval Required. Users may explicitly enable automatic installation
 in that default, but this broad delegation is discouraged and must be clear in
 the UI. As in the existing model, a default allow applies only to eligible
-Verified Launchers, never to unverified software. Whether local and global npm
-installation have independent controls remains to be decided.
+Verified Launchers, never to unverified software.
+
+Use one installation permission for local, global, and managed cache installs
+in the first increment. Do not expose separate local/global switches or imply
+that project-local package code is safer to execute. Installation destinations
+still differ in persistence and replacement scope; each request retains its
+exact destination, applicable sandbox write scope, and protected publication
+requirements. A unified policy does not merge those enforcement boundaries.
 
 Execution policy supports a Verified Launcher rule for a named package and an
 explicit broader rule permitting any package through the execution gate. A

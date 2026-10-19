@@ -106,12 +106,14 @@ the product's scope. Installing an updated Isotope remains subject to the global
 installation authorization boundary.
 
 Both project-local `npm install` and global `npm install -g` require installation
-authorization, defaulting to Approval Required. Project dependencies remain user-writable;
-installation policy uses gate-wide automatic permission per Verified Launcher,
-without named-package rules. Its configurable default starts at Approval Required;
+authorization, defaulting to Approval Required. Installation policy uses one
+gate-wide automatic permission per Verified Launcher for local, global, and
+managed cache installs, without named-package rules or separate local/global
+switches. Its configurable default starts at Approval Required;
 enabling automatic installation by default is an explicit, discouraged broad
 delegation, applicable only to eligible Verified Launchers.
-Approval for a local install does not make them immutable or contain the
+Project dependencies remain user-writable. Approval for a local install does not
+make them immutable or contain the
 approved operation's subsequent behavior.
 
 npm/npx uses a protected av5-owned cache under `/opt/av`. Cache installation
