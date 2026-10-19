@@ -68,8 +68,13 @@ Before Approval, av5 may download package metadata and artifacts into staging.
 It must not execute package-provided code or change project files or protected
 installations during that preparation.
 
-Global npm installation accepts arbitrary npm packages, subject to Approval and
-protected installation; it is not restricted to an Automic Vault-curated catalog.
+The first increment supports the public npm registry. Private registries and
+their credential handling are deferred to a later increment using the existing
+Secret model.
+
+Global npm installation accepts arbitrary packages from that registry, subject
+to Approval and protected installation; it is not restricted to an Automic
+Vault-curated catalog.
 Installing a package does not make it an Isotope or imply that Automic Vault has
 reviewed its behavior. Package compatibility still requires validation.
 
