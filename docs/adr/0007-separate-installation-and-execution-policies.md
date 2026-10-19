@@ -25,8 +25,9 @@ named-package rule expresses continuing trust in that package, including future
 versions; an update does not itself require renewed execution permission.
 Installing the update remains independently subject to installation policy.
 These rules do not remove live Launcher verification, request validation, or
-protected installation integrity checks. Exact package identity matching and
-argument scope remain to be designed.
+protected installation integrity checks. Package execution rules permit any
+arguments in the first increment; arguments remain part of each complete
+Authorization Request. Exact package identity matching remains to be designed.
 
 This revises the earlier fresh-human-Approval-only installation policy in
 ADR 0001. Fresh Approval remains the default; an applicable Verified Launcher
