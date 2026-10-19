@@ -70,7 +70,10 @@ global installations or bypass a separate Authorization Gate.
 See [the decision](docs/adr/0002-execution-approval-limits.md).
 
 Installation scripts are a narrower exception: run them under a macOS system
-sandbox profile to restrict their installation-time authority. The profile,
+sandbox profile to restrict their installation-time authority. Permit broad
+filesystem reads for compatibility, subject to existing OS permissions, while
+confining filesystem writes to the approved installation paths. Read exclusions
+for known sensitive files remain under consideration. The profile,
 execution account, and supported macOS versions still require validation. See
 [the sandbox decision](docs/adr/0004-sandbox-installation-scripts.md).
 
