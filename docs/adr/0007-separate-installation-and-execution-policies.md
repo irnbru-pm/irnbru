@@ -29,6 +29,13 @@ protected installation integrity checks. Package execution rules permit any
 arguments in the first increment; arguments remain part of each complete
 Authorization Request. Exact package identity matching remains to be designed.
 
+When npm/npx resolves a project-local package instead of a protected cached
+installation, execution requires an Approval prompt in the first increment.
+A mutable local copy cannot inherit a protected package's execution permission
+merely by presenting the same package name. Do not add project-specific controls
+or prompt exemptions in this increment; experience the approval friction before
+designing changes to it.
+
 This revises the earlier fresh-human-Approval-only installation policy in
 ADR 0001. Fresh Approval remains the default; an applicable Verified Launcher
 policy can authorize the complete operation automatically. Installation rule
