@@ -22,6 +22,11 @@ changed plan or substituted artifact invalidates the original Approval rather
 than inheriting its authority. This applies to both local and global npm installs;
 it does not make project dependencies immutable after installation.
 
+Preparation may download package metadata and artifacts into staging before
+Approval. It must not execute package-provided code or change project files or
+protected installations before Approval. Downloading an artifact grants no
+authority to execute or install it.
+
 One install Approval explicitly includes package-provided installation scripts,
 without a separate script Approval. Those scripts receive no authority to modify
 protected installations. Publishing a global installation is a separate,

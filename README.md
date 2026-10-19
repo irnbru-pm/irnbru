@@ -61,6 +61,10 @@ Install Approval covers a resolved plan identifying the selected package version
 dependencies, and destination, and binds the artifacts actually installed. A
 changed plan or substituted artifact cannot proceed under the original Approval.
 
+Before Approval, av5 may download package metadata and artifacts into staging.
+It must not execute package-provided code or change project files or protected
+installations during that preparation.
+
 Global npm installation accepts arbitrary npm packages, subject to Approval and
 protected installation; it is not restricted to an Automic Vault-curated catalog.
 Installing a package does not make it an Isotope or imply that Automic Vault has
