@@ -56,8 +56,11 @@ user-local installations are outside this immutability requirement.
 See [the decision](docs/adr/0001-immutable-installations.md).
 Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
-authority. Initially, every installation change requires fresh human Approval;
-durable policy cannot authorize installation changes automatically. The Approval
+authority. Every installation change requires authorization under installation
+policy, which defaults to Approval Required and supports Verified Launcher rules.
+Installation and execution have separate gate identities, policy records, and UI
+controls; neither grants the other's authority. See
+[ADR 0007](docs/adr/0007-separate-installation-and-execution-policies.md). The Approval
 surface initially consists of ordinary Mac approval windows, with no Touch ID
 or iPhone requirement. Enforcement mechanisms remain to be decided.
 See [the Approval surface decision](docs/adr/0003-initial-approval-windows.md).
@@ -87,7 +90,7 @@ authorized installation changes. Machine-wide execution control follows later;
 the first increment does not prevent execution of unmanaged tools.
 
 The first increment includes global package installation, upgrade, and uninstall.
-Each requires fresh Approval. A failed upgrade must preserve the previous
+Each requires installation authorization. A failed upgrade must preserve the previous
 working installation.
 
 Abort a global installation if it would replace a command exposed by another
@@ -98,32 +101,33 @@ Deliver Node/npm as an Isotope and keep it updated through the existing Isotope
 maintenance process. av5 manages one active Node version; Isotope updates replace
 it. Side-by-side runtime versions and per-project version selection are outside
 the product's scope. Installing an updated Isotope remains subject to the global
-installation Approval boundary.
+installation authorization boundary.
 
-Both project-local `npm install` and global `npm install -g` require fresh human
-Approval in the first increment. Project dependencies remain user-writable;
+Both project-local `npm install` and global `npm install -g` require installation
+authorization, defaulting to Approval Required. Project dependencies remain user-writable;
 Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
 
 npm/npx uses a protected av5-owned cache under `/opt/av`. Cache installation
-requires resolved-plan Approval, and execution through npm/npx is gated too.
+requires resolved-plan authorization, and execution through npm/npx is separately gated.
 Cache writes occur only through a controlled path, without giving package code
 general cache-write authority. Every execution, including a cache hit, defaults
 to fresh Approval; Authorization Policy controls tied to Verified Launchers may
 authorize execution automatically. Execution permission does not grant install
-or cache-write authority. One Approval may cover a cache installation and its
-requested execution together. The exact policy controls and privilege mechanism
+or cache-write authority. Both policies support Verified Launcher rules. One
+approval window may cover a cache installation and its requested execution,
+with separate decisions that must both allow it. The exact policy controls and privilege mechanism
 remain undecided; a sandboxed setuid helper is a candidate.
 See [the cache decision](docs/adr/0006-protected-npm-cache.md).
 
-Install Approval covers a resolved plan identifying the selected package versions,
+Installation authorization covers a resolved plan identifying the selected package versions,
 dependencies, destination, and exact package inputs. A changed plan or substituted
-package input cannot proceed under the original Approval. The same Approval
+package input requires a new Authorization Decision. The same authorization
 covers files generated or downloaded by those inputs' installation scripts for
 publication within the approved installation destination; those output bytes
-need not be known before Approval.
+need not be known before authorization.
 
-Before Approval, av5 may download package metadata and artifacts into staging.
+Before authorization, av5 may download package metadata and artifacts into staging.
 It must not execute package-provided code or change project files or protected
 installations during that preparation.
 
@@ -132,12 +136,12 @@ their credential handling are deferred to a later increment using the existing
 Secret model.
 
 Global npm installation accepts arbitrary packages from that registry, subject
-to Approval and protected installation; it is not restricted to an Automic
+to authorization and protected installation; it is not restricted to an Automic
 Vault-curated catalog.
 Installing a package does not make it an Isotope or imply that Automic Vault has
 reviewed its behavior. Package compatibility still requires validation.
 
-One install Approval explicitly includes running package-provided installation
+One installation authorization explicitly includes running package-provided installation
 scripts; those scripts do not require a separate Approval. Scripts receive no
 authority to modify protected installations. Publishing a global installation
 is a separate, narrowly privileged step within the approved operation.
@@ -160,7 +164,7 @@ We are an app. Setup requires adding /opt/av/bin to the /etc PATH. We install ec
   - Node (vendored)
   - npm
     - isotope
-    - `npm i` has an Authorization Gate requiring fresh human Approval initially
+    - `npm i` has an Authorization Gate defaulting to Approval Required, with Verified Launcher rules
     - `npm i -g` has an Installation Gate
       - global installs are immutable via automic:vault user & group
       - `/Library/Node` is the destination

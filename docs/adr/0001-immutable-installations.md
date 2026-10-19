@@ -15,40 +15,41 @@ Escalation authorizes one exact change, not a temporary unlock of managed
 installations. Unrelated installations remain protected throughout;
 package-provided code never inherits general installation write authority.
 
-Initially, every installation change requires fresh human Approval for that
-exact change. Durable policy cannot authorize installation changes automatically;
-support for such policy is deferred. Approval authorizes the change, while the
-write authority used to perform it remains limited to that change.
+Every installation change requires an Authorization Decision for that exact
+change. Installation policy defaults to Approval Required and supports Verified
+Launcher rules from the first increment, as specified in
+[ADR 0007](0007-separate-installation-and-execution-policies.md). Write authority
+remains limited to the authorized change regardless of the decision source.
 
 The first increment supports global package installation, upgrade, and uninstall,
-each with fresh Approval. A failed upgrade must preserve the previous working
+each subject to installation policy. A failed upgrade must preserve the previous working
 installation; failure must not leave a partially replaced global tool.
 
 A global installation that would replace a command exposed by another installed
 package must abort and identify the conflict, preserving the existing command.
 The conflicting package must be explicitly removed before replacement; install
-Approval does not authorize taking over another package's command.
+authorization does not permit taking over another package's command.
 
-Install Approval binds a resolved installation plan, including selected package
+Installation authorization binds a resolved installation plan, including selected package
 versions, dependencies, destination, and exact package inputs. A
-changed plan or substituted package input invalidates the original Approval rather
-than inheriting its authority. This applies to both local and global npm installs;
+changed plan or substituted package input requires a new Authorization Decision
+rather than inheriting the original decision's authority. This applies to both local and global npm installs;
 it does not make project dependencies immutable after installation.
 
 Preparation may download package metadata and artifacts into staging before
-Approval. It must not execute package-provided code or change project files or
-protected installations before Approval. Downloading an artifact grants no
+authorization. It must not execute package-provided code or change project files or
+protected installations before authorization. Downloading an artifact grants no
 authority to execute or install it.
 
-One install Approval explicitly includes package-provided installation scripts,
+One installation authorization explicitly includes package-provided installation scripts,
 without a separate script Approval. Those scripts receive no authority to modify
 protected installations. Publishing a global installation is a separate,
 narrowly privileged step within the same approved operation; the installer must
 not run package-provided scripts with publication authority.
 
-The same Approval covers files generated or downloaded by those inputs'
+The same authorization covers files generated or downloaded by those inputs'
 installation scripts for publication within the approved installation destination.
-It does not assert that these output bytes were known or reviewed before Approval.
+It does not assert that these output bytes were known or reviewed before authorization.
 This permits script-produced output, not substitution of the approved package
 inputs or expansion of the protected publication destination. Installation
 scripts run under the scoped sandbox described in
