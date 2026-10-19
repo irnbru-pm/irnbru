@@ -39,6 +39,14 @@ are the reference for shared terms and security boundaries. This experiment
 explores a package-manager-first product direction; the brief below contains
 proposals whose enforcement details remain to be decided.
 
+## Minimal upstream changes
+
+Keep Isotope patches small and preserve upstream behavior wherever the security
+boundary permits. Choose the smallest complete design, using existing upstream
+and platform mechanisms before adding code. Minimize total maintenance burden,
+not just the lines changed in the fork. See
+[the decision](docs/adr/0005-minimal-isotope-patches.md).
+
 ## Installation invariant
 
 Globally installed tools managed by av5 must be immutable except for explicit
