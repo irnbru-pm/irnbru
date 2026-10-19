@@ -62,6 +62,11 @@ protected installation; it is not restricted to an Automic Vault-curated catalog
 Installing a package does not make it an Isotope or imply that Automic Vault has
 reviewed its behavior. Package compatibility still requires validation.
 
+One install Approval explicitly includes running package-provided installation
+scripts; those scripts do not require a separate Approval. Scripts receive no
+authority to modify protected installations. Publishing a global installation
+is a separate, narrowly privileged step within the approved operation.
+
 ## Later: execution outside managed installations
 
 The broader ambition is to prevent unvalidated, unverified code from running,

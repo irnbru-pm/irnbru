@@ -16,6 +16,12 @@ exact change. Durable policy cannot authorize installation changes automatically
 support for such policy is deferred. Approval authorizes the change, while the
 write authority used to perform it remains limited to that change.
 
+One install Approval explicitly includes package-provided installation scripts,
+without a separate script Approval. Those scripts receive no authority to modify
+protected installations. Publishing a global installation is a separate,
+narrowly privileged step within the same approved operation; the installer must
+not run package-provided scripts with publication authority.
+
 The initial Approval surface is an ordinary Mac approval window, as recorded in
 [ADR 0003](0003-initial-approval-windows.md). Enforcement mechanisms remain
 undecided. This invariant
