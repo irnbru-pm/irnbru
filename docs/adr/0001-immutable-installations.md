@@ -16,6 +16,10 @@ exact change. Durable policy cannot authorize installation changes automatically
 support for such policy is deferred. Approval authorizes the change, while the
 write authority used to perform it remains limited to that change.
 
+The first increment supports global package installation, upgrade, and uninstall,
+each with fresh Approval. A failed upgrade must preserve the previous working
+installation; failure must not leave a partially replaced global tool.
+
 Install Approval binds a resolved installation plan, including selected package
 versions, dependencies, destination, and exact package inputs. A
 changed plan or substituted package input invalidates the original Approval rather
