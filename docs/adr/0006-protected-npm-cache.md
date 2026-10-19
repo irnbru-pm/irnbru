@@ -6,20 +6,14 @@ modify them only through a controlled, narrowly scoped path. This extends
 protected storage beyond global tools to cached package installations.
 
 Installing packages into the execution cache requires the same resolved-plan
-authorization as other npm installations. Execution through npm/npx is separately gated,
-including subsequent runs of an already-cached package. Each execution defaults
-to fresh Approval, with Authorization Policy controls tied to Verified Launchers
-using the existing gate and live identity model. A cache hit is not authority
-to execute. Launcher-specific policy may authorize execution without another
-human Approval, but permission to execute does not grant installation or
-cache-write authority. Installation policy also supports Verified Launcher rules;
-both policies default to Approval Required, with distinct gate identities,
-policy records, and UI controls under
+authorization as other npm installations. Installation policy supports Verified
+Launcher rules and defaults to Approval Required under
 [ADR 0007](0007-separate-installation-and-execution-policies.md).
 
-When installation is needed, both policies must authorize the operation. One
-approval window may cover the resolved installation and requested execution
-while keeping their decisions separate. This does not authorize later executions.
+[ADR 0008](0008-focus-on-credential-use-and-installation-integrity.md) defers the
+previous execution-policy design. Running an already-installed cached package
+does not require general execution Approval in this increment. Supported Secret
+Use remains separately authorized at its own gate.
 Neither package scripts nor the launched command may inherit general cache-write
 authority. Download staging before Approval remains permitted; downloaded bytes
 are not automatically authorized executable cache installations.

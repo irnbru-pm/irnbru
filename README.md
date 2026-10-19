@@ -3,7 +3,11 @@
 A package manager built around security, package integrity, and access control.
 It patches supported tools to enforce declared security boundaries and authorize
 their operations. It takes an opinionated view of whole developer ecosystems:
-runtimes, their package managers, and the tools they install.
+runtimes, their package managers, and the tools they install. Owning installation
+supports protected credential custody and authorization of supported Secret Use,
+with managed tools protected from ordinary same-user modification. Arbitrary
+package execution control is deferred; see
+[the scope decision](docs/adr/0008-focus-on-credential-use-and-installation-integrity.md).
 
 Security and access control are the reason to use it. Effortless setup is not
 the product thesis.
@@ -58,8 +62,8 @@ Escalation authorizes one exact change. Unrelated installations remain protected
 throughout, and package-provided code never inherits general installation write
 authority. Every installation change requires authorization under installation
 policy, which defaults to Approval Required and supports Verified Launcher rules.
-Installation and execution have separate gate identities, policy records, and UI
-controls; neither grants the other's authority. See
+Installation authorization remains separate from credential-use authorization;
+general npm/npx execution policy is deferred. See
 [ADR 0007](docs/adr/0007-separate-installation-and-execution-policies.md). The Approval
 surface initially consists of ordinary Mac approval windows, with no Touch ID
 or iPhone requirement. Enforcement mechanisms remain to be decided.
@@ -117,25 +121,13 @@ make them immutable or contain the
 approved operation's subsequent behavior.
 
 npm/npx uses a protected av5-owned cache under `/opt/av`. Cache installation
-requires resolved-plan authorization, and execution through npm/npx is separately gated.
-Cache writes occur only through a controlled path, without giving package code
-general cache-write authority. Every execution, including a cache hit, defaults
-to fresh Approval; Authorization Policy controls tied to Verified Launchers may
-authorize execution automatically. Execution permission does not grant install
-or cache-write authority. Execution rules may permit one named package, including
-its future versions, or explicitly permit any package for a Verified Launcher.
-Package execution rules permit any arguments in the first increment.
-Execution of a project-local copy through npm/npx requires an Approval prompt;
-matching a protected package's name does not transfer its execution permission.
-The first increment adds no project-specific controls or prompt exemptions.
-Ordinary project scripts through `npm run`, `npm start`, and `npm test` are outside
-the execution gate and run without execution Approval in this increment.
-Installation lifecycle scripts remain covered by installation authorization.
-An execution rule never authorizes installing an update. Both policies support
-Verified Launcher rules. One
-approval window may cover a cache installation and its requested execution,
-with separate decisions that must both allow it. The exact policy controls and privilege mechanism
-remain undecided; a sandboxed setuid helper is a candidate.
+requires resolved-plan authorization. Cache writes occur only through a controlled
+path, without giving package code general cache-write authority. General execution
+Approval for cached packages, project-local packages, and ordinary project scripts
+is outside this increment. Supported Secret Use still requires authorization at
+its own gate. Installation lifecycle scripts remain covered by installation
+authorization and the installation-script sandbox. The privilege mechanism
+remains undecided; a sandboxed setuid helper is a candidate.
 See [the cache decision](docs/adr/0006-protected-npm-cache.md).
 
 Installation authorization covers a resolved plan identifying the selected package versions,
@@ -198,4 +190,8 @@ We are an app. Setup requires adding /opt/av/bin to the /etc PATH. We install ec
   - `aws`
     - same as the current Automic Vault `aws`
 
-Relative to AV v2,3,4 we are not focused on Secrets as much as providing a secure, modern package manager.
+The package-manager approach supports secure credential use by owning the tools
+and runtimes that participate in it. A future option to require verified signing
+throughout a credential-use chain is a design goal; its exact scope, including
+interpreted source, remains unresolved. Prefer verified vendor signatures where
+suitable and minimal Isotope patches where needed.

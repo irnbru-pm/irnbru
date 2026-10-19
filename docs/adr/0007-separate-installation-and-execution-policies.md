@@ -1,5 +1,10 @@
 # Separate installation and execution policies
 
+Status: partially superseded by [ADR 0008](0008-focus-on-credential-use-and-installation-integrity.md).
+The installation policy below remains current. The execution-policy design and
+its first-increment requirements are historical and deferred, including package
+rules, cache-hit authorization, and project-local execution prompts.
+
 Installation authority and execution authority have separate Authorization Gates
 and Authorization Policies, distinct gate identities and policy records, and
 separate controls in the UI. Reuse the existing authorization machinery rather
