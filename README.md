@@ -89,6 +89,8 @@ Start with Node/npm to prove immutable global installations and narrowly
 authorized installation changes. Machine-wide execution control follows later;
 the first increment does not prevent execution of unmanaged tools.
 
+The first increment does not include the existing Homebrew gate.
+
 The first increment includes global package installation, upgrade, and uninstall.
 Each requires installation authorization. A failed upgrade must preserve the previous
 working installation.
@@ -105,6 +107,10 @@ installation authorization boundary.
 
 Both project-local `npm install` and global `npm install -g` require installation
 authorization, defaulting to Approval Required. Project dependencies remain user-writable;
+installation policy uses gate-wide automatic permission per Verified Launcher,
+without named-package rules. Its configurable default starts at Approval Required;
+enabling automatic installation by default is an explicit, discouraged broad
+delegation, applicable only to eligible Verified Launchers.
 Approval for a local install does not make them immutable or contain the
 approved operation's subsequent behavior.
 

@@ -19,6 +19,16 @@ preserving their separate scopes; both must allow the operation to proceed.
 Installation authorization includes the approved installation scripts, not
 permission to run the installed command afterward.
 
+Installation policy uses a standard gate-wide permission, analogous to the
+existing Homebrew gate, without named-package rules. For each Verified Launcher,
+automatic installation permission is on or off; off means Approval Required,
+not an unconditional denial. The gate has a configurable Default Policy that
+starts at Approval Required. Users may explicitly enable automatic installation
+in that default, but this broad delegation is discouraged and must be clear in
+the UI. As in the existing model, a default allow applies only to eligible
+Verified Launchers, never to unverified software. Whether local and global npm
+installation have independent controls remains to be decided.
+
 Execution policy supports a Verified Launcher rule for a named package and an
 explicit broader rule permitting any package through the execution gate. A
 named-package rule expresses continuing trust in that package, including future
@@ -38,5 +48,5 @@ designing changes to it.
 
 This revises the earlier fresh-human-Approval-only installation policy in
 ADR 0001. Fresh Approval remains the default; an applicable Verified Launcher
-policy can authorize the complete operation automatically. Installation rule
-granularity and UI labels remain to be decided.
+policy can authorize the complete operation automatically. Exact UI labels remain
+to be decided.
