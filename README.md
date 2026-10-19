@@ -108,8 +108,12 @@ approved operation's subsequent behavior.
 npm/npx uses a protected av5-owned cache under `/opt/av`. Cache installation
 requires resolved-plan Approval, and execution through npm/npx is gated too.
 Cache writes occur only through a controlled path, without giving package code
-general cache-write authority. The policy for repeated cached execution and the
-privilege mechanism remain undecided; a sandboxed setuid helper is a candidate.
+general cache-write authority. Every execution, including a cache hit, defaults
+to fresh Approval; Authorization Policy controls tied to Verified Launchers may
+authorize execution automatically. Execution permission does not grant install
+or cache-write authority. One Approval may cover a cache installation and its
+requested execution together. The exact policy controls and privilege mechanism
+remain undecided; a sandboxed setuid helper is a candidate.
 See [the cache decision](docs/adr/0006-protected-npm-cache.md).
 
 Install Approval covers a resolved plan identifying the selected package versions,
