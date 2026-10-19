@@ -128,6 +128,9 @@ Package execution rules permit any arguments in the first increment.
 Execution of a project-local copy through npm/npx requires an Approval prompt;
 matching a protected package's name does not transfer its execution permission.
 The first increment adds no project-specific controls or prompt exemptions.
+Ordinary project scripts through `npm run`, `npm start`, and `npm test` are outside
+the execution gate and run without execution Approval in this increment.
+Installation lifecycle scripts remain covered by installation authorization.
 An execution rule never authorizes installing an update. Both policies support
 Verified Launcher rules. One
 approval window may cover a cache installation and its requested execution,

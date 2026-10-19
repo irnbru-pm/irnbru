@@ -52,6 +52,14 @@ merely by presenting the same package name. Do not add project-specific controls
 or prompt exemptions in this increment; experience the approval friction before
 designing changes to it.
 
+Ordinary project scripts invoked through `npm run`, `npm start`, or `npm test`
+do not require execution Approval in the first increment. Do not extend the
+execution gate to these commands now. This is distinct from project-local
+package execution through npm/npx, which retains its Approval requirement.
+Installation lifecycle scripts remain covered by installation authorization
+and the installation-script sandbox. This limited execution gate does not
+claim to mediate every way project code can run.
+
 This revises the earlier fresh-human-Approval-only installation policy in
 ADR 0001. Fresh Approval remains the default; an applicable Verified Launcher
 policy can authorize the complete operation automatically. Exact UI labels remain
