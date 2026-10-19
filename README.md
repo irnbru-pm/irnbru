@@ -11,6 +11,10 @@ the product thesis.
 av5 begins as a separate experiment. Existing Automic Vault users' migration
 journeys will be designed later.
 
+av5 owns the tools it installs and manages their full lifecycle. It does not
+adopt, wrap, harden, or update installations managed by other package managers.
+Its protection and lifecycle guarantees apply to its own installations.
+
 The existing [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
 [architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md),
 and [positioning](https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md)

@@ -1,5 +1,8 @@
 # Installations require explicit escalation to change
 
+av5 owns its installations and their lifecycle. It does not establish protection
+by adopting, wrapping, or hardening another package manager's installation.
+
 Globally installed tools managed by av5 must be immutable except for explicit
 escalation, so ordinary execution cannot silently change the managed tools.
 Project dependencies and user-local installations are outside this immutability
