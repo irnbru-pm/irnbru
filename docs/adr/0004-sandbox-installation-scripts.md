@@ -12,12 +12,12 @@ this does not grant write access to other installations sharing a parent prefix.
 Temporary files and caches must fit within the allowed installation workspace
 rather than introduce unrestricted writes elsewhere.
 
-Read exclusions for known sensitive files are under consideration, not yet an
-agreed policy. A list of known paths cannot establish that arbitrary readable
-files contain no Secrets; broad read access is not a confidentiality guarantee.
+The profile's scope is filesystem write confinement. Do not add sensitive-file
+read exclusions or network restrictions in this increment. Existing OS access
+controls still apply; the profile makes no Secret-confidentiality guarantee.
 
-The concrete profile, execution account, sensitive-file read exclusions, network
-permissions, and supported macOS versions remain to be designed and validated. Scripts and
+The concrete profile, execution account, and supported macOS versions remain
+to be designed and validated. Scripts and
 their descendants must not be able to bypass the profile or borrow publication
 authority. Failure to establish the required sandbox must not silently fall back
 to unsandboxed execution.
