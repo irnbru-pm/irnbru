@@ -30,6 +30,15 @@ still differ in persistence and replacement scope; each request retains its
 exact destination, applicable sandbox write scope, and protected publication
 requirements. A unified policy does not merge those enforcement boundaries.
 
+Offer a separate opt-in for automatic updates to av5-managed Isotopes, allowing
+users to receive maintained releases without approving every update. This is
+distinct from a Verified Launcher's general installation permission and does not
+authorize arbitrary package installation or credential use. Each update still
+requires an Authorization Decision bound to its resolved plan and verified
+inputs, narrowly scoped publication, and preservation of the previous working
+installation on failure. The updater's identity and enforcement mechanism remain
+to be designed; the opt-in is not general installation write authority.
+
 Supported Secret Use follows its own gate's policy and complete Authorization
 Request, using the shared
 [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md)

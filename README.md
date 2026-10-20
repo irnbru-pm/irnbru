@@ -112,6 +112,10 @@ it. Side-by-side runtime versions and per-project version selection are outside
 the product's scope. Installing an updated Isotope remains subject to the global
 installation authorization boundary.
 
+Offer a separate opt-in for automatic updates to managed Isotopes. Each update
+retains the same integrity checks and scoped installation authorization; enabling
+updates does not grant general package-installation or credential permission.
+
 Both project-local `npm install` and global `npm install -g` require installation
 authorization, defaulting to Approval Required. Installation policy uses one
 gate-wide automatic permission per Verified Launcher for local, global, and
