@@ -140,3 +140,10 @@ the approval window for a second confirmation. Label the action explicitly with
 both effects, such as “Save Settings and Approve.” Canceling the sub-modal does
 neither. A separate agent API for proposing arbitrary durable policy changes has
 not been agreed.
+
+If another device resolves the request while its settings editor is open, close
+the editor without saving its draft and show “Handled on another device.” The
+originating Mac must reject a late combined save-and-approve submission without
+persisting its settings, even if dismissal has not yet reached the editing device.
+Checking that the request is still pending and accepting the combined action
+must not race another response into a second policy change.
