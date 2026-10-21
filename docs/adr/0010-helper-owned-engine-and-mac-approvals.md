@@ -35,14 +35,12 @@ as an approval device. Enrollment is an opt-in using the shared-key model, not a
 new pairwise trust protocol or a separate key for each Mac. Key availability alone
 must not automatically turn on Mac approval participation.
 
-Require biometrics for enrollment where available. The requested fallback when
-there are no biometrics is an explicit button action. This fallback does not
-establish physical human presence against UI automation. The comparison with
-Apple Passwords needs correction: Apple's documented alternative to Touch ID is
-the user's account password, not a button-only action. Whether to retain the
-requested fallback or use password authentication is the next design question.
-Do not treat a failed or canceled biometric attempt as proof that no biometric
-capability exists; exact unavailable-state handling remains to be designed.
+Require biometrics for enrollment where available, with the Mac user's account
+password as the fallback when biometrics are unavailable. No button-only
+enrollment fallback is permitted. Use system authentication rather than collecting
+or storing the account password in Automic Vault. Failed or canceled authentication
+must not enroll the Mac; exact biometric unavailable-state handling remains to
+be designed.
 
 Revocation, routing between multiple Macs, authentication of individual remote
 approvals, and interaction with local approval windows remain open. Reconcile

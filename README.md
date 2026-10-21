@@ -51,8 +51,8 @@ record-before-release invariant are separate choices, both still open.
 
 The rest of the catalog, helper communication interfaces, and remote Mac
 approval authentication remain to be settled. Mac enrollment uses the existing
-iCloud Keychain account key with an explicit opt-in on each Mac; the fallback
-when biometrics are absent needs resolution. Managed Isotope updates retain the agreed separate
+iCloud Keychain account key with an explicit opt-in on each Mac, authenticated
+with biometrics or the Mac account password when biometrics are unavailable. Managed Isotope updates retain the agreed separate
 opt-in; treatment of major upstream upgrades remains undecided.
 
 ## Deferred
