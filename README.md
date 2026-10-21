@@ -32,12 +32,15 @@ model; its canonical definitions and live-execution checks must be designed
 before implementation. Direct secret injection is less central to this release,
 not yet removed.
 
+An unsigned tool's changed SHA-256 requires explicit Approval to enroll the new
+hash. Automated discovery may suggest candidates; it cannot silently extend trust.
+
 ## Still open
 
 Possibly use existing maintenance automations to discover release hashes for
 important tools, including Homebrew-installed tools such as herdr. Discovery and
-permission to trust a new hash are separate decisions; neither automation changes
-nor automatic enrollment are approved yet.
+permission to trust a new hash are separate decisions. Automation changes remain
+open; new-hash enrollment requires explicit Approval.
 
 Possibly remove History. Removing the History UI and removing the current
 record-before-release invariant are separate choices, both still open.

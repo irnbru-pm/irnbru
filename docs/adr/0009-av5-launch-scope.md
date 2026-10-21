@@ -37,8 +37,14 @@ the shared domain language. Before implementation, revise that canonical model
 and the corresponding architecture to distinguish hash evidence from signed,
 runtime-hardened identity. This ADR records the av5 direction, not a silent change
 to the shipped product's eligibility rules. Binding file evidence to the live
-execution, handling changed hashes, and the authority granted by enrollment still
+execution and the authority granted by enrollment still
 need design and validation.
+
+When an unsigned tool updates and its SHA-256 changes, enrolling the new hash
+requires explicit user Approval. A new hash cannot inherit the old enrollment
+merely through a matching tool name, path, or discovered release. Automation may
+discover candidate hashes but must not silently extend trust. The enrollment UI
+and treatment of previously enrolled hashes remain to be designed.
 
 Provide reviewed defaults for common tools. Detached-process access becomes a
 per-Launcher setting, with it enabled by default for herdr. This preference does
@@ -48,8 +54,8 @@ tools remains an implementation prerequisite.
 
 Automatic discovery of relevant release hashes, potentially through existing
 maintenance automations for Homebrew-installed tools such as herdr, is exploratory.
-No automation change or automatic trust in a new hash is decided here. Source
-verification, exact artifact matching, and update enrollment remain open.
+No automation change is decided here. Source verification and exact artifact
+matching remain open; new-hash enrollment requires Approval as specified above.
 
 Removing History is also exploratory. The current architecture requires a
 persisted, verified Authorization Record before Secret release. Removing a UI
