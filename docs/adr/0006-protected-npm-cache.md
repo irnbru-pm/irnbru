@@ -1,5 +1,8 @@
 # Protect the npm and npx cache
 
+Status: deferred v6 proposal under ADR 0009. Not an av5 launch requirement.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 The npm/npx Isotope uses an av5-owned cache under `/opt/av`; the exact subpath is
 undecided. Cache contents are immutable to ordinary user processes. npm/npx may
 modify them only through a controlled, narrowly scoped path. This extends

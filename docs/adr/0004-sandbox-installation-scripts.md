@@ -1,5 +1,8 @@
 # Sandbox package installation scripts
 
+Status: deferred v6 proposal under ADR 0009. Not an av5 launch requirement.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 Run package installation scripts under a macOS system sandbox profile, allowing
 them to prepare the approved installation without acquiring authority to change
 other protected installations. Preserving those installations protects the tools

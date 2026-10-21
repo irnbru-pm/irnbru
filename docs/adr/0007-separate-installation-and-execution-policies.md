@@ -1,5 +1,11 @@
 # Separate installation authority from credential authority
 
+Status: npm installation policy is a deferred v6 proposal under ADR 0009.
+Separation of installation and credential authority remains applicable, as does
+the separate opt-in for updates to managed Isotopes. The major-version update
+policy remains undecided.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 Installation changes and supported Secret Use have separate Authorization Gates,
 Authorization Policies, policy records, and UI controls. Reuse the existing
 authorization machinery. Installing a package does not authorize it to use

@@ -1,5 +1,11 @@
 # Focus on credential use and installation integrity
 
+Status: launch scope superseded by ADR 0009. Credential-use and integrity goals
+remain relevant, but protected npm caches and installation-script confinement
+are deferred to v6. Hash-based enrollment is a deliberate new direction requiring
+canonical eligibility-model changes before implementation.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 The goal is to bring app-style identity and permissions to the command line:
 protect developer credentials, let users control their use by verified software,
 and preserve the installed tools that enforce those decisions. macOS app

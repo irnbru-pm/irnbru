@@ -1,5 +1,10 @@
 # Authorization does not promise runtime containment
 
+Status: the authorization and containment limits remain applicable. ADR 0009
+defers npm installation protections to v6; references below to those protections
+do not add them to the av5 launch.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 av5 authorizes supported operations, including Secret Use and installation
 changes. An Authorization Decision permits its complete requested operation; it
 does not establish that the participating code is safe or provide a general

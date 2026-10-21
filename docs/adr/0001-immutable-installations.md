@@ -1,5 +1,10 @@
 # Installations require explicit escalation to change
 
+Status: narrowed by ADR 0009. Protection of av5-owned catalog installations
+remains relevant. The npm resolved-plan, registry-package lifecycle, and script
+requirements below are deferred v6 proposals, not av5 launch requirements.
+See [the current launch scope](0009-av5-launch-scope.md).
+
 Protected installations preserve the tools and runtimes on which credential
 custody and authorized Secret Use depend. This supports the app-style identity
 and permission model described in
