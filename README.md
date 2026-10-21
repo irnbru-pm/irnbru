@@ -50,11 +50,13 @@ Possibly remove History. Removing the History UI and removing the current
 record-before-release invariant are separate choices, both still open.
 
 The rest of the catalog, helper communication interfaces, and remote Mac
-routing and revocation remain to be settled. Mac enrollment uses the existing
+revocation remain to be settled. Mac enrollment uses the existing
 iCloud Keychain account key with an explicit opt-in on each Mac, authenticated
 with biometrics or the Mac account password when biometrics are unavailable.
 Approval windows retain a per-Mac setting to require Touch ID where available,
 covering both local and remote requests presented on that Mac.
+Remote requests appear on every other enrolled Mac; the first valid response
+accepted by the originating Mac resolves the request and dismisses the others.
 
 Managed Isotope updates retain the agreed separate
 opt-in; treatment of major upstream upgrades remains undecided.

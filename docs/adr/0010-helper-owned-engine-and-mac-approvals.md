@@ -28,6 +28,12 @@ Relay availability must not broaden permission or manufacture an Approval.
 The approval presentation must clearly distinguish the originating machine from
 the Mac on which the user is responding.
 
+Deliver each remote approval request to every other enrolled Mac in the same
+account. The first valid allow or deny response accepted by the originating Mac
+resolves the request. Notify the other Macs to dismiss their pending windows;
+late responses cannot change the result. Delivery or dismissal may be delayed
+by disconnection, but a stale window never restores a resolved request's authority.
+
 Use the same product-specific account root key synchronized through iCloud
 Keychain as the iPhone system. Possession of that key supplies the cryptographic
 authority; require an explicit enrollment action on each Mac before it participates
@@ -52,7 +58,7 @@ The password fallback specified above is for enrollment, not a new requirement
 for every approval. Preserve existing approval behavior when Touch ID is not
 required, and do not silently bypass an enabled biometric requirement on failure.
 
-Revocation and routing between multiple Macs remain open. Reconcile
+Revocation remains open. Reconcile
 the canonical architecture and domain language before implementing Mac
 participation. Sharing this approval key does not imply policy or developer
 Secret sync.
