@@ -25,9 +25,18 @@ The process split must preserve the Local Execution Boundary. Engine operations
 must not depend on keeping the management window open. Cross-process requests
 need authenticated peers, bounded operations, and validation at the helper;
 being a UI client does not confer unrestricted authority. The transport, precise
-service interfaces, and crash recovery remain to be designed. A menu bar helper is not
+service interfaces remain to be designed. A menu bar helper is not
 implicitly a root process; any privileged
 installation component remains separately scoped.
+
+Preserve the current av app's crash and recovery behavior rather than introducing
+an unconditional restart policy. The inspected implementation registers a launchd
+Mach service with RunAtLoad and no KeepAlive rule; reopening the app can recover
+an unresponsive instance through its launch-agent handoff. These are source-level
+observations from `src/menu-helper/LaunchAgent.plist` and
+`handOffToLaunchAgentIfNeeded` in the existing app. Preserve the behavior while
+adapting it to separate processes; do not infer an immediate crash restart or
+pending-request replay guarantee. Validate lifecycle parity during implementation.
 
 Allow Macs to carry approvals for other Macs through the existing relay as part
 of av5. The Mac originating an operation remains responsible for its local
@@ -83,3 +92,21 @@ installation, live Launcher recognition, approval flow, and detached-process
 behavior. Deliver this through the helper-owned engine and main-app UI. Remote
 Mac approval support is also launch scope; its delivery order within that slice
 remains to be planned. npm installation protections remain deferred to v6.
+
+Remote handling includes Blessing and reblessing requests and other supported
+approval workflows, not only permission for an immediate Secret Use. Agents may
+request these reviews, and the user can handle them on enrolled Macs or phones.
+Reuse the existing authenticated request/response transport and originating-Mac
+enforcement rather than making each receiving device an independent policy owner.
+
+A remote Blessing review must bind the exact script contents, canonical path,
+Script Declaration, and authority being requested. The originating Mac validates
+that the approved request still matches before persisting the Blessing. Changing
+the script or requested authority cannot inherit the earlier Approval. Receiving
+clients must present the information necessary for the decision; unsupported
+request types cannot be reduced to an unexplained generic allow action.
+
+Each decision changes state on the originating Mac. Showing a Blessing request
+elsewhere does not sync that Blessing or grant authority on every device. Preserve
+the applicable authentication rules for each approval device. The exact review
+presentation and inventory of remaining approval workflows require design.

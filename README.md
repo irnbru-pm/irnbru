@@ -26,9 +26,11 @@ supersedes the earlier Node/npm-first plan.
   when the management window closes.
   Command-Q quits only the main app; “Quit Automic Vault” in the menu bar stops both.
   The helper starts at login without opening the main window, with a setting to
-  disable automatic startup.
+  disable automatic startup. Preserve the current app’s crash/recovery behavior.
 - Support approvals from other Macs through the relay, with enforcement remaining
-  on the Mac originating the operation.
+  on the Mac originating the operation. Include Blessing, reblessing, and other
+  supported approval workflows on enrolled Macs and phones, so agent requests
+  can be handled from any of those devices.
 - Package supported harnesses ourselves when no suitable signed distribution
   exists. Package herdr as an app; use the existing pi app bundle after verifying
   its source and security properties. Deprecate generic Launcher Bundle enrollment.
