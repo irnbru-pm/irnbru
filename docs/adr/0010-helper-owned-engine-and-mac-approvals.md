@@ -42,8 +42,17 @@ or storing the account password in Automic Vault. Failed or canceled authenticat
 must not enroll the Mac; exact biometric unavailable-state handling remains to
 be designed.
 
-Revocation, routing between multiple Macs, authentication of individual remote
-approvals, and interaction with local approval windows remain open. Reconcile
+Preserve configurable Touch ID for approval windows. Each Mac has one local
+setting that can require Touch ID when biometrics are available. The setting
+applies to every approval window presented on that Mac, whether the request
+originated locally or on another Mac. A remote request does not introduce a
+separate mandatory authentication policy. The presenting Mac's setting governs
+its approval interaction; it is not inherited from the originating Mac.
+The password fallback specified above is for enrollment, not a new requirement
+for every approval. Preserve existing approval behavior when Touch ID is not
+required, and do not silently bypass an enabled biometric requirement on failure.
+
+Revocation and routing between multiple Macs remain open. Reconcile
 the canonical architecture and domain language before implementing Mac
 participation. Sharing this approval key does not imply policy or developer
 Secret sync.
