@@ -6,12 +6,19 @@ app obtains its information from the helper through cross-process communication
 and presents the tool-centric management UI. Do not duplicate the engine or keep
 an independently authoritative copy of policy in the main app.
 
+The outer app bundle is the main application and hosts the management window.
+It launches the menu bar helper. The management window is a view onto the
+helper's model, not the owner of that model. The helper owns and presents all
+approval windows, including requests received from other Macs. Closing the main
+window does not stop the helper, its engine, or its approval handling.
+
 The process split must preserve the Local Execution Boundary. Engine operations
 must not depend on keeping the management window open. Cross-process requests
 need authenticated peers, bounded operations, and validation at the helper;
 being a UI client does not confer unrestricted authority. The transport, precise
-service interfaces, process lifecycle, and approval-window ownership remain to
-be designed. A menu bar helper is not implicitly a root process; any privileged
+service interfaces, and remaining lifecycle details (login startup, explicit
+quit, and crash recovery) remain to be designed. A menu bar helper is not
+implicitly a root process; any privileged
 installation component remains separately scoped.
 
 Allow Macs to carry approvals for other Macs through the existing relay as part

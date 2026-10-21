@@ -21,7 +21,9 @@ supersedes the earlier Node/npm-first plan.
   vendor-signed tools are unavailable. Keep upstream patches minimal.
 - Organize the UI around tools rather than scattering related controls.
 - Ship a separate main app and menu bar helper. The helper owns most machinery;
-  the main app obtains its state through cross-process communication.
+  the outer main app launches it and displays its model through cross-process
+  communication. The helper owns all approval windows and continues working
+  when the management window closes.
 - Support approvals from other Macs through the relay, with enforcement remaining
   on the Mac originating the operation.
 - Package supported harnesses ourselves when no suitable signed distribution
