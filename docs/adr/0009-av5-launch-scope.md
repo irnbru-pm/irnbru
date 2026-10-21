@@ -55,11 +55,11 @@ not itself establish identity, grant credentials, or justify accepting arbitrary
 detached descendants. Validate retained provenance for each supported packaged
 harness; the setting must not bypass live identity checks.
 
-Removing History is also exploratory. The current architecture requires a
-persisted, verified Authorization Record before Secret release. Removing a UI
-surface and removing that enforcement invariant are different decisions; neither
-is implemented by this scope change. Resolve this explicitly before rewriting
-that boundary.
+Remove persistent Authorization History and the record-before-release requirement
+from av5 under [ADR 0011](0011-remove-persistent-authorization-history.md).
+Retain the policy and live operational state needed for enforcement, including
+Blessing contents required for reblessing diffs. This is an intentional change
+to the old recording invariant, not removal of authorization checks.
 
 The shared domain language, architecture, and positioning remain authoritative
 for existing concepts. Record and reconcile deliberate av5 departures before

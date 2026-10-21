@@ -23,6 +23,9 @@ supersedes the earlier Node/npm-first plan.
   their signatures. Supply Automic Vault-signed Isotopes where suitable
   vendor-signed tools are unavailable. Keep upstream patches minimal.
 - Organize the UI around tools rather than scattering related controls.
+- Remove persistent Authorization History and its UI/CLI surfaces, including the
+  requirement to record before releasing a Secret. Keep authorization checks and
+  enforcement state. See [ADR 0011](docs/adr/0011-remove-persistent-authorization-history.md).
 - Ship a separate main app and menu bar helper. The helper owns most machinery;
   the outer main app launches it and displays its model through cross-process
   communication. The helper owns all approval windows and continues working
@@ -55,9 +58,6 @@ recognition, approvals, and detached processes. See
 
 Identify and verify the intended pi bundle. Design and validate herdr's app
 packaging, CLI entry point, and detached-process behavior.
-
-Possibly remove History. Removing the History UI and removing the current
-record-before-release invariant are separate choices, both still open.
 
 The rest of the catalog, helper communication interfaces, and remote Mac
 revocation remain to be settled. Mac enrollment uses the existing
