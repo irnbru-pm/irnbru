@@ -1,6 +1,7 @@
 # Start with ordinary Mac approval windows
 
-Status: ordinary approval windows remain planned. ADR 0009 adds richer request
+Status: ordinary approval windows remain planned. ADR 0010 adds approvals from
+other Macs through the relay; remote-Mac authentication remains undecided. ADR 0009 adds richer request
 information and major-vendor logos. The npm installation-prompt policy below is
 deferred with npm protections to v6; it is not an av5 launch requirement.
 See [the current launch scope](0009-av5-launch-scope.md).

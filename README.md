@@ -20,6 +20,10 @@ supersedes the earlier Node/npm-first plan.
   their signatures. Supply Automic Vault-signed Isotopes where suitable
   vendor-signed tools are unavailable. Keep upstream patches minimal.
 - Organize the UI around tools rather than scattering related controls.
+- Ship a separate main app and menu bar helper. The helper owns most machinery;
+  the main app obtains its state through cross-process communication.
+- Support approvals from other Macs through the relay, with enforcement remaining
+  on the Mac originating the operation.
 - Package supported harnesses ourselves when no suitable signed distribution
   exists. Package herdr as an app; use the existing pi app bundle after verifying
   its source and security properties. Deprecate generic Launcher Bundle enrollment.
@@ -33,6 +37,10 @@ not sufficient. Packaging grants no credential authority by itself.
 
 Direct secret injection is less central to this release, not yet removed.
 
+Herdr is the first complete implementation slice: installation, launcher
+recognition, approvals, and detached processes. See
+[the process and remote-approval decision](docs/adr/0010-helper-owned-engine-and-mac-approvals.md).
+
 ## Still open
 
 Identify and verify the intended pi bundle. Design and validate herdr's app
@@ -41,8 +49,8 @@ packaging, CLI entry point, and detached-process behavior.
 Possibly remove History. Removing the History UI and removing the current
 record-before-release invariant are separate choices, both still open.
 
-The small catalog's exact membership and the core rewrite's incremental delivery
-plan remain to be settled. Managed Isotope updates retain the agreed separate
+The rest of the catalog, helper communication interfaces, and remote Mac
+enrollment and approval authentication remain to be settled. Managed Isotope updates retain the agreed separate
 opt-in; treatment of major upstream upgrades remains undecided.
 
 ## Deferred
