@@ -28,12 +28,27 @@ Relay availability must not broaden permission or manufacture an Approval.
 The approval presentation must clearly distinguish the originating machine from
 the Mac on which the user is responding.
 
-Mac eligibility, enrollment and revocation, routing between multiple Macs,
-approval authentication, and interaction with local approval windows remain open.
-Do not assume the existing account-wide iPhone eligibility automatically grants
-every Mac approval authority. This is a planned extension beyond the current
-companion-device model; reconcile the canonical architecture and domain language
-before implementing Mac participation. It does not imply policy or Secret sync.
+Use the same product-specific account root key synchronized through iCloud
+Keychain as the iPhone system. Possession of that key supplies the cryptographic
+authority; require an explicit enrollment action on each Mac before it participates
+as an approval device. Enrollment is an opt-in using the shared-key model, not a
+new pairwise trust protocol or a separate key for each Mac. Key availability alone
+must not automatically turn on Mac approval participation.
+
+Require biometrics for enrollment where available. The requested fallback when
+there are no biometrics is an explicit button action. This fallback does not
+establish physical human presence against UI automation. The comparison with
+Apple Passwords needs correction: Apple's documented alternative to Touch ID is
+the user's account password, not a button-only action. Whether to retain the
+requested fallback or use password authentication is the next design question.
+Do not treat a failed or canceled biometric attempt as proof that no biometric
+capability exists; exact unavailable-state handling remains to be designed.
+
+Revocation, routing between multiple Macs, authentication of individual remote
+approvals, and interaction with local approval windows remain open. Reconcile
+the canonical architecture and domain language before implementing Mac
+participation. Sharing this approval key does not imply policy or developer
+Secret sync.
 
 Herdr is the first complete implementation slice: managed app packaging and
 installation, live Launcher recognition, approval flow, and detached-process
