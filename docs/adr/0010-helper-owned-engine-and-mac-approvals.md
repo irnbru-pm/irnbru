@@ -12,12 +12,17 @@ helper's model, not the owner of that model. The helper owns and presents all
 approval windows, including requests received from other Macs. Closing the main
 window does not stop the helper, its engine, or its approval handling.
 
+Quitting the main app with Command-Q also leaves the helper running. The menu
+bar's “Quit Automic Vault” action stops both processes. Explicitly stopping the
+helper must not turn an unresolved request into permission or permit an ungated
+fallback while the engine is unavailable.
+
 The process split must preserve the Local Execution Boundary. Engine operations
 must not depend on keeping the management window open. Cross-process requests
 need authenticated peers, bounded operations, and validation at the helper;
 being a UI client does not confer unrestricted authority. The transport, precise
-service interfaces, and remaining lifecycle details (login startup, explicit
-quit, and crash recovery) remain to be designed. A menu bar helper is not
+service interfaces, and remaining lifecycle details (login startup and crash
+recovery) remain to be designed. A menu bar helper is not
 implicitly a root process; any privileged
 installation component remains separately scoped.
 

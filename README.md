@@ -24,6 +24,7 @@ supersedes the earlier Node/npm-first plan.
   the outer main app launches it and displays its model through cross-process
   communication. The helper owns all approval windows and continues working
   when the management window closes.
+  Command-Q quits only the main app; “Quit Automic Vault” in the menu bar stops both.
 - Support approvals from other Macs through the relay, with enforcement remaining
   on the Mac originating the operation.
 - Package supported harnesses ourselves when no suitable signed distribution
