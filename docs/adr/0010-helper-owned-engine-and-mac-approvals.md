@@ -134,6 +134,9 @@ Make the persistent effect clear and keep it distinct from the timed controls.
 Bind any submitted policy change to the originating Mac, exact gate, verified
 Launcher identity, and settings reviewed by the user. Remote presentation does
 not turn the change into cross-machine policy sync. Preserve the authentication
-requirements for authority changes. The interaction between confirming the
-sub-modal and approving the pending operation remains to be settled. A separate
-agent API for proposing arbitrary durable policy changes has not been agreed.
+requirements for authority changes. Confirming the sub-modal both saves the
+reviewed settings and approves the underlying pending request; do not return to
+the approval window for a second confirmation. Label the action explicitly with
+both effects, such as “Save Settings and Approve.” Canceling the sub-modal does
+neither. A separate agent API for proposing arbitrary durable policy changes has
+not been agreed.
