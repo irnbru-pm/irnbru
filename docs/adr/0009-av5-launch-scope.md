@@ -23,51 +23,34 @@ installation-script sandboxing for arbitrary registry packages. Existing decisio
 about protecting av5-owned installations remain relevant to its small catalog;
 they do not expand that catalog into a general ecosystem package manager.
 
-Support explicit user enrollment of an exact SHA-256 as identifying an unsigned
-tool going forwards, including tools such as herdr, and deprecate Launcher Bundles.
-Hash matching establishes the enrolled file contents, not publisher identity or
-runtime hardening. Warn clearly that code able to inspect or modify an unhardened
-process may access secrets it receives or exercise its granted authority. Do not
-claim that a hash match provides the same protections as Hardened Runtime, or
-that every process can necessarily read every secret. Direct secret injection is
-less central to the product; its removal has not been decided.
+Package supported harnesses rather than enrolling unsigned executables by SHA.
+Prefer an existing suitably packaged, signed distribution; where none exists,
+maintain an Automic Vault package. Package herdr as a macOS app bundle. Use the
+existing pi app bundle once its distributor, artifact, signing identity, and
+runtime protections have been verified; those details have not yet been identified.
+Keep normal command-line invocation usable as part of each package's integration.
 
-Limit SHA-based enrollment to single-binary products whose executable payload is
-contained in that file. Multi-file products such as AWS CLI are ineligible: hashing
-their entry point cannot identify the rest of the product. Do not expand this
-mechanism into directory hashing or bundle generation for av5. This restriction
-does not imply that a single binary cannot load other code or that its runtime
-is hardened. How eligibility is established remains to be designed.
+This replaces the previous SHA-enrollment proposal entirely, including per-path
+hash enrollment, changed-hash approvals, and automated discovery for enrollment.
+It does not prohibit integrity hashes used internally in packaging or verification.
+The generic user-facing Launcher Bundle enrollment feature remains deprecated;
+maintained app packages in the catalog replace that workflow. Existing packaging
+code may be reused where it meets the catalog's requirements.
 
-This changes the eligibility model currently defined for Verified Launchers in
-the shared domain language. Before implementation, revise that canonical model
-and the corresponding architecture to distinguish hash evidence from signed,
-runtime-hardened identity. This ADR records the av5 direction, not a silent change
-to the shipped product's eligibility rules. Binding file evidence to the live
-execution and the authority granted by enrollment still
-need design and validation.
-
-When an unsigned tool updates and its SHA-256 changes, enrolling the new hash
-requires explicit user Approval. A new hash cannot inherit the old enrollment
-merely through a matching tool name, path, or discovered release. Automation may
-discover candidate hashes but must not silently extend trust.
-
-Record the installation filepath alongside its approved SHA-256. Approving a
-replacement hash updates that installation's enrollment, preserving separately
-enrolled versions at other paths. The path scopes enrollment; it does not replace
-content verification. Path resolution, including symlinks and versioned package
-manager paths, and the enrollment UI remain to be designed.
+An app bundle alone does not establish eligibility. Each supported harness must
+meet the canonical live identity, code-signing, and runtime-protection requirements
+for a Verified Launcher. Verify the actual packaged execution path, including its
+CLI entry point and detached operation, before claiming those protections.
+Packaging does not itself grant credential authority or establish that all code
+a harness can load is trusted. No hash-based exception to Launcher eligibility
+is planned. Direct secret injection is less central to the product; its removal
+has not been decided.
 
 Provide reviewed defaults for common tools. Detached-process access becomes a
 per-Launcher setting, with it enabled by default for herdr. This preference does
 not itself establish identity, grant credentials, or justify accepting arbitrary
-detached descendants. How retained provenance works with hash-enrolled unsigned
-tools remains an implementation prerequisite.
-
-Automatic discovery of relevant release hashes, potentially through existing
-maintenance automations for Homebrew-installed tools such as herdr, is exploratory.
-No automation change is decided here. Source verification and exact artifact
-matching remain open; new-hash enrollment requires Approval as specified above.
+detached descendants. Validate retained provenance for each supported packaged
+harness; the setting must not bypass live identity checks.
 
 Removing History is also exploratory. The current architecture requires a
 persisted, verified Authorization Record before Secret release. Removing a UI

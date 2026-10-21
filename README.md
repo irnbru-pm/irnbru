@@ -20,33 +20,23 @@ supersedes the earlier Node/npm-first plan.
   their signatures. Supply Automic Vault-signed Isotopes where suitable
   vendor-signed tools are unavailable. Keep upstream patches minimal.
 - Organize the UI around tools rather than scattering related controls.
-- Support explicit enrollment of an exact SHA-256 for unsigned tools such as
-  herdr. Deprecate Launcher Bundles. Clearly explain the absence of runtime
-  hardening and the resulting exposure of credentials and granted authority.
+- Package supported harnesses ourselves when no suitable signed distribution
+  exists. Package herdr as an app; use the existing pi app bundle after verifying
+  its source and security properties. Deprecate generic Launcher Bundle enrollment.
 - Provide sensible defaults for common tools. Make detached-process access a
   per-Launcher setting, enabled by default for herdr.
 
-Hash matching is evidence of enrolled file contents, not runtime hardening or
-publisher identity. It deliberately changes the existing Launcher eligibility
-model; its canonical definitions and live-execution checks must be designed
-before implementation. Direct secret injection is less central to this release,
-not yet removed.
+SHA-based enrollment is dropped. Harness support comes through maintained packages
+and suitable existing signed distributions. Each package must satisfy live
+Launcher identity and runtime-protection checks; the app bundle format alone is
+not sufficient. Packaging grants no credential authority by itself.
 
-An unsigned tool's changed SHA-256 requires explicit Approval to enroll the new
-hash. Automated discovery may suggest candidates; it cannot silently extend trust.
-Enrollment records the filepath and hash together: updating one installation
-preserves separately enrolled versions at other paths.
-
-SHA-based enrollment is limited to single-binary products. Multi-file products
-such as AWS CLI are ineligible; hashing an entry point does not identify their
-other executable contents. This limitation does not provide runtime hardening.
+Direct secret injection is less central to this release, not yet removed.
 
 ## Still open
 
-Possibly use existing maintenance automations to discover release hashes for
-important tools, including Homebrew-installed tools such as herdr. Discovery and
-permission to trust a new hash are separate decisions. Automation changes remain
-open; new-hash enrollment requires explicit Approval.
+Identify and verify the intended pi bundle. Design and validate herdr's app
+packaging, CLI entry point, and detached-process behavior.
 
 Possibly remove History. Removing the History UI and removing the current
 record-before-release invariant are separate choices, both still open.

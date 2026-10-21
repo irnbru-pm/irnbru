@@ -2,8 +2,8 @@
 
 Status: launch scope superseded by ADR 0009. Credential-use and integrity goals
 remain relevant, but protected npm caches and installation-script confinement
-are deferred to v6. Hash-based enrollment is a deliberate new direction requiring
-canonical eligibility-model changes before implementation.
+are deferred to v6. Supported harnesses will use maintained packages or suitable
+existing signed distributions; SHA-based enrollment has been dropped.
 See [the current launch scope](0009-av5-launch-scope.md).
 
 The goal is to bring app-style identity and permissions to the command line:
