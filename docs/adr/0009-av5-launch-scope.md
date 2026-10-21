@@ -32,6 +32,13 @@ claim that a hash match provides the same protections as Hardened Runtime, or
 that every process can necessarily read every secret. Direct secret injection is
 less central to the product; its removal has not been decided.
 
+Limit SHA-based enrollment to single-binary products whose executable payload is
+contained in that file. Multi-file products such as AWS CLI are ineligible: hashing
+their entry point cannot identify the rest of the product. Do not expand this
+mechanism into directory hashing or bundle generation for av5. This restriction
+does not imply that a single binary cannot load other code or that its runtime
+is hardened. How eligibility is established remains to be designed.
+
 This changes the eligibility model currently defined for Verified Launchers in
 the shared domain language. Before implementation, revise that canonical model
 and the corresponding architecture to distinguish hash evidence from signed,
@@ -43,8 +50,13 @@ need design and validation.
 When an unsigned tool updates and its SHA-256 changes, enrolling the new hash
 requires explicit user Approval. A new hash cannot inherit the old enrollment
 merely through a matching tool name, path, or discovered release. Automation may
-discover candidate hashes but must not silently extend trust. The enrollment UI
-and treatment of previously enrolled hashes remain to be designed.
+discover candidate hashes but must not silently extend trust.
+
+Record the installation filepath alongside its approved SHA-256. Approving a
+replacement hash updates that installation's enrollment, preserving separately
+enrolled versions at other paths. The path scopes enrollment; it does not replace
+content verification. Path resolution, including symlinks and versioned package
+manager paths, and the enrollment UI remain to be designed.
 
 Provide reviewed defaults for common tools. Detached-process access becomes a
 per-Launcher setting, with it enabled by default for herdr. This preference does

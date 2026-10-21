@@ -34,6 +34,12 @@ not yet removed.
 
 An unsigned tool's changed SHA-256 requires explicit Approval to enroll the new
 hash. Automated discovery may suggest candidates; it cannot silently extend trust.
+Enrollment records the filepath and hash together: updating one installation
+preserves separately enrolled versions at other paths.
+
+SHA-based enrollment is limited to single-binary products. Multi-file products
+such as AWS CLI are ineligible; hashing an entry point does not identify their
+other executable contents. This limitation does not provide runtime hardening.
 
 ## Still open
 
