@@ -25,6 +25,8 @@ supersedes the earlier Node/npm-first plan.
   communication. The helper owns all approval windows and continues working
   when the management window closes.
   Command-Q quits only the main app; “Quit Automic Vault” in the menu bar stops both.
+  The helper starts at login without opening the main window, with a setting to
+  disable automatic startup.
 - Support approvals from other Macs through the relay, with enforcement remaining
   on the Mac originating the operation.
 - Package supported harnesses ourselves when no suitable signed distribution

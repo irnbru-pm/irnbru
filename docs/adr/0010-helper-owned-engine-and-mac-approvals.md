@@ -17,12 +17,15 @@ bar's “Quit Automic Vault” action stops both processes. Explicitly stopping 
 helper must not turn an unresolved request into permission or permit an ungated
 fallback while the engine is unavailable.
 
+Start the menu bar helper automatically at login without opening the main window.
+Provide a setting to disable automatic login startup. Disabling that setting
+does not prevent the user from starting Automic Vault manually.
+
 The process split must preserve the Local Execution Boundary. Engine operations
 must not depend on keeping the management window open. Cross-process requests
 need authenticated peers, bounded operations, and validation at the helper;
 being a UI client does not confer unrestricted authority. The transport, precise
-service interfaces, and remaining lifecycle details (login startup and crash
-recovery) remain to be designed. A menu bar helper is not
+service interfaces, and crash recovery remain to be designed. A menu bar helper is not
 implicitly a root process; any privileged
 installation component remains separately scoped.
 
