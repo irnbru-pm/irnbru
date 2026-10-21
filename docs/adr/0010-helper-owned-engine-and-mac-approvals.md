@@ -117,3 +117,23 @@ Each decision changes state on the originating Mac. Showing a Blessing request
 elsewhere does not sync that Blessing or grant authority on every device. Preserve
 the applicable authentication rules for each approval device. Detailed review
 layout and the inventory of remaining approval workflows require design.
+
+Preserve the existing “Allow for 10 minutes” Temporary Access Grant and “Deny for
+2 minutes” Temporary Launcher Denial controls, including their current eligibility,
+scoping, expiry, and enforcement rules. These remain temporary decisions; the new
+persistent-policy editor does not replace or broaden them.
+
+Add an action to the approval dropdown that opens the current gate's settings
+as a subordinate modal attached to the approval window. Initialize it for the
+request's exact Verified Launcher and current Access Level, and expose the
+applicable gate settings there. The user can configure a durable Launcher-specific
+rule to remain in effect after this approval. This edits that Launcher's rule at
+that gate, not the gate's Default Policy or another Launcher's permissions.
+Make the persistent effect clear and keep it distinct from the timed controls.
+
+Bind any submitted policy change to the originating Mac, exact gate, verified
+Launcher identity, and settings reviewed by the user. Remote presentation does
+not turn the change into cross-machine policy sync. Preserve the authentication
+requirements for authority changes. The interaction between confirming the
+sub-modal and approving the pending operation remains to be settled. A separate
+agent API for proposing arbitrary durable policy changes has not been agreed.

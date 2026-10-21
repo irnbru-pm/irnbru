@@ -15,7 +15,10 @@ supersedes the earlier Node/npm-first plan.
 - Rewrite the core engine so it is fast, lean, and well written, with explicit
   security boundaries and focused validation.
 - Improve approval windows with useful request information and logos for major
-  vendors. Logos help recognition; verification establishes identity.
+  vendors. Logos help recognition; verification establishes identity. Preserve
+  “Allow for 10 minutes” and “Deny for 2 minutes.” Add an approval-dropdown action
+  opening gate settings in a subordinate modal for the current Verified Launcher
+  and Access Level, allowing a persistent rule to be configured during approval.
 - Supply vendor-code-signed binaries through a very limited catalog, preserving
   their signatures. Supply Automic Vault-signed Isotopes where suitable
   vendor-signed tools are unavailable. Keep upstream patches minimal.
