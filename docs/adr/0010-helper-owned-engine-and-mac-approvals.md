@@ -106,7 +106,14 @@ the script or requested authority cannot inherit the earlier Approval. Receiving
 clients must present the information necessary for the decision; unsupported
 request types cannot be reduced to an unexplained generic allow action.
 
+Reblessing reviews lead with a diff against the previously blessed script and
+highlight changes to requested capabilities. Make the full proposed script
+available in the same review on Macs and phones. The diff must compare the
+previously blessed contents with the exact proposed contents bound to the request,
+not with a mutable file read later. First-time Blessing reviews have no previous
+Blessing to compare and present the proposed script and requested capabilities.
+
 Each decision changes state on the originating Mac. Showing a Blessing request
 elsewhere does not sync that Blessing or grant authority on every device. Preserve
-the applicable authentication rules for each approval device. The exact review
-presentation and inventory of remaining approval workflows require design.
+the applicable authentication rules for each approval device. Detailed review
+layout and the inventory of remaining approval workflows require design.
