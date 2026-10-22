@@ -51,6 +51,8 @@ not sufficient. Packaging grants no credential authority by itself.
 Direct secret injection is less central to this release, not yet removed.
 
 The launch catalog is herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`).
+Preserve current AV credential handling and authorization behavior for `gh` and
+`aws`, adapting them to managed installation and the new engine.
 Herdr is the first complete implementation slice: installation, launcher
 recognition, approvals, and detached processes. See
 [the process and remote-approval decision](docs/adr/0010-helper-owned-engine-and-mac-approvals.md).

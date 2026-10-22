@@ -10,6 +10,13 @@ The launch catalog consists of herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`)
 two harnesses and two credential-bearing tools. Herdr remains the first complete
 implementation slice. Expand the catalog only when a concrete need warrants it.
 
+Preserve the current Automic Vault credential handling and authorization behavior
+of `gh` and `aws` for launch. Adapt those integrations to av5-managed installation
+and the rewritten engine without simultaneously redesigning their policies or
+command behavior. Validate behavioral parity against the existing integrations.
+Explicit cross-product decisions, including removal of persistent History and the
+new approval surfaces, still apply; parity does not restore removed features.
+
 Prune Varlock integration, Secret Proxies, and Homebrew hardening from av5.
 Varlock support belongs on Varlock's side. Recognizing an executable installed
 through Homebrew is distinct from hardening Homebrew or controlling its installs.
