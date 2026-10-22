@@ -6,6 +6,10 @@ catalog of signed tools. This supersedes the Node/npm-first launch plan and the
 broader ecosystem package-manager brief. npm installation protections move to
 v6; the earlier designs are retained as deferred proposals, not launch criteria.
 
+The launch catalog consists of herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`):
+two harnesses and two credential-bearing tools. Herdr remains the first complete
+implementation slice. Expand the catalog only when a concrete need warrants it.
+
 Prune Varlock integration, Secret Proxies, and Homebrew hardening from av5.
 Varlock support belongs on Varlock's side. Recognizing an executable installed
 through Homebrew is distinct from hardening Homebrew or controlling its installs.

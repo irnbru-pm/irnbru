@@ -50,6 +50,7 @@ not sufficient. Packaging grants no credential authority by itself.
 
 Direct secret injection is less central to this release, not yet removed.
 
+The launch catalog is herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`).
 Herdr is the first complete implementation slice: installation, launcher
 recognition, approvals, and detached processes. See
 [the process and remote-approval decision](docs/adr/0010-helper-owned-engine-and-mac-approvals.md).
@@ -59,7 +60,7 @@ recognition, approvals, and detached processes. See
 Identify and verify the intended pi bundle. Design and validate herdr's app
 packaging, CLI entry point, and detached-process behavior.
 
-The rest of the catalog, helper communication interfaces, and remote Mac
+Helper communication interfaces and remote Mac
 revocation remain to be settled. Mac enrollment uses the existing
 iCloud Keychain account key with an explicit opt-in on each Mac, authenticated
 with biometrics or the Mac account password when biometrics are unavailable.
