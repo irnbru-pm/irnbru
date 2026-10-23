@@ -22,7 +22,8 @@ supersedes the earlier Node/npm-first plan.
 - Supply vendor-code-signed binaries through a very limited catalog, preserving
   their signatures. Supply Automic Vault-signed Isotopes where suitable
   vendor-signed tools are unavailable. Keep upstream patches minimal.
-- Organize the UI around tools rather than scattering related controls.
+- Use one Tools view for installed and available catalog tools, with installed
+  tools first. Do not separate installation into another catalog view.
 - Remove persistent Authorization History and its UI/CLI surfaces, including the
   requirement to record before releasing a Secret. Keep authorization checks and
   enforcement state. See [ADR 0011](docs/adr/0011-remove-persistent-authorization-history.md).

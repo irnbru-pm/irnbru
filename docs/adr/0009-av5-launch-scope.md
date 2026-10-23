@@ -22,7 +22,9 @@ Varlock support belongs on Varlock's side. Recognizing an executable installed
 through Homebrew is distinct from hardening Homebrew or controlling its installs.
 
 Rewrite the core engine with explicit security boundaries and focused validation.
-Make tools the organizing unit of the UI. Herdr is the first complete implementation
+Make tools the organizing unit of the UI. Use one Tools view containing installed
+tools first and available catalog tools alongside them, rather than a separate
+catalog view for installation. Herdr is the first complete implementation
 slice. Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under
 [ADR 0010](0010-helper-owned-engine-and-mac-approvals.md). Improve approval windows with more
