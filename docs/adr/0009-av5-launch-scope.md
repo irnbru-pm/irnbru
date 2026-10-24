@@ -28,6 +28,12 @@ catalog view for installation. Selecting a tool opens one detail page bringing
 together its installation status, credentials, and permissions. Show only the
 sections relevant to that tool; grouping controls does not merge their authority
 boundaries or disclose Secret values merely by opening the page.
+
+A harness detail page shows its permissions across supported tools, such as
+herdr's GitHub and AWS access. Edits from a harness page and the corresponding
+tool page update the same underlying gate policy for that Verified Launcher.
+These are two views of one policy, not separate permissions or copies of rules.
+
 Herdr is the first complete implementation
 slice. Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under
