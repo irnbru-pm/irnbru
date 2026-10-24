@@ -24,6 +24,8 @@ supersedes the earlier Node/npm-first plan.
   vendor-signed tools are unavailable. Keep upstream patches minimal.
 - Use one Tools view for installed and available catalog tools, with installed
   tools first. Do not separate installation into another catalog view.
+  Selecting a tool opens one detail page for its installation status, credentials,
+  and permissions, showing only sections relevant to that tool.
 - Remove persistent Authorization History and its UI/CLI surfaces, including the
   requirement to record before releasing a Secret. Keep authorization checks and
   enforcement state. See [ADR 0011](docs/adr/0011-remove-persistent-authorization-history.md).
