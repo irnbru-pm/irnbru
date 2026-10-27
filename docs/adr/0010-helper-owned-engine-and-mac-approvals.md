@@ -6,6 +6,12 @@ app obtains its information from the helper through cross-process communication
 and presents the tool-centric management UI. Do not duplicate the engine or keep
 an independently authoritative copy of policy in the main app.
 
+Do not use SwiftUI for av5's Mac UI, including the management window and
+helper-owned approval windows. This is a product constraint motivated by Max's
+experience with its performance. The replacement framework remains to be chosen;
+the choice must preserve the helper's ownership of the authoritative model and
+approval handling. This decision does not mandate rewriting the iPhone UI.
+
 The outer app bundle is the main application and hosts the management window.
 It launches the menu bar helper. The management window is a view onto the
 helper's model, not the owner of that model. The helper owns and presents all

@@ -34,6 +34,11 @@ herdr's GitHub and AWS access. Edits from a harness page and the corresponding
 tool page update the same underlying gate policy for that Verified Launcher.
 These are two views of one policy, not separate permissions or copies of rules.
 
+Both pages distinguish inherited Default Policy from explicit Launcher-specific
+overrides. Show the applicable inherited value, for example “Uses default: Read
+Only,” and provide an explicit action to customize it. Displaying an inherited
+value must not materialize an override or stop future default changes applying.
+
 Herdr is the first complete implementation
 slice. Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under

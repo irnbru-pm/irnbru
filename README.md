@@ -14,6 +14,7 @@ supersedes the earlier Node/npm-first plan.
   support belongs on Varlock's side.
 - Rewrite the core engine so it is fast, lean, and well written, with explicit
   security boundaries and focused validation.
+- Do not use SwiftUI for the Mac UI. Choose the replacement UI framework separately.
 - Improve approval windows with useful request information and logos for major
   vendors. Logos help recognition; verification establishes identity. Preserve
   “Allow for 10 minutes” and “Deny for 2 minutes.” Add an approval-dropdown action
@@ -28,6 +29,7 @@ supersedes the earlier Node/npm-first plan.
   and permissions, showing only sections relevant to that tool.
   Harness pages show access across tools; edits there and on tool pages update
   the same underlying gate rules.
+  Distinguish inherited gate defaults from explicit Launcher-specific overrides.
 - Remove persistent Authorization History and its UI/CLI surfaces, including the
   requirement to record before releasing a Secret. Keep authorization checks and
   enforcement state. See [ADR 0011](docs/adr/0011-remove-persistent-authorization-history.md).
