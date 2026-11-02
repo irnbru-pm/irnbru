@@ -19,6 +19,15 @@ are deferred beyond the MVP, superseding herdr as the first complete implementat
 slice. Reselect that slice from the remaining catalog. Expand the catalog only
 when a concrete need warrants it.
 
+The initial implementation also includes the SSH Agent Gate and GPG Signing
+Gate. Preserve their existing credential handling, signing behavior, and
+authorization semantics while adapting them to the helper-owned engine and new
+approval UI. These built-in integrations do not imply adding general SSH or GPG
+package management to the catalog. Cross-product scope changes still apply.
+
+Managed catalog installations use root-owned, versioned prefixes under `/opt/av`
+and a narrowly scoped privileged installer, as specified in ADR 0012.
+
 Preserve the current Automic Vault credential handling and authorization behavior
 of `gh` and `aws` for launch. Adapt those integrations to av5-managed installation
 and the rewritten engine without simultaneously redesigning their policies or

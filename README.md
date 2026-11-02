@@ -63,6 +63,8 @@ not sufficient. Packaging grants no credential authority by itself.
 Direct secret injection is less central to this release, not yet removed.
 
 The MVP catalog is GitHub CLI (`gh`) and AWS CLI (`aws`).
+The initial implementation also includes the SSH Agent Gate and GPG Signing Gate,
+preserving their current behavior.
 Preserve current AV credential handling and authorization behavior for `gh` and
 `aws`, adapting them to managed installation and the new engine.
 The first complete implementation slice must be reselected following the removal
@@ -71,8 +73,9 @@ of herdr and pi from the MVP. See
 
 ## Still open
 
-Helper communication interfaces and remote Mac
-revocation remain to be settled. Mac enrollment uses the existing
+Helper communication interfaces remain to be settled. Remote approval recovery
+uses account-wide key rotation and re-enrollment; individual-device revocation
+is deferred. Mac enrollment uses the existing
 iCloud Keychain account key with an explicit opt-in on each Mac, authenticated
 with biometrics or the Mac account password when biometrics are unavailable.
 Approval windows retain a per-Mac setting to require Touch ID where available,

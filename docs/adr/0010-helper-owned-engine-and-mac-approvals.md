@@ -157,7 +157,12 @@ The password fallback specified above is for enrollment, not a new requirement
 for every approval. Preserve existing approval behavior when Touch ID is not
 required, and do not silently bypass an enabled biometric requirement on failure.
 
-Revocation remains open. Reconcile
+Preserve account-wide emergency recovery: require system authentication, cancel
+pending requests, rotate the approval root key, invalidate previous registrations,
+and require remaining devices to enroll again. Defer individual-device revocation.
+Key rotation alone cannot exclude a compromised device that retains access to
+the shared iCloud Keychain; recovery must also address that account access.
+Reconcile
 the canonical architecture and domain language before implementing Mac
 participation. Sharing this approval key does not imply policy or developer
 Secret sync.
@@ -167,6 +172,9 @@ implementation slice from the remaining gh/aws catalog and deliver it through
 the helper-owned engine and main-app UI. Remote Mac approval support remains
 launch scope; its delivery order remains to be planned. npm installation
 protections remain deferred to v6.
+
+The initial implementation also includes the existing SSH Agent Gate and GPG
+Signing Gate through the helper-owned engine and new approval surfaces.
 
 Remote handling includes Blessing and reblessing requests and other supported
 approval workflows, not only permission for an immediate Secret Use. Agents may
