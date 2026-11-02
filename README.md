@@ -83,8 +83,9 @@ Remote requests appear on every other enrolled Mac; the first valid response
 accepted by the originating Mac resolves the request and dismisses the others.
 
 Managed Isotope automatic updates are a separate opt-in for minor and patch
-releases. Major upgrades require explicit approval. Enabling requires biometric authentication;
-disabling does not. The fallback when biometrics are unavailable remains open.
+releases. Major upgrades require explicit approval. Enabling requires biometrics,
+with the Mac account password as fallback when biometrics are unavailable.
+Disabling requires neither.
 
 ## Deferred
 

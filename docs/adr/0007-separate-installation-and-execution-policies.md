@@ -46,10 +46,12 @@ to be designed; the opt-in is not general installation write authority.
 
 Enabling automatic updates authorizes future minor and patch updates without
 per-update approval prompts. Major upstream upgrades require explicit approval
-and must not install automatically under this opt-in. Require biometric authentication
-to enable this setting; disabling it requires no biometric authentication.
-Canceled or failed authentication must leave automatic updates disabled. The
-fallback for Macs without available biometrics remains to be decided. This
+and must not install automatically under this opt-in. Require biometric
+authentication to enable this setting, with the Mac account password as fallback
+when biometrics are unavailable. Use system authentication rather than collecting
+or storing the password in Automic Vault, matching Mac enrollment. Disabling the
+setting requires neither biometrics nor the password. Canceled or failed
+authentication must leave automatic updates disabled. This
 setting's authentication requirement is separate from the configurable Touch ID
 preference for ordinary approval windows.
 
