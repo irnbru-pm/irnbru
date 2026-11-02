@@ -40,8 +40,13 @@ actionable on either surface. Full details and any settings editor operate on
 the same request and helper-owned policy; opening the app does not grant access.
 Existing timed controls, authentication rules, and request binding still apply.
 The gate-settings sub-modal described below belongs to the full approval detail
-view in the main app. The actions exposed directly on compact notifications
-remain to be decided.
+view in the main app.
+
+Compact notifications offer Allow and Deny directly, showing the Verified
+Launcher, requested access, and originating Mac. Keep the full-details action
+available alongside them. These actions decide the same bound request as the
+full detail view and preserve the presenting Mac's authentication requirements;
+using the compact surface does not bypass Touch ID when required.
 
 Quitting the main app with Command-Q also leaves the helper running. The menu
 bar's “Quit Automic Vault” action stops both processes. Explicitly stopping the
