@@ -61,6 +61,10 @@ an explicit on/off override. Changing the default affects inheriting tools;
 explicit overrides remain in effect. Show whether each tool inherits or overrides
 the default, consistently with the tool-centric UI.
 
+Newly installed tools inherit the current automatic-update default. Show that
+effective setting during installation. Do not create a per-tool override merely
+by installing a tool, so subsequent default changes continue to apply.
+
 Enabling the default requires the authentication above, as does a per-tool change
 that enables automatic updates. Returning a tool to inheritance requires that
 authentication if doing so enables updates. Disabling needs no authentication.
