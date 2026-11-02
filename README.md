@@ -88,6 +88,7 @@ with the Mac account password as fallback when biometrics are unavailable.
 Disabling requires neither.
 Settings provides an on/off default, with per-tool overrides. Tools without an
 override follow that default, which starts off.
+Both automatic and manual updates refuse to replace a tool while it is running.
 
 ## Deferred
 

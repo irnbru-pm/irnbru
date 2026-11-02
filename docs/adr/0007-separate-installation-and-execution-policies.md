@@ -70,6 +70,13 @@ that enables automatic updates. Returning a tool to inheritance requires that
 authentication if doing so enables updates. Disabling needs no authentication.
 Neither the default nor an override authorizes automatic major upgrades.
 
+Refuse to update a tool while it is running, for both automatic and manual
+updates. Leave the installed version intact and explain that the tool must stop
+before updating. Do not terminate running processes to perform an update.
+Implementation must define reliable detection of use of the managed installation
+and prevent a launch racing the update's final check and replacement. Retry
+behavior for automatic updates deferred by a running tool remains undecided.
+
 Supported Secret Use follows its own gate's policy and complete Authorization
 Request, using the shared
 [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md)
