@@ -40,6 +40,10 @@ pending requests. Overflow requests remain individually reviewable and retain
 their original validity and authorization requirements; hiding them from the
 stack neither drops nor approves them. Choose the visible limit during UI design.
 
+Append new requests at the bottom of the visible stack while space remains;
+otherwise add them to overflow. Arrivals must not move or reorder existing cards,
+so a new request cannot shift an action the user is about to click.
+
 Defer dismiss-without-denying behavior. Do not add a separate dismissal or snooze
 control to the initial approval redesign.
 
