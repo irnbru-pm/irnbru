@@ -66,6 +66,12 @@ must provide the full review before allowing; the originating Mac accepts the
 first valid response and resolves the request across devices. This distributes
 the review request, not the resulting Blessing or policy to other machines.
 
+Opening a review on one device does not claim or reserve the request. It remains
+available for review and decision on the other participating devices until the
+originating Mac accepts a valid decision or the request expires or is canceled.
+Concurrent reviews do not change the first-valid-response rule; a review left
+open elsewhere cannot submit an effective decision after resolution.
+
 Quitting the main app with Command-Q also leaves the helper running. The menu
 bar's “Quit Automic Vault” action stops both processes. Explicitly stopping the
 helper must not turn an unresolved request into permission or permit an ungated
