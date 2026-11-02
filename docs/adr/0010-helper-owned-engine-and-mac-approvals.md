@@ -34,6 +34,12 @@ Whether these use custom AppKit panels or system notifications remains an
 implementation decision; do not assume system notification behavior satisfies
 the required persistence and stacking.
 
+Cap the visible notification stack so a burst of approvals cannot cover the
+screen. Show an “N more requests” overflow control that opens the main app's
+pending requests. Overflow requests remain individually reviewable and retain
+their original validity and authorization requirements; hiding them from the
+stack neither drops nor approves them. Choose the visible limit during UI design.
+
 Persistence describes presentation while a request remains pending, not an
 extension of its validity. Resolved, expired, or canceled requests cannot remain
 actionable on either surface. Full details and any settings editor operate on
