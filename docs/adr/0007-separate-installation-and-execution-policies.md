@@ -56,9 +56,11 @@ setting's authentication requirement is separate from the configurable Touch ID
 preference for ordinary approval windows.
 
 Checking for available updates requires no approval. Show available major
-upgrades on the tool's detail page and wait for the user to choose Update before
-starting the upgrade approval flow. Discovering a major upgrade must not open
-an unsolicited approval window.
+upgrades on the tool's detail page with the destination version clearly shown.
+Choosing Update is the explicit approval to install that displayed version;
+do not present a second confirmation. Bind the action to the displayed version
+and verified update inputs, rather than silently substituting a newer release.
+Discovering a major upgrade must not open an unsolicited approval window.
 
 Settings exposes an on/off default for automatic updates, initially off because
 automatic updates are opt-in. Each managed tool can inherit that default or have
