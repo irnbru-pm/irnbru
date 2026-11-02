@@ -74,8 +74,11 @@ Refuse to update a tool while it is running, for both automatic and manual
 updates. Leave the installed version intact and explain that the tool must stop
 before updating. Do not terminate running processes to perform an update.
 Implementation must define reliable detection of use of the managed installation
-and prevent a launch racing the update's final check and replacement. Retry
-behavior for automatic updates deferred by a running tool remains undecided.
+and prevent a launch racing the update's final check and replacement.
+Automatic updates deferred because the tool is running quietly retry after it
+stops. Recheck the current automatic-update policy and whether the tool is running
+before applying the update; a deferred attempt does not retain permission after
+automatic updates are disabled. Major upgrades still require explicit approval.
 
 Supported Secret Use follows its own gate's policy and complete Authorization
 Request, using the shared
