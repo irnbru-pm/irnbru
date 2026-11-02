@@ -28,7 +28,7 @@ window does not stop the helper, its engine, or its approval handling.
 
 Replace intrusive approval windows with small, persistent notifications at the
 top right of the screen, stacking as requests arrive without taking keyboard
-focus. Provide an explicit action to open the main app at that request's full
+focus. Notifications are silent. Provide an explicit action to open the main app at that request's full
 details. The motivation is to reduce interruption even for infrequent approvals.
 Whether these use custom AppKit panels or system notifications remains an
 implementation decision; do not assume system notification behavior satisfies
@@ -162,11 +162,11 @@ the canonical architecture and domain language before implementing Mac
 participation. Sharing this approval key does not imply policy or developer
 Secret sync.
 
-Herdr is the first complete implementation slice: managed app packaging and
-installation, live Launcher recognition, approval flow, and detached-process
-behavior. Deliver this through the helper-owned engine and main-app UI. Remote
-Mac approval support is also launch scope; its delivery order within that slice
-remains to be planned. npm installation protections remain deferred to v6.
+Herdr and pi are deferred beyond the MVP under ADR 0009. Select the first complete
+implementation slice from the remaining gh/aws catalog and deliver it through
+the helper-owned engine and main-app UI. Remote Mac approval support remains
+launch scope; its delivery order remains to be planned. npm installation
+protections remain deferred to v6.
 
 Remote handling includes Blessing and reblessing requests and other supported
 approval workflows, not only permission for an immediate Secret Use. Agents may

@@ -14,9 +14,10 @@ availability handling. This decision does not set an end date for 4.x support.
 Require Apple Silicon for av5. Ship the app and helper for arm64; Intel builds
 are outside the av5 support scope.
 
-The launch catalog consists of herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`):
-two harnesses and two credential-bearing tools. Herdr remains the first complete
-implementation slice. Expand the catalog only when a concrete need warrants it.
+The MVP catalog consists of GitHub CLI (`gh`) and AWS CLI (`aws`). Herdr and pi
+are deferred beyond the MVP, superseding herdr as the first complete implementation
+slice. Reselect that slice from the remaining catalog. Expand the catalog only
+when a concrete need warrants it.
 
 Preserve the current Automic Vault credential handling and authorization behavior
 of `gh` and `aws` for launch. Adapt those integrations to av5-managed installation
@@ -44,7 +45,7 @@ tool must still meet the existing identity and policy requirements.
 Refuse to uninstall while the tool is running; do not terminate it to uninstall.
 
 A harness detail page shows its permissions across supported tools, such as
-herdr's GitHub and AWS access. Edits from a harness page and the corresponding
+a Verified Launcher's GitHub and AWS access. Edits from a harness page and the corresponding
 tool page update the same underlying gate policy for that Verified Launcher.
 These are two views of one policy, not separate permissions or copies of rules.
 
@@ -53,8 +54,7 @@ overrides. Show the applicable inherited value, for example “Uses default: Rea
 Only,” and provide an explicit action to customize it. Displaying an inherited
 value must not materialize an override or stop future default changes applying.
 
-Herdr is the first complete implementation
-slice. Ship separate main-app and menu-bar-helper processes, with the helper
+Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under
 [ADR 0010](0010-helper-owned-engine-and-mac-approvals.md). Improve approval windows with more
 useful information and recognizable logos for major vendors. Logos are visual
@@ -70,9 +70,9 @@ they do not expand that catalog into a general ecosystem package manager.
 
 Package supported harnesses rather than enrolling unsigned executables by SHA.
 Prefer an existing suitably packaged, signed distribution; where none exists,
-maintain an Automic Vault package. Package herdr as a macOS app bundle. Use the
-existing pi app bundle once its distributor, artifact, signing identity, and
-runtime protections have been verified; those details have not yet been identified.
+maintain an Automic Vault package. This packaging work is deferred beyond the
+MVP for herdr and pi. The earlier proposal to package herdr as an app and verify
+an existing pi bundle remains future work, not a launch requirement.
 Keep normal command-line invocation usable as part of each package's integration.
 
 This replaces the previous SHA-enrollment proposal entirely, including per-path
@@ -92,7 +92,8 @@ is planned. Direct secret injection is less central to the product; its removal
 has not been decided.
 
 Provide reviewed defaults for common tools. Detached-process access becomes a
-per-Launcher setting, with it enabled by default for herdr. This preference does
+per-Launcher setting. The proposed herdr default is deferred with its packaging.
+This preference does
 not itself establish identity, grant credentials, or justify accepting arbitrary
 detached descendants. Validate retained provenance for each supported packaged
 harness; the setting must not bypass live identity checks.

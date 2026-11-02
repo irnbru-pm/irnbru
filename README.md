@@ -21,7 +21,7 @@ supersedes the earlier Node/npm-first plan.
   SwiftUI. Use the relevant Axiom skills during implementation.
 - Present approvals as small, persistent notifications stacked at the top right,
   with an action to open full details in the main app. Avoid taking focus when
-  requests arrive. Include useful request information and logos for major
+  requests arrive, and play no notification sounds. Include useful request information and logos for major
   vendors. Logos help recognition; verification establishes identity. Preserve
   “Allow for 10 minutes” and “Deny for 2 minutes.” Add an approval-dropdown action
   opening gate settings in a subordinate modal for the current Verified Launcher
@@ -51,11 +51,9 @@ supersedes the earlier Node/npm-first plan.
   on the Mac originating the operation. Include Blessing, reblessing, and other
   supported approval workflows on enrolled Macs and phones, so agent requests
   can be handled from any of those devices.
-- Package supported harnesses ourselves when no suitable signed distribution
-  exists. Package herdr as an app; use the existing pi app bundle after verifying
-  its source and security properties. Deprecate generic Launcher Bundle enrollment.
+- Defer herdr and pi packaging beyond the MVP. Deprecate generic Launcher Bundle enrollment.
 - Provide sensible defaults for common tools. Make detached-process access a
-  per-Launcher setting, enabled by default for herdr.
+  per-Launcher setting.
 
 SHA-based enrollment is dropped. Harness support comes through maintained packages
 and suitable existing signed distributions. Each package must satisfy live
@@ -64,17 +62,14 @@ not sufficient. Packaging grants no credential authority by itself.
 
 Direct secret injection is less central to this release, not yet removed.
 
-The launch catalog is herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`).
+The MVP catalog is GitHub CLI (`gh`) and AWS CLI (`aws`).
 Preserve current AV credential handling and authorization behavior for `gh` and
 `aws`, adapting them to managed installation and the new engine.
-Herdr is the first complete implementation slice: installation, launcher
-recognition, approvals, and detached processes. See
+The first complete implementation slice must be reselected following the removal
+of herdr and pi from the MVP. See
 [the process and remote-approval decision](docs/adr/0010-helper-owned-engine-and-mac-approvals.md).
 
 ## Still open
-
-Identify and verify the intended pi bundle. Design and validate herdr's app
-packaging, CLI entry point, and detached-process behavior.
 
 Helper communication interfaces and remote Mac
 revocation remain to be settled. Mac enrollment uses the existing
