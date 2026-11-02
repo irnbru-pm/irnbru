@@ -6,11 +6,17 @@ app obtains its information from the helper through cross-process communication
 and presents the tool-centric management UI. Do not duplicate the engine or keep
 an independently authoritative copy of policy in the main app.
 
-Do not use SwiftUI for av5's Mac UI, including the management window and
-helper-owned approval windows. This is a product constraint motivated by Max's
-experience with its performance. The replacement framework remains to be chosen;
-the choice must preserve the helper's ownership of the authoritative model and
-approval handling. This decision does not mandate rewriting the iPhone UI.
+Build av5's Mac UI directly with AppKit, including the management window and
+helper-owned approval windows, without SwiftUI. This is a product constraint
+motivated by Max's experience with SwiftUI performance. Preserve the helper's
+ownership of the authoritative model and approval handling. This decision does
+not mandate rewriting the iPhone UI.
+
+Use the relevant Axiom skills during implementation, starting with axiom-macos
+and following its applicable AppKit guidance. Apply the security, concurrency,
+accessibility, performance, and testing skills as their concerns arise. Validate
+the resulting behavior; framework choice and skill use alone do not establish
+correctness or performance.
 
 The outer app bundle is the main application and hosts the management window.
 It launches the menu bar helper. The management window is a view onto the

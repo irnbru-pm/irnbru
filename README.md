@@ -14,7 +14,8 @@ supersedes the earlier Node/npm-first plan.
   support belongs on Varlock's side.
 - Rewrite the core engine so it is fast, lean, and well written, with explicit
   security boundaries and focused validation.
-- Do not use SwiftUI for the Mac UI. Choose the replacement UI framework separately.
+- Build the Mac management and approval windows directly with AppKit, without
+  SwiftUI. Use the relevant Axiom skills during implementation.
 - Improve approval windows with useful request information and logos for major
   vendors. Logos help recognition; verification establishes identity. Preserve
   “Allow for 10 minutes” and “Deny for 2 minutes.” Add an approval-dropdown action
