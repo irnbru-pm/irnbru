@@ -67,8 +67,8 @@ The initial implementation also includes the SSH Agent Gate and GPG Signing Gate
 preserving their current behavior.
 Preserve current AV credential handling and authorization behavior for `gh` and
 `aws`, adapting them to managed installation and the new engine.
-The first complete implementation slice must be reselected following the removal
-of herdr and pi from the MVP. See
+GitHub CLI is the first complete implementation slice. Follow the
+[incremental implementation plan](docs/implementation-plan.md). See
 [the process and remote-approval decision](docs/adr/0010-helper-owned-engine-and-mac-approvals.md).
 
 ## Still open

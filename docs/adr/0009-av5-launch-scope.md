@@ -16,7 +16,7 @@ are outside the av5 support scope.
 
 The MVP catalog consists of GitHub CLI (`gh`) and AWS CLI (`aws`). Herdr and pi
 are deferred beyond the MVP, superseding herdr as the first complete implementation
-slice. Reselect that slice from the remaining catalog. Expand the catalog only
+slice. GitHub CLI is now the first complete implementation slice. Expand the catalog only
 when a concrete need warrants it.
 
 The initial implementation also includes the SSH Agent Gate and GPG Signing

@@ -167,8 +167,8 @@ the canonical architecture and domain language before implementing Mac
 participation. Sharing this approval key does not imply policy or developer
 Secret sync.
 
-Herdr and pi are deferred beyond the MVP under ADR 0009. Select the first complete
-implementation slice from the remaining gh/aws catalog and deliver it through
+Herdr and pi are deferred beyond the MVP under ADR 0009. Deliver GitHub CLI as
+the first complete implementation slice through
 the helper-owned engine and main-app UI. Remote Mac approval support remains
 launch scope; its delivery order remains to be planned. npm installation
 protections remain deferred to v6.
