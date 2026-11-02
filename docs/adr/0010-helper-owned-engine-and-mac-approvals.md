@@ -62,6 +62,12 @@ Use disclosure indicators beside the compact Allow and Deny actions to reveal
 available without opening the main app and preserve their existing eligibility,
 scope, expiry, and authentication rules.
 
+Include “Configure gate…” under Allow's disclosure indicator. It opens the main
+app directly to the gate-settings editor for that pending request's exact
+Verified Launcher and Access Level. Opening the editor does not approve the
+request; the existing “Save Settings and Approve” action and stale-request
+handling apply.
+
 Blessing and reblessing notifications instead offer Review and Deny. Approval
 requires opening the full review with the proposed script, requested capabilities,
 and, for reblessing, the diff. Do not offer a compact Allow action for these
