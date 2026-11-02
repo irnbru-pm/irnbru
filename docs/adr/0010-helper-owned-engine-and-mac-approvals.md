@@ -51,11 +51,20 @@ Existing timed controls, authentication rules, and request binding still apply.
 The gate-settings sub-modal described below belongs to the full approval detail
 view in the main app.
 
-Compact notifications offer Allow and Deny directly, showing the Verified
+Compact notifications for ordinary access requests offer Allow and Deny directly, showing the Verified
 Launcher, requested access, and originating Mac. Keep the full-details action
 available alongside them. These actions decide the same bound request as the
 full detail view and preserve the presenting Mac's authentication requirements;
 using the compact surface does not bypass Touch ID when required.
+
+Blessing and reblessing notifications instead offer Review and Deny. Approval
+requires opening the full review with the proposed script, requested capabilities,
+and, for reblessing, the diff. Do not offer a compact Allow action for these
+requests. Carry these requests through the relay to enrolled Macs and iPhone
+apps so the user can review and decide on any participating device. Each device
+must provide the full review before allowing; the originating Mac accepts the
+first valid response and resolves the request across devices. This distributes
+the review request, not the resulting Blessing or policy to other machines.
 
 Quitting the main app with Command-Q also leaves the helper running. The menu
 bar's “Quit Automic Vault” action stops both processes. Explicitly stopping the
