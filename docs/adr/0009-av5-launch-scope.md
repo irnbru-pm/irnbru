@@ -6,6 +6,11 @@ catalog of signed tools. This supersedes the Node/npm-first launch plan and the
 broader ecosystem package-manager brief. npm installation protections move to
 v6; the earlier designs are retained as deferred proposals, not launch criteria.
 
+Set av5's minimum deployment target to macOS 27. Continue supporting Automic
+Vault 4.x for users on earlier macOS versions. av5 does not need compatibility
+paths for pre-27 systems; APIs introduced after macOS 27 still require appropriate
+availability handling. This decision does not set an end date for 4.x support.
+
 The launch catalog consists of herdr, pi, GitHub CLI (`gh`), and AWS CLI (`aws`):
 two harnesses and two credential-bearing tools. Herdr remains the first complete
 implementation slice. Expand the catalog only when a concrete need warrants it.

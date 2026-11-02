@@ -5,6 +5,9 @@ Max's own workflow: a lean core, useful approvals, and a tool-centric experience
 A very limited package catalog supplies signed tools. npm installation
 protections are for v6.
 
+Requires macOS 27 or later. Automic Vault 4.x remains supported for users of
+earlier macOS versions.
+
 [ADR 0009](docs/adr/0009-av5-launch-scope.md) defines the current launch scope and
 supersedes the earlier Node/npm-first plan.
 
