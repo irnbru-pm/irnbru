@@ -37,6 +37,11 @@ together its installation status, credentials, and permissions. Show only the
 sections relevant to that tool; grouping controls does not merge their authority
 boundaries or disclose Secret values merely by opening the page.
 
+Uninstalling a managed tool preserves its stored credentials and permission
+settings for reinstallation. Deleting those is a separate explicit action.
+Retaining settings does not bypass live identity verification: a reinstalled
+tool must still meet the existing identity and policy requirements.
+
 A harness detail page shows its permissions across supported tools, such as
 herdr's GitHub and AWS access. Edits from a harness page and the corresponding
 tool page update the same underlying gate policy for that Verified Launcher.
