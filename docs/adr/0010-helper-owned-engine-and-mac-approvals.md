@@ -40,6 +40,9 @@ pending requests. Overflow requests remain individually reviewable and retain
 their original validity and authorization requirements; hiding them from the
 stack neither drops nor approves them. Choose the visible limit during UI design.
 
+Defer dismiss-without-denying behavior. Do not add a separate dismissal or snooze
+control to the initial approval redesign.
+
 Persistence describes presentation while a request remains pending, not an
 extension of its validity. Resolved, expired, or canceled requests cannot remain
 actionable on either surface. Full details and any settings editor operate on
