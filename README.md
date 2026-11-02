@@ -19,7 +19,9 @@ supersedes the earlier Node/npm-first plan.
   security boundaries and focused validation.
 - Build the Mac management and approval windows directly with AppKit, without
   SwiftUI. Use the relevant Axiom skills during implementation.
-- Improve approval windows with useful request information and logos for major
+- Present approvals as small, persistent notifications stacked at the top right,
+  with an action to open full details in the main app. Avoid taking focus when
+  requests arrive. Include useful request information and logos for major
   vendors. Logos help recognition; verification establishes identity. Preserve
   “Allow for 10 minutes” and “Deny for 2 minutes.” Add an approval-dropdown action
   opening gate settings in a subordinate modal for the current Verified Launcher
@@ -39,7 +41,8 @@ supersedes the earlier Node/npm-first plan.
   enforcement state. See [ADR 0011](docs/adr/0011-remove-persistent-authorization-history.md).
 - Ship a separate main app and menu bar helper. The helper owns most machinery;
   the outer main app launches it and displays its model through cross-process
-  communication. The helper owns all approval windows and continues working
+  communication. The helper owns pending approvals and their compact notifications,
+  while the main app presents full details. The helper continues working
   when the management window closes.
   Command-Q quits only the main app; “Quit Automic Vault” in the menu bar stops both.
   The helper starts at login without opening the main window, with a setting to

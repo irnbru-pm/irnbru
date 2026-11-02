@@ -7,7 +7,7 @@ and presents the tool-centric management UI. Do not duplicate the engine or keep
 an independently authoritative copy of policy in the main app.
 
 Build av5's Mac UI directly with AppKit, including the management window and
-helper-owned approval windows, without SwiftUI. This is a product constraint
+helper-owned approval notifications, without SwiftUI. This is a product constraint
 motivated by Max's experience with SwiftUI performance. Preserve the helper's
 ownership of the authoritative model and approval handling. This decision does
 not mandate rewriting the iPhone UI.
@@ -20,9 +20,28 @@ correctness or performance.
 
 The outer app bundle is the main application and hosts the management window.
 It launches the menu bar helper. The management window is a view onto the
-helper's model, not the owner of that model. The helper owns and presents all
-approval windows, including requests received from other Macs. Closing the main
+helper's model, not the owner of that model. The helper owns pending approvals
+and presents their compact notifications, including requests from other Macs.
+The main app presents full approval details using that same helper-owned model.
+Closing the main
 window does not stop the helper, its engine, or its approval handling.
+
+Replace intrusive approval windows with small, persistent notifications at the
+top right of the screen, stacking as requests arrive without taking keyboard
+focus. Provide an explicit action to open the main app at that request's full
+details. The motivation is to reduce interruption even for infrequent approvals.
+Whether these use custom AppKit panels or system notifications remains an
+implementation decision; do not assume system notification behavior satisfies
+the required persistence and stacking.
+
+Persistence describes presentation while a request remains pending, not an
+extension of its validity. Resolved, expired, or canceled requests cannot remain
+actionable on either surface. Full details and any settings editor operate on
+the same request and helper-owned policy; opening the app does not grant access.
+Existing timed controls, authentication rules, and request binding still apply.
+The gate-settings sub-modal described below belongs to the full approval detail
+view in the main app. The actions exposed directly on compact notifications
+remain to be decided.
 
 Quitting the main app with Command-Q also leaves the helper running. The menu
 bar's “Quit Automic Vault” action stops both processes. Explicitly stopping the
