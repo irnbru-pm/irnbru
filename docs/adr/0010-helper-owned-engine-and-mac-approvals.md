@@ -57,6 +57,11 @@ available alongside them. These actions decide the same bound request as the
 full detail view and preserve the presenting Mac's authentication requirements;
 using the compact surface does not bypass Touch ID when required.
 
+Use disclosure indicators beside the compact Allow and Deny actions to reveal
+“Allow for 10 minutes” and “Deny for 2 minutes,” respectively. These options are
+available without opening the main app and preserve their existing eligibility,
+scope, expiry, and authentication rules.
+
 Blessing and reblessing notifications instead offer Review and Deny. Approval
 requires opening the full review with the proposed script, requested capabilities,
 and, for reblessing, the diff. Do not offer a compact Allow action for these
