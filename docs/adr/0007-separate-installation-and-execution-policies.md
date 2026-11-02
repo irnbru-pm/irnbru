@@ -2,7 +2,7 @@
 
 Status: npm installation policy is a deferred v6 proposal under ADR 0009.
 Separation of installation and credential authority remains applicable, as does
-the separate opt-in for updates to managed Isotopes, including major versions.
+the separate opt-in for minor and patch updates to managed Isotopes.
 See [the current launch scope](0009-av5-launch-scope.md).
 
 Installation changes and supported Secret Use have separate Authorization Gates,
@@ -44,8 +44,9 @@ inputs, narrowly scoped publication, and preservation of the previous working
 installation on failure. The updater's identity and enforcement mechanism remain
 to be designed; the opt-in is not general installation write authority.
 
-Enabling automatic updates authorizes future updates, including major upstream
-versions, without per-update approval prompts. Require biometric authentication
+Enabling automatic updates authorizes future minor and patch updates without
+per-update approval prompts. Major upstream upgrades require explicit approval
+and must not install automatically under this opt-in. Require biometric authentication
 to enable this setting; disabling it requires no biometric authentication.
 Canceled or failed authentication must leave automatic updates disabled. The
 fallback for Macs without available biometrics remains to be decided. This
