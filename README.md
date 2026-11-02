@@ -86,6 +86,8 @@ Managed Isotope automatic updates are a separate opt-in for minor and patch
 releases. Major upgrades require explicit approval. Enabling requires biometrics,
 with the Mac account password as fallback when biometrics are unavailable.
 Disabling requires neither.
+Settings provides an on/off default, with per-tool overrides. Tools without an
+override follow that default, which starts off.
 
 ## Deferred
 

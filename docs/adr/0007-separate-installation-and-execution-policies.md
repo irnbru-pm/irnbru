@@ -55,6 +55,17 @@ authentication must leave automatic updates disabled. This
 setting's authentication requirement is separate from the configurable Touch ID
 preference for ordinary approval windows.
 
+Settings exposes an on/off default for automatic updates, initially off because
+automatic updates are opt-in. Each managed tool can inherit that default or have
+an explicit on/off override. Changing the default affects inheriting tools;
+explicit overrides remain in effect. Show whether each tool inherits or overrides
+the default, consistently with the tool-centric UI.
+
+Enabling the default requires the authentication above, as does a per-tool change
+that enables automatic updates. Returning a tool to inheritance requires that
+authentication if doing so enables updates. Disabling needs no authentication.
+Neither the default nor an override authorizes automatic major upgrades.
+
 Supported Secret Use follows its own gate's policy and complete Authorization
 Request, using the shared
 [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md)
