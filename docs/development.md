@@ -1,11 +1,11 @@
-# Stage 1 development
+# Development
 
 Requires Apple Silicon, macOS 27+, Xcode with the macOS 27 SDK, and the AV Developer
 ID signing identity. The app is AppKit-only; the Swift package has no dependencies.
 Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI work.
 
 ```sh
-./scripts/prepare-isotopes.sh
+./scripts/prepare-gh.sh
 swift test
 ./scripts/build-app.sh
 open 'build/Automic Vault 5.app'
@@ -20,8 +20,17 @@ the app role using that same private key, then removes it. Run it only with the
 stage-one helper running; it tests management connectivity, not secret access.
 
 The gh submodule remains pinned to its published AV revision, with a tracked AV5
-patch applied locally. See [Isotopes](../Isotopes/README.md). No Isotope is installed
-or placed on PATH during this stage.
+patch applied locally. See [Isotopes](../Isotopes/README.md). The build embeds the signed gh artifact and generates its exact catalog digest.
+Go 1.27+ is required. Tests require that artifact; run `prepare-gh.sh` first.
+The build itself does not install gh or alter PATH.
+
+Open the app and choose Enable Installer. macOS requires administrator approval
+for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
+GitHub CLI. The command is `/opt/av/av5/bin/gh`; invoke it explicitly. Removal and
+updates remain disabled. Credential operations are not implemented.
+See [stage-two validation](stage-2-validation.md) for outstanding privileged checks.
+Unregister the installer before moving or rebuilding its bundle once enabled;
+this development script refuses to replace a running installer.
 
 ## Lifecycle and isolation
 

@@ -1,6 +1,7 @@
 import AppKit
 import AV5Core
 import OSLog
+import ServiceManagement
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, AppEvents {
     private var window: NSWindow!
@@ -12,6 +13,11 @@ import OSLog
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
+    private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
+    private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
+    private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
+    private let installerButton = NSButton(title: "Enable Installer…", target: nil, action: nil)
+    private var packageBusy = false
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,14 +28,14 @@ import OSLog
         appItem.submenu = appMenu
         menu.addItem(appItem)
         NSApp.mainMenu = menu
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 340),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 570),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Automic Vault 5"
         window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let title = NSTextField(labelWithString: "Automic Vault 5")
         title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 1 · Separate engine and management app\nCredential operations are not implemented yet.")
+        let detail = NSTextField(wrappingLabelWithString: "Stage 2 · Managed GitHub CLI installation\nCredential operations are not implemented yet.")
         detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
@@ -37,7 +43,15 @@ import OSLog
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
         let note = NSTextField(wrappingLabelWithString: "Closing this window or pressing ⌘Q leaves the menu helper running. Use its menu to quit both.")
         note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, note])
+        installButton.target = self; installButton.action = #selector(installGH)
+        installButton.isEnabled = false
+        refreshPackageButton.target = self; refreshPackageButton.action = #selector(refreshGH)
+        installerButton.target = self; installerButton.action = #selector(enableInstaller)
+        let packageActions = NSStackView(views: [installButton, refreshPackageButton, installerButton])
+        packageActions.spacing = 10
+        let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nRemoval is disabled until running-tool enforcement is proven. Credential access arrives in stage 3.")
+        packageNote.textColor = .secondaryLabelColor
+        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
@@ -50,7 +64,7 @@ import OSLog
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 28),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
         ])
-        window.minSize = NSSize(width: 500, height: 360)
+        window.minSize = NSSize(width: 650, height: 570)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -136,14 +150,18 @@ import OSLog
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
+        if !packageBusy { refreshGH() }
     }
     private func disconnected(_ message: String) {
         deadline?.cancel()
         requestID = UUID()
+        packageBusy = false
         let previous = connection
         connection = nil
         previous?.invalidate()
         login.isEnabled = false
+        installButton.isEnabled = false
+        refreshPackageButton.isEnabled = false
         status.stringValue = "Engine unavailable\n\(message)\nNo credential operations can proceed."
     }
     @objc private func changeLogin() {
@@ -163,6 +181,42 @@ import OSLog
                 self?.receive(data, error: error)
             }
         }
+    }
+    @objc private func enableInstaller() {
+        let service = SMAppService.daemon(plistName: "com.automicvault.av5.installer.plist")
+        do {
+            if service.status == .notRegistered { try service.register() }
+            if service.status == .requiresApproval {
+                packageStatus.stringValue = "Approve the AV5 installer in System Settings, then click Refresh."
+                SMAppService.openSystemSettingsLoginItems()
+            } else { refreshGH() }
+        } catch {
+            packageStatus.stringValue = "Installer registration failed: \(error.localizedDescription)"
+        }
+    }
+    @objc private func refreshGH() { packageOperation(install: false) }
+    @objc private func installGH() { packageOperation(install: true) }
+    private func packageOperation(install: Bool) {
+        guard !packageBusy, let connection else { return }
+        packageBusy = true
+        installButton.isEnabled = false
+        refreshPackageButton.isEnabled = false
+        packageStatus.stringValue = install ? "Installing verified GitHub CLI…" : "Checking installation…"
+        let id = requestID
+        let finish: @Sendable (String?, String?) -> Void = { [weak self] result, error in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.requestID == id else { return }
+                self.packageBusy = false
+                self.packageStatus.stringValue = error ?? "GitHub CLI · \(result ?? "Unknown status")"
+                self.installButton.isEnabled = error == nil && result == "Not installed"
+                self.refreshPackageButton.isEnabled = true
+            }
+        }
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, error.localizedDescription) }) as? EngineService else {
+            finish(nil, "Engine unavailable."); return
+        }
+        if install { proxy.installGH(reply: finish) } else { proxy.ghStatus(reply: finish) }
     }
     nonisolated func helperWillQuit(reply: @escaping @Sendable () -> Void) {
         Task { @MainActor in

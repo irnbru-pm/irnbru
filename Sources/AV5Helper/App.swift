@@ -29,7 +29,7 @@ import Security
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine)
+        server = Server(engine: engine, appURL: appURL)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()

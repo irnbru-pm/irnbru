@@ -1,0 +1,13 @@
+import Foundation
+
+public enum InstallationIdentity {
+    public static let service = "com.automicvault.av5.installer"
+    public static let command = "/opt/av/av5/bin/gh"
+    public static let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.installer\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+}
+
+@objc public protocol InstallationService {
+    func status(reply: @escaping @Sendable (String?, String?) -> Void)
+    func installGH(_ payload: Data, digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func removeGH(digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
+}

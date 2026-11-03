@@ -4,7 +4,11 @@ import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
     let engine: Engine
-    init(engine: Engine) { self.engine = engine }
+    let installation: InstallationClient
+    init(engine: Engine, installation: InstallationClient) { self.engine = engine; self.installation = installation }
+    func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("status", reply: reply) }
+    func installGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("install", reply: reply) }
+    func removeGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("remove", reply: reply) }
 
     func snapshot(version: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {
@@ -27,13 +31,14 @@ private struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
 final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
-    init(engine: Engine) { self.engine = engine }
+    let installation: InstallationClient
+    init(engine: Engine, appURL: URL) { self.engine = engine; installation = InstallationClient(appURL: appURL) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine)
+        connection.exportedObject = Session(engine: engine, installation: installation)
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in

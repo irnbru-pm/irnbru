@@ -12,8 +12,8 @@ or replace working security checks just to make the rewrite look new.
 
 ## 1. Establish contracts and a runnable process split
 
-Implemented. See [validation and limits](stage-1-validation.md). Later stages below
-remain unimplemented.
+Implemented. See [validation and limits](stage-1-validation.md). Stage two installation is implemented with privileged validation pending;
+see [stage-two validation](stage-2-validation.md).
 
 - Reconcile canonical domain language, architecture, and positioning with explicit
   av5 boundaries, preserving the documented av4 behavior. In particular, distinguish
@@ -32,7 +32,7 @@ working; menu-bar Quit stops both. The app visibly handles a disconnected helper
 **Checks:** unauthorized IPC peers and malformed commands are rejected; missing
 engine state cannot authorize an operation. Validate lifecycle on a signed build.
 
-## 2. Install and remove managed gh
+## 2. Install managed gh
 
 - Implement the narrow privileged installer from [ADR 0012](adr/0012-protected-catalog-installation-ownership.md).
   Keep acquisition and preparation unprivileged. Use verified inputs, root-owned
@@ -41,16 +41,19 @@ engine state cannot authorize an operation. Validate lifecycle on a signed build
 - Review the exact gh distribution or Isotope required to preserve current
   credential handling. Preserve suitable vendor signatures; retain only necessary
   upstream patches. Do not assume a vendor binary supplies AV integration.
-- Show gh installation state and install/remove actions in Tools. Preserve stored
-  credentials and policies on removal. Refuse removal while in use.
+- Show gh installation state and an install action. Leave removal unavailable;
+  preserve stored credentials and policies when removal is implemented later.
 - Prove running-tool detection and launch-versus-replacement synchronization
   before claiming safe update/removal behavior. This is an engineering proof
   point, not permission to introduce machine-wide execution control.
 
-**Demonstration:** install gh, invoke it normally, and remove it when idle.
-**Checks:** wrong signer/digest, substituted staging inputs, unsafe archive paths,
-symlinks, command conflicts, unauthorized destinations, interrupted publication,
-ordinary-user writes, and concurrent launch/removal. Failure preserves the prior
+**Stage-two boundary:** initial installation only. Removal and updates stay
+disabled pending stronger running-tool enforcement, per [ADR 0014](adr/0014-stage-two-install-only-authority.md).
+
+**Demonstration:** install gh and invoke it normally. Removal must be refused.
+**Checks:** wrong signer/digest, substituted staging inputs, symlinks, command
+conflicts, unauthorized destinations, interrupted publication, ordinary-user writes,
+and unconditional removal refusal. Runtime archive extraction is not present. Failure preserves the prior
 working installation. No package code runs with general root write authority.
 
 ## 3. Complete the local gh credential and approval flow
