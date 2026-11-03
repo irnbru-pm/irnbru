@@ -1,0 +1,91 @@
+import AppKit
+import AV5Core
+import OSLog
+import Security
+
+@MainActor final class HelperDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private var listener: NSXPCListener!
+    private var server: Server!
+    private var appURL: URL!
+    private var terminationSignal: DispatchSourceSignal?
+    private var quitting = false
+    private let log = Logger(subsystem: Identity.helper, category: "lifecycle")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        appURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        guard Bundle(url: appURL)?.bundleIdentifier == Identity.app else {
+            log.error("Helper must run inside the AV5 application bundle")
+            NSApp.terminate(nil)
+            return
+        }
+        let agent = LaunchAgent(appURL: appURL)
+        let defaults = UserDefaults.standard
+        let enabled = defaults.object(forKey: "startAtLogin") as? Bool ?? true
+        do { try agent.setLoginEnabled(enabled) }
+        catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
+        let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path)) { enabled in
+            try agent.setLoginEnabled(enabled)
+            UserDefaults.standard.set(enabled, forKey: "startAtLogin")
+        }
+        server = Server(engine: engine)
+        listener = NSXPCListener(machServiceName: Identity.service)
+        listener.delegate = server
+        listener.resume()
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.title = "AV5"
+        statusItem.button?.setAccessibilityLabel("Automic Vault 5")
+        let menu = NSMenu()
+        let open = menu.addItem(withTitle: "Open Automic Vault 5", action: #selector(openApp), keyEquivalent: "")
+        open.target = self
+        menu.addItem(.separator())
+        let quit = menu.addItem(withTitle: "Quit Automic Vault 5", action: #selector(quitAll), keyEquivalent: "")
+        quit.target = self
+        statusItem.menu = menu
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            Task { @MainActor in self?.quitAll() }
+        }
+        source.resume()
+        terminationSignal = source
+        log.info("Helper ready; credential operations unavailable in stage 1")
+    }
+
+    @objc private func openApp() {
+        NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
+    }
+    @objc private func quitAll() {
+        guard !quitting else { return }
+        quitting = true
+        listener.suspend()
+        // Also reach an open UI whose management connection has already failed.
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {
+            var code: SecCode?
+            var requirement: SecRequirement?
+            guard SecRequirementCreateWithString(Identity.requirement(for: Identity.app) as CFString, [], &requirement) == errSecSuccess,
+                  SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: app.processIdentifier] as CFDictionary, [], &code) == errSecSuccess,
+                  let code, let requirement, SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { continue }
+            app.terminate()
+        }
+        server.notifyQuit {
+            Task { @MainActor in NSApp.terminate(nil) }
+        }
+        // A disconnected or wedged UI must not hold the helper open indefinitely.
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            NSApp.terminate(nil)
+        }
+    }
+}
+
+@main enum HelperMain {
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let delegate = HelperDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}

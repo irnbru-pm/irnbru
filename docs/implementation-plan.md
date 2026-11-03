@@ -12,6 +12,9 @@ or replace working security checks just to make the rewrite look new.
 
 ## 1. Establish contracts and a runnable process split
 
+Implemented. See [validation and limits](stage-1-validation.md). Later stages below
+remain unimplemented.
+
 - Reconcile canonical domain language, architecture, and positioning with explicit
   av5 boundaries, preserving the documented av4 behavior. In particular, distinguish
   av5's removal of Authorization History and new companion-Mac support.

@@ -11,6 +11,13 @@ for users of earlier macOS versions.
 [ADR 0009](docs/adr/0009-av5-launch-scope.md) defines the current launch scope and
 supersedes the earlier Node/npm-first plan.
 
+## Development
+
+Stage 1 implements the separate AppKit app, menu helper, and authenticated
+management IPC. Credential operations are not implemented yet. Build and run it
+alongside av4 using the [development instructions](docs/development.md).
+Patched AV organization clones live in [Isotopes](Isotopes/README.md).
+
 ## av5 launch
 
 - Prune Varlock integration, Secret Proxies, and Homebrew hardening. Varlock
