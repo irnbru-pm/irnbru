@@ -9,7 +9,11 @@ let package = Package(
         .executable(name: "AV5Helper", targets: ["AV5Helper"]),
         .executable(name: "AV5Installer", targets: ["AV5Installer"]),
     ],
+    dependencies: [.package(url: "https://github.com/GraphQLSwift/GraphQL.git", from: "4.2.0")],
     targets: [
+        .target(name: "CProcessInfo", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bsm")]),
+        .target(name: "AV5Authorization", dependencies: ["CProcessInfo", .product(name: "GraphQL", package: "GraphQL")]),
+        .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization"]),
         .target(name: "AV5Core"),
         .target(name: "AV5Installation"),
         .executableTarget(name: "AV5Installer", dependencies: ["AV5Core", "AV5Installation"]),

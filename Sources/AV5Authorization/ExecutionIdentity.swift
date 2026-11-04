@@ -1,0 +1,155 @@
+import Foundation
+import Security
+import CProcessInfo
+
+public struct AuthorizationFailure: Error, LocalizedError, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+public struct ProcessExecution: Equatable, Sendable {
+    public let pid: Int32
+    public let version: Int32
+    public let started: UInt64
+    public let uid: UInt32
+    public let session: UInt32
+    public let path: String
+
+    init(_ raw: AVProcessIdentity) {
+        var raw = raw
+        pid = raw.pid; version = raw.pidversion; started = raw.start_usec
+        uid = raw.euid; session = raw.audit_session_id
+        path = withUnsafePointer(to: &raw.path) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 4096) { String(cString: $0) }
+        }
+    }
+    public static func capture(_ pid: Int32) throws -> Self {
+        var raw = AVProcessIdentity()
+        guard av_process_identity(pid, &raw), raw.pidversion > 0 else {
+            throw AuthorizationFailure("Process execution identity is unavailable.")
+        }
+        return Self(raw)
+    }
+    public func validate() throws {
+        guard try Self.capture(pid) == self else { throw AuthorizationFailure("Process execution changed.") }
+    }
+}
+
+public struct VerifiedLauncher: Equatable, Sendable {
+    public let execution: ProcessExecution
+    public let identifier: String
+    public let requirement: String
+    public let runtime: LauncherRuntimeProtection
+    public let name: String
+}
+
+public struct ExecutionEvidence: Equatable, Sendable {
+    public let target: ProcessExecution
+    public let targetCodeHash: Data
+    public let ancestors: [ProcessExecution]
+    public let launchers: [VerifiedLauncher]
+    public let arguments: [String]
+    public let workingDirectory: String
+
+    public static func capture(pid: Int32, requiredTarget: String) throws -> Self {
+        let target = try ProcessExecution.capture(pid)
+        guard target.uid == getuid(), target.path == requiredTarget,
+              let signing = liveProcessSigningInformation(pid: pid, requirement: try requirement(ghRequirement)),
+              signing.matchesRequirement,
+              launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
+              (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty,
+              let hash = signing.information[kSecCodeInfoUnique] as? Data else {
+            throw AuthorizationFailure("The Target is not the managed, runtime-protected gh Isotope.")
+        }
+        var child = AVProcessIdentity()
+        guard av_process_identity(pid, &child) else { throw AuthorizationFailure("Target exited.") }
+        var ancestors: [ProcessExecution] = []
+        var launchers: [VerifiedLauncher] = []
+        var seen: Set<Int32> = [pid]
+        for _ in 0..<32 {
+            var parent = AVProcessIdentity()
+            if !av_original_parent_identity(&child, &parent) {
+                // Apple's login relay changes effective UID but preserves original ancestry.
+                guard av_original_login_parent_identity(&child, &parent),
+                      let login = liveProcessSigningInformation(pid: child.ppid, requirement: try requirement("anchor apple and identifier com.apple.login")),
+                      login.matchesRequirement else { break }
+            }
+            guard seen.insert(parent.pid).inserted else { throw AuthorizationFailure("Cyclic process ancestry.") }
+            let execution = ProcessExecution(parent)
+            guard execution.uid == target.uid, execution.session == target.session else { break }
+            ancestors.append(execution)
+            if let launcher = try verifiedLauncher(execution) { launchers.append(launcher) }
+            child = parent
+        }
+        let arguments = try processArguments(pid)
+        var cwd = [CChar](repeating: 0, count: 4096)
+        guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
+        let result = Self(target: target, targetCodeHash: hash, ancestors: ancestors,
+                          launchers: launchers, arguments: arguments,
+                          workingDirectory: String(cString: cwd))
+        try target.validate()
+        return result
+    }
+
+    public func validate() throws {
+        let current = try Self.capture(pid: target.pid, requiredTarget: target.path)
+        guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
+    }
+}
+
+private let ghRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gh\""
+private func requirement(_ text: String) throws -> SecRequirement {
+    var result: SecRequirement?
+    guard SecRequirementCreateWithString(text as CFString, [], &result) == errSecSuccess, let result else {
+        throw AuthorizationFailure("Invalid code requirement.")
+    }
+    return result
+}
+
+private func verifiedLauncher(_ execution: ProcessExecution) throws -> VerifiedLauncher? {
+    // An interpreter or arbitrary nested helper does not gain the containing app's identity.
+    guard let live = liveProcessSigningInformation(pid: execution.pid,
+        requirement: try requirement("anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)")),
+          live.matchesRequirement else { return nil }
+    let info = live.information
+    let runtime = launcherRuntimeProtection(signingInformation: info)
+    guard runtime.allowsSecretGateAccess,
+          let identifier = info[kSecCodeInfoIdentifier] as? String,
+          let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
+    let designated = value as! SecRequirement
+    var text: CFString?
+    guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }
+    let url = URL(fileURLWithPath: execution.path)
+    if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
+        // Platform command-line utilities are ancestry, not independently enrolled
+        // Launchers. In particular, spawning /usr/bin/env must not create authority.
+        var appURL = url.deletingLastPathComponent()
+        while appURL.path != "/" && appURL.pathExtension != "app" { appURL.deleteLastPathComponent() }
+        guard appURL.pathExtension == "app", let bundle = Bundle(url: appURL),
+              bundle.executableURL?.standardizedFileURL == url.standardizedFileURL else { return nil }
+    }
+    // A shell is ancestry, not a Launcher. App main executables and standalone
+    // Developer ID executables qualify independently; no implicit helper associations.
+    if identifier == "com.apple.zsh" || identifier == "com.apple.bash" || identifier == "com.apple.sh" || identifier == "com.apple.login" { return nil }
+    return VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
+                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent)
+}
+
+public func processArguments(_ pid: Int32) throws -> [String] {
+    var bytes = [CChar](repeating: 0, count: 256 * 1024)
+    let count = av_process_arguments_data(pid, &bytes, bytes.count)
+    guard count > 0 else { throw AuthorizationFailure("Command arguments are unavailable.") }
+    return try bytes.withUnsafeBytes { raw in
+        var index = 0
+        var result: [String] = []
+        while index < count {
+            let start = index
+            while index < count && bytes[index] != 0 { index += 1 }
+            guard index < count, result.count < 4096 else { throw AuthorizationFailure("Truncated or excessive arguments.") }
+            guard let value = String(data: Data(raw[start..<index]), encoding: .utf8) else { throw AuthorizationFailure("Invalid command encoding.") }
+            result.append(value); index += 1
+        }
+        return Array(result.dropFirst())
+    }
+}
