@@ -12,7 +12,7 @@ or replace working security checks just to make the rewrite look new.
 
 ## 1. Establish contracts and a runnable process split
 
-Implemented. See [validation and limits](stage-1-validation.md). Stage two installation is implemented with privileged validation pending;
+Implemented. See [validation and limits](stage-1-validation.md). Stage two initial installation and its live privileged boundary are validated;
 see [stage-two validation](stage-2-validation.md).
 
 - Reconcile canonical domain language, architecture, and positioning with explicit

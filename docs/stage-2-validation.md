@@ -25,10 +25,10 @@ verification. The embedded artifact reports `gh version 2.103.3 (Automic Vault
 Isotope)`. The installer refuses direct execution as an ordinary user. The
 management IPC probe rejects unsigned, wrong-role, and debug-entitled clients;
 the proper app role connects and an unsupported protocol version is refused.
-These probes cover management IPC, not the unregistered root endpoint.
+The separate installer probe below covers the privileged endpoint.
 
-The running AppKit window shows the connected helper, an unavailable installer,
-a disabled Install button, Refresh, and Enable Installer. Visual inspection
+Before registration, the AppKit window showed the connected helper, an unavailable
+installer, a disabled Install button, Refresh, and Enable Installer. Visual inspection
 confirmed the controls and explanatory text are visible. There is no Remove
 control. All 21 Swift tests pass (14 installation, seven core).
 
@@ -37,23 +37,31 @@ Registration was exercised on November 4, 2026. A fresh service reported
 registration for both missing-registration states. macOS created a pending
 approval record while throwing EPERM; the action now recognizes that resulting
 state and opens System Settings. The Automic Vault 5 background activity switch
-is visible and off, awaiting user approval. An older status response cannot
+was visible and off until the user approved it. An older status response cannot
 overwrite registration feedback.
 
-## Outstanding privileged validation
+## Live privileged validation — November 4, 2026
 
-macOS administrator approval is required before the LaunchDaemon can run. Until
-that approval, this stage is not considered validated end to end. Verify:
+After the user approved background activity, launchd reported the installer
+running. The app reported gh installed. `/opt/av/av5/bin/gh --version` reports
+2.103.3 (Automic Vault Isotope). Its bytes match the bundled catalog artifact and
+strict code-signature verification succeeds. The generation and command-link
+parents are root-owned and deny ordinary-user writes; opening the executable for
+writing fails with permission denied. No write was performed.
 
-- Registration, authenticated helper-to-daemon IPC, and rejection of unsigned,
-  wrong-role, and debug-entitled clients against the live privileged endpoint.
-- Initial installation and `/opt/av/av5/bin/gh --version`.
-- Root ownership and denial of ordinary-user modification of the generation,
-  command link, and their parent directories.
-- Failure preservation, service restart, and status after an interrupted install.
-- Explicit removal rejection without changing files, including while gh runs.
+`scripts/test-installer-ipc.sh` verifies the live daemon rejects ad-hoc clients,
+the signed main-app role (only the helper is eligible), and the helper role with
+debugger entitlement. A temporary probe signed as the helper connects, reads the
+installed status, receives rejection for an invalid payload/digest and for
+removal, and reads the unchanged installed status afterward. The script deletes
+its temporary signed probe on exit. It requires the developer signing key and an
+already enabled installer with gh installed.
 
-The locally signed build is not notarized. Registration behavior must be checked
-on the actual machine; signing verification alone does not establish successful
-SMAppService registration. Existing av4 processes and installations are untouched.
-No process-scan or chmod-based claim of race-free removal is made.
+Initial installation and the live service boundary are validated. Interrupted
+publication and failure preservation have filesystem-fixture coverage; deliberate
+root-daemon termination during publication has not been tested. No claim of
+race-free update/removal is made: both operations remain unavailable.
+
+The locally signed build is not notarized. Registration and execution succeeded
+on this development Mac; distribution/notarization remains separate validation.
+Existing av4 processes and installations are untouched.
