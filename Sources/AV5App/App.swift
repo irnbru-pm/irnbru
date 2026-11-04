@@ -18,6 +18,7 @@ import ServiceManagement
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: "Enable Installer…", target: nil, action: nil)
     private var packageBusy = false
+    private var packageRequestID = UUID()
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -184,15 +185,34 @@ import ServiceManagement
     }
     @objc private func enableInstaller() {
         let service = SMAppService.daemon(plistName: "com.automicvault.av5.installer.plist")
+        packageRequestID = UUID()
+        packageBusy = false
+        refreshPackageButton.isEnabled = true
+        installButton.isEnabled = false
+        packageStatus.stringValue = "Registering installer…"
         do {
-            if service.status == .notRegistered { try service.register() }
+            log.info("Installer registration status before request: \(service.status.rawValue)")
+            try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
             if service.status == .requiresApproval {
-                packageStatus.stringValue = "Approve the AV5 installer in System Settings, then click Refresh."
-                SMAppService.openSystemSettingsLoginItems()
-            } else { refreshGH() }
+                showInstallerApproval()
+            } else if service.status == .enabled {
+                refreshGH()
+            } else {
+                packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
+            }
         } catch {
-            packageStatus.stringValue = "Installer registration failed: \(error.localizedDescription)"
+            // register() can create a pending approval record and still throw EPERM.
+            if service.status == .requiresApproval {
+                showInstallerApproval()
+                return
+            }
+            let failure = error as NSError
+            packageStatus.stringValue = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
         }
+    }
+    private func showInstallerApproval() {
+        packageStatus.stringValue = "Approve the AV5 installer in System Settings, then click Refresh."
+        SMAppService.openSystemSettingsLoginItems()
     }
     @objc private func refreshGH() { packageOperation(install: false) }
     @objc private func installGH() { packageOperation(install: true) }
@@ -203,10 +223,12 @@ import ServiceManagement
         refreshPackageButton.isEnabled = false
         packageStatus.stringValue = install ? "Installing verified GitHub CLI…" : "Checking installation…"
         let id = requestID
+        let packageID = UUID()
+        packageRequestID = packageID
         let finish: @Sendable (String?, String?) -> Void = { [weak self] result, error in
             Task { @MainActor in
                 guard let self else { return }
-                guard self.requestID == id else { return }
+                guard self.requestID == id, self.packageRequestID == packageID else { return }
                 self.packageBusy = false
                 self.packageStatus.stringValue = error ?? "GitHub CLI · \(result ?? "Unknown status")"
                 self.installButton.isEnabled = error == nil && result == "Not installed"

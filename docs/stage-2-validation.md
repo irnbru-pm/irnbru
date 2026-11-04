@@ -30,7 +30,15 @@ These probes cover management IPC, not the unregistered root endpoint.
 The running AppKit window shows the connected helper, an unavailable installer,
 a disabled Install button, Refresh, and Enable Installer. Visual inspection
 confirmed the controls and explanatory text are visible. There is no Remove
-control. All 19 Swift tests pass (14 installation, five core).
+control. All 21 Swift tests pass (14 installation, seven core).
+
+Registration was exercised on November 4, 2026. A fresh service reported
+`notFound`, which the original button mistakenly skipped. The action now attempts
+registration for both missing-registration states. macOS created a pending
+approval record while throwing EPERM; the action now recognizes that resulting
+state and opens System Settings. The Automic Vault 5 background activity switch
+is visible and off, awaiting user approval. An older status response cannot
+overwrite registration feedback.
 
 ## Outstanding privileged validation
 
