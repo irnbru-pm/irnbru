@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CProcessInfo
 import AV5Authorization
 
 // Reuses AV4's OpenSSH parser and signing implementation in a signed child.
@@ -28,6 +29,19 @@ enum SSHKeyTool {
         process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
         try process.run()
         defer { if process.isRunning { process.terminate() }; input.fileHandleForWriting.closeFile(); output.fileHandleForReading.closeFile() }
+        // A writable bundle can change between static validation and spawn. Send
+        // no private material until the actual child passes live verification.
+        let execution = try ProcessExecution.capture(process.processIdentifier)
+        var child = AVProcessIdentity(), parent = AVProcessIdentity()
+        guard av_process_identity(process.processIdentifier, &child),
+              av_original_parent_identity(&child, &parent), parent.pid == getpid(),
+              let signing = liveProcessSigningInformation(pid: process.processIdentifier, requirement: requirement),
+              signing.matchesRequirement,
+              launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
+              (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty else {
+            throw AuthorizationFailure("SSH key processor failed live identity verification.")
+        }
+        try execution.validate()
         output.fileHandleForWriting.closeFile()
         try input.fileHandleForWriting.write(contentsOf: request)
         input.fileHandleForWriting.closeFile()

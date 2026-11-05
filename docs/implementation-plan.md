@@ -112,7 +112,8 @@ and the installed working generation.
 ## 5. Add AWS CLI
 
 Implemented locally; [validation](stage-5-validation.md) records the live
-installation and denial checks. Real-account STS and MFA checks remain manual.
+installation and denial checks. Real-account `sts get-caller-identity` passed
+with the explicitly imported credential. Role assumption and MFA remain manual.
 
 - Integrate its complete multi-file distribution as one protected generation.
 - Port existing credential selection, command classification, and authorization
@@ -124,6 +125,9 @@ prompts or denies where existing policy requires it.
 runtime/resource integrity, and failed multi-file publication.
 
 ## 6. Add SSH Agent Gate, then GPG Signing Gate
+
+SSH is implemented locally; see [validation](stage-6-ssh-validation.md). GPG
+signing is the next separate increment.
 
 Deliver these as separate reviewable increments. Preserve existing credential
 formats, signing semantics, policy defaults, and provenance requirements. Adapt

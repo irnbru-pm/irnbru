@@ -19,6 +19,10 @@ final class SSHSocketPeer: Sendable {
         let result = try ProcessExecution.capture(raw.pid)
         guard result.version == raw.pidversion, result.started == raw.start_usec, result.session == raw.audit_session_id,
               result.session == (try ProcessExecution.capture(getpid())).session else { throw AuthorizationFailure("SSH socket execution changed.") }
+        var readiness = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&readiness, 1, 0) >= 0, readiness.revents & Int16(POLLHUP | POLLERR | POLLNVAL) == 0 else {
+            throw AuthorizationFailure("SSH client disconnected.")
+        }
         var byte: UInt8 = 0
         let peek = recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT)
         guard peek != 0, peek >= 0 || errno == EAGAIN || errno == EWOULDBLOCK else { throw AuthorizationFailure("SSH client disconnected.") }
