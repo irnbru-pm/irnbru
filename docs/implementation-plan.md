@@ -126,8 +126,9 @@ runtime/resource integrity, and failed multi-file publication.
 
 ## 6. Add SSH Agent Gate, then GPG Signing Gate
 
-SSH is implemented locally; see [validation](stage-6-ssh-validation.md). GPG
-signing is the next separate increment.
+SSH and GPG signing are implemented locally as separate increments. See
+[SSH validation](stage-6-ssh-validation.md) and [GPG validation](stage-6-gpg-validation.md).
+The real-key GPG approval/Touch ID check remains manual.
 
 Deliver these as separate reviewable increments. Preserve existing credential
 formats, signing semantics, policy defaults, and provenance requirements. Adapt
