@@ -81,7 +81,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
         let result = Self(target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: launchers, arguments: arguments,
-                          workingDirectory: String(cString: cwd))
+                          workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         try target.validate()
         return result
     }
@@ -155,7 +155,7 @@ public func agentTaskContext(for execution: ProcessExecution) throws -> AgentTas
     for provider in AgentProvider.allCases {
         var value = [CChar](repeating: 0, count: 64)
         if av_process_environment_value(execution.pid, provider.environmentVariable, &value, value.count) {
-            environment[provider.environmentVariable] = String(cString: value)
+            environment[provider.environmentVariable] = String(decoding: value.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         }
     }
     try execution.validate()

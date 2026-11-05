@@ -90,11 +90,12 @@ import AV5UI
         let r = entry.request
         let command = redactedAuthorizationArguments(tool: "gh", arguments: r.evidence.arguments).joined(separator: " ")
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
+        let effect = r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in AV5's private Keychain." : "Approving removes this credential from AV5's private Keychain."
         let title = r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
-            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: gh \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\nApproving gives this Target control of the credential in its memory.\(r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
+            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: gh \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
@@ -111,6 +112,7 @@ import AV5UI
                 try validate(entry)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
+                expire()
                 throw AuthorizationFailure("Denied for two minutes.")
             }
             try await authenticate()
@@ -148,6 +150,7 @@ import AV5UI
     private func validate(_ entry: Pending) throws {
         guard !stopped, ContinuousClock.now < entry.expires else { throw AuthorizationFailure("Approval expired or service stopped.") }
         try entry.cancellation.validate()
+        guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
         try entry.request.evidence.validate()
         guard policy.revision == entry.policyRevision,
               provenance.resolve(entry.request.evidence) == entry.launchers,
@@ -194,6 +197,7 @@ import AV5UI
         grants.cancelAll(); grantsChanged([])
     }
     func editGate(_ data: Data) async throws {
+        if let startupError { throw startupError }
         guard data.count <= 128 * 1024, !stopped else { throw AuthorizationFailure("Invalid gate edit.") }
         let edit = try JSONDecoder().decode(GateEdit.self, from: data)
         let replacement = try edit.applying(to: policy)
@@ -203,6 +207,7 @@ import AV5UI
         try persist(replacement)
     }
     func setTouchID(_ enabled: Bool, revision: UUID) async throws {
+        if let startupError { throw startupError }
         guard policy.revision == revision else { throw AuthorizationFailure("Settings changed.") }
         // Authenticate under the old policy before disabling it, and prove biometric
         // availability before enabling a preference that claims to require it.
@@ -240,6 +245,7 @@ import AV5UI
     private func expire() {
         grantsChanged(grants.snapshots().map(GrantSummary.init))
         for (id, entry) in pending {
+            if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
             if ContinuousClock.now >= entry.expires { cancel(id, message: "Approval expired."); continue }
             do { try entry.cancellation.validate(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }

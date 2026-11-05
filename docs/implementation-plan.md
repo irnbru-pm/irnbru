@@ -58,6 +58,9 @@ working installation. No package code runs with general root write authority.
 
 ## 3. Complete the local gh credential and approval flow
 
+Implemented and locally validated. See [stage-three validation](stage-3-progress.md)
+for the delivered controls, signed tests, and remaining validation limits.
+
 - Implement live Launcher and Target verification, credential selection, policy
   evaluation, and fulfillment in the helper. Preserve gh's shipped semantics.
   Keep scoped installation authority separate from credential authority.

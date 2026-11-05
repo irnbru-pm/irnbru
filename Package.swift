@@ -14,6 +14,7 @@ let package = Package(
         .target(name: "CProcessInfo", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bsm")]),
         .target(name: "AV5Authorization", dependencies: ["CProcessInfo", .product(name: "GraphQL", package: "GraphQL")]),
         .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization"]),
+        .executableTarget(name: "StageThreeProbe", dependencies: ["AV5Core", "AV5Authorization"], path: "Tests/StageThreeProbe"),
         .target(name: "AV5Core"),
         .target(name: "AV5UI", dependencies: ["AV5Authorization"]),
         .target(name: "AV5Installation"),
