@@ -4,6 +4,21 @@ import Foundation
     static func main() {
         let mode = CommandLine.arguments[1]
         let account = CommandLine.arguments[2]
+        if mode == "seed-gh" || mode == "delete-gh" {
+            let store = VaultStore()
+            let key = "GH_TOKEN_AV5_INTEGRATION_INVALID_SYNTHETIC"
+            let fixture = "av5-synthetic-integration-token-not-a-real-credential"
+            do {
+                if mode == "seed-gh" {
+                    guard try store.read(key) == nil else { throw AuthorizationFailure("Fixture already exists; refusing replacement.") }
+                    try store.write(JSONEncoder().encode(CredentialValue(value: fixture)), account: key)
+                } else if let data = try store.read(key) {
+                    guard try JSONDecoder().decode(CredentialValue.self, from: data).value == fixture else { throw AuthorizationFailure("Refusing to remove a non-fixture credential.") }
+                    try store.delete(key)
+                }
+                print("GitHub fixture \(mode): passed"); return
+            } catch { print(error.localizedDescription); exit(1) }
+        }
         let store = VaultStore(service: "com.automicvault.av5.signing-validation")
         let sentinel = Data("Synthetic AV5 signing validation value".utf8)
         do {

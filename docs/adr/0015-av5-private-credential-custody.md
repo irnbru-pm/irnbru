@@ -17,4 +17,4 @@ than Secret values. Installation authority never implies credential authority.
 
 Implementation and signed validation are tracked in
 [stage-three progress](../stage-3-progress.md); this ADR is not a claim that the
-running stage-two application already implements these flows.
+entire stage-three experience is complete.

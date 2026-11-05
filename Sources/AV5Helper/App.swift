@@ -7,6 +7,7 @@ import Security
     private var statusItem: NSStatusItem!
     private var listener: NSXPCListener!
     private var server: Server!
+    private var github: GitHubService?
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
     private var quitting = false
@@ -25,11 +26,17 @@ import Security
         let enabled = defaults.object(forKey: "startAtLogin") as? Bool ?? true
         do { try agent.setLoginEnabled(enabled) }
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
-        let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path)) { enabled in
+        let approvals = GitHubApprovals()
+        approvals.openDetails = { [weak self] in self?.openApp() }
+        github = GitHubService(approvals: approvals)
+        var credentialServiceStarted = false
+        do { try github?.start(); credentialServiceStarted = true }
+        catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
+        let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, appURL: appURL)
+        server = Server(engine: engine, appURL: appURL, approvals: approvals)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()
@@ -50,7 +57,7 @@ import Security
         }
         source.resume()
         terminationSignal = source
-        log.info("Helper ready; credential operations unavailable in stage 1")
+        log.info("Helper ready; gh credential service initialized")
     }
 
     @objc private func openApp() {
@@ -59,6 +66,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
+        github?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

@@ -17,6 +17,7 @@ import ServiceManagement
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: "Enable Installer…", target: nil, action: nil)
+    private var githubView: GitHubView!
     private var packageBusy = false
     private var packageRequestID = UUID()
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
@@ -29,14 +30,14 @@ import ServiceManagement
         appItem.submenu = appMenu
         menu.addItem(appItem)
         NSApp.mainMenu = menu
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 570),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 880),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Automic Vault 5"
         window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let title = NSTextField(labelWithString: "Automic Vault 5")
         title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 2 · Managed GitHub CLI installation\nCredential operations are not implemented yet.")
+        let detail = NSTextField(wrappingLabelWithString: "Stage 3 · Local GitHub credential approvals")
         detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
@@ -50,9 +51,12 @@ import ServiceManagement
         installerButton.target = self; installerButton.action = #selector(enableInstaller)
         let packageActions = NSStackView(views: [installButton, refreshPackageButton, installerButton])
         packageActions.spacing = 10
-        let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nRemoval is disabled until running-tool enforcement is proven. Credential access arrives in stage 3.")
+        let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nRemoval is disabled until running-tool enforcement is proven.")
         packageNote.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, note])
+        githubView = GitHubView { [weak self] in
+            self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
+        }
+        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, githubView.view, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
@@ -65,7 +69,7 @@ import ServiceManagement
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 28),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
         ])
-        window.minSize = NSSize(width: 650, height: 570)
+        window.minSize = NSSize(width: 700, height: 850)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

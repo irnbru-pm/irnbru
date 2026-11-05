@@ -356,3 +356,16 @@ bool av_process_signing_identifier(pid_t pid, char *out, size_t out_len) {
     memcpy(out, blob.identifier, length);
     return true;
 }
+#include <xpc/xpc.h>
+
+// libxpc SPI exported by the supported macOS SDK. Keep the dependency isolated.
+extern void xpc_dictionary_get_audit_token(xpc_object_t, audit_token_t *);
+
+bool av_xpc_message_matches_execution(xpc_object_t message, pid_t pid, int version,
+                                     uid_t uid, uint32_t session) {
+    if (xpc_get_type(message) != XPC_TYPE_DICTIONARY || version <= 0) return false;
+    audit_token_t token = {0};
+    xpc_dictionary_get_audit_token(message, &token);
+    return audit_token_to_pid(token) == pid && audit_token_to_pidversion(token) == version &&
+        audit_token_to_euid(token) == uid && (uint32_t)audit_token_to_asid(token) == session;
+}

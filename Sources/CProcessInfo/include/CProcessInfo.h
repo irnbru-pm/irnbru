@@ -4,6 +4,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
+#include <xpc/xpc.h>
+
+// Binds a received message to the kernel execution, not merely a reusable PID.
+bool av_xpc_message_matches_execution(xpc_object_t message, pid_t pid, int version,
+                                     uid_t uid, uint32_t session);
 
 #ifndef PROC_PIDPATHINFO_MAXSIZE
 #define PROC_PIDPATHINFO_MAXSIZE 4096

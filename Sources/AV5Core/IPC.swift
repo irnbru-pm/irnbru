@@ -13,6 +13,8 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func approvalState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func decideApproval(_ id: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void)
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void)
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void)
@@ -32,19 +34,18 @@ public struct EngineSnapshot: Codable, Sendable, Equatable {
     public let loginEnabled: Bool
     public let credentialOperationsAvailable: Bool
 
-    public init(processID: Int32, startedAt: Date, loginEnabled: Bool) {
+    public init(processID: Int32, startedAt: Date, loginEnabled: Bool, credentialOperationsAvailable: Bool = false) {
         version = Self.protocolVersion
         self.processID = processID
         self.startedAt = startedAt
         self.loginEnabled = loginEnabled
-        credentialOperationsAvailable = false
+        self.credentialOperationsAvailable = credentialOperationsAvailable
     }
 
     public static func decode(_ data: Data) throws -> Self {
         guard data.count <= 4096 else { throw IPCError.invalidSnapshot }
         let snapshot = try JSONDecoder().decode(Self.self, from: data)
-        guard snapshot.version == protocolVersion, snapshot.processID > 0,
-              !snapshot.credentialOperationsAvailable else { throw IPCError.invalidSnapshot }
+        guard snapshot.version == protocolVersion, snapshot.processID > 0 else { throw IPCError.invalidSnapshot }
         return snapshot
     }
 }
@@ -55,16 +56,18 @@ public actor Engine {
     private let startedAt = Date()
     private let processID = ProcessInfo.processInfo.processIdentifier
     private var loginEnabled: Bool
+    private let credentialOperationsAvailable: Bool
     private let updateLogin: @Sendable (Bool) throws -> Void
 
-    public init(loginEnabled: Bool, updateLogin: @escaping @Sendable (Bool) throws -> Void) {
+    public init(loginEnabled: Bool, credentialOperationsAvailable: Bool = false, updateLogin: @escaping @Sendable (Bool) throws -> Void) {
         self.loginEnabled = loginEnabled
+        self.credentialOperationsAvailable = credentialOperationsAvailable
         self.updateLogin = updateLogin
     }
 
     public func snapshot(version: Int) throws -> Data {
         guard version == EngineSnapshot.protocolVersion else { throw IPCError.unsupportedVersion }
-        return try JSONEncoder().encode(EngineSnapshot(processID: processID, startedAt: startedAt, loginEnabled: loginEnabled))
+        return try JSONEncoder().encode(EngineSnapshot(processID: processID, startedAt: startedAt, loginEnabled: loginEnabled, credentialOperationsAvailable: credentialOperationsAvailable))
     }
 
     public func setLoginEnabled(_ enabled: Bool, version: Int) throws -> Data {

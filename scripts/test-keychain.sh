@@ -19,6 +19,10 @@ PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
 codesign --verify --strict "$app"
+if [[ ${1:-} == seed-gh || ${1:-} == delete-gh ]]; then
+    "$app/Contents/MacOS/Probe" "$1" "$account"
+    exit
+fi
 "$app/Contents/MacOS/Probe" write "$account"
 "$app/Contents/MacOS/Probe" read "$account"
 for role in com.automicvault.av5 com.automicvault.av5.installer com.automicvault.av5.gh; do

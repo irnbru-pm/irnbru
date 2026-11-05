@@ -1,51 +1,60 @@
 # Stage three implementation status
 
-In progress. The running signed app remains stage two; credential access is not
-yet exposed. Do not treat the new module as an integrated authorization service.
+In progress. A signed development build now connects the managed gh Isotope to
+helper-owned credential custody and manual approval. The main app shows pending
+requests and live launch-chain details; the helper presents silent, compact
+approval cards. This is not yet the complete stage-three policy experience.
 
 The authorization foundation includes the gh classifier and GraphQL parser,
 live execution verification, original-parent evidence, isolated Data Protection
-Keychain access, gate configuration, consumable pending requests, fulfillment
-preconditions, and timed-grant machinery. Ported code comes from the sibling av
-repository at `2d88fc02`; no av4 installation or stored data is modified.
+Keychain access, gate configuration, fulfillment preconditions, and timed-grant
+machinery. Ported code comes from the sibling av repository at `2d88fc02`; no
+av4 installation or stored data is modified.
 
-Focused tests cover gh disclosure/unknown operations, indirect GraphQL inputs,
-argument capture, stale credential revisions, cancellation, consumed/expired
-requests, inherited defaults, ancestor denials, runtime requirements, and timed
-grant task/operation/expiry boundaries. These are module tests, not evidence of
-successful signed credential fulfillment.
+## Current authorization boundary
 
-## Required signing input
+The raw gh XPC service accepts only the expected signed gh identity, running
+from the managed installation. Each message's kernel audit token is matched to
+the captured execution (PID, execution version, user, and audit session). This
+uses the macOS libxpc `xpc_dictionary_get_audit_token` SPI, isolated in CProcessInfo;
+compatibility must be verified on every supported OS release. It is not inferred
+from caller-supplied fields. Live arguments, ancestry, selected credential and
+policy revisions are revalidated before fulfillment. Disconnects, process exit,
+expiry, and consumed decisions fail closed. UI snapshots contain metadata only.
 
-A Developer ID provisioning profile for `com.automicvault.av5.helper`, with
-Keychain Sharing, is needed for the helper's private access group
-`ZU76A67LGU.com.automicvault.av5.helper`. Existing profiles authorize other App IDs.
-No profile or entitlement from av4 should be repurposed to share its credentials.
-Created and downloaded on November 5, 2026 from the user's Apple Developer
-session. Installed at `~/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile`.
+Every credential use, save, or delete currently requires manual approval unless
+policy denies it outright. Automatic authority is deliberately disabled until
+script-capability narrowing and retained provenance are integrated. The internal
+combined configuration action is not exposed in the UI yet.
+
+## Signing and validation
+
+A dedicated Developer ID provisioning profile for `com.automicvault.av5.helper`
+was created November 5, 2026. It is installed at
+`~/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile`.
 The build validates its App ID, team, expiry, certificate, and allowed group,
-then signs the helper with exactly the private AV5 group. No other executable
-receives Keychain entitlements.
+then signs the helper with exactly `ZU76A67LGU.com.automicvault.av5.helper`.
+No other executable receives Keychain entitlements; av4 credentials are separate.
 
-`scripts/test-keychain.sh` passes against the Data Protection Keychain: the
-profile-backed helper role writes/reads/deletes a synthetic value, while the
-main-app, installer, and gh roles are denied with missing entitlement. The test
-cleans up its value and signed probe. All 33 module tests still pass. A staged
-release bundle passes strict/deep signature verification and exact entitlement
-checks for all four executables. No real credentials were accessed.
+`scripts/test-keychain.sh` verifies synthetic write/read/delete custody and denial
+of the main-app, installer, and gh roles. `scripts/test-gh-ipc.sh` checks unsigned,
+wrong-identity, and signed-but-unmanaged clients. Module tests cover stale
+revisions, cancellation, consumed/expired decisions, classification, inherited
+denials, runtime requirements, and timed-grant boundaries.
 
-The signing blocker is resolved; the service and UI integration below remain
-unfinished. The running installation has not been replaced.
+Live signed tests use only a synthetic credential under an isolated gh config
+for `av5-integration.invalid`, with no authenticated network calls. Allow returned
+exactly the synthetic value; Deny returned no value; terminating the requester
+removed its approval. These checks do not establish that all mutation,
+authentication, or automatic-policy paths are complete.
 
 ## Remaining stage-three work
 
-- Connect the raw gh XPC protocol to the helper; bind peer execution, bounded
-  metadata, selected credential revision, original ancestry, and cancellation.
-- Integrate the authorization actor, protected policy persistence, detached
-  provenance, script capability narrowing, timed grants, and timed denials.
-- Implement compact silent AppKit approvals, full details, Tools, the shared gate
-  editor, and Save Settings and Approve. Add per-Mac authentication handling.
-- Wire the validated Keychain custody into the running authorization service.
-- Run the complete signed gh flow and adversarial cases from the implementation
-  plan, including helper loss and concurrent decisions. Use synthetic credentials
-  and avoid changing av4 state or making authenticated network mutations.
+- Integrate retained provenance, script capability narrowing, timed grants and
+  denials, and visible controls for their lifetime.
+- Finish the Tools and shared gate editor, including Save Settings and Approve,
+  and per-Mac authentication settings. Authentication handling exists but its
+  settings UI and end-to-end biometric validation remain outstanding.
+- Validate live save/delete/refresh, helper loss, concurrent decisions, and the
+  remaining adversarial cases from the implementation plan with synthetic data.
+- Complete the signed end-to-end experience before marking stage three complete.
