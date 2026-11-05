@@ -17,12 +17,13 @@ receipts, rejected verification, and automatic-version classification. Settings
 tests cover global inheritance, overrides and authentication on enabling only.
 
 The signed staged app and helper run successfully with the existing stage-three
-Touch ID setting preserved. The root installer remains the older registered
-build: attempting to unregister/replace it from the staged app returns
-SMAppServiceErrorDomain 1 (Operation not permitted). Consequently live update
-state and publication through the new privileged protocol are not yet validated.
-The new controls fail closed; existing installed gh remains intact. This is an
-outstanding integration blocker, not a completed end-to-end stage-four test.
+Touch ID setting preserved. Initial replacement of the privileged installer
+unregistered the old service but immediate re-registration failed with
+SMAppServiceErrorDomain 1. A later retry successfully registered the new installer;
+the live UI now reads its installation state and reports v2.103.3 up to date.
+Apple DTS documents this re-registration timing bug (forum thread 783539).
+The app now retries that specific replacement failure once after two seconds;
+user-approval requirements are still handled through System Settings.
 
 Only the artifact in the signed app's reviewed catalog is a candidate. The real
 catalog and installed gh are both v2.103.3, so no production upgrade was attempted.

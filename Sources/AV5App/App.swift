@@ -214,9 +214,20 @@ import ServiceManagement
         packageStatus.stringValue = "Registering installer…"
         Task { @MainActor in
         do {
-            if service.status == .enabled { try await service.unregister() }
+            let replacing = service.status == .enabled
+            if replacing { try await service.unregister() }
             log.info("Installer registration status before request: \(service.status.rawValue)")
-            try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
+            do {
+                try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
+            } catch {
+                // SMAppService can finish unregister() before registration is ready.
+                // Apple DTS: https://developer.apple.com/forums/thread/783539
+                let failure = error as NSError
+                guard replacing, failure.domain == SMAppServiceErrorDomain,
+                      failure.code == 1, service.status != .requiresApproval else { throw error }
+                try await Task.sleep(for: .seconds(2))
+                try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
+            }
             if service.status == .requiresApproval {
                 showInstallerApproval()
             } else if service.status == .enabled {
