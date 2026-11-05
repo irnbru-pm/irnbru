@@ -27,5 +27,7 @@ user-approval requirements are still handled through System Settings.
 
 Only the artifact in the signed app's reviewed catalog is a candidate. The real
 catalog and installed gh are both v2.103.3, so no production upgrade was attempted.
-Successful biometric enabling of automatic updates remains a hardware check.
+The user confirmed the manual checks passed: approval-free discovery, canceled
+and successful biometric enabling, disabling without authentication, per-tool
+overrides, and settings persistence after reopening the main window.
 Removal and generation cleanup remain disabled.
