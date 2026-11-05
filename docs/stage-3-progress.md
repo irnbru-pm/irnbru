@@ -21,7 +21,21 @@ A Developer ID provisioning profile for `com.automicvault.av5.helper`, with
 Keychain Sharing, is needed for the helper's private access group
 `ZU76A67LGU.com.automicvault.av5.helper`. Existing profiles authorize other App IDs.
 No profile or entitlement from av4 should be repurposed to share its credentials.
-The profile has been requested from the user; its path is not yet available.
+Created and downloaded on November 5, 2026 from the user's Apple Developer
+session. Installed at `~/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile`.
+The build validates its App ID, team, expiry, certificate, and allowed group,
+then signs the helper with exactly the private AV5 group. No other executable
+receives Keychain entitlements.
+
+`scripts/test-keychain.sh` passes against the Data Protection Keychain: the
+profile-backed helper role writes/reads/deletes a synthetic value, while the
+main-app, installer, and gh roles are denied with missing entitlement. The test
+cleans up its value and signed probe. All 33 module tests still pass. A staged
+release bundle passes strict/deep signature verification and exact entitlement
+checks for all four executables. No real credentials were accessed.
+
+The signing blocker is resolved; the service and UI integration below remain
+unfinished. The running installation has not been replaced.
 
 ## Remaining stage-three work
 
@@ -31,8 +45,7 @@ The profile has been requested from the user; its path is not yet available.
   provenance, script capability narrowing, timed grants, and timed denials.
 - Implement compact silent AppKit approvals, full details, Tools, the shared gate
   editor, and Save Settings and Approve. Add per-Mac authentication handling.
-- Add helper-only signing entitlements and profile validation, then verify actual
-  Keychain save/read/delete under the signed helper and denial for other roles.
+- Wire the validated Keychain custody into the running authorization service.
 - Run the complete signed gh flow and adversarial cases from the implementation
   plan, including helper loss and concurrent decisions. Use synthetic credentials
   and avoid changing av4 state or making authenticated network mutations.

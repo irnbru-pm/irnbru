@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
+profile=${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile"}
+mkdir -p build
+scratch=$(mktemp -d "$PWD/build/keychain-test.XXXXXX")
+app="$scratch/Helper.app"
+account="validation-$(uuidgen)"
+mkdir -p "$app/Contents/MacOS"
+trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
+python3 scripts/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
+python3 - "$app/Contents/Info.plist" <<'PY'
+import plistlib,sys
+with open(sys.argv[1],'wb') as f:
+    plistlib.dump(dict(CFBundleIdentifier='com.automicvault.av5.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
+PY
+cp "$profile" "$app/Contents/embedded.provisionprofile"
+codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
+codesign --verify --strict "$app"
+"$app/Contents/MacOS/Probe" write "$account"
+"$app/Contents/MacOS/Probe" read "$account"
+for role in com.automicvault.av5 com.automicvault.av5.installer com.automicvault.av5.gh; do
+    cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
+    codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
+    "$scratch/UnentitledProbe" reject "$account"
+done
+"$app/Contents/MacOS/Probe" delete "$account"
+"$app/Contents/MacOS/Probe" absent "$account"

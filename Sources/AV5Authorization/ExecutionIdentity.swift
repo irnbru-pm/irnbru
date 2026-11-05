@@ -2,12 +2,6 @@ import Foundation
 import Security
 import CProcessInfo
 
-public struct AuthorizationFailure: Error, LocalizedError, Sendable {
-    public let message: String
-    public init(_ message: String) { self.message = message }
-    public var errorDescription: String? { message }
-}
-
 public struct ProcessExecution: Equatable, Sendable {
     public let pid: Int32
     public let version: Int32

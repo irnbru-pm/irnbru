@@ -1,7 +1,8 @@
 # Development
 
 Requires Apple Silicon, macOS 27+, Xcode with the macOS 27 SDK, and the AV Developer
-ID signing identity. The app is AppKit-only; the Swift package has no dependencies.
+ID signing identity. The app is AppKit-only; the authorization module uses the same GraphQL parser
+as av4.
 Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI work.
 
 ```sh
@@ -61,3 +62,16 @@ until those features exist; do not substitute snapshot latency for them.
 See [stage-one validation](stage-1-validation.md) for checks, measurements, and
 explicit test limits. The helper handles SIGTERM through the same shutdown action
 as its menu item, allowing lifecycle testing without driving a windowless menu.
+
+## Helper provisioning and safe staged builds
+
+The build requires `Automic_Vault_5_Helper_Developer_ID.provisionprofile` under
+`~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `AV5_HELPER_PROFILE`.
+Only the nested helper receives the profile and private AV5 Keychain entitlement.
+`./scripts/test-keychain.sh` checks custody with synthetic data and removes its
+probe and test value afterward. The profile itself is not committed.
+
+Use `./scripts/build-app.sh --stage` while the current installer remains enabled.
+It creates a fresh signed bundle under `build/staged.*/` without replacing the
+bundle backing the running service. It does not activate that new build. The
+ordinary build still refuses to overwrite a running or registered installation.

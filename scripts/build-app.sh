@@ -1,19 +1,28 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgrep -x AV5Installer >/dev/null; then
+stage=false
+if [[ ${1:-} == --stage ]]; then stage=true; shift; fi
+if [[ $# != 0 ]]; then echo 'Usage: build-app.sh [--stage]' >&2; exit 1; fi
+if ! $stage && { pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgrep -x AV5Installer >/dev/null; }; then
     echo 'Quit the AV5 app and helper before replacing their signed bundle.' >&2
     exit 1
 fi
-if launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1; then
+if ! $stage && launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1; then
     echo 'Unregister the AV5 installer before replacing its signed bundle.' >&2
     exit 1
 fi
 identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
+profile=${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile"}
+mkdir -p build
+entitlements="$PWD/build/helper-entitlements.plist"
+python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
-app="$PWD/build/Automic Vault 5.app"
+output="$PWD/build"
+if $stage; then output=$(mktemp -d "$PWD/build/staged.XXXXXX"); fi
+app="$output/Automic Vault 5.app"
 helper="$app/Contents/Library/LoginItems/Automic Vault 5 Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
@@ -37,7 +46,8 @@ with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.in
         MachServices={'com.automicvault.av5.installer': True}, ProcessType='Interactive'), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
-codesign --force --sign "$identity" --options runtime --timestamp "$helper"
+cp "$profile" "$helper/Contents/embedded.provisionprofile"
+codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"
 codesign --verify --strict --deep "$app"
 printf '%s\n' "$app"
