@@ -84,6 +84,11 @@ complete path with a signed build; test keyboard and VoiceOver interaction.
 
 ## 4. Complete managed update behavior
 
+Enforcement investigation started; see [stage-four proof](stage-4-enforcement-proof.md).
+The tested ordinary file mechanisms do not establish the running-tool invariant.
+Endpoint Security is an unproven candidate requiring an authorized profile for
+live validation; updates and removal remain disabled.
+
 - Add approval-free update discovery and verified publication using the installer.
 - Implement an initially-off global automatic-update default, inherited by new
   tools, with per-tool overrides. Require biometrics to enable, or system account
