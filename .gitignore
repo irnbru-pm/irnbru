@@ -5,3 +5,5 @@ build/
 
 *.provisionprofile
 *.mobileprovision
+
+/Native/SSHKey/target/

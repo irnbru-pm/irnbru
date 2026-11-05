@@ -1,0 +1,18 @@
+[package]
+name = "av5-ssh-key"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ssh-key = { version = "0.6.7", features = ["ed25519", "p256", "p384", "p521", "encryption"] }
+signature = "2.2"
+zeroize = "1.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+ring = "0.17"
+
+[profile.release]
+strip = true
+panic = "abort"

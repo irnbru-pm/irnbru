@@ -59,3 +59,14 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
 }
 
 public enum GateDecision: Sendable { case allow, deny, approvalRequired }
+
+extension GateConfiguration {
+    public func validateSSH() throws {
+        try validate()
+        let access: [SecretGateProtection] = [.noAccess, .fullExceptSecretDumps]
+        guard access.contains(defaultAccess), defaultDenial == nil || defaultDenial == .noAccess,
+              launchers.values.allSatisfy({ ($0.access.map(access.contains) ?? true) && ($0.denial == nil || $0.denial == .noAccess) && !$0.allowDetachedProcesses }) else {
+            throw AuthorizationFailure("SSH policies support Approval Required, Allow Authentication, or Deny, with live ancestry required.")
+        }
+    }
+}

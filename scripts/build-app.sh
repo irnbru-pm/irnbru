@@ -20,6 +20,7 @@ python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
 python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
+cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
@@ -29,6 +30,8 @@ helper="$app/Contents/Library/LoginItems/Automic Vault 5 Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
+cp Native/SSHKey/target/release/av5-ssh-key "$helper/Contents/MacOS/AV5SSHKey"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
 /usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"

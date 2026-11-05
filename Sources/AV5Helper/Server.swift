@@ -4,16 +4,25 @@ import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
     let engine: Engine
+    let ssh: SSHService
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates) {
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService) {
+        self.ssh = ssh
         self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
     }
-    private func gate(_ tool: String) throws -> ToolApprovals {
-        switch tool { case "gh": approvals; case "aws": awsApprovals; default: throw IPCError.invalidSnapshot }
+    @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
+        if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
+        switch tool { case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
+    }
+    func sshState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try ssh.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func changeSSH(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do { try await ssh.change(data); reply(nil) } catch { reply(error.localizedDescription) } }
     }
     func toolUpdateState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { _ = try gate(tool); reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -126,18 +135,19 @@ private struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
 
 final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
+    let ssh: SSHService
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
-    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals) { self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
+    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals, ssh: SSHService) { self.ssh = ssh; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates)
+        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh)
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in

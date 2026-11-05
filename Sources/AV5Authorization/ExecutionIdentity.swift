@@ -39,9 +39,10 @@ public struct VerifiedLauncher: Equatable, Sendable {
 }
 
 public enum ManagedTarget: String, Sendable {
-    case github, aws, awsLauncher
+    case github, aws, awsLauncher, sshClient
     var requirement: String {
         switch self {
+        case .sshClient: "anchor apple or anchor apple generic"
         case .github: ghRequirement
         case .aws: "anchor apple generic and certificate leaf[subject.OU] = \"94KV3E626L\""
         case .awsLauncher: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.aws-launcher\""
@@ -60,13 +61,22 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     public static func capture(pid: Int32, requiredTarget: String, kind: ManagedTarget = .github) throws -> Self {
         let target = try ProcessExecution.capture(pid)
+        let hash: Data
+        if kind == .sshClient {
+            // Socket clients never authorize themselves. Authority requires a live
+            // eligible original ancestor, even when the client is unsigned.
+            guard target.uid == getuid(), target.path == requiredTarget else { throw AuthorizationFailure("Invalid SSH peer.") }
+            hash = Data()
+        } else {
         guard target.uid == getuid(), target.path == requiredTarget,
               let signing = liveProcessSigningInformation(pid: pid, requirement: try requirement(kind.requirement)),
               signing.matchesRequirement,
               launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
               (kind == .aws || (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty),
-              let hash = signing.information[kSecCodeInfoUnique] as? Data else {
+              let targetHash = signing.information[kSecCodeInfoUnique] as? Data else {
             throw AuthorizationFailure("The Target does not match its required identity and runtime protections.")
+        }
+            hash = targetHash
         }
         var child = AVProcessIdentity()
         guard av_process_identity(pid, &child) else { throw AuthorizationFailure("Target exited.") }
@@ -88,6 +98,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
             if let launcher = try verifiedLauncher(execution) { launchers.append(launcher) }
             child = parent
         }
+        if kind == .sshClient, launchers.isEmpty { throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.") }
         let arguments = try processArguments(pid)
         var cwd = [CChar](repeating: 0, count: 4096)
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }

@@ -13,6 +13,8 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func sshState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func changeSSH(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func toolUpdateState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishTool(_ tool: String, candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)

@@ -11,18 +11,20 @@ import AV5Authorization
     private let launcher: String?
     private let save: (GateEdit) -> Void
     private let accessValues: [SecretGateProtection?]
-    private let denialValues: [SecretGateProtection?] = [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+    private let denialValues: [SecretGateProtection?]
+    private let tool: CredentialTool
 
     public init(policy: GateConfiguration, launcher: String?, name: String, runtime: LauncherRuntimeRequirement? = nil,
-         combined: Bool, save: @escaping (GateEdit) -> Void) {
-        self.policy = policy; self.launcher = launcher; self.save = save
-        accessValues = (launcher == nil ? [] : [nil]) + GateConfiguration.levels.map(Optional.some)
+         combined: Bool, tool: CredentialTool = .gh, save: @escaping (GateEdit) -> Void) {
+        self.tool = tool; self.policy = policy; self.launcher = launcher; self.save = save
+        denialValues = tool == .ssh ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels).map(Optional.some)
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
-        window.title = "GitHub CLI · Gate Settings"; window.isReleasedWhenClosed = false
+        window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
         let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
             denial: launcher == nil ? policy.defaultDenial : nil, runtime: runtime ?? .hardened)
-        access.addItems(withTitles: accessValues.map { $0?.title ?? "Inherit default (\(policy.defaultAccess.title))" })
+        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title } ?? "Inherit default" })
         access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
         access.setAccessibilityLabel("Automatic access")
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
@@ -30,14 +32,14 @@ import AV5Authorization
         denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
         detached.state = rule.allowDetachedProcesses ? .on : .off
         libraries.state = rule.runtime == .hardenedAllowingLibraryValidationDisabled ? .on : .off
-        let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for GitHub CLI" : "Rule for \(name)")
+        let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for \(tool.title)" : "Rule for \(name)")
         heading.font = .boldSystemFont(ofSize: 15)
         let warning = NSTextField(wrappingLabelWithString: "Disabling library validation lets third-party plug-ins run with this Launcher's authority. An explicit denial takes precedence over automatic access.")
         let confirm = NSButton(title: combined ? "Save Settings and Approve" : "Save Settings", target: self, action: #selector(commit))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
-        if launcher != nil { views += [detached, libraries, warning] }
+        if launcher != nil { views += (tool == .ssh ? [] : [detached]) + [libraries, warning] }
         if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         views.append(NSStackView(views: [cancel, confirm]))
         let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
@@ -61,7 +63,7 @@ import AV5Authorization
         let edit = GateEdit(revision: policy.revision, launcher: launcher,
             rule: LauncherRule(access: accessValues[access.indexOfSelectedItem], denial: denialValues[denial.indexOfSelectedItem],
                 runtime: launcher != nil && libraries.state == .on ? .hardenedAllowingLibraryValidationDisabled : .hardened,
-                allowDetachedProcesses: launcher != nil && detached.state == .on))
+                allowDetachedProcesses: tool != .ssh && launcher != nil && detached.state == .on))
         dismiss(); save(edit)
     }
 }

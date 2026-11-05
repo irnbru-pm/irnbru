@@ -11,6 +11,7 @@ import Security
     private let grantDisplay = GrantDisplay()
     private var github: GitHubService?
     private var aws: AWSService?
+    private var ssh: SSHService?
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
     private var quitting = false
@@ -36,6 +37,9 @@ import Security
         awsApprovals.machineRevision = { approvals.currentRevision }
         awsApprovals.machineTouchID = { approvals.requiresTouchID }
         awsApprovals.openDetails = { [weak self] in self?.openApp() }
+        let ssh = SSHService(authentication: approvals)
+        self.ssh = ssh
+        ssh.openDetails = { [weak self] in self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
@@ -45,7 +49,7 @@ import Security
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals)
+        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()
@@ -89,7 +93,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        github?.stop(); aws?.stop()
+        github?.stop(); aws?.stop(); ssh?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

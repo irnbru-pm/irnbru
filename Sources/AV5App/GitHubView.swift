@@ -26,7 +26,7 @@ import AV5Authorization
     private var editingRevision: UUID?
 
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
-        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : "AWS CLI"
+        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : tool == "aws" ? "AWS CLI" : "SSH Agent"
         self.peer = peer
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
@@ -60,6 +60,7 @@ import AV5Authorization
         }
         selectRequest()
     }
+    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss() }
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
@@ -97,7 +98,7 @@ import AV5Authorization
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
-        rules.removeAllItems(); rules.addItem(withTitle: "Default: " + snapshot.policy.defaultAccess.title)
+        rules.removeAllItems(); rules.addItem(withTitle: "Default: " + (tool.hasPrefix("ssh-agent/") && snapshot.policy.defaultAccess == .fullExceptSecretDumps ? "Allow Authentication" : snapshot.policy.defaultAccess.title))
         for requirement in Set(snapshot.launcherNames.keys).union(snapshot.policy.launchers.keys).sorted() {
             rules.addItem(withTitle: snapshot.launcherNames[requirement] ?? requirement)
             rules.lastItem?.representedObject = requirement
@@ -152,7 +153,7 @@ import AV5Authorization
         let launcher = combined ? request?.launcherRequirement : rules.selectedItem?.representedObject as? String
         if combined && launcher == nil { return }
         editingRequest = request?.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             if let request { self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion) }
