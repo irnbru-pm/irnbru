@@ -21,6 +21,7 @@ import ServiceManagement
     private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
     private var awsCredentialView: AWSCredentialView!
+    private var gpgView: GPGView!
     private var sshView: SSHView!
     private var githubView: GitHubView!
     private var packageBusy = false
@@ -42,7 +43,7 @@ import ServiceManagement
         window.autorecalculatesKeyViewLoop = true
         let title = NSTextField(labelWithString: "Automic Vault 5")
         title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 6 · GitHub, AWS CLI and SSH Agent")
+        let detail = NSTextField(wrappingLabelWithString: "Stage 6 · GitHub, AWS CLI, SSH Agent and GPG Signing")
         detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
@@ -67,8 +68,9 @@ import ServiceManagement
         awsUpdateView = UpdateView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
+        gpgView = GPGView { [weak self] in self?.managementPeer() }
         sshView = SSHView { [weak self] in self?.managementPeer() }
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, awsUpdateView.view, awsCredentialView.view, awsView.view, sshView.view, note])
+        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, awsUpdateView.view, awsCredentialView.view, awsView.view, sshView.view, gpgView.view, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18

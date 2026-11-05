@@ -17,14 +17,14 @@ import AV5Authorization
     public init(policy: GateConfiguration, launcher: String?, name: String, runtime: LauncherRuntimeRequirement? = nil,
          combined: Bool, tool: CredentialTool = .gh, save: @escaping (GateEdit) -> Void) {
         self.tool = tool; self.policy = policy; self.launcher = launcher; self.save = save
-        denialValues = tool == .ssh ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
-        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels).map(Optional.some)
+        denialValues = (tool == .ssh || tool == .gpg) ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : tool == .gpg ? [.noAccess, .readOnlyAndLocalWrites] : GateConfiguration.levels).map(Optional.some)
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
         let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
             denial: launcher == nil ? policy.defaultDenial : nil, runtime: runtime ?? .hardened)
-        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title } ?? "Inherit default" })
+        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : tool == .gpg && $0 == .readOnlyAndLocalWrites ? "Allow Signing" : $0.title } ?? "Inherit default" })
         access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
         access.setAccessibilityLabel("Automatic access")
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })

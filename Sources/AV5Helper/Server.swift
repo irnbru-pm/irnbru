@@ -4,19 +4,26 @@ import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
     let engine: Engine
+    let gpg: GPGService
     let ssh: SSHService
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService) {
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService) { self.gpg = gpg;
         self.ssh = ssh
         self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
     }
     @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
         if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
-        switch tool { case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
+        switch tool { case "gpg": return gpg.approvals; case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
+    }
+    func gpgState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try gpg.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func changeGPG(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do { try await gpg.change(data); reply(nil) } catch { reply(error.localizedDescription) } }
     }
     func sshState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try ssh.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -135,19 +142,20 @@ private struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
 
 final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
+    let gpg: GPGService
     let ssh: SSHService
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
-    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals, ssh: SSHService) { self.ssh = ssh; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
+    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals, ssh: SSHService, gpg: GPGService) { self.gpg = gpg; self.ssh = ssh; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh)
+        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg)
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in

@@ -18,7 +18,7 @@ public struct LaunchAgent: Sendable {
             try PropertyListSerialization.data(fromPropertyList: [
                 "Label": Identity.service,
                 "ProgramArguments": [helperURL.path],
-                "MachServices": [Identity.service: true, "com.automicvault.av5.approval": true, "com.automicvault.av5.aws": true],
+                "MachServices": [Identity.service: true, "com.automicvault.av5.approval": true, "com.automicvault.av5.aws": true, "com.automicvault.av5.gpg": true],
                 "RunAtLoad": true,
                 "ProcessType": "Interactive",
             ], format: .xml, options: 0)

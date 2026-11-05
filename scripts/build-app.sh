@@ -21,6 +21,7 @@ python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
+cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
@@ -30,6 +31,10 @@ helper="$app/Contents/Library/LoginItems/Automic Vault 5 Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
+cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"
+cp "$bin/AV5GPG" "$helper/Contents/MacOS/av-gpg"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg-key "$helper/Contents/MacOS/AV5GPGKey"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg "$helper/Contents/MacOS/av-gpg"
 cp Native/SSHKey/target/release/av5-ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"

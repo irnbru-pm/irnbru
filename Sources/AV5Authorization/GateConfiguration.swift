@@ -70,3 +70,14 @@ extension GateConfiguration {
         }
     }
 }
+
+extension GateConfiguration {
+    public func validateGPG() throws {
+        try validate()
+        let access: [SecretGateProtection] = [.noAccess, .readOnlyAndLocalWrites]
+        guard access.contains(defaultAccess), defaultDenial == nil || defaultDenial == .noAccess,
+              launchers.values.allSatisfy({ ($0.access.map(access.contains) ?? true) && ($0.denial == nil || $0.denial == .noAccess) }) else {
+            throw AuthorizationFailure("GPG policies support Approval Required, Allow Signing, or Deny.")
+        }
+    }
+}

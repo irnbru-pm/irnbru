@@ -11,6 +11,7 @@ import Security
     private let grantDisplay = GrantDisplay()
     private var github: GitHubService?
     private var aws: AWSService?
+    private var gpg: GPGService?
     private var ssh: SSHService?
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
@@ -40,34 +41,40 @@ import Security
         let ssh = SSHService(authentication: approvals)
         self.ssh = ssh
         ssh.openDetails = { [weak self] in self?.openApp() }
+        let gpg = GPGService(authentication: approvals)
+        self.gpg = gpg
+        gpg.openDetails = { [weak self] in self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
-        do { try github?.start(); try aws?.start(); credentialServiceStarted = true }
+        do { try github?.start(); try aws?.start(); try gpg.start(); credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
         let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh)
+        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "AV5"
         var ghGrants: [AV5Authorization.GrantSummary] = []
+        var gpgGrants: [AV5Authorization.GrantSummary] = []
         var awsGrants: [AV5Authorization.GrantSummary] = []
         let refreshGrants = { [weak self] in
-            let grants = ghGrants + awsGrants
+            let grants = ghGrants + awsGrants + gpgGrants
             self?.grantDisplay.update(grants)
             self?.statusItem.button?.title = grants.isEmpty ? "AV5" : "AV5 · Write Access"
             self?.statusItem.button?.contentTintColor = grants.isEmpty ? nil : .systemOrange
         }
         grantDisplay.action = { id, action in
-            if awsGrants.contains(where: { $0.id == id }) { try? awsApprovals.controlTemporary(id, action: action) }
+            if gpgGrants.contains(where: { $0.id == id }) { try? gpg.approvals.controlTemporary(id, action: action) }
+            else if awsGrants.contains(where: { $0.id == id }) { try? awsApprovals.controlTemporary(id, action: action) }
             else { try? approvals.controlTemporary(id, action: action) }
         }
         approvals.grantsChanged = { ghGrants = $0; refreshGrants() }
+        gpg.approvals.grantsChanged = { gpgGrants = $0; refreshGrants() }
         awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
         statusItem.button?.setAccessibilityLabel("Automic Vault 5")
         let menu = NSMenu()
@@ -93,7 +100,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        github?.stop(); aws?.stop(); ssh?.stop()
+        github?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

@@ -7,3 +7,5 @@ build/
 *.mobileprovision
 
 /Native/SSHKey/target/
+
+/Native/GPGKey/target/

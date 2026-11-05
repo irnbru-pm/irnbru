@@ -13,6 +13,8 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func gpgState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func changeGPG(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func sshState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func changeSSH(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func toolUpdateState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)

@@ -57,7 +57,7 @@ import AV5UI
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
     private let grants = TemporaryAccessGrantController()
-    private var launcherNames: [String: String] = [:]
+    var launcherNames: [String: String] = [:]
     private var stopped = false
     var grantsChanged: ([GrantSummary]) -> Void = { _ in }
     private var policy = GateConfiguration()
@@ -73,11 +73,12 @@ import AV5UI
     init(tool: CredentialTool = .gh, credentialKey: String? = nil) {
         self.tool = tool; self.credentialKey = credentialKey
         gateID = tool == .ssh ? "ssh-agent/" + (credentialKey ?? "invalid") : tool.rawValue
-        if tool == .ssh { policy = GateConfiguration(defaultAccess: .noAccess) }
+        if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             if let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
             try policy.validate()
             if tool == .ssh { try policy.validateSSH() }
+            if tool == .gpg { try policy.validateGPG() }
         } catch { startupError = error }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.expire() }
@@ -123,7 +124,7 @@ import AV5UI
     }
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
-        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? $0 == "AWS_CREDENTIAL" : $0 == credentialKey }
+        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? $0 == "AWS_CREDENTIAL" : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains($0) : $0 == credentialKey }
         var presented = policy
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
@@ -135,8 +136,8 @@ import AV5UI
         let r = entry.request
         let command = redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " ")
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
-        let effect = tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in AV5's private Keychain." : "Approving removes this credential from AV5's private Keychain."
-        let title = tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
+        let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in AV5's private Keychain." : "Approving removes this credential from AV5's private Keychain."
+        let title = tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
@@ -249,10 +250,19 @@ import AV5UI
         }
         try evidence.validate()
     }
+    func validateGPGRelease(evidence: ExecutionEvidence, revision: UUID, key: String, credentialRevision: UUID?) throws {
+        guard tool == .gpg, !stopped, policy.revision == revision,
+              try self.credentialRevision(key) == credentialRevision,
+              !denials.denies(launchers: provenance.resolve(evidence), classification: .localWrite) else {
+            throw AuthorizationFailure("GPG authorization changed during signing.")
+        }
+        try evidence.validate()
+    }
     private func persist(_ replacement: GateConfiguration) throws {
         if tool == .ssh {
             try replacement.validateSSH()
         }
+        if tool == .gpg { try replacement.validateGPG() }
         try policyStore.write(JSONEncoder().encode(replacement), account: gateID)
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
@@ -316,7 +326,7 @@ import AV5UI
     }
     private func load(_ key: String) throws -> CredentialValue? {
         guard let data = try credentials.read(key) else { return nil }
-        guard data.count <= (tool == .ssh ? 2 * 1024 * 1024 : 128 * 1024) else { throw AuthorizationFailure("Oversized stored credential.") }
+        guard data.count <= ((tool == .ssh || tool == .gpg) ? 2 * 1024 * 1024 : 128 * 1024) else { throw AuthorizationFailure("Oversized stored credential.") }
         return try JSONDecoder().decode(CredentialValue.self, from: data)
     }
     private func configure(_ id: UUID) {

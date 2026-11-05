@@ -26,7 +26,7 @@ import AV5Authorization
     private var editingRevision: UUID?
 
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
-        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : tool == "aws" ? "AWS CLI" : "SSH Agent"
+        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : tool == "aws" ? "AWS CLI" : tool == "gpg" ? "GPG Signing" : "SSH Agent"
         self.peer = peer
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
@@ -91,14 +91,14 @@ import AV5Authorization
         let selected = selectedID
         let selectedRule = rules.selectedItem?.representedObject as? String
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : "No AWS credentials. Use Add Credentials… above.") : "Credentials: " + snapshot.credentials.joined(separator: ", ")
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials: " + snapshot.credentials.joined(separator: ", ")
         requests.removeAllItems()
         for request in snapshot.requests {
             requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
-        rules.removeAllItems(); rules.addItem(withTitle: "Default: " + (tool.hasPrefix("ssh-agent/") && snapshot.policy.defaultAccess == .fullExceptSecretDumps ? "Allow Authentication" : snapshot.policy.defaultAccess.title))
+        rules.removeAllItems(); rules.addItem(withTitle: "Default: " + (tool.hasPrefix("ssh-agent/") && snapshot.policy.defaultAccess == .fullExceptSecretDumps ? "Allow Authentication" : tool == "gpg" && snapshot.policy.defaultAccess == .readOnlyAndLocalWrites ? "Allow Signing" : snapshot.policy.defaultAccess.title))
         for requirement in Set(snapshot.launcherNames.keys).union(snapshot.policy.launchers.keys).sorted() {
             rules.addItem(withTitle: snapshot.launcherNames[requirement] ?? requirement)
             rules.lastItem?.representedObject = requirement
@@ -153,7 +153,7 @@ import AV5Authorization
         let launcher = combined ? request?.launcherRequirement : rules.selectedItem?.representedObject as? String
         if combined && launcher == nil { return }
         editingRequest = request?.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             if let request { self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion) }

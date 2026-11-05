@@ -39,9 +39,10 @@ public struct VerifiedLauncher: Equatable, Sendable {
 }
 
 public enum ManagedTarget: String, Sendable {
-    case github, aws, awsLauncher, sshClient
+    case github, aws, awsLauncher, sshClient, gpg
     var requirement: String {
         switch self {
+        case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gpg\""
         case .sshClient: "anchor apple or anchor apple generic"
         case .github: ghRequirement
         case .aws: "anchor apple generic and certificate leaf[subject.OU] = \"94KV3E626L\""
