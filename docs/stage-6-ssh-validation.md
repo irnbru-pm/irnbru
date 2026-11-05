@@ -58,3 +58,9 @@ main window while the open-panel completion still had an attached sheet. Queuing
 the next sheet through AppKit fixes the transition. Live UI checks verified a
 disposable public key shows an explanation and a disposable OpenSSH private key
 opens the name/passphrase form. Cancel saved no credential.
+
+Real-host validation: the user imported their Ed25519 key and enabled AV5's
+agent. A fresh connection to their chosen host, with SSH multiplexing disabled
+and the AV5 IdentityAgent selected explicitly, offered the agent key, displayed
+an AV5 approval, authenticated using publickey after user approval, and ran
+`true` with exit status 0. No remote files or settings were changed.
