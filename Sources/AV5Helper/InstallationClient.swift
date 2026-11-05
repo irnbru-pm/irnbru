@@ -25,7 +25,7 @@ final class InstallationClient: Sendable {
         }
     }
 
-    func state() async throws -> InstallationState {
+    func state(tool: String = "gh") async throws -> InstallationState {
         try await withCheckedThrowingContinuation { continuation in
             let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
             connection.setCodeSigningRequirement(InstallationIdentity.requirement)
@@ -38,14 +38,14 @@ final class InstallationClient: Sendable {
                 do {
                     guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Enable or update the AV5 installer.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
-                    guard state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
+                    guard tool == "aws" ? state.candidate.digest == AWSCatalog.manifestDigest : state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
                     continuation.resume(returning: state)
                 } catch { continuation.resume(throwing: error) }
             }
             connection.invalidationHandler = { finish(nil, "Enable or update the AV5 installer from the app.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            proxy.installationState(reply: finish)
+            if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Enable or update it from the app.") }
         }
     }
@@ -67,6 +67,7 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
+        case "aws-install", "aws-update": proxy.publishAWS(digest: AWSCatalog.manifestDigest, replacing: replacing, reply: finish)
         case "status": proxy.status(reply: finish)
         case "install":
             guard let payload else { finish(nil, "Missing package."); return }

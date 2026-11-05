@@ -5,6 +5,7 @@ let package = Package(
     name: "AutomicVault5",
     platforms: [.macOS("27.0")],
     products: [
+        .executable(name: "AV5AWS", targets: ["AV5AWS"]),
         .executable(name: "AV5", targets: ["AV5App"]),
         .executable(name: "AV5Helper", targets: ["AV5Helper"]),
         .executable(name: "AV5Installer", targets: ["AV5Installer"]),
@@ -16,6 +17,7 @@ let package = Package(
         .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization"]),
         .executableTarget(name: "StageThreeProbe", dependencies: ["AV5Core", "AV5Authorization"], path: "Tests/StageThreeProbe"),
         .target(name: "AV5Core"),
+        .executableTarget(name: "AV5AWS", dependencies: ["AV5Authorization"]),
         .target(name: "AV5UI", dependencies: ["AV5Authorization"]),
         .target(name: "AV5Installation"),
         .executableTarget(name: "AV5Installer", dependencies: ["AV5Core", "AV5Installation", "CProcessInfo"]),

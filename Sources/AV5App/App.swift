@@ -18,6 +18,9 @@ import ServiceManagement
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
     private var updateView: UpdateView!
+    private var awsUpdateView: UpdateView!
+    private var awsView: GitHubView!
+    private var awsCredentialView: AWSCredentialView!
     private var githubView: GitHubView!
     private var packageBusy = false
     private var packageRequestID = UUID()
@@ -38,7 +41,7 @@ import ServiceManagement
         window.autorecalculatesKeyViewLoop = true
         let title = NSTextField(labelWithString: "Automic Vault 5")
         title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 4 · Immutable tool generations")
+        let detail = NSTextField(wrappingLabelWithString: "Stage 5 · GitHub and AWS CLI")
         detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
@@ -60,7 +63,10 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, note])
+        awsUpdateView = UpdateView(tool: "aws") { [weak self] in self?.managementPeer() }
+        awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
+        awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
+        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, awsUpdateView.view, awsCredentialView.view, awsView.view, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
@@ -172,10 +178,13 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        updateView.refresh()
+        updateView.refresh(); awsUpdateView.refresh()
+    }
+    private func managementPeer() -> EngineService? {
+        connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
-        updateView.invalidate()
+        updateView.invalidate(); awsUpdateView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -232,7 +241,7 @@ import ServiceManagement
                 showInstallerApproval()
             } else if service.status == .enabled {
                 refreshGH()
-                updateView.refresh()
+                updateView.refresh(); awsUpdateView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
             }

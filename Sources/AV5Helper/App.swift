@@ -1,5 +1,6 @@
 import AppKit
 import AV5Core
+import AV5Authorization
 import OSLog
 import Security
 
@@ -9,6 +10,7 @@ import Security
     private var server: Server!
     private let grantDisplay = GrantDisplay()
     private var github: GitHubService?
+    private var aws: AWSService?
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
     private var quitting = false
@@ -27,28 +29,42 @@ import Security
         let enabled = defaults.object(forKey: "startAtLogin") as? Bool ?? true
         do { try agent.setLoginEnabled(enabled) }
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
-        let approvals = GitHubApprovals()
+        let approvals = ToolApprovals()
         approvals.openDetails = { [weak self] in self?.openApp() }
+        let awsApprovals = ToolApprovals(tool: .aws)
+        awsApprovals.machineAuthentication = { try await approvals.authenticate() }
+        awsApprovals.machineRevision = { approvals.currentRevision }
+        awsApprovals.machineTouchID = { approvals.requiresTouchID }
+        awsApprovals.openDetails = { [weak self] in self?.openApp() }
+        aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
-        do { try github?.start(); credentialServiceStarted = true }
+        do { try github?.start(); try aws?.start(); credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
         let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, appURL: appURL, approvals: approvals)
+        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "AV5"
-        grantDisplay.action = { [weak approvals] id, action in try? approvals?.controlTemporary(id, action: action) }
-        approvals.grantsChanged = { [weak self] grants in
+        var ghGrants: [AV5Authorization.GrantSummary] = []
+        var awsGrants: [AV5Authorization.GrantSummary] = []
+        let refreshGrants = { [weak self] in
+            let grants = ghGrants + awsGrants
             self?.grantDisplay.update(grants)
             self?.statusItem.button?.title = grants.isEmpty ? "AV5" : "AV5 · Write Access"
             self?.statusItem.button?.contentTintColor = grants.isEmpty ? nil : .systemOrange
         }
+        grantDisplay.action = { id, action in
+            if awsGrants.contains(where: { $0.id == id }) { try? awsApprovals.controlTemporary(id, action: action) }
+            else { try? approvals.controlTemporary(id, action: action) }
+        }
+        approvals.grantsChanged = { ghGrants = $0; refreshGrants() }
+        awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
         statusItem.button?.setAccessibilityLabel("Automic Vault 5")
         let menu = NSMenu()
         let open = menu.addItem(withTitle: "Open Automic Vault 5", action: #selector(openApp), keyEquivalent: "")
@@ -73,7 +89,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        github?.stop()
+        github?.stop(); aws?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

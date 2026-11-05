@@ -7,6 +7,8 @@ public enum InstallationIdentity {
 }
 
 @objc public protocol InstallationService {
+    func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func publishAWS(digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func updateGH(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func status(reply: @escaping @Sendable (String?, String?) -> Void)

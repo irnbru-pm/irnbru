@@ -6,7 +6,7 @@ import Testing
     let process = try ProcessExecution.capture(getpid())
     let child = VerifiedLauncher(execution: process, identifier: "child", requirement: "child", runtime: .hardened, name: "Child")
     let ancestor = VerifiedLauncher(execution: process, identifier: "ancestor", requirement: "ancestor", runtime: .hardened, name: "Ancestor")
-    let evidence = ExecutionEvidence(target: process, targetCodeHash: Data([1]), ancestors: [], launchers: [child, ancestor], arguments: ["pr", "create"], workingDirectory: "/")
+    let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [], launchers: [child, ancestor], arguments: ["pr", "create"], workingDirectory: "/")
     let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
     var config = GateConfiguration(defaultAccess: .fullExceptSecretDumps)
     #expect(config.decision(for: request) == .allow)

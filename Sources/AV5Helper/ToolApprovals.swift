@@ -3,18 +3,39 @@ import LocalAuthentication
 import AV5Authorization
 import AV5UI
 
-@MainActor final class GitHubApprovals {
+@MainActor final class ToolApprovals {
     private struct Pending {
         let launchers: [VerifiedLauncher]
         let task: AgentTaskContext?
         let denialOffered: Bool
         let request: CredentialRequest
         let cancellation: RequestCancellation
+        let machineRevision: UUID?
         let policyRevision: UUID
         let expires: ContinuousClock.Instant
         let finish: (Result<String?, Error>, Bool) -> Void
     }
+    let tool: CredentialTool
     private let credentials = VaultStore()
+    var machineAuthentication: (() async throws -> Void)?
+    var machineRevision: (() -> UUID)?
+    var machineTouchID: (() -> Bool)?
+    var requiresTouchID: Bool { policy.requireTouchID }
+    var currentRevision: UUID { policy.revision }
+    func credentialRevision(_ key: String) throws -> UUID? { try load(key)?.revision }
+    func storeAWS(_ value: String) async throws {
+        if let startupError { throw startupError }
+        guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
+        guard tool == .aws, let data = value.data(using: .utf8) else { throw AuthorizationFailure("Invalid AWS credential.") }
+        let parsed = try JSONDecoder().decode(AWSCredentials.self, from: data)
+        guard !parsed.accessKeyID.isEmpty, !parsed.secretAccessKey.isEmpty, parsed.sessionToken == nil,
+              parsed.expiration == nil, data.count <= 16384 else { throw AuthorizationFailure("Expected a long-lived AWS access key pair.") }
+        let revision = try credentialRevision("AWS_CREDENTIAL")
+        let authenticationRevision = machineRevision?()
+        try await authenticate()
+        guard authenticationRevision == machineRevision?(), try credentialRevision("AWS_CREDENTIAL") == revision else { throw AuthorizationFailure("AWS credential or authentication settings changed.") }
+        try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: "AWS_CREDENTIAL")
+    }
     private let policyStore = VaultStore(service: "com.automicvault.av5.gate-policy")
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
@@ -32,21 +53,22 @@ import AV5UI
     var isAvailable: Bool { startupError == nil }
     var openDetails: () -> Void = {}
 
-    init() {
+    init(tool: CredentialTool = .gh) {
+        self.tool = tool
         do {
-            if let data = try policyStore.read("gh") { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
+            if let data = try policyStore.read(tool.rawValue) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
             try policy.validate()
         } catch { startupError = error }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.expire() }
         }
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation,
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil,
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
         let value = try load(key)
-        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: value?.revision, evidence: evidence, proposedValue: proposed)
+        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: value?.revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain)
         try cancellation.validate()
         if operation == .use && value == nil { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
@@ -55,17 +77,17 @@ import AV5UI
         let task = try agentTaskContext(for: evidence.target)
         let decision = policy.decision(for: request, launchers: launchers)
         if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
-            throw AuthorizationFailure("Denied by GitHub gate policy.")
+            throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
         let entry = Pending(launchers: launchers, task: task, denialOffered: false, request: request,
-            cancellation: cancellation, policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), finish: finish)
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), finish: finish)
         if decision == .allow {
             finish(.success(try fulfill(entry)), false); return
         }
         if operation == .use, let launcher = launchers.first, let task,
            evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true {
             var result: String?
-            if try grants.withActiveLease(authorizationGateID: "gh", launcherDesignatedRequirement: launcher.requirement,
+            if try grants.withActiveLease(authorizationGateID: tool.rawValue, launcherDesignatedRequirement: launcher.requirement,
                 launcherRuntimeProtection: launcher.runtime, agentTaskContext: task, classification: request.classification, { _ in
                     result = try fulfill(entry); return true
                 }) != nil {
@@ -74,28 +96,30 @@ import AV5UI
         }
         let offerDenial = launchers.first.map { denials.presented($0.requirement) } ?? false
         pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, request: request,
-            cancellation: cancellation, policyRevision: policy.revision, expires: entry.expires, finish: finish)
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, finish: finish)
         order.append(request.id)
         notify(); refreshCards()
     }
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
-        let names = try credentials.names()
-        var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: policy, error: startupError?.localizedDescription)
+        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : $0 == "AWS_CREDENTIAL" }
+        var presented = policy
+        if let machineTouchID { presented.requireTouchID = machineTouchID() }
+        var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
         snapshot.grants = grants.snapshots().map(GrantSummary.init)
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
         return try JSONEncoder().encode(snapshot)
     }
     private func summary(_ entry: Pending) -> ApprovalSummary {
         let r = entry.request
-        let command = redactedAuthorizationArguments(tool: "gh", arguments: r.evidence.arguments).joined(separator: " ")
+        let command = redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " ")
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
         let effect = r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in AV5's private Keychain." : "Approving removes this credential from AV5's private Keychain."
-        let title = r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
+        let title = tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
-            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: gh \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
+            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
@@ -127,7 +151,7 @@ import AV5UI
             let result = try fulfill(entry, replacement: replacement)
             if action == "allowTenMinutes" {
                 guard let scope = grantScope(entry), let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed access is unavailable.") }
-                grants.startWithLease(scope: scope, launcherName: launcher.name, authorizationGateName: "GitHub CLI") { _ in () }
+                grants.startWithLease(scope: scope, launcherName: launcher.name, authorizationGateName: tool.title) { _ in () }
                 grantsChanged(grants.snapshots().map(GrantSummary.init))
             }
             entry.finish(.success(result), true)
@@ -136,7 +160,8 @@ import AV5UI
             throw error
         }
     }
-    private func authenticate() async throws {
+    func authenticate() async throws {
+        if let machineAuthentication { try await machineAuthentication(); return }
         if policy.requireTouchID {
             let context = LAContext()
             var failure: NSError?
@@ -152,7 +177,7 @@ import AV5UI
         try entry.cancellation.validate()
         guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
         try entry.request.evidence.validate()
-        guard policy.revision == entry.policyRevision,
+        guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
               provenance.resolve(entry.request.evidence) == entry.launchers,
               try agentTaskContext(for: entry.request.evidence.target) == entry.task else {
             throw AuthorizationFailure("Authorization context changed.")
@@ -164,7 +189,7 @@ import AV5UI
               entry.request.evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true,
               temporaryAccessGrantUnavailableReason(hasToolSpecificGate: true, classification: entry.request.classification,
                   launcherRuntimeProtection: launcher.runtime, agentTaskContext: task) == nil else { return nil }
-        return TemporaryAccessGrantScope(authorizationGateID: "gh", launcherDesignatedRequirement: launcher.requirement,
+        return TemporaryAccessGrantScope(authorizationGateID: tool.rawValue, launcherDesignatedRequirement: launcher.requirement,
             launcherRuntimeRequirement: runtime, agentTaskContext: task)
     }
     private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil) throws -> String? {
@@ -190,8 +215,12 @@ import AV5UI
         if entry.request.operation == .use { provenance.remember(entry.request.evidence, launchers: entry.launchers) }
         return result
     }
+    func validateAWSRelease(evidence: ExecutionEvidence, chain: AWSProfileChain) throws {
+        guard !stopped, !denials.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
+        try evidence.validate()
+    }
     private func persist(_ replacement: GateConfiguration) throws {
-        try policyStore.write(JSONEncoder().encode(replacement), account: "gh")
+        try policyStore.write(JSONEncoder().encode(replacement), account: tool.rawValue)
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
         grants.cancelAll(); grantsChanged([])
@@ -243,6 +272,7 @@ import AV5UI
         refreshCards()
     }
     private func expire() {
+        refreshCards()
         grantsChanged(grants.snapshots().map(GrantSummary.init))
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
@@ -268,7 +298,7 @@ import AV5UI
     }
     private func refreshCards() {
         for id in order where cards[id] == nil {
-            let slot = (cards.values.map(\.slot).max() ?? -1) + 1
+            let slot = (0..<3).first { !ApprovalCard.occupied.contains($0) } ?? 3
             guard slot < 3, let entry = pending[id] else { break }
             let card = ApprovalCard(summary: summary(entry), slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id) }
@@ -280,12 +310,14 @@ import AV5UI
 }
 
 @MainActor private final class ApprovalCard: NSPanel {
+    static var occupied: Set<Int> = []
     let slot: Int
+    override func close() { Self.occupied.remove(slot); super.close() }
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
     init(summary: ApprovalSummary, slot: Int, details: @escaping () -> Void, decide: @escaping (String) -> Void) {
-        self.slot = slot; onDetails = details; onDecide = decide
+        self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         super.init(contentRect: NSRect(x: screen.maxX - 400, y: screen.maxY - CGFloat(slot + 1) * 170, width: 380, height: 155), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Automic Vault 5"; level = .floating; isReleasedWhenClosed = false

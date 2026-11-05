@@ -19,9 +19,9 @@ import AV5Installation
             Task { @MainActor in await self?.automaticUpdate() }
         }
     }
-    func snapshot() async throws -> Data {
+    func snapshot(tool: String = "gh") async throws -> Data {
         if let startupError { throw startupError }
-        let state = try await installer.state()
+        let state = try await installer.state(tool: tool)
         return try JSONEncoder().encode(UpdateSnapshot(installation: state, preferences: preferences))
     }
     func configure(_ data: Data, expected: UUID) async throws {
@@ -31,7 +31,7 @@ import AV5Installation
         // toggle can retroactively cancel it after the privileged service starts.
         guard !busy else { throw InstallError.message("An update is in progress. Retry this change when it finishes.") }
         let requested = try JSONDecoder().decode(UpdatePreferences.self, from: data)
-        let next = UpdatePreferences(automaticDefault: requested.automaticDefault, ghOverride: requested.ghOverride)
+        let next = UpdatePreferences(automaticDefault: requested.automaticDefault, ghOverride: requested.ghOverride, awsOverride: requested.awsOverride)
         if next.requiresAuthentication(replacing: preferences) {
             let context = LAContext()
             let biometrics = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
@@ -42,29 +42,32 @@ import AV5Installation
         try store.write(JSONEncoder().encode(next), account: "preferences")
         preferences = next
     }
-    func update(candidate: String, replacing: String) async throws -> String {
+    func update(candidate: String, replacing: String, tool: String = "gh") async throws -> String {
         if let startupError { throw startupError }
-        guard !busy, candidate == Catalog.current.digest else { throw InstallError.message("Update busy or candidate changed.") }
+        guard !busy, candidate == (tool == "aws" ? AWSCatalog.manifestDigest : Catalog.current.digest) else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
-        return try await publish(replacing: replacing)
+        return try await publish(replacing: replacing, tool: tool)
     }
-    private func publish(replacing: String) async throws -> String {
+    private func publish(replacing: String, tool: String = "gh") async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            installer.perform("update", replacing: replacing) { result, failure in
+            installer.perform(tool == "aws" ? "aws-update" : "update", replacing: replacing) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }
         }
     }
     private func automaticUpdate() async {
-        guard startupError == nil, !busy, preferences.ghAutomatic else { return }
+        for tool in ["gh", "aws"] { await automaticUpdate(tool: tool) }
+    }
+    private func automaticUpdate(tool: String) async {
+        guard startupError == nil, !busy, (tool == "aws" ? preferences.awsAutomatic : preferences.ghAutomatic) else { return }
         let revision = preferences.revision
         do {
-            let state = try await installer.state()
-            guard !busy, preferences.revision == revision, preferences.ghAutomatic,
+            let state = try await installer.state(tool: tool)
+            guard !busy, preferences.revision == revision, (tool == "aws" ? preferences.awsAutomatic : preferences.ghAutomatic),
                   state.automaticEligible, let installed = state.installed else { return }
             busy = true; defer { busy = false }
-            _ = try await publish(replacing: installed.digest)
+            _ = try await publish(replacing: installed.digest, tool: tool)
         } catch {
             // Running-tool deferral and transient service failures retry quietly.
             // Explicit discovery remains available and reports its own errors.

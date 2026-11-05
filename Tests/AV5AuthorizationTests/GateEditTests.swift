@@ -37,8 +37,8 @@ import Testing
 @Test func detachedProvenanceRequiresLiveExecutionAndExplicitRule() throws {
     let execution = try ProcessExecution.capture(getpid())
     let origin = VerifiedLauncher(execution: execution, identifier: "origin", requirement: "origin", runtime: .hardened, name: "Origin")
-    let attached = ExecutionEvidence(target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [origin], arguments: ["pr", "list"], workingDirectory: "/")
-    let detached = ExecutionEvidence(target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["pr", "list"], workingDirectory: "/")
+    let attached = ExecutionEvidence(kind: .github, target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [origin], arguments: ["pr", "list"], workingDirectory: "/")
+    let detached = ExecutionEvidence(kind: .github, target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["pr", "list"], workingDirectory: "/")
     var provenance = RetainedProvenance()
     provenance.remember(attached, launchers: [origin], isLive: { _ in true })
     let resolved = provenance.resolve(detached, isLive: { _ in true })

@@ -1,8 +1,13 @@
 import Foundation
 
+public enum CredentialTool: String, Sendable { case gh, aws
+    public var title: String { self == .gh ? "GitHub CLI" : "AWS CLI" }
+}
+
 public enum CredentialOperation: String, Codable, Sendable { case use, save, delete }
 
 public struct CredentialRequest: Identifiable, Equatable, Sendable {
+    public let tool: CredentialTool
     public let id: UUID
     public let operation: CredentialOperation
     public let key: String
@@ -11,17 +16,23 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
 
-    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil) throws {
-        guard key.hasPrefix("GH_TOKEN_"), key.count <= 512,
+    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil) throws {
+        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : key == "AWS_CREDENTIAL"), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
             throw AuthorizationFailure("Invalid GitHub credential request.")
         }
+        self.tool = tool
         id = UUID(); self.operation = operation; self.key = key
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
-        classification = operation == .use ? ghRequestClassification(evidence.arguments) : .unknown
+        if operation != .use { classification = .unknown }
+        else if tool == .gh { classification = ghRequestClassification(evidence.arguments) }
+        else {
+            guard let awsChain else { throw AuthorizationFailure("Missing AWS profile context.") }
+            classification = AWSInvocation.classification(evidence.arguments, chain: awsChain)
+        }
     }
 }
 

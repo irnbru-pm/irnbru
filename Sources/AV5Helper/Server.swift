@@ -4,11 +4,49 @@ import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
     let engine: Engine
-    let approvals: GitHubApprovals
+    let awsApprovals: ToolApprovals
+    let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: GitHubApprovals, updates: ToolUpdates) {
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates) {
+        self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
+    }
+    private func gate(_ tool: String) throws -> ToolApprovals {
+        switch tool { case "gh": approvals; case "aws": awsApprovals; default: throw IPCError.invalidSnapshot }
+    }
+    func toolUpdateState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { _ = try gate(tool); reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishTool(_ tool: String, candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { @MainActor in do {
+            _ = try gate(tool)
+            reply(try await updates.update(candidate: candidate, replacing: replacing, tool: tool), nil)
+        } catch { reply(nil, error.localizedDescription) } }
+    }
+    func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do { try await gate(tool).editGate(data); reply(nil) } catch { reply(error.localizedDescription) } }
+    }
+    func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
+            try await gate(tool).decide(id: id, action: action, configuration: configuration); reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
+    func controlToolTemporary(_ id: String, tool: String, action: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
+            try gate(tool).controlTemporary(id, action: action); reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
+    func saveAWSCredential(_ value: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard value.count <= 16384, let text = String(data: value, encoding: .utf8) else { throw IPCError.invalidSnapshot }
+            try await awsApprovals.storeAWS(text); reply(nil)
+        } catch { reply(error.localizedDescription) } }
     }
     func updateState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await updates.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -83,17 +121,18 @@ private struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
 
 final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
-    let approvals: GitHubApprovals
+    let awsApprovals: ToolApprovals
+    let approvals: ToolApprovals
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
-    @MainActor init(engine: Engine, appURL: URL, approvals: GitHubApprovals) { self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
+    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals) { self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, updates: updates)
+        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates)
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in

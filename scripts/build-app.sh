@@ -18,6 +18,8 @@ mkdir -p build
 entitlements="$PWD/build/helper-entitlements.plist"
 python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
+python3 scripts/prepare-aws.py
+bash scripts/prepare-aws-launcher.sh
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
@@ -29,6 +31,8 @@ cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
+/usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"
+cp build/catalog/aws-manifest.json build/catalog/AV5AWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [

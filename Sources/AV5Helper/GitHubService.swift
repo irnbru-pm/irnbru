@@ -23,8 +23,8 @@ private final class GitHubPeer: @unchecked Sendable {
     // identity is still verified for every request; future GC must invalidate this cache.
     private var verifiedGenerations: Set<String> = []
     private var listener: xpc_connection_t?
-    let approvals: GitHubApprovals
-    init(approvals: GitHubApprovals) { self.approvals = approvals }
+    let approvals: ToolApprovals
+    init(approvals: ToolApprovals) { self.approvals = approvals }
     func start() throws {
         let listener = xpc_connection_create_mach_service("com.automicvault.av5.approval", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
         let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gh\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"

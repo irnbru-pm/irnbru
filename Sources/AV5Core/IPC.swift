@@ -13,6 +13,13 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func toolUpdateState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func publishTool(_ tool: String, candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void)
+    func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
+    func controlToolTemporary(_ id: String, tool: String, action: String, reply: @escaping @Sendable (String?) -> Void)
+    func saveAWSCredential(_ value: Data, reply: @escaping @Sendable (String?) -> Void)
     func updateState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func configureUpdates(_ data: Data, expected: String, reply: @escaping @Sendable (String?) -> Void)
     func updateGH(candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)

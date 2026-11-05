@@ -38,7 +38,19 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public let name: String
 }
 
+public enum ManagedTarget: String, Sendable {
+    case github, aws, awsLauncher
+    var requirement: String {
+        switch self {
+        case .github: ghRequirement
+        case .aws: "anchor apple generic and certificate leaf[subject.OU] = \"94KV3E626L\""
+        case .awsLauncher: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.aws-launcher\""
+        }
+    }
+}
+
 public struct ExecutionEvidence: Equatable, Sendable {
+    public let kind: ManagedTarget
     public let target: ProcessExecution
     public let targetCodeHash: Data
     public let ancestors: [ProcessExecution]
@@ -46,15 +58,15 @@ public struct ExecutionEvidence: Equatable, Sendable {
     public let arguments: [String]
     public let workingDirectory: String
 
-    public static func capture(pid: Int32, requiredTarget: String) throws -> Self {
+    public static func capture(pid: Int32, requiredTarget: String, kind: ManagedTarget = .github) throws -> Self {
         let target = try ProcessExecution.capture(pid)
         guard target.uid == getuid(), target.path == requiredTarget,
-              let signing = liveProcessSigningInformation(pid: pid, requirement: try requirement(ghRequirement)),
+              let signing = liveProcessSigningInformation(pid: pid, requirement: try requirement(kind.requirement)),
               signing.matchesRequirement,
               launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
-              (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty,
+              (kind == .aws || (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty),
               let hash = signing.information[kSecCodeInfoUnique] as? Data else {
-            throw AuthorizationFailure("The Target is not the managed, runtime-protected gh Isotope.")
+            throw AuthorizationFailure("The Target does not match its required identity and runtime protections.")
         }
         var child = AVProcessIdentity()
         guard av_process_identity(pid, &child) else { throw AuthorizationFailure("Target exited.") }
@@ -79,7 +91,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         let arguments = try processArguments(pid)
         var cwd = [CChar](repeating: 0, count: 4096)
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
-        let result = Self(target: target, targetCodeHash: hash, ancestors: ancestors,
+        let result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: launchers, arguments: arguments,
                           workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         try target.validate()
@@ -87,7 +99,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     public func validate() throws {
-        let current = try Self.capture(pid: target.pid, requiredTarget: target.path)
+        let current = try Self.capture(pid: target.pid, requiredTarget: target.path, kind: kind)
         guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
     }
 }
@@ -111,6 +123,7 @@ private func verifiedLauncher(_ execution: ProcessExecution) throws -> VerifiedL
     guard runtime.allowsSecretGateAccess,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
           let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
+    guard identifier != "com.automicvault.av5.aws-launcher" else { return nil }
     let designated = value as! SecRequirement
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }

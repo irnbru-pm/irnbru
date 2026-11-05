@@ -4,9 +4,9 @@ import Darwin
 // All mutations are serialized by the daemon. The process-wide flock also excludes
 // a second daemon generation; directory descriptors prevent symlink redirection.
 public final class InstallationStore {
-    private let root: Int32
-    private let base: URL
-    private let owner: uid_t
+    let root: Int32
+    let base: URL
+    let owner: uid_t
     private let catalog: Catalog
     private let verify: (URL) throws -> Void
 
@@ -221,7 +221,7 @@ public final class InstallationStore {
         try verify(base.appendingPathComponent("gh/\(catalog.digest)/gh"))
     }
 
-    private func locked<T>(_ action: () throws -> T) throws -> T {
+    func locked<T>(_ action: () throws -> T) throws -> T {
         let fd = openat(root, ".installer-lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Self.failure() }
         defer { close(fd) }
@@ -233,12 +233,12 @@ public final class InstallationStore {
         defer { _ = flock(fd, LOCK_UN) }
         return try action()
     }
-    private func validateDirectory(_ fd: Int32) throws {
+    func validateDirectory(_ fd: Int32) throws {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == owner, info.st_mode & S_IFMT == S_IFDIR,
               info.st_mode & 0o022 == 0, Self.hasNoACL(fd) else { throw InstallError.message("Unsafe installation directory.") }
     }
-    private func directory(_ name: String, at parent: Int32) throws -> Int32 {
+    func directory(_ name: String, at parent: Int32) throws -> Int32 {
         if mkdirat(parent, name, 0o755) != 0 && errno != EEXIST { throw Self.failure() }
         let fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw Self.failure() }
@@ -248,11 +248,11 @@ public final class InstallationStore {
         }
         return fd
     }
-    private static func hasNoACL(_ fd: Int32) -> Bool {
+    static func hasNoACL(_ fd: Int32) -> Bool {
         guard let acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED) else { return errno == ENOENT }
         defer { acl_free(UnsafeMutableRawPointer(acl)) }
         var entry: acl_entry_t?
         return acl_get_entry(acl, ACL_FIRST_ENTRY.rawValue, &entry) == -1 && errno == EINVAL
     }
-    private static func failure() -> InstallError { .message(String(cString: strerror(errno))) }
+    static func failure() -> InstallError { .message(String(cString: strerror(errno))) }
 }

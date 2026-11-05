@@ -5,6 +5,38 @@ import CProcessInfo
 
 actor Installer {
     private var store: InstallationStore?
+    func awsState() throws -> Data {
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        return try JSONEncoder().encode(store!.awsState())
+    }
+    func publishAWS(digest: String, replacing: String) throws -> String {
+        guard digest == AWSCatalog.manifestDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
+        let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
+        let launcher = try resource(resources.appendingPathComponent("AV5AWS"), limit: 128 * 1024 * 1024)
+        guard launcher.count == AWSCatalog.launcherSize, TreeManifest.hash(launcher) == AWSCatalog.launcherDigest else { throw InstallError.message("AWS launcher differs from reviewed catalog.") }
+        if try store!.awsState().installed?.digest == digest, replacing == digest {
+            try store!.installAWSLauncher(launcher)
+            return "Installed · \(AWSCatalog.version)"
+        }
+        let result = try store!.publishAWS(source: resources.appendingPathComponent("aws"), manifest: manifest, replacing: replacing.isEmpty ? nil : replacing) {
+            let running = av_process_running_under("/opt/av/av5/aws")
+            guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
+            return running > 0
+        }
+        try store!.installAWSLauncher(launcher)
+        return result
+    }
+    private func resource(_ url: URL, limit: Int) throws -> Data {
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw InstallError.message("Missing reviewed resource.") }; defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= limit else { throw InstallError.message("Invalid reviewed resource.") }
+        let data = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).read(upToCount: limit + 1) ?? Data()
+        guard data.count == info.st_size else { throw InstallError.message("Resource changed during read.") }
+        return data
+    }
     func state() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
         return try JSONEncoder().encode(store!.state())
@@ -40,6 +72,12 @@ actor Installer {
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
     init(_ installer: Installer) { self.installer = installer }
+    func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishAWS(digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishAWS(digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {
             do { reply(try await installer.state(), nil) }

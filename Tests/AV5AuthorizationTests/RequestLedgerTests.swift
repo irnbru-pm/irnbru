@@ -4,7 +4,7 @@ import Testing
 
 private func request() throws -> CredentialRequest {
     let execution = try ProcessExecution.capture(getpid())
-    let evidence = ExecutionEvidence(target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["repo", "view"], workingDirectory: "/")
+    let evidence = ExecutionEvidence(kind: .github, target: execution, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["repo", "view"], workingDirectory: "/")
     return try CredentialRequest(operation: .use, key: "GH_TOKEN_GITHUB_COM", credentialRevision: UUID(), evidence: evidence)
 }
 

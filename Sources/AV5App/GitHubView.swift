@@ -5,6 +5,8 @@ import AV5Authorization
 
 @MainActor final class GitHubView: NSObject {
     let view = NSStackView()
+    private let tool: String
+    private let toolName: String
     private let requests = NSPopUpButton()
     private let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
     private let details = NSTextView()
@@ -23,11 +25,12 @@ import AV5Authorization
     private var editingRequest: UUID?
     private var editingRevision: UUID?
 
-    init(peer: @escaping () -> EngineService?) {
+    init(tool: String = "gh", peer: @escaping () -> EngineService?) {
+        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : "AWS CLI"
         self.peer = peer
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
-        let title = NSTextField(labelWithString: "GitHub CLI · Credentials and approvals")
+        let title = NSTextField(labelWithString: "\(toolName) · Credentials and approvals")
         title.font = .boldSystemFont(ofSize: 16)
         requests.target = self; requests.action = #selector(selectRequest)
         requests.setAccessibilityLabel("Pending approval")
@@ -43,8 +46,9 @@ import AV5Authorization
         deny.target = self; deny.action = #selector(reject)
         more.target = self; more.action = #selector(moreAction)
         more.setAccessibilityLabel("Additional approval actions")
-        rules.setAccessibilityLabel("GitHub policy rule")
+        rules.setAccessibilityLabel("\(toolName) policy rule")
         let edit = NSButton(title: "Edit Gate…", target: self, action: #selector(editGate))
+        touchID.isHidden = tool != "gh"
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
@@ -59,7 +63,7 @@ import AV5Authorization
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
-        peer.approvalState { [weak self] data, failure in
+        peer.toolApprovalState(tool) { [weak self] data, failure in
             Task { @MainActor in
                 guard let self, self.fetch == token else { return }; self.fetch = nil
                 guard let data, data.count <= 1024 * 1024, let snapshot = try? JSONDecoder().decode(ApprovalSnapshot.self, from: data) else {
@@ -86,7 +90,7 @@ import AV5Authorization
         let selected = selectedID
         let selectedRule = rules.selectedItem?.representedObject as? String
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? "No AV5 credentials. Add one with the managed gh auth login command." : "Credentials: " + snapshot.credentials.joined(separator: ", ")
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : "No AWS credentials. Use Add Credentials… above.") : "Credentials: " + snapshot.credentials.joined(separator: ", ")
         requests.removeAllItems()
         for request in snapshot.requests {
             requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")
@@ -121,7 +125,7 @@ import AV5Authorization
     }
     @objc private func temporaryAction(_ sender: NSButton) {
         let parts = sender.identifier!.rawValue.split(separator: ":").map(String.init)
-        peer()?.controlTemporary(parts[0], action: parts[1], reply: completion)
+        peer()?.controlToolTemporary(parts[0], tool: tool, action: parts[1], reply: completion)
     }
     private var completion: @Sendable (String?) -> Void { { [weak self] failure in
         Task { @MainActor in self?.error.stringValue = failure ?? ""; self?.refresh() }
@@ -129,7 +133,7 @@ import AV5Authorization
     private var selectedID: UUID? { (requests.selectedItem?.representedObject as? String).flatMap(UUID.init(uuidString:)) }
     private var selected: ApprovalSummary? { state?.requests.first { $0.id == selectedID } }
     @objc private func selectRequest() {
-        details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? "No pending GitHub approvals."
+        details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? "No pending \(toolName) approvals."
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
         if selected?.canGrantTenMinutes == true { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }
@@ -151,8 +155,8 @@ import AV5Authorization
         editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
-            if let request { self.peer()?.decideApproval(request.id.uuidString, action: "configureAndAllow", configuration: data, reply: self.completion) }
-            else { self.peer()?.editGate(data, reply: self.completion) }
+            if let request { self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion) }
+            else { self.peer()?.editToolGate(data, tool: self.tool, reply: self.completion) }
         }
         window.beginSheet(editor!.window)
     }
@@ -165,6 +169,6 @@ import AV5Authorization
     private func decide(_ action: String) {
         guard let id = selectedID, let peer = peer() else { return }
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
-        peer.decideApproval(id.uuidString, action: action, configuration: nil, reply: completion)
+        peer.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: nil, reply: completion)
     }
 }
