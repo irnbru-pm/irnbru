@@ -52,3 +52,9 @@ Blessing-derived authority, and GPG signing belong to later increments; this gat
 accepts no caller-supplied claims for them. Adversarial disconnect, key/policy
 mutation and helper shutdown are enforced by revalidation; broader race/stress
 coverage remains part of the final product audit.
+
+SSH import UI regression: reproduced file selection silently returning to the
+main window while the open-panel completion still had an attached sheet. Queuing
+the next sheet through AppKit fixes the transition. Live UI checks verified a
+disposable public key shows an explanation and a disposable OpenSSH private key
+opens the name/passphrase form. Cancel saved no credential.

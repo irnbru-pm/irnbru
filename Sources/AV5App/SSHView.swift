@@ -27,7 +27,7 @@ import AV5Authorization
         keys.target = self; keys.action = #selector(selectKey); keys.setAccessibilityLabel("SSH credential")
         publicKey.isSelectable = true; socket.isSelectable = true
         let generate = NSButton(title: "Generate Key…", target: self, action: #selector(generate))
-        let add = NSButton(title: "Import Key File…", target: self, action: #selector(importKey))
+        let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         let rename = NSButton(title: "Rename…", target: self, action: #selector(rename))
         let remove = NSButton(title: "Remove…", target: self, action: #selector(remove))
         let copy = NSButton(title: "Copy Public Key", target: self, action: #selector(copyPublic))
@@ -83,12 +83,23 @@ import AV5Authorization
                 let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
                 let data = try handle.read(upToCount: 1024 * 1024 + 1) ?? Data()
                 guard data.count <= 1024 * 1024, let key = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("Invalid or oversized key file.") }
-                self?.askName(action: "import", initial: url.lastPathComponent, privateKey: key)
+                // The open panel is still attached inside its completion handler.
+                // Queue the next sheet through AppKit rather than dropping the action.
+                let contents = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard contents.hasPrefix("-----BEGIN OPENSSH PRIVATE KEY-----") else {
+                    let error = NSAlert()
+                    error.messageText = "Choose an OpenSSH private key"
+                    error.informativeText = "A public key cannot create authentication signatures. Choose the private-key file (for example, id_ed25519 rather than id_ed25519.pub), or generate a new key in AV5."
+                    error.addButton(withTitle: "OK")
+                    error.beginSheetModal(for: window)
+                    return
+                }
+                self?.askName(action: "import", initial: url.lastPathComponent, privateKey: key, followingFilePicker: true)
             } catch { self?.message.stringValue = error.localizedDescription }
         }
     }
-    private func askName(action: String, id: String? = nil, initial: String = "", privateKey: String? = nil) {
-        guard let window = view.window, window.attachedSheet == nil else { return }
+    private func askName(action: String, id: String? = nil, initial: String = "", privateKey: String? = nil, followingFilePicker: Bool = false) {
+        guard let window = view.window, followingFilePicker || window.attachedSheet == nil else { return }
         let alert = NSAlert(); alert.messageText = action == "rename" ? "Rename SSH key" : "Add SSH key"
         alert.informativeText = "The name is a label, not a restriction on where this key can authenticate."
         alert.addButton(withTitle: action == "rename" ? "Rename" : "Add Key"); alert.addButton(withTitle: "Cancel")
