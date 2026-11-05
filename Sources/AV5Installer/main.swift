@@ -1,14 +1,19 @@
 import Foundation
 import AV5Core
 import AV5Installation
+import CProcessInfo
 
 actor Installer {
     private var store: InstallationStore?
-    func perform(_ operation: String, data: Data? = nil, digest: String = "") throws -> String {
+    func state() throws -> Data {
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        return try JSONEncoder().encode(store!.state())
+    }
+    func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "") throws -> String {
         guard operation != "remove" else {
-            throw InstallError.message("Removal is disabled pending race-free running-tool enforcement.")
+            throw InstallError.message("Removal and generation cleanup remain disabled.")
         }
-        if operation == "install" {
+        if operation == "install" || operation == "update" {
             guard let data else { throw InstallError.message("Missing artifact.") }
             try Catalog.current.validate(data, requestedDigest: digest)
         }
@@ -19,6 +24,13 @@ actor Installer {
         case "install":
             guard let data else { throw InstallError.message("Missing artifact.") }
             return try store.install(data, digest: digest)
+        case "update":
+            guard let data else { throw InstallError.message("Missing artifact.") }
+            return try store.update(data, digest: digest, replacing: replacing) {
+                let running = av_process_running_under("/opt/av/av5/gh")
+                guard running >= 0 else { throw InstallError.message("Cannot check running tools; update deferred.") }
+                return running > 0
+            }
         case "remove": return try store.remove(digest: digest)
         default: throw InstallError.message("Unsupported installer operation.")
         }
@@ -28,6 +40,18 @@ actor Installer {
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
     init(_ installer: Installer) { self.installer = installer }
+    func installationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task {
+            do { reply(try await installer.state(), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
+    func updateGH(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task {
+            do { reply(try await installer.perform("update", data: payload, digest: digest, replacing: replacing), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func status(reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             do { reply(try await installer.perform("status"), nil) }

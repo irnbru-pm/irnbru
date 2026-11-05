@@ -19,6 +19,9 @@ private final class GitHubPeer: @unchecked Sendable {
 }
 
 @MainActor final class GitHubService {
+    // Successful generations are immutable for this helper's lifetime. Live code
+    // identity is still verified for every request; future GC must invalidate this cache.
+    private var verifiedGenerations: Set<String> = []
     private var listener: xpc_connection_t?
     let approvals: GitHubApprovals
     init(approvals: GitHubApprovals) { self.approvals = approvals }
@@ -96,7 +99,11 @@ private final class GitHubPeer: @unchecked Sendable {
             case "gh-delete": operation = .delete; key = try string(message, "key", max: 512)
             default: throw AuthorizationFailure("Unsupported gh operation.")
             }
-            let target = "/opt/av/av5/gh/\(Catalog.current.digest)/gh"
+            let target = peer.execution.path
+            if !verifiedGenerations.contains(target) {
+                try InstallationStore.validateManagedExecutable(target)
+                verifiedGenerations.insert(target)
+            }
             let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: target)
             guard evidence.target == peer.execution else { throw AuthorizationFailure("Gate Client changed.") }
             if operation == .use {

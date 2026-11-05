@@ -84,10 +84,11 @@ complete path with a signed build; test keyboard and VoiceOver interaction.
 
 ## 4. Complete managed update behavior
 
-Enforcement investigation started; see [stage-four proof](stage-4-enforcement-proof.md).
-The tested ordinary file mechanisms do not establish the running-tool invariant.
-Endpoint Security is an unproven candidate requiring an authorized profile for
-live validation; updates and removal remain disabled.
+Updates use [immutable generations](adr/0016-immutable-generation-updates.md).
+Publish complete verified generations, atomically switch the command link, and
+retain all old generations. Removal and cleanup remain disabled. No kernel or
+system extension is required. Candidates initially come from the signed app's
+reviewed catalog; upstream release discovery is not implemented.
 
 - Add approval-free update discovery and verified publication using the installer.
 - Implement an initially-off global automatic-update default, inherited by new
@@ -96,7 +97,8 @@ live validation; updates and removal remain disabled.
 - Automatically apply eligible minor/patch updates only. Show major upgrades on
   the tool page; clicking Update approves the displayed version without a second
   confirmation. Keep all artifact verification and operation binding.
-- Refuse updates while running. Automatic attempts quietly retry after exit and
+- Defer updates when a running managed tool is observed. Scans are advisory;
+  retention preserves safety across racing launches. Automatic attempts retry and
   recheck current policy. Do not kill processes or apply an old opt-in after it
   has been disabled. Define conservative classification for upstream releases
   whose version scheme cannot reliably distinguish major upgrades.

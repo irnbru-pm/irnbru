@@ -10,22 +10,46 @@ final class InstallationClient: Sendable {
     let artifactURL: URL
     init(appURL: URL) { artifactURL = appURL.appendingPathComponent("Contents/Resources/Isotopes/gh") }
 
-    func perform(_ operation: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func perform(_ operation: String, replacing: String = "", reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             do {
                 let payload: Data?
-                if operation == "install" {
+                if operation == "install" || operation == "update" {
                     let data = try Data(contentsOf: artifactURL)
                     try Catalog.current.validate(data, requestedDigest: Catalog.current.digest)
                     try Catalog.verifySignature(at: artifactURL)
                     payload = data
                 } else { payload = nil }
-                connect(operation, payload: payload, reply: reply)
+                connect(operation, payload: payload, replacing: replacing, reply: reply)
             } catch { reply(nil, error.localizedDescription) }
         }
     }
 
-    private func connect(_ operation: String, payload: Data?, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func state() async throws -> InstallationState {
+        try await withCheckedThrowingContinuation { continuation in
+            let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
+            connection.setCodeSigningRequirement(InstallationIdentity.requirement)
+            connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
+            let peer = InstallerPeer(connection: connection), completed = Mutex(false)
+            let finish: @Sendable (Data?, String?) -> Void = { data, failure in
+                let first = completed.withLock { value in guard !value else { return false }; value = true; return true }
+                guard first else { return }
+                defer { peer.connection.invalidate() }
+                do {
+                    guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Enable or update the AV5 installer.") }
+                    let state = try JSONDecoder().decode(InstallationState.self, from: data)
+                    guard state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
+                    continuation.resume(returning: state)
+                } catch { continuation.resume(throwing: error) }
+            }
+            connection.invalidationHandler = { finish(nil, "Enable or update the AV5 installer from the app.") }
+            connection.activate()
+            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
+            proxy.installationState(reply: finish)
+            Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Enable or update it from the app.") }
+        }
+    }
+    private func connect(_ operation: String, payload: Data?, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
         connection.setCodeSigningRequirement(InstallationIdentity.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
@@ -47,6 +71,9 @@ final class InstallationClient: Sendable {
         case "install":
             guard let payload else { finish(nil, "Missing package."); return }
             proxy.installGH(payload, digest: Catalog.current.digest, reply: finish)
+        case "update":
+            guard let payload else { finish(nil, "Missing package."); return }
+            proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, reply: finish)
         case "remove": proxy.removeGH(digest: Catalog.current.digest, reply: finish)
         default: finish(nil, "Unknown operation.")
         }

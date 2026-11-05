@@ -369,3 +369,25 @@ bool av_xpc_message_matches_execution(xpc_object_t message, pid_t pid, int versi
     return audit_token_to_pid(token) == pid && audit_token_to_pidversion(token) == version &&
         audit_token_to_euid(token) == uid && (uint32_t)audit_token_to_asid(token) == session;
 }
+
+int av_process_running_under(const char *directory) {
+    int count = proc_listallpids(NULL, 0);
+    if (count <= 0 || count > 1000000) return -1;
+    int capacity = count + 1024;
+    pid_t *pids = calloc((size_t)capacity, sizeof(pid_t));
+    if (!pids) return -1;
+    int found = proc_listallpids(pids, capacity * (int)sizeof(pid_t));
+    if (found <= 0 || found >= capacity) { free(pids); return -1; }
+    size_t prefix = strlen(directory);
+    int result = 0;
+    for (int i = 0; i < found; i++) {
+        char path[4096] = {0};
+        if (proc_pidpath(pids[i], path, sizeof(path)) > 0 &&
+            strncmp(path, directory, prefix) == 0 && path[prefix] == '/') {
+            result = 1;
+            break;
+        }
+    }
+    free(pids);
+    return result;
+}

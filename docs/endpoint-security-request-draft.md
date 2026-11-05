@@ -1,5 +1,7 @@
 # Endpoint Security entitlement request — draft, not submitted
 
+Historical investigation, superseded by [immutable-generation updates](adr/0016-immutable-generation-updates.md). Endpoint Security is not being pursued for updates; no entitlement request is needed.
+
 First check whether the developer account already has this capability. If it
 does, create a dedicated development profile for the proof instead of submitting
 a duplicate request. Do not add ES access to the credential-custody helper.

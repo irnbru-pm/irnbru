@@ -16,7 +16,7 @@ import Foundation
             switch operation {
             case "reject": print("ERROR: unauthorized client reached installer"); exit(1)
             case "remove":
-                guard result == nil, error?.contains("Removal is disabled") == true else { exit(1) }
+                guard result == nil, error?.contains("Removal and generation cleanup remain disabled") == true else { exit(1) }
                 print("Removal refused by privileged service")
             case "invalid-install":
                 guard result == nil, error?.contains("reviewed catalog") == true else { exit(1) }

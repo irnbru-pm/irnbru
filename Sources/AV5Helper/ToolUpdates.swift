@@ -1,0 +1,73 @@
+import Foundation
+import LocalAuthentication
+import AV5Authorization
+import AV5Installation
+
+@MainActor final class ToolUpdates {
+    private let installer: InstallationClient
+    private let store = VaultStore(service: "com.automicvault.av5.update-policy")
+    private var preferences = UpdatePreferences()
+    private var startupError: Error?
+    private var busy = false
+    private var timer: Timer?
+    init(installer: InstallationClient) {
+        self.installer = installer
+        do {
+            if let data = try store.read("preferences") { preferences = try JSONDecoder().decode(UpdatePreferences.self, from: data) }
+        } catch { startupError = error }
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.automaticUpdate() }
+        }
+    }
+    func snapshot() async throws -> Data {
+        if let startupError { throw startupError }
+        let state = try await installer.state()
+        return try JSONEncoder().encode(UpdateSnapshot(installation: state, preferences: preferences))
+    }
+    func configure(_ data: Data, expected: UUID) async throws {
+        if let startupError { throw startupError }
+        guard data.count <= 4096, expected == preferences.revision else { throw InstallError.message("Update settings changed. Refresh before editing.") }
+        // A dispatched update is an already-authorized operation. Don't claim a
+        // toggle can retroactively cancel it after the privileged service starts.
+        guard !busy else { throw InstallError.message("An update is in progress. Retry this change when it finishes.") }
+        let requested = try JSONDecoder().decode(UpdatePreferences.self, from: data)
+        let next = UpdatePreferences(automaticDefault: requested.automaticDefault, ghOverride: requested.ghOverride)
+        if next.requiresAuthentication(replacing: preferences) {
+            let context = LAContext()
+            let biometrics = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+            let policy: LAPolicy = biometrics || context.biometryType != .none ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication
+            guard try await context.evaluatePolicy(policy, localizedReason: "Enable automatic updates for managed tools") else { throw InstallError.message("Authentication failed.") }
+        }
+        guard !busy, expected == preferences.revision else { throw InstallError.message("Update state changed during authentication.") }
+        try store.write(JSONEncoder().encode(next), account: "preferences")
+        preferences = next
+    }
+    func update(candidate: String, replacing: String) async throws -> String {
+        if let startupError { throw startupError }
+        guard !busy, candidate == Catalog.current.digest else { throw InstallError.message("Update busy or candidate changed.") }
+        busy = true; defer { busy = false }
+        return try await publish(replacing: replacing)
+    }
+    private func publish(replacing: String) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            installer.perform("update", replacing: replacing) { result, failure in
+                if let result { continuation.resume(returning: result) }
+                else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
+            }
+        }
+    }
+    private func automaticUpdate() async {
+        guard startupError == nil, !busy, preferences.ghAutomatic else { return }
+        let revision = preferences.revision
+        do {
+            let state = try await installer.state()
+            guard !busy, preferences.revision == revision, preferences.ghAutomatic,
+                  state.automaticEligible, let installed = state.installed else { return }
+            busy = true; defer { busy = false }
+            _ = try await publish(replacing: installed.digest)
+        } catch {
+            // Running-tool deferral and transient service failures retry quietly.
+            // Explicit discovery remains available and reports its own errors.
+        }
+    }
+}

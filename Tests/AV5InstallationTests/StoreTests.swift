@@ -161,3 +161,163 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
     try Catalog.current.validate(data, requestedDigest: Catalog.current.digest)
     try Catalog.verifySignature(at: artifact)
 }
+
+private let nextPayload = Data("next reviewed complete package".utf8)
+private var nextCatalog: Catalog {
+    Catalog(digest: SHA256.hash(data: nextPayload).map { String(format: "%02x", $0) }.joined(), version: "1.1.0", size: nextPayload.count)
+}
+private func updater(_ root: URL) throws -> InstallationStore {
+    try InstallationStore(base: root.appendingPathComponent("managed"), owner: getuid(), catalog: nextCatalog, verify: { _ in })
+}
+
+@Test func updateSwitchesCommandAndRetainsOriginalGenerationAndReceipt() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let old = root.appendingPathComponent("managed/gh/\(catalog.digest)")
+        let receipt = try Data(contentsOf: old.appendingPathComponent("receipt.json"))
+        let update = try updater(root)
+        #expect(try update.state().installed == catalog)
+        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == nextPayload)
+        #expect(try Data(contentsOf: old.appendingPathComponent("gh")) == payload)
+        #expect(try Data(contentsOf: old.appendingPathComponent("receipt.json")) == receipt)
+        // Older observers can still inspect the active protected receipt.
+        #expect(try store.state().installed == nextCatalog)
+    }
+}
+
+@Test func observedRunningToolDefersWithoutReplacingAnything() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let update = try updater(root)
+        #expect(throws: (any Error).self) {
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { true })
+        }
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/gh/\(nextCatalog.digest)").path))
+    }
+}
+
+@Test func lateDeferralPreservesPublishedCandidateForRetry() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let update = try updater(root)
+        var scans = 0
+        #expect(throws: (any Error).self) {
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { scans += 1; return scans > 1 })
+        }
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/gh/\(nextCatalog.digest)/gh")) == nextPayload)
+        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        #expect(try update.state().installed == nextCatalog)
+    }
+}
+
+@Test func staleUpdateAndForeignCommandCannotBeReplaced() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let update = try updater(root)
+        #expect(throws: (any Error).self) {
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: String(repeating: "a", count: 64), isRunning: { false })
+        }
+        let link = root.appendingPathComponent("managed/bin/gh")
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/bin/sh")
+        #expect(throws: (any Error).self) {
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "/bin/sh")
+    }
+}
+
+@Test func invalidReceiptFormatAndWritableReceiptFailClosed() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let receipt = root.appendingPathComponent("managed/gh/\(catalog.digest)/receipt.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: receipt.path)
+        #expect(throws: (any Error).self) { try store.state() }
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as? [String: Any])
+        json["format"] = 2
+        try JSONSerialization.data(withJSONObject: json).write(to: receipt)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: receipt.path)
+        #expect(throws: (any Error).self) { try store.state() }
+    }
+}
+
+@Test func automaticUpdatesExcludeMajorsDowngradesRebuildsAndUnknownVersions() {
+    func eligible(_ old: String, _ new: String) -> Bool {
+        InstallationState(installed: Catalog(digest: "old", version: old, size: 1), candidate: Catalog(digest: "new", version: new, size: 1)).automaticEligible
+    }
+    #expect(eligible("v2.103.3", "v2.103.4"))
+    #expect(eligible("2.103.3", "2.104.0"))
+    #expect(!eligible("2.103.3", "3.0.0"))
+    #expect(!eligible("2.103.3", "2.103.3"))
+    #expect(!eligible("2.103.3", "2.103.2"))
+    #expect(!eligible("2.103.3", "2.104.0-beta.1"))
+    #expect(!eligible("2.103.3", "02.104.0"))
+    #expect(!eligible("2.103", "2.104.0"))
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["AV5_UPDATE_FIXTURES"] != nil))
+func signedRunningGenerationSurvivesRacingActivation() throws {
+    let fixtures = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["AV5_UPDATE_FIXTURES"]))
+    let oldData = try Data(contentsOf: fixtures.appendingPathComponent("old"))
+    let newData = try Data(contentsOf: fixtures.appendingPathComponent("new"))
+    func entry(_ data: Data, _ version: String) -> Catalog {
+        Catalog(digest: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), version: version, size: data.count)
+    }
+    let oldCatalog = entry(oldData, "1.0.0"), newCatalog = entry(newData, "1.0.1")
+    try fixture { root, _ in
+        let base = root.appendingPathComponent("signed")
+        let old = try InstallationStore(base: base, owner: getuid(), catalog: oldCatalog, verify: Catalog.verifySignature)
+        _ = try old.install(oldData, digest: oldCatalog.digest)
+        let command = base.appendingPathComponent("bin/gh")
+        let child = Process(), input = Pipe(), output = Pipe()
+        child.executableURL = command; child.arguments = ["wait"]
+        child.standardInput = input; child.standardOutput = output
+        try child.run()
+        defer { if child.isRunning { child.terminate() } }
+        #expect(output.fileHandleForReading.availableData == Data("old\n".utf8))
+        let next = try InstallationStore(base: base, owner: getuid(), catalog: newCatalog, verify: Catalog.verifySignature)
+        // Deliberately model a process scan that missed the running executable.
+        _ = try next.update(newData, digest: newCatalog.digest, replacing: oldCatalog.digest, isRunning: { false })
+        try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
+        child.waitUntilExit()
+        #expect(child.terminationStatus == 0)
+        #expect(try output.fileHandleForReading.readToEnd() == Data("old\n".utf8))
+        for (url, expected) in [(command, "new\n"), (base.appendingPathComponent("gh/\(oldCatalog.digest)/gh"), "old\n")] {
+            let p = Process(), pipe = Pipe(); p.executableURL = url; p.standardOutput = pipe
+            try p.run(); p.waitUntilExit()
+            #expect(p.terminationStatus == 0)
+            #expect(try pipe.fileHandleForReading.readToEnd() == Data(expected.utf8))
+        }
+        #expect(try Data(contentsOf: base.appendingPathComponent("gh/\(oldCatalog.digest)/gh")) == oldData)
+    }
+}
+
+@Test func automaticUpdateDefaultsRequireAuthenticationOnlyWhenEnabling() {
+    let off = UpdatePreferences()
+    #expect(!off.ghAutomatic)
+    let global = UpdatePreferences(automaticDefault: true)
+    #expect(global.ghAutomatic)
+    #expect(global.requiresAuthentication(replacing: off))
+    let local = UpdatePreferences(ghOverride: true)
+    #expect(local.requiresAuthentication(replacing: off))
+    #expect(!off.requiresAuthentication(replacing: global))
+    let overrideOff = UpdatePreferences(automaticDefault: true, ghOverride: false)
+    #expect(!overrideOff.ghAutomatic)
+    #expect(global.requiresAuthentication(replacing: overrideOff))
+    #expect(!overrideOff.requiresAuthentication(replacing: global))
+}
+
+@Test func rejectedUpdatePreservesActiveGeneration() throws {
+    try fixture { root, store in
+        _ = try store.install(payload, digest: catalog.digest)
+        let update = try InstallationStore(base: root.appendingPathComponent("managed"), owner: getuid(), catalog: nextCatalog, verify: { _ in throw InstallError.message("Rejected signature") })
+        #expect(throws: (any Error).self) {
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        }
+        #expect(try store.state().installed == catalog)
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
+    }
+}

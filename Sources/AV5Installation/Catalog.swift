@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import Security
 
-public struct Catalog: Sendable {
+public struct Catalog: Codable, Equatable, Sendable {
     public let digest: String
     public let version: String
     public let size: Int
@@ -10,11 +10,16 @@ public struct Catalog: Sendable {
         self.digest = digest; self.version = version; self.size = size
     }
     public func validate(_ data: Data, requestedDigest: String) throws {
-        guard requestedDigest == digest, data.count == size, data.count <= 128 * 1024 * 1024,
+        guard Self.validDigest(digest), requestedDigest == digest, data.count == size, data.count <= 128 * 1024 * 1024,
               SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else {
             throw InstallError.message("Package does not match this app's reviewed catalog.")
         }
     }
+    public static func validDigest(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+    // The only generation published by stage two, before receipts existed.
+    static let legacy = Catalog(digest: "5a9c82f828e0d301b6218817a4c43e0e1798316690d3a096c09444ee9aa01d03", version: "v2.103.3", size: 54586448)
     public static func verifySignature(at url: URL) throws {
         var code: SecStaticCode?
         var requirement: SecRequirement?

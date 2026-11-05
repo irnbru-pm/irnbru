@@ -6,7 +6,24 @@ final class Session: NSObject, EngineService, Sendable {
     let engine: Engine
     let approvals: GitHubApprovals
     let installation: InstallationClient
-    init(engine: Engine, installation: InstallationClient, approvals: GitHubApprovals) { self.engine = engine; self.installation = installation; self.approvals = approvals }
+    let updates: ToolUpdates
+    init(engine: Engine, installation: InstallationClient, approvals: GitHubApprovals, updates: ToolUpdates) {
+        self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
+    }
+    func updateState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try await updates.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func configureUpdates(_ data: Data, expected: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            do {
+                guard let revision = UUID(uuidString: expected) else { throw IPCError.invalidSnapshot }
+                try await updates.configure(data, expected: revision); reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
+    }
+    func updateGH(candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { @MainActor in do { reply(try await updates.update(candidate: candidate, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in
             do { try await approvals.editGate(data); reply(nil) } catch { reply(error.localizedDescription) }
@@ -69,13 +86,14 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let approvals: GitHubApprovals
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
-    init(engine: Engine, appURL: URL, approvals: GitHubApprovals) { self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL) }
+    let updates: ToolUpdates
+    @MainActor init(engine: Engine, appURL: URL, approvals: GitHubApprovals) { self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals)
+        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, updates: updates)
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in

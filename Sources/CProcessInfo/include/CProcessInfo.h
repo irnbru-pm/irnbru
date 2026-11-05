@@ -57,3 +57,6 @@ typedef struct {
     uint8_t cdhash[20];
 } AVProcessSigningEvidence;
 bool av_process_signing_evidence(pid_t pid, AVProcessSigningEvidence *out);
+
+// Advisory update scheduling only. -1 means enumeration failed; 0 is NOT an exec barrier.
+int av_process_running_under(const char *directory);

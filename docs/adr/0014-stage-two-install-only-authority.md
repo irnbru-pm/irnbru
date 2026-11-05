@@ -1,5 +1,7 @@
 # Stage two installs gh; removal waits for stronger enforcement
 
+Update: [ADR 0016](0016-immutable-generation-updates.md) supersedes the launch-exclusion requirement for updates. Published generations are retained; removal and cleanup remain disabled.
+
 Stage two implements initial installation of the pinned gh Isotope. Updates and
 removal remain unavailable until we can enforce the running-tool invariant in
 ADR 0012. A process scan cannot exclude a launch already entering exec; changing

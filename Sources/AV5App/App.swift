@@ -16,7 +16,8 @@ import ServiceManagement
     private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
-    private let installerButton = NSButton(title: "Enable Installer…", target: nil, action: nil)
+    private let installerButton = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private var updateView: UpdateView!
     private var githubView: GitHubView!
     private var packageBusy = false
     private var packageRequestID = UUID()
@@ -37,7 +38,7 @@ import ServiceManagement
         window.autorecalculatesKeyViewLoop = true
         let title = NSTextField(labelWithString: "Automic Vault 5")
         title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 3 · Local GitHub credential approvals")
+        let detail = NSTextField(wrappingLabelWithString: "Stage 4 · Immutable tool generations")
         detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
@@ -51,25 +52,40 @@ import ServiceManagement
         installerButton.target = self; installerButton.action = #selector(enableInstaller)
         let packageActions = NSStackView(views: [installButton, refreshPackageButton, installerButton])
         packageActions.spacing = 10
-        let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nRemoval is disabled until running-tool enforcement is proven.")
+        let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nUpdates retain old generations. Removal and cleanup remain disabled.")
         packageNote.textColor = .secondaryLabelColor
         githubView = GitHubView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, githubView.view, note])
+        updateView = UpdateView { [weak self] in
+            self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
+        }
+        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
         let content = window.contentView!
-        content.addSubview(stack)
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.hasVerticalScroller = true
+        let document = NSView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        content.addSubview(scroll)
+        document.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 28),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: content.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 28),
+            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24),
         ])
-        window.minSize = NSSize(width: 700, height: 850)
+        window.minSize = NSSize(width: 700, height: 600)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -156,8 +172,10 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
+        updateView.refresh()
     }
     private func disconnected(_ message: String) {
+        updateView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -194,13 +212,16 @@ import ServiceManagement
         refreshPackageButton.isEnabled = true
         installButton.isEnabled = false
         packageStatus.stringValue = "Registering installer…"
+        Task { @MainActor in
         do {
+            if service.status == .enabled { try await service.unregister() }
             log.info("Installer registration status before request: \(service.status.rawValue)")
             try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
             if service.status == .requiresApproval {
                 showInstallerApproval()
             } else if service.status == .enabled {
                 refreshGH()
+                updateView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
             }
@@ -213,6 +234,7 @@ import ServiceManagement
             let failure = error as NSError
             packageStatus.stringValue = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
         }
+    }
     }
     private func showInstallerApproval() {
         packageStatus.stringValue = "Approve the AV5 installer in System Settings, then click Refresh."

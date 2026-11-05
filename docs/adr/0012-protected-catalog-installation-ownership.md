@@ -1,5 +1,7 @@
 # Protect catalog installations with narrowly scoped root authority
 
+Update: [ADR 0016](0016-immutable-generation-updates.md) supersedes the launch-exclusion requirement for updates. Published generations are retained; removal and cleanup remain disabled.
+
 Use root-owned, versioned installations under `/opt/av` for the limited av5
 catalog. Ordinary user processes cannot modify published installations. Keep
 the menu bar helper and main app unprivileged; a separate `automic:vault` user
