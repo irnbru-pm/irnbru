@@ -64,3 +64,7 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installed.path)
     #expect(throws: (any Error).self) { try store.awsState() }
 }
+
+@Test func awsUpdateIdentityIncludesTheCredentialLauncher() {
+    #expect(AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "old") != AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "new"))
+}

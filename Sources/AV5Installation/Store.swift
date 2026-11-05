@@ -221,8 +221,8 @@ public final class InstallationStore {
         try verify(base.appendingPathComponent("gh/\(catalog.digest)/gh"))
     }
 
-    func locked<T>(_ action: () throws -> T) throws -> T {
-        let fd = openat(root, ".installer-lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    func locked<T>(name: String = ".installer-lock", _ action: () throws -> T) throws -> T {
+        let fd = openat(root, name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Self.failure() }
         defer { close(fd) }
         var info = stat()

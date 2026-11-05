@@ -119,7 +119,7 @@ import AV5UI
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
-            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
+            details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement

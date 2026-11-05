@@ -111,6 +111,9 @@ and the installed working generation.
 
 ## 5. Add AWS CLI
 
+Implemented locally; [validation](stage-5-validation.md) records the live
+installation and denial checks. Real-account STS and MFA checks remain manual.
+
 - Integrate its complete multi-file distribution as one protected generation.
 - Port existing credential selection, command classification, and authorization
   behavior; use the same installer, Tools UI, and approval engine.

@@ -5,7 +5,10 @@ reviewed package digest. Build preparation checks the installer identity,
 notarization, version and every native component without running installer
 scripts. The privileged installer publishes only files listed in its compiled-in
 manifest, hashes every copied resource, validates native signatures, and protects
-files and directories before activating the generation. It retains old generations
+files and directories before activating the generation. Update identity binds
+both the vendor manifest and AV launcher digest, so a launcher-only fix remains
+an explicit candidate even when the vendor version is unchanged. A separate
+operation lock spans checking that composite identity and both publications. It retains old generations
 under ADR 0016. It never changes AV4 or another installation.
 
 A small signed, protected AV5 launcher starts the vendor executable with an empty

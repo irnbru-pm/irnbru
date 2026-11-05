@@ -7,26 +7,39 @@ actor Installer {
     private var store: InstallationStore?
     func awsState() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
-        return try JSONEncoder().encode(store!.awsState())
+        let vendor = try store!.awsState()
+        let installed = try vendor.installed.map { entry in
+            Catalog(digest: AWSCatalog.combinedDigest(manifest: entry.digest, launcher: try store!.awsLauncherDigest()), version: entry.version, size: entry.size)
+        }
+        return try JSONEncoder().encode(InstallationState(installed: installed, candidate: Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0)))
     }
     func publishAWS(digest: String, replacing: String) throws -> String {
-        guard digest == AWSCatalog.manifestDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
+        guard digest == AWSCatalog.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
         if store == nil { store = try InstallationStore(catalog: .current) }
+        return try store!.withAWSOperation {
         let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
         let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try resource(resources.appendingPathComponent("AV5AWS"), limit: 128 * 1024 * 1024)
         guard launcher.count == AWSCatalog.launcherSize, TreeManifest.hash(launcher) == AWSCatalog.launcherDigest else { throw InstallError.message("AWS launcher differs from reviewed catalog.") }
-        if try store!.awsState().installed?.digest == digest, replacing == digest {
-            try store!.installAWSLauncher(launcher)
-            return "Installed · \(AWSCatalog.version)"
-        }
-        let result = try store!.publishAWS(source: resources.appendingPathComponent("aws"), manifest: manifest, replacing: replacing.isEmpty ? nil : replacing) {
+        let state = try JSONDecoder().decode(InstallationState.self, from: awsState())
+        guard (state.installed?.digest ?? "") == replacing else { throw InstallError.message("AWS installation changed; refresh before updating.") }
+        let previous = try store!.awsState().installed
+        if previous != nil {
             let running = av_process_running_under("/opt/av/av5/aws")
-            guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
-            return running > 0
+            guard running == 0 else { throw InstallError.message("AWS update deferred while tools are running or cannot be inspected.") }
+        }
+        let result: String
+        if previous?.digest == AWSCatalog.manifestDigest { result = "Installed · \(AWSCatalog.version)" }
+        else {
+            result = try store!.publishAWS(source: resources.appendingPathComponent("aws"), manifest: manifest, replacing: previous?.digest) {
+                let running = av_process_running_under("/opt/av/av5/aws")
+                guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
+                return running > 0
+            }
         }
         try store!.installAWSLauncher(launcher)
         return result
+        }
     }
     private func resource(_ url: URL, limit: Int) throws -> Data {
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)

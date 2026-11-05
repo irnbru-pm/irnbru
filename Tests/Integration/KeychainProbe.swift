@@ -4,6 +4,20 @@ import Foundation
     static func main() {
         let mode = CommandLine.arguments[1]
         let account = CommandLine.arguments[2]
+        if mode == "seed-aws" || mode == "delete-aws" {
+            let store = VaultStore(), key = "AWS_CREDENTIAL"
+            let fixture = "{\"accessKeyID\":\"AV5_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"
+            do {
+                if mode == "seed-aws" {
+                    guard try store.read(key) == nil else { throw AuthorizationFailure("AWS credential exists; refusing replacement.") }
+                    try store.write(JSONEncoder().encode(CredentialValue(value: fixture)), account: key)
+                } else if let data = try store.read(key) {
+                    guard try JSONDecoder().decode(CredentialValue.self, from: data).value == fixture else { throw AuthorizationFailure("Refusing to remove a non-fixture AWS credential.") }
+                    try store.delete(key)
+                }
+                print("AWS fixture \(mode): passed"); return
+            } catch { print(error.localizedDescription); exit(1) }
+        }
         if mode == "seed-gh" || mode == "delete-gh" {
             let store = VaultStore()
             let key = "GH_TOKEN_AV5_INTEGRATION_INVALID_SYNTHETIC"

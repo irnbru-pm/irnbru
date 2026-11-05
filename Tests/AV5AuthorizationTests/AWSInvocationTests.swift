@@ -10,6 +10,7 @@ import Testing
     #expect(AWSInvocation.classification(["s3", "rm", "s3://bucket/key"], chain: chain) == .mutating)
     #expect(AWSInvocation.classification(["iam", "list-users"], chain: chain) == .secretDump)
     #expect(AWSInvocation.classification(["--unknown", "ec2", "describe-instances"], chain: chain) == .unknown)
+    #expect(AWSInvocation.classification(["configure", "export-credentials"], chain: chain) == .secretDump)
     #expect(AWSInvocation.longLived(["iam", "list-users"], chain: chain))
     #expect(!AWSInvocation.longLived(["sts", "get-caller-identity"], chain: chain))
     #expect(AWSInvocation.isMetadata(["s3", "ls", "help"]))

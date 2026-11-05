@@ -14,9 +14,12 @@ supersedes the earlier Node/npm-first plan.
 ## Development
 
 The AppKit app and menu helper communicate through authenticated management
-IPC. Stage 2 adds a protected gh installer; removal and updates stay disabled
-pending stronger running-tool enforcement. Credential operations are not implemented yet. Build and run it
-alongside av4 using the [development instructions](docs/development.md).
+IPC. Managed GitHub CLI and AWS CLI installations use protected generations,
+with credential-use approvals in the menu helper. Updates retain old generations;
+removal and cleanup remain disabled. Build and run alongside av4 using the
+[development instructions](docs/development.md). See the
+[stage-five validation notes](docs/stage-5-validation.md) for tested coverage and
+remaining account checks.
 Patched AV organization clones live in [Isotopes](Isotopes/README.md).
 
 ## av5 launch

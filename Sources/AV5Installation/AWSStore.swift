@@ -3,6 +3,9 @@ import Darwin
 import Security
 
 extension InstallationStore {
+    public func withAWSOperation<T>(_ action: () throws -> T) throws -> T {
+        try locked(name: ".aws-operation-lock", action)
+    }
     public func awsState() throws -> InstallationState {
         try locked {
             let tree = try directory("aws", at: root); defer { close(tree) }
@@ -215,5 +218,24 @@ extension InstallationStore {
               SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let info = info as? [String: Any], let flags = info[kSecCodeInfoFlags as String] as? UInt32, flags & 0x10000 != 0,
               (info[kSecCodeInfoEntitlementsDict as String] as? [String: Any] ?? [:]).isEmpty else { throw InstallError.message("Invalid AWS launcher signature or runtime protections.") }
+    }
+}
+
+extension InstallationStore {
+    public func awsLauncherDigest() throws -> String {
+        let bin = try directory("bin", at: root); defer { close(bin) }
+        var info = stat()
+        if fstatat(bin, "aws", &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            guard errno == ENOENT else { throw Self.failure() }; return ""
+        }
+        guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFLNK else { throw InstallError.message("Unmanaged AWS command.") }
+        var bytes = [UInt8](repeating: 0, count: 256)
+        let count = readlinkat(bin, "aws", &bytes, bytes.count)
+        guard count > 0, count < bytes.count else { throw Self.failure() }
+        let link = String(decoding: bytes.prefix(count), as: UTF8.self)
+        let digest = String(link.dropFirst("../aws-launchers/".count).dropLast(4))
+        guard Catalog.validDigest(digest), link == "../aws-launchers/\(digest)/aws" else { throw InstallError.message("Unmanaged AWS command.") }
+        try Self.validateAWSLauncher(base.appendingPathComponent("aws-launchers/\(digest)/aws").path)
+        return digest
     }
 }

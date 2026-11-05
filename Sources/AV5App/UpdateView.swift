@@ -51,7 +51,7 @@ import AV5Installation
                 self.snapshot = snapshot
                 let state = snapshot.installation
                 self.status.stringValue = state.installed == nil ? "\(self.name) is not installed." : state.updateAvailable ? "Available: \(state.candidate.version) · Installed: \(state.installed!.version)" : "\(self.name) is up to date with this app's reviewed catalog (\(state.candidate.version))."
-                self.update.title = state.installed == nil && self.tool == "aws" ? "Install AWS CLI" : "Update to \(state.candidate.version)"
+                self.update.title = state.updateAvailable && state.installed?.version == state.candidate.version ? "Update Packaged Integration" : state.installed == nil && self.tool == "aws" ? "Install AWS CLI" : "Update to \(state.candidate.version)"
                 self.update.isEnabled = state.updateAvailable || (self.tool == "aws" && state.installed == nil)
                 self.defaultAuto.state = snapshot.preferences.automaticDefault ? .on : .off
                 self.toolAuto.selectItem(at: (self.tool == "aws" ? snapshot.preferences.awsOverride : snapshot.preferences.ghOverride).map { $0 ? 2 : 1 } ?? 0)

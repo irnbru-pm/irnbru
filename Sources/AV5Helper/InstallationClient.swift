@@ -38,7 +38,7 @@ final class InstallationClient: Sendable {
                 do {
                     guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Enable or update the AV5 installer.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
-                    guard tool == "aws" ? state.candidate.digest == AWSCatalog.manifestDigest : state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
+                    guard tool == "aws" ? state.candidate.digest == AWSCatalog.artifactDigest : state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
                     continuation.resume(returning: state)
                 } catch { continuation.resume(throwing: error) }
             }
@@ -67,7 +67,7 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
-        case "aws-install", "aws-update": proxy.publishAWS(digest: AWSCatalog.manifestDigest, replacing: replacing, reply: finish)
+        case "aws-install", "aws-update": proxy.publishAWS(digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
         case "status": proxy.status(reply: finish)
         case "install":
             guard let payload else { finish(nil, "Missing package."); return }

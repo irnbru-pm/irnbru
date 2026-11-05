@@ -60,7 +60,7 @@ public struct AWSProfileChain: Equatable, Sendable {
         var name = selectedProfile
         var seen: Set<String> = []
         while true {
-            guard seen.insert(name).inserted else {
+            guard chain.count < 32, seen.insert(name).inserted else {
                 throw AWSCredentialError.invalidConfig("source_profile cycle at \(name)")
             }
             let values = sections[name] ?? [:]

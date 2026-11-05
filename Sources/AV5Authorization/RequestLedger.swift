@@ -7,6 +7,7 @@ public enum CredentialTool: String, Sendable { case gh, aws
 public enum CredentialOperation: String, Codable, Sendable { case use, save, delete }
 
 public struct CredentialRequest: Identifiable, Equatable, Sendable {
+    public let context: String
     public let tool: CredentialTool
     public let id: UUID
     public let operation: CredentialOperation
@@ -23,6 +24,9 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
             throw AuthorizationFailure("Invalid GitHub credential request.")
         }
+        if let chain = awsChain {
+            context = "Selected AWS profile: \(chain.selected.name)\nSTS region: \(chain.region)\nRole chain: \(chain.profiles.map { $0.roleARN ?? $0.name }.joined(separator: " → "))\n" + (AWSInvocation.longLived(evidence.arguments, chain: chain) ? "This operation receives the original long-lived AWS access keys with all their IAM permissions." : "AWS receives temporary credentials scoped by AWS IAM and the selected role; authorization does not constrain their later use inside AWS CLI.")
+        } else { context = "" }
         self.tool = tool
         id = UUID(); self.operation = operation; self.key = key
         self.credentialRevision = credentialRevision; self.evidence = evidence

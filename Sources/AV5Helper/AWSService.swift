@@ -22,6 +22,15 @@ private final class AWSPeer: @unchecked Sendable {
         let chain: AWSProfileChain
         let cancellation: RequestCancellation
     }
+    private struct Authorization {
+        let evidence: ExecutionEvidence
+        let base: AWSCredentials
+        let revision: UUID
+        let machineRevision: UUID?
+        let credentialRevision: UUID
+        var issued: AWSCredentials?
+    }
+    private var authorizations: [ProcessExecution: Authorization] = [:]
     let approvals: ToolApprovals
     private var listener: xpc_connection_t?
     private var registrations: [ProcessExecution: Registration] = [:]
@@ -35,7 +44,7 @@ private final class AWSPeer: @unchecked Sendable {
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }
         xpc_connection_activate(listener)
     }
-    func stop() { if let listener { xpc_connection_cancel(listener) }; registrations.removeAll(); approvals.cancelAll() }
+    func stop() { if let listener { xpc_connection_cancel(listener) }; registrations.removeAll(); authorizations.removeAll(); approvals.cancelAll() }
     private func accept(_ event: xpc_object_t) {
         guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }
         do {
@@ -46,6 +55,7 @@ private final class AWSPeer: @unchecked Sendable {
                     guard let self else { return }
                     if xpc_get_type(message) == XPC_TYPE_ERROR {
                         peer.cancellation.cancel(); self.registrations.removeValue(forKey: peer.execution)
+                        self.authorizations = self.authorizations.filter { $0.value.evidence.ancestors.first != peer.execution }
                     } else { self.handle(message, peer: peer) }
                 }
             }
@@ -70,6 +80,7 @@ private final class AWSPeer: @unchecked Sendable {
             let client = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .awsLauncher)
             switch try string(message, "op", max: 32) {
             case "register":
+                authorizations = authorizations.filter { (try? $0.key.validate()) != nil }
                 registrations = registrations.filter { (try? $0.key.validate()) != nil }
                 guard registrations.count < 128, registrations[peer.execution] == nil, client.arguments != ["--av5-credentials"] else { throw AuthorizationFailure("AWS registration unavailable.") }
                 let target = try string(message, "target", max: 4096)
@@ -83,7 +94,7 @@ private final class AWSPeer: @unchecked Sendable {
                 let data = count == 0 ? Data() : Data(bytes: bytes!, count: count)
                 guard let text = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("AWS config must be UTF-8.") }
                 let chain = try AWSProfileChain.parse(text, selectedProfile: profile)
-                guard chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
+                guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
                 registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
                 let section = profile == "default" ? "default" : "profile \(profile)"
                 finish(.success("[\(section)]\nregion = \(chain.region)\ncredential_process = \(peer.execution.path) --av5-credentials\n"))
@@ -95,49 +106,56 @@ private final class AWSPeer: @unchecked Sendable {
                 try registration.launcher.validate()
                 let evidence = try ExecutionEvidence.capture(pid: target.pid, requiredTarget: registration.target, kind: .aws)
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
+                if let cached = authorizations[target], cached.evidence == evidence,
+                   cached.revision == approvals.currentRevision, cached.machineRevision == approvals.machineRevision?(),
+                   try cached.credentialRevision == approvals.credentialRevision("AWS_CREDENTIAL") {
+                    issue(cached, registration: registration, peer: peer, finish: finish)
+                    return
+                }
                 try approvals.submit(operation: .use, key: "AWS_CREDENTIAL", evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
                     guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
                     switch result {
                     case .failure(let error): finish(.failure(error))
                     case .success(let value):
                         guard let value, let data = value.data(using: .utf8) else { finish(.failure(AuthorizationFailure("AWS credentials are unavailable."))); return }
-                        let revision = self.approvals.currentRevision
-                        let machineRevision = self.approvals.machineRevision?()
-                        let credentialRevision = try? self.approvals.credentialRevision("AWS_CREDENTIAL")
-                        Task { @MainActor in
-                            do {
-                                let base = try JSONDecoder().decode(AWSCredentials.self, from: data)
-                                let credentials = try await self.resolve(base, chain: registration.chain, evidence: evidence)
-                                try peer.cancellation.validate(); try peer.execution.validate()
-                                try registration.cancellation.validate(); try registration.launcher.validate(); try evidence.validate()
-                                try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
-                                guard self.approvals.machineRevision?() == machineRevision, self.approvals.currentRevision == revision,
-                                      try self.approvals.credentialRevision("AWS_CREDENTIAL") == credentialRevision else { throw AuthorizationFailure("AWS credential or gate changed during issuance.") }
-                                finish(.success(String(decoding: try credentials.credentialProcessJSON(), as: UTF8.self)))
-                            } catch { finish(.failure(error)) }
-                        }
+                        do {
+                            guard let credentialRevision = try self.approvals.credentialRevision("AWS_CREDENTIAL") else { throw AuthorizationFailure("AWS credential disappeared.") }
+                            let authorization = Authorization(evidence: evidence, base: try JSONDecoder().decode(AWSCredentials.self, from: data),
+                                revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision)
+                            self.issue(authorization, registration: registration, peer: peer, finish: finish)
+                        } catch { finish(.failure(error)) }
                     }
                 })
             default: throw AuthorizationFailure("Unsupported AWS operation.")
             }
         } catch { finish(.failure(error)) }
     }
-    private func resolve(_ base: AWSCredentials, chain: AWSProfileChain, evidence: ExecutionEvidence) async throws -> AWSCredentials {
-        if AWSInvocation.longLived(evidence.arguments, chain: chain) { return base }
-        var credentials = base
-        let first = chain.profiles[0]
-        if first.mfaSerial != nil || chain.profiles.count == 1 {
-            var parameters = ["Action": "GetSessionToken", "Version": "2011-06-15", "DurationSeconds": "3600"]
-            if let serial = first.mfaSerial { parameters["SerialNumber"] = serial; parameters["TokenCode"] = try mfa(serial) }
-            credentials = try await sts(region: chain.region, parameters: parameters, credentials: credentials)
+    private func issue(_ authorization: Authorization, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) {
+        Task { @MainActor in
+            do {
+                let evidence = authorization.evidence
+                let validate = {
+                    try peer.cancellation.validate(); try peer.execution.validate()
+                    try registration.cancellation.validate(); try registration.launcher.validate()
+                    try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
+                    guard self.approvals.machineRevision?() == authorization.machineRevision,
+                          self.approvals.currentRevision == authorization.revision,
+                          try self.approvals.credentialRevision("AWS_CREDENTIAL") == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
+                }
+                try validate()
+                let credentials: AWSCredentials
+                if let issued = authorization.issued, issued.expiration.map({ $0.timeIntervalSinceNow > 300 }) ?? true {
+                    credentials = issued
+                } else {
+                    credentials = try await AWSCredentialIssuer.resolve(authorization.base, chain: registration.chain, arguments: evidence.arguments, processID: evidence.target.pid, validate: validate, mfa: self.mfa, sts: { try await self.sts(region: $0, parameters: $1, credentials: $2) })
+                }
+                try validate()
+                guard authorizations.count < 128 || authorizations[evidence.target] != nil else { throw AuthorizationFailure("AWS invocation limit reached.") }
+                var saved = authorization; saved.issued = credentials
+                authorizations[evidence.target] = saved
+                finish(.success(String(decoding: try credentials.credentialProcessJSON(), as: UTF8.self)))
+            } catch { finish(.failure(error)) }
         }
-        for profile in chain.profiles.dropFirst() {
-            guard let role = profile.roleARN else { throw AuthorizationFailure("Incomplete role chain.") }
-            var parameters = ["Action": "AssumeRole", "Version": "2011-06-15", "DurationSeconds": "3600", "RoleArn": role, "RoleSessionName": "automic-vault-\(evidence.target.pid)"]
-            if let serial = profile.mfaSerial { parameters["SerialNumber"] = serial; parameters["TokenCode"] = try mfa(serial) }
-            credentials = try await sts(region: chain.region, parameters: parameters, credentials: credentials)
-        }
-        return credentials
     }
     private func mfa(_ serial: String) throws -> String {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true, session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("AWS MFA requires an active user session.") }

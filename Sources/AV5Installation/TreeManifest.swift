@@ -43,3 +43,10 @@ public struct TreeManifest: Codable, Equatable, Sendable {
     }
     public static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 }
+
+extension AWSCatalog {
+    public static var artifactDigest: String { combinedDigest(manifest: manifestDigest, launcher: launcherDigest) }
+    public static func combinedDigest(manifest: String, launcher: String) -> String {
+        TreeManifest.hash(Data((manifest + "\n" + launcher).utf8))
+    }
+}

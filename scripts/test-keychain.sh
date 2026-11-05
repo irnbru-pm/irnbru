@@ -19,13 +19,13 @@ PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
 codesign --verify --strict "$app"
-if [[ ${1:-} == seed-gh || ${1:-} == delete-gh ]]; then
+if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} == delete-aws ]]; then
     "$app/Contents/MacOS/Probe" "$1" "$account"
     exit
 fi
 "$app/Contents/MacOS/Probe" write "$account"
 "$app/Contents/MacOS/Probe" read "$account"
-for role in com.automicvault.av5 com.automicvault.av5.installer com.automicvault.av5.gh; do
+for role in com.automicvault.av5 com.automicvault.av5.installer com.automicvault.av5.gh com.automicvault.av5.aws-launcher; do
     cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
     codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
     "$scratch/UnentitledProbe" reject "$account"

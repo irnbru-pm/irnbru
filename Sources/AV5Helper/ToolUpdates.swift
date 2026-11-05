@@ -44,7 +44,7 @@ import AV5Installation
     }
     func update(candidate: String, replacing: String, tool: String = "gh") async throws -> String {
         if let startupError { throw startupError }
-        guard !busy, candidate == (tool == "aws" ? AWSCatalog.manifestDigest : Catalog.current.digest) else { throw InstallError.message("Update busy or candidate changed.") }
+        guard !busy, candidate == (tool == "aws" ? AWSCatalog.artifactDigest : Catalog.current.digest) else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
         return try await publish(replacing: replacing, tool: tool)
     }

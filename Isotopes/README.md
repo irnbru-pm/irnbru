@@ -13,11 +13,16 @@ and expected server identity to AV5. The submodule appears locally modified afte
 patch application; its gitlink intentionally remains at the published AV commit.
 Do not replace it with an unpublished local commit.
 
-The reserved `com.automicvault.av5.approval` endpoint is not implemented in stage 1.
-This clone must not be installed as a working credential integration yet. It does
-not fall back to av4's service. The management endpoint `.av5.engine` is separate
-and has no credential methods.
+The `com.automicvault.av5.approval` endpoint serves managed gh credential
+requests. The management endpoint `.av5.engine` is separate. Only the menu helper
+has private Keychain access; credential values are not part of management
+snapshots.
 
 AWS CLI currently uses a reviewed vendor distribution; there is no AWS CLI fork
 in the AV organization. Do not create a pretend Isotope or clone unrelated tools.
 SSH agent and GPG signing are built-in integrations, not additional Isotope clones.
+
+`scripts/prepare-aws.py` prepares the pinned vendor package without running its
+installer scripts. The complete resource manifest and every native signature are
+verified before publication. `AV5AWS` is our small signed credential-routing
+launcher, not a patched AWS CLI. Both are installed under `/opt/av/av5`.
