@@ -42,6 +42,11 @@ final class Session: NSObject, EngineService, Sendable {
             try gate(tool).controlTemporary(id, action: action); reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
+    func importAV4AWSCredential(reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            try await awsApprovals.importAV4AWS(); reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
     func saveAWSCredential(_ value: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard value.count <= 16384, let text = String(data: value, encoding: .utf8) else { throw IPCError.invalidSnapshot }

@@ -23,6 +23,20 @@ import AV5UI
     var requiresTouchID: Bool { policy.requireTouchID }
     var currentRevision: UUID { policy.revision }
     func credentialRevision(_ key: String) throws -> UUID? { try load(key)?.revision }
+    private var importingAWS = false
+    func importAV4AWS() async throws {
+        guard !importingAWS, !stopped, tool == .aws else { throw AuthorizationFailure("AWS import is unavailable or already in progress.") }
+        if let startupError { throw startupError }
+        importingAWS = true
+        defer { importingAWS = false }
+        let revision = try credentialRevision("AWS_CREDENTIAL")
+        let authenticationRevision = machineRevision?()
+        let value = try await Task.detached { try AV4AWSImport.load() }.value
+        guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision("AWS_CREDENTIAL") == revision else {
+            throw AuthorizationFailure("AWS credential or authentication settings changed during import.")
+        }
+        try await storeAWS(value)
+    }
     func storeAWS(_ value: String) async throws {
         if let startupError { throw startupError }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }

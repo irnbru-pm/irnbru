@@ -10,7 +10,22 @@ import AV5Authorization
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
         view.addArrangedSubview(NSButton(title: "Add / Replace AWS Credentials…", target: self, action: #selector(add)))
+        view.addArrangedSubview(NSButton(title: "Import AWS Credentials from AV4…", target: self, action: #selector(importAV4)))
         view.addArrangedSubview(status)
+    }
+    @objc private func importAV4() {
+        guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Import AWS credentials from AV4?"
+        alert.informativeText = "AV4 will ask you to approve the transfer. This replaces AV5’s default AWS credential and leaves AV4’s credentials and policies unchanged."
+        alert.addButton(withTitle: "Import and Replace"); alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] result in
+            guard result == .alertFirstButtonReturn else { return }
+            self?.status.stringValue = "Waiting for AV4 approval…"
+            peer.importAV4AWSCredential { [weak self] error in
+                Task { @MainActor in self?.status.stringValue = error ?? "AWS credentials imported into AV5’s private Keychain." }
+            }
+        }
     }
     @objc private func add() {
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
@@ -20,8 +35,14 @@ import AV5Authorization
         let access = NSTextField(), secret = NSSecureTextField()
         access.placeholderString = "Access key ID"; access.setAccessibilityLabel("AWS access key ID")
         secret.placeholderString = "Secret access key"; secret.setAccessibilityLabel("AWS secret access key")
-        let fields = NSStackView(views: [access, secret]); fields.orientation = .vertical; fields.spacing = 8; fields.frame = NSRect(x: 0, y: 0, width: 360, height: 60)
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 64))
+        access.frame = NSRect(x: 0, y: 36, width: 360, height: 28)
+        secret.frame = NSRect(x: 0, y: 0, width: 360, height: 28)
+        fields.addSubview(access)
+        fields.addSubview(secret)
+        access.nextKeyView = secret
         alert.accessoryView = fields
+        alert.window.initialFirstResponder = access
         alert.beginSheetModal(for: window) { [weak self] result in
             guard result == .alertFirstButtonReturn else { return }
             guard !access.stringValue.isEmpty, !secret.stringValue.isEmpty,
