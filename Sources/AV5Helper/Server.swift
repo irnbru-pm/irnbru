@@ -7,6 +7,27 @@ final class Session: NSObject, EngineService, Sendable {
     let approvals: GitHubApprovals
     let installation: InstallationClient
     init(engine: Engine, installation: InstallationClient, approvals: GitHubApprovals) { self.engine = engine; self.installation = installation; self.approvals = approvals }
+    func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            do { try await approvals.editGate(data); reply(nil) } catch { reply(error.localizedDescription) }
+        }
+    }
+    func setApprovalTouchID(_ enabled: Bool, revision: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            do {
+                guard let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
+                try await approvals.setTouchID(enabled, revision: revision); reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
+    }
+    func controlTemporary(_ id: String, action: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            do {
+                guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
+                try approvals.controlTemporary(id, action: action); reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
+    }
     func approvalState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in
             do { reply(try approvals.snapshot(), nil) } catch { reply(nil, error.localizedDescription) }

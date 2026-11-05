@@ -1,0 +1,67 @@
+import AppKit
+import AV5Authorization
+
+@MainActor public final class GateEditor: NSObject {
+    public let window: NSPanel
+    private let access = NSPopUpButton()
+    private let denial = NSPopUpButton()
+    private let detached = NSButton(checkboxWithTitle: "Allow detached processes with retained provenance", target: nil, action: nil)
+    private let libraries = NSButton(checkboxWithTitle: "Allow this Launcher with library validation disabled", target: nil, action: nil)
+    private let policy: GateConfiguration
+    private let launcher: String?
+    private let save: (GateEdit) -> Void
+    private let accessValues: [SecretGateProtection?]
+    private let denialValues: [SecretGateProtection?] = [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+
+    public init(policy: GateConfiguration, launcher: String?, name: String, runtime: LauncherRuntimeRequirement? = nil,
+         combined: Bool, save: @escaping (GateEdit) -> Void) {
+        self.policy = policy; self.launcher = launcher; self.save = save
+        accessValues = (launcher == nil ? [] : [nil]) + GateConfiguration.levels.map(Optional.some)
+        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
+        super.init()
+        window.title = "GitHub CLI · Gate Settings"; window.isReleasedWhenClosed = false
+        let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
+            denial: launcher == nil ? policy.defaultDenial : nil, runtime: runtime ?? .hardened)
+        access.addItems(withTitles: accessValues.map { $0?.title ?? "Inherit default (\(policy.defaultAccess.title))" })
+        access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
+        access.setAccessibilityLabel("Automatic access")
+        denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
+        denial.setAccessibilityLabel("Denied operations")
+        denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
+        detached.state = rule.allowDetachedProcesses ? .on : .off
+        libraries.state = rule.runtime == .hardenedAllowingLibraryValidationDisabled ? .on : .off
+        let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for GitHub CLI" : "Rule for \(name)")
+        heading.font = .boldSystemFont(ofSize: 15)
+        let warning = NSTextField(wrappingLabelWithString: "Disabling library validation lets third-party plug-ins run with this Launcher's authority. An explicit denial takes precedence over automatic access.")
+        let confirm = NSButton(title: combined ? "Save Settings and Approve" : "Save Settings", target: self, action: #selector(commit))
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        cancel.keyEquivalent = "\u{1b}"
+        var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
+        if launcher != nil { views += [detached, libraries, warning] }
+        if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
+        views.append(NSStackView(views: [cancel, confirm]))
+        let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        window.contentView!.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
+        window.setContentSize(NSSize(width: 540, height: launcher == nil ? 260 : combined ? 440 : 400))
+    }
+    private static func denialTitle(_ level: SecretGateProtection) -> String {
+        switch level {
+        case .noAccess, .readOnly: "Deny all operations"
+        case .readOnlyAndLocalWrites: "Deny local writes and above"
+        case .fullExceptSecretDumps: "Deny writes and above"
+        case .fullIncludingSecretDumps: "Deny elevated use and disclosure"
+        default: "Deny unknown operations"
+        }
+    }
+    public func dismiss() { window.sheetParent?.endSheet(window); window.orderOut(nil) }
+    @objc private func cancel() { dismiss() }
+    @objc private func commit() {
+        let edit = GateEdit(revision: policy.revision, launcher: launcher,
+            rule: LauncherRule(access: accessValues[access.indexOfSelectedItem], denial: denialValues[denial.indexOfSelectedItem],
+                runtime: launcher != nil && libraries.state == .on ? .hardenedAllowingLibraryValidationDisabled : .hardened,
+                allowDetachedProcesses: launcher != nil && detached.state == .on))
+        dismiss(); save(edit)
+    }
+}

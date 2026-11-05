@@ -13,6 +13,9 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
+    func setApprovalTouchID(_ enabled: Bool, revision: String, reply: @escaping @Sendable (String?) -> Void)
+    func controlTemporary(_ id: String, action: String, reply: @escaping @Sendable (String?) -> Void)
     func approvalState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func decideApproval(_ id: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void)

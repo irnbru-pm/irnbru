@@ -1,0 +1,29 @@
+import Foundation
+
+// The helper applies one reviewed rule, never a replacement policy supplied by UI.
+public struct GateEdit: Codable, Sendable {
+    public let revision: UUID
+    public let launcher: String?
+    public let rule: LauncherRule
+    public init(revision: UUID, launcher: String?, rule: LauncherRule) {
+        self.revision = revision; self.launcher = launcher; self.rule = rule
+    }
+    public func applying(to policy: GateConfiguration, requiredLauncher: String? = nil) throws -> GateConfiguration {
+        guard revision == policy.revision,
+              requiredLauncher == nil || launcher == requiredLauncher else {
+            throw AuthorizationFailure("The gate or reviewed Launcher changed.")
+        }
+        var rules = policy.launchers
+        if let launcher { rules[launcher] = rule }
+        else {
+            guard rule.access != nil, !rule.allowDetachedProcesses, rule.runtime == .hardened else {
+                throw AuthorizationFailure("Invalid default policy.")
+            }
+        }
+        let updated = GateConfiguration(defaultAccess: launcher == nil ? rule.access! : policy.defaultAccess,
+            defaultDenial: launcher == nil ? rule.denial : policy.defaultDenial,
+            launchers: rules, requireTouchID: policy.requireTouchID)
+        try updated.validate()
+        return updated
+    }
+}

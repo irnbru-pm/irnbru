@@ -7,6 +7,7 @@ import Security
     private var statusItem: NSStatusItem!
     private var listener: NSXPCListener!
     private var server: Server!
+    private let grantDisplay = GrantDisplay()
     private var github: GitHubService?
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
@@ -42,6 +43,12 @@ import Security
         listener.resume()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "AV5"
+        grantDisplay.action = { [weak approvals] id, action in try? approvals?.controlTemporary(id, action: action) }
+        approvals.grantsChanged = { [weak self] grants in
+            self?.grantDisplay.update(grants)
+            self?.statusItem.button?.title = grants.isEmpty ? "AV5" : "AV5 · Write Access"
+            self?.statusItem.button?.contentTintColor = grants.isEmpty ? nil : .systemOrange
+        }
         statusItem.button?.setAccessibilityLabel("Automic Vault 5")
         let menu = NSMenu()
         let open = menu.addItem(withTitle: "Open Automic Vault 5", action: #selector(openApp), keyEquivalent: "")

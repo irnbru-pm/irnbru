@@ -15,11 +15,12 @@ let package = Package(
         .target(name: "AV5Authorization", dependencies: ["CProcessInfo", .product(name: "GraphQL", package: "GraphQL")]),
         .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization"]),
         .target(name: "AV5Core"),
+        .target(name: "AV5UI", dependencies: ["AV5Authorization"]),
         .target(name: "AV5Installation"),
         .executableTarget(name: "AV5Installer", dependencies: ["AV5Core", "AV5Installation"]),
         .testTarget(name: "AV5InstallationTests", dependencies: ["AV5Installation"]),
-        .executableTarget(name: "AV5App", dependencies: ["AV5Core", "AV5Authorization"]),
-        .executableTarget(name: "AV5Helper", dependencies: ["AV5Core", "AV5Installation", "AV5Authorization", "CProcessInfo"]),
+        .executableTarget(name: "AV5App", dependencies: ["AV5Core", "AV5Authorization", "AV5UI"]),
+        .executableTarget(name: "AV5Helper", dependencies: ["AV5Core", "AV5Installation", "AV5Authorization", "CProcessInfo", "AV5UI"]),
         .testTarget(name: "AV5CoreTests", dependencies: ["AV5Core"]),
     ]
 )

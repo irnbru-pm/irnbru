@@ -2,7 +2,7 @@ import Foundation
 import Security
 import CProcessInfo
 
-public struct ProcessExecution: Equatable, Sendable {
+public struct ProcessExecution: Hashable, Sendable {
     public let pid: Int32
     public let version: Int32
     public let started: UInt64
@@ -146,4 +146,18 @@ public func processArguments(_ pid: Int32) throws -> [String] {
         }
         return Array(result.dropFirst())
     }
+}
+
+// Task IDs are forgeable narrowing labels; they never establish Launcher identity.
+public func agentTaskContext(for execution: ProcessExecution) throws -> AgentTaskContext? {
+    try execution.validate()
+    var environment: [String: String] = [:]
+    for provider in AgentProvider.allCases {
+        var value = [CChar](repeating: 0, count: 64)
+        if av_process_environment_value(execution.pid, provider.environmentVariable, &value, value.count) {
+            environment[provider.environmentVariable] = String(cString: value)
+        }
+    }
+    try execution.validate()
+    return AgentTaskContext(environment: environment)
 }

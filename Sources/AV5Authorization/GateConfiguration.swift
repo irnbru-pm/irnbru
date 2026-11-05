@@ -25,26 +25,30 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     public static let levels: [SecretGateProtection] = [.noAccess, .readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
 
     public func validate() throws {
-        guard Self.levels.contains(defaultAccess), launchers.count <= 256,
+        guard Self.levels.contains(defaultAccess), Self.validDenial(defaultDenial), launchers.count <= 256,
               launchers.allSatisfy({ requirement, rule in
                   !requirement.isEmpty && requirement.utf8.count <= 8192 && rule.runtime != .legacyUnchecked
-                    && (rule.access.map(Self.levels.contains) ?? true)
+                    && (rule.access.map(Self.levels.contains) ?? true) && Self.validDenial(rule.denial)
               }) else { throw AuthorizationFailure("Invalid gate configuration.") }
     }
-    public func decision(for request: CredentialRequest) -> GateDecision {
+    private static func validDenial(_ value: SecretGateProtection?) -> Bool {
+        value.map { levels.contains($0) || $0 == .unknownOnly } ?? true
+    }
+    public func decision(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> GateDecision {
         guard request.operation == .use else { return .approvalRequired }
         let classification = request.classification
+        let candidates = resolved ?? request.evidence.launchers
         // An ancestor's explicit denial cannot be bypassed by a nearer Launcher.
         if let denial = defaultDenial, Self.denies(classification, threshold: denial) { return .deny }
-        for launcher in request.evidence.launchers {
+        for launcher in candidates {
             if let denial = launchers[launcher.requirement]?.denial, Self.denies(classification, threshold: denial) { return .deny }
         }
-        for launcher in request.evidence.launchers {
+        for launcher in candidates {
             guard let rule = launchers[launcher.requirement] else { continue }
-            guard rule.runtime.allows(launcher.runtime) else { return .approvalRequired }
+            guard (request.evidence.launchers.contains(launcher) || rule.allowDetachedProcesses), rule.runtime.allows(launcher.runtime) else { return .approvalRequired }
             return (rule.access ?? defaultAccess).allows(classification) ? .allow : .approvalRequired
         }
-        guard request.evidence.launchers.contains(where: { $0.runtime.allowsSecretGateAccess }) else { return .approvalRequired }
+        guard request.evidence.launchers.contains(where: { $0.runtime == .hardened }) else { return .approvalRequired }
         return defaultAccess.allows(classification) ? .allow : .approvalRequired
     }
     public static func denies(_ classification: SecretGateRequestClassification, threshold: SecretGateProtection) -> Bool {

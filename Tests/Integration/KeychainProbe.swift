@@ -12,9 +12,13 @@ import Foundation
                 if mode == "seed-gh" {
                     guard try store.read(key) == nil else { throw AuthorizationFailure("Fixture already exists; refusing replacement.") }
                     try store.write(JSONEncoder().encode(CredentialValue(value: fixture)), account: key)
-                } else if let data = try store.read(key) {
-                    guard try JSONDecoder().decode(CredentialValue.self, from: data).value == fixture else { throw AuthorizationFailure("Refusing to remove a non-fixture credential.") }
-                    try store.delete(key)
+                } else {
+                    for candidate in [key, "GH_TOKEN_AV5_INTEGRATION_INVALID"] {
+                        if let data = try store.read(candidate) {
+                            guard try JSONDecoder().decode(CredentialValue.self, from: data).value == fixture else { throw AuthorizationFailure("Refusing to remove a non-fixture credential.") }
+                            try store.delete(candidate)
+                        }
+                    }
                 }
                 print("GitHub fixture \(mode): passed"); return
             } catch { print(error.localizedDescription); exit(1) }
