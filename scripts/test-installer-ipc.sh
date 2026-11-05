@@ -25,3 +25,7 @@ codesign --force --sign "$identity" --options runtime --identifier com.automicva
 "$probe" invalid-install
 "$probe" remove
 "$probe" status
+
+"$probe" aws-state
+"$probe" invalid-aws
+"$probe" aws-stale

@@ -17,6 +17,11 @@ Live results:
 - A synthetic default key pair produced an elevated IAM approval with the exact
   command, managed Target and original launch chain. Deny stopped the vendor CLI
   at credential retrieval. The endpoint was loopback and no AWS request was made.
+- A launcher-only integration update was offered and installed without replacing
+  the vendor generation; the UI returned to up to date and `aws --version` passed.
+- The live privileged endpoint rejects substituted AWS artifact identity and a
+  stale expected installation. The AWS launcher cannot read the private Keychain
+  directly, even when signed with our Developer ID identity.
 - The synthetic Keychain item was removed afterward; deletion refuses to remove
   any non-fixture value. Existing Touch ID and GitHub policy were preserved.
 
