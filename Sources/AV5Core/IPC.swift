@@ -41,6 +41,7 @@ public enum Identity {
 }
 
 @objc public protocol AppEvents {
+    func showTool(_ tool: String)
     func helperWillQuit(reply: @escaping @Sendable () -> Void)
 }
 

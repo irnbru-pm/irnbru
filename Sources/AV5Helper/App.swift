@@ -32,18 +32,18 @@ import Security
         do { try agent.setLoginEnabled(enabled) }
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
         let approvals = ToolApprovals()
-        approvals.openDetails = { [weak self] in self?.openApp() }
+        approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
         let awsApprovals = ToolApprovals(tool: .aws)
         awsApprovals.machineAuthentication = { try await approvals.authenticate() }
         awsApprovals.machineRevision = { approvals.currentRevision }
         awsApprovals.machineTouchID = { approvals.requiresTouchID }
-        awsApprovals.openDetails = { [weak self] in self?.openApp() }
+        awsApprovals.openDetails = { [weak self] in self?.server.showTool("aws"); self?.openApp() }
         let ssh = SSHService(authentication: approvals)
         self.ssh = ssh
-        ssh.openDetails = { [weak self] in self?.openApp() }
+        ssh.openDetails = { [weak self] in self?.server.showTool("ssh"); self?.openApp() }
         let gpg = GPGService(authentication: approvals)
         self.gpg = gpg
-        gpg.openDetails = { [weak self] in self?.openApp() }
+        gpg.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false

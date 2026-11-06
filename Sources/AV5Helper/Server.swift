@@ -146,6 +146,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let ssh: SSHService
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
+    private let requestedTool = Mutex<String?>(nil)
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
@@ -163,7 +164,17 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         }
         connections.withLock { $0[key] = Peer(connection: connection) }
         connection.activate()
+        if let tool = requestedTool.withLock({ value in let tool = value; value = nil; return tool }) {
+            (connection.remoteObjectProxyWithErrorHandler { _ in } as? AppEvents)?.showTool(tool)
+        }
         return true
+    }
+
+    func showTool(_ tool: String) {
+        requestedTool.withLock { $0 = tool }
+        let peers = connections.withLock { Array($0.values) }
+        for peer in peers { (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? AppEvents)?.showTool(tool) }
+        if !peers.isEmpty { requestedTool.withLock { $0 = nil } }
     }
 
     func notifyQuit(completion: @escaping @Sendable () -> Void) {

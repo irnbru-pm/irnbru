@@ -9,7 +9,7 @@ import AV5Installation
     private let status = NSTextField(wrappingLabelWithString: "Check the app's reviewed tool catalog for updates.")
     private let update = NSButton(title: "Update", target: nil, action: nil)
     private let check = NSButton(title: "Check for Updates", target: nil, action: nil)
-    private let defaultAuto = NSButton(checkboxWithTitle: "Automatically update tools by default", target: nil, action: nil)
+    let defaultAuto = NSButton(checkboxWithTitle: "Automatically update tools by default", target: nil, action: nil)
     private let toolAuto = NSPopUpButton()
     private var snapshot: UpdateSnapshot?
     private var busy = false

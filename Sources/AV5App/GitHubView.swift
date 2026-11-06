@@ -10,6 +10,9 @@ import AV5Authorization
     private let requests = NSPopUpButton()
     private let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
     private let details = NSTextView()
+    private let approvalScroll = NSScrollView()
+    private let approvalActions = NSStackView()
+    private let emptyApprovals = NSTextField(labelWithString: "No pending approvals.")
     private let error = NSTextField(wrappingLabelWithString: "")
     private var state: ApprovalSnapshot?
     private var fetch: UUID?
@@ -19,7 +22,7 @@ import AV5Authorization
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let rules = NSPopUpButton()
-    private let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
+    let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
     private let temporary = NSStackView()
     private var editor: GateEditor?
     private var editingRequest: UUID?
@@ -36,10 +39,10 @@ import AV5Authorization
         requests.setAccessibilityLabel("Pending approval")
         details.isEditable = false; details.isSelectable = true
         details.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        let scroll = NSScrollView(); scroll.documentView = details; scroll.hasVerticalScroller = true
+        let scroll = approvalScroll; scroll.documentView = details; scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 200).isActive = true
         details.autoresizingMask = [.width]; details.isVerticallyResizable = true
         details.textContainer?.widthTracksTextView = true
         allow.target = self; allow.action = #selector(approve)
@@ -52,8 +55,10 @@ import AV5Authorization
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
-        for item in [title, credentials, NSStackView(views: [rules, edit]), touchID, requests, scroll,
-                     NSStackView(views: [deny, allow, more]), temporary, error] { view.addArrangedSubview(item) }
+        for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
+        emptyApprovals.textColor = .secondaryLabelColor
+        for item in [title, credentials, NSStackView(views: [rules, edit]), touchID, emptyApprovals, requests, scroll,
+                     approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -84,6 +89,9 @@ import AV5Authorization
         }
     }
     private func render(_ snapshot: ApprovalSnapshot) {
+        let empty = snapshot.requests.isEmpty
+        emptyApprovals.isHidden = !empty
+        requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         if let revision = editingRevision, revision != snapshot.policy.revision || editingRequest.map({ id in !snapshot.requests.contains { $0.id == id } }) == true {
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
             error.stringValue = "Request handled or gate changed. The draft was not saved."

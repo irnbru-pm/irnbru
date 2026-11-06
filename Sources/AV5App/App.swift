@@ -5,6 +5,7 @@ import ServiceManagement
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, AppEvents {
     private var window: NSWindow!
+    private var navigation: ToolNavigation!
     private var connection: NSXPCConnection?
     private var deadline: Task<Void, Never>?
     private var requestID = UUID()
@@ -32,19 +33,17 @@ import ServiceManagement
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Automic Vault 5 Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         menu.addItem(appItem)
         NSApp.mainMenu = menu
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 880),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Automic Vault 5"
         window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
-        let title = NSTextField(labelWithString: "Automic Vault 5")
-        title.font = .boldSystemFont(ofSize: 24)
-        let detail = NSTextField(wrappingLabelWithString: "Stage 6 · GitHub, AWS CLI, SSH Agent and GPG Signing")
-        detail.textColor = .secondaryLabelColor
         login.target = self
         login.action = #selector(changeLogin)
         login.isEnabled = false
@@ -70,32 +69,19 @@ import ServiceManagement
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
         sshView = SSHView { [weak self] in self?.managementPeer() }
-        let stack = NSStackView(views: [title, detail, status, login, reconnect, packageStatus, packageActions, packageNote, updateView.view, githubView.view, awsUpdateView.view, awsCredentialView.view, awsView.view, sshView.view, gpgView.view, note])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 18
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let content = window.contentView!
-        let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.hasVerticalScroller = true
-        let document = NSView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        content.addSubview(scroll)
-        document.addSubview(stack)
-        NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: content.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -28),
-            stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 28),
-            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24),
+        // Keep the existing owners and callbacks while presenting machine-wide controls once.
+        githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
+        updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
+        navigation = ToolNavigation(pages: [
+            ("GitHub CLI", "terminal", [packageStatus, packageActions, packageNote, updateView.view, githubView.view]),
+            ("AWS CLI", "cloud", [awsUpdateView.view, awsCredentialView.view, awsView.view]),
+            ("SSH Agent", "key", [sshView.view]),
+            ("GPG Signing", "signature", [gpgView.view]),
+            ("General", "gearshape", [login, githubView.touchID, updateView.defaultAuto, status, reconnect, note]),
         ])
-        window.minSize = NSSize(width: 700, height: 600)
+        window.contentViewController = navigation
+        window.minSize = NSSize(width: 920, height: 620)
+        window.setContentSize(NSSize(width: 1040, height: 780))
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -110,6 +96,7 @@ import ServiceManagement
         deadline?.cancel()
         connection?.invalidate()
     }
+    @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
     @objc private func recover() { start(recover: true) }
 
     private func start(recover: Bool) {
@@ -289,6 +276,9 @@ import ServiceManagement
             finish(nil, "Engine unavailable."); return
         }
         if install { proxy.installGH(reply: finish) } else { proxy.ghStatus(reply: finish) }
+    }
+    nonisolated func showTool(_ tool: String) {
+        Task { @MainActor in self.navigation.selectTool(tool); self.window.makeKeyAndOrderFront(nil) }
     }
     nonisolated func helperWillQuit(reply: @escaping @Sendable () -> Void) {
         Task { @MainActor in

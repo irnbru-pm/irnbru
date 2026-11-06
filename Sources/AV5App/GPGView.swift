@@ -18,7 +18,6 @@ import AV5Authorization
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; gate = GitHubView(tool: "gpg", peer: peer); super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 10
-        let heading = NSTextField(labelWithString: "GPG Signing"); heading.font = .boldSystemFont(ofSize: 18)
         slot.addItems(withTitles: ["Default key", "Alternate key"]); slot.setAccessibilityLabel("GPG credential")
         slot.target = self; slot.action = #selector(selection)
         launchers.setAccessibilityLabel("GPG Verified Launcher"); launchers.target = self; launchers.action = #selector(selection)
@@ -30,7 +29,7 @@ import AV5Authorization
         let command = NSTextField(wrappingLabelWithString: "Git signing program: \(path)"); command.isSelectable = true
         let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with AV5. Your current Git configuration is unchanged.")
         let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers appear here after requesting a signature. An alternate-key rule selects that credential; it does not approve signing. A missing alternate key never falls back to the default.")
-        for item in [heading, note, command, slot, status, NSStackView(views: [generate, add, copy]), selectorNote, launchers, alternate, gate.view, message] { view.addArrangedSubview(item) }
+        for item in [note, command, slot, status, NSStackView(views: [generate, add, copy]), selectorNote, launchers, alternate, gate.view, message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
     private var key: String { slot.indexOfSelectedItem == 1 ? "AV_GPG_AGENT_PRIVATE_KEY" : "AV_GPG_PRIVATE_KEY" }

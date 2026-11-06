@@ -22,7 +22,6 @@ import AV5Authorization
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 10
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
-        let title = NSTextField(labelWithString: "SSH Agent"); title.font = .boldSystemFont(ofSize: 18)
         enabled.target = self; enabled.action = #selector(toggle)
         keys.target = self; keys.action = #selector(selectKey); keys.setAccessibilityLabel("SSH credential")
         publicKey.isSelectable = true; socket.isSelectable = true
@@ -33,7 +32,7 @@ import AV5Authorization
         let copy = NSButton(title: "Copy Public Key", target: self, action: #selector(copyPublic))
         actions = [generate, add, rename, remove, copy]
         let note = NSTextField(wrappingLabelWithString: "Clients receive authentication signatures, never private keys. Each key has its own gate. AV4 and your SSH configuration remain unchanged; select this socket explicitly when testing.")
-        for item in [title, enabled, socket, note, NSStackView(views: [generate, add]), keys, publicKey, NSStackView(views: [copy, rename, remove]), gateContainer, message] { view.addArrangedSubview(item) }
+        for item in [enabled, socket, note, NSStackView(views: [generate, add]), keys, publicKey, NSStackView(views: [copy, rename, remove]), gateContainer, message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
     private var selected: SSHAgentCredential? { state?.configuration.credentials.first { $0.id == keys.selectedItem?.representedObject as? String } }
@@ -60,7 +59,7 @@ import AV5Authorization
         guard gateID != id else { return }
         gate?.stopRefreshing(); gate = nil; gateID = id
         for child in gateContainer.arrangedSubviews { gateContainer.removeArrangedSubview(child); child.removeFromSuperview() }
-        if let id { let gate = GitHubView(tool: id, peer: peer); self.gate = gate; gateContainer.addArrangedSubview(gate.view) }
+        if let id { let gate = GitHubView(tool: id, peer: peer); self.gate = gate; gateContainer.addArrangedSubview(gate.view); gate.view.widthAnchor.constraint(equalTo: gateContainer.widthAnchor).isActive = true }
     }
     @objc private func copyPublic() { guard let key = selected else { return }; NSPasteboard.general.clearContents(); NSPasteboard.general.setString(key.publicKey, forType: .string) }
     @objc private func toggle() { submit(action: enabled.state == .on ? "enable" : "disable") }
