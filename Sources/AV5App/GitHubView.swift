@@ -33,8 +33,6 @@ import AV5Authorization
         self.peer = peer
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
-        let title = NSTextField(labelWithString: "\(toolName) · Credentials and approvals")
-        title.font = .boldSystemFont(ofSize: 16)
         requests.target = self; requests.action = #selector(selectRequest)
         requests.setAccessibilityLabel("Pending approval")
         details.isEditable = false; details.isSelectable = true
@@ -49,6 +47,7 @@ import AV5Authorization
         deny.target = self; deny.action = #selector(reject)
         more.target = self; more.action = #selector(moreAction)
         more.setAccessibilityLabel("Additional approval actions")
+        rules.widthAnchor.constraint(equalToConstant: 300).isActive = true
         rules.setAccessibilityLabel("\(toolName) policy rule")
         let edit = NSButton(title: "Edit Gate…", target: self, action: #selector(editGate))
         touchID.isHidden = tool != "gh"
@@ -57,7 +56,7 @@ import AV5Authorization
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
         emptyApprovals.textColor = .secondaryLabelColor
-        for item in [title, credentials, NSStackView(views: [rules, edit]), touchID, emptyApprovals, requests, scroll,
+        for item in [credentials, NSStackView(views: [rules, edit]), touchID, emptyApprovals, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -99,7 +98,8 @@ import AV5Authorization
         let selected = selectedID
         let selectedRule = rules.selectedItem?.representedObject as? String
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials: " + snapshot.credentials.joined(separator: ", ")
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials stored in Automic Vault."
+        credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {
             requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")

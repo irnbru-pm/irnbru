@@ -9,8 +9,10 @@ import AV5Authorization
     private var timer: Timer?
     private var loading = false
     private var busy = false
-    private let enabled = NSButton(checkboxWithTitle: "Enable AV5 SSH Agent", target: nil, action: nil)
+    private let enabled = NSButton(checkboxWithTitle: "Enable SSH Agent", target: nil, action: nil)
+    private let keyActions = NSPopUpButton(frame: .zero, pullsDown: true)
     private let keys = NSPopUpButton()
+    private let emptyKeys = NSTextField(wrappingLabelWithString: "Add a key to start authenticating with Automic Vault.")
     private let publicKey = NSTextField(wrappingLabelWithString: "")
     private let socket = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
@@ -30,9 +32,23 @@ import AV5Authorization
         let rename = NSButton(title: "Rename…", target: self, action: #selector(rename))
         let remove = NSButton(title: "Remove…", target: self, action: #selector(remove))
         let copy = NSButton(title: "Copy Public Key", target: self, action: #selector(copyPublic))
-        actions = [generate, add, rename, remove, copy]
-        let note = NSTextField(wrappingLabelWithString: "Clients receive authentication signatures, never private keys. Each key has its own gate. AV4 and your SSH configuration remain unchanged; select this socket explicitly when testing.")
-        for item in [enabled, socket, note, NSStackView(views: [generate, add]), keys, publicKey, NSStackView(views: [copy, rename, remove]), gateContainer, message] { view.addArrangedSubview(item) }
+        let addKey = NSPopUpButton(frame: .zero, pullsDown: true)
+        addKey.addItem(withTitle: "Add Key…")
+        for button in [generate, add] {
+            let item = NSMenuItem(title: button.title, action: button.action, keyEquivalent: "")
+            item.target = self; addKey.menu?.addItem(item)
+        }
+        keyActions.addItem(withTitle: "Manage Key…")
+        for button in [rename, remove] {
+            let item = NSMenuItem(title: button.title, action: button.action, keyEquivalent: "")
+            item.target = self; keyActions.menu?.addItem(item)
+        }
+        actions = [generate, add, rename, remove, copy, addKey, keyActions]
+        let note = NSTextField(wrappingLabelWithString: "Clients receive authentication signatures, never your private keys.")
+        note.textColor = .secondaryLabelColor
+        for item in [ToolLayout.section("Agent", [enabled, note]),
+                     ToolLayout.section("Keys", [emptyKeys, NSStackView(views: [NSTextField(labelWithString: "Key:"), keys, copy]), NSStackView(views: [addKey, keyActions]), ToolLayout.disclosure("Public key and connection", [publicKey, socket])]),
+                     ToolLayout.section("Authorization Gate", [gateContainer]), message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
     private var selected: SSHAgentCredential? { state?.configuration.credentials.first { $0.id == keys.selectedItem?.representedObject as? String } }
@@ -53,8 +69,11 @@ import AV5Authorization
         } }
     }
     @objc private func selectKey() {
+        emptyKeys.isHidden = selected != nil
+        keys.isEnabled = selected != nil
         publicKey.stringValue = selected.map { "\($0.fingerprint)\n\($0.publicKey)" } ?? "No SSH keys. Generate one or import an OpenSSH private key."
-        for button in actions.suffix(3) { button.isEnabled = selected != nil && !busy }
+        keyActions.isEnabled = selected != nil && !busy
+        for button in actions.prefix(5).suffix(3) { button.isEnabled = selected != nil && !busy }
         let id = selected?.gateID
         guard gateID != id else { return }
         gate?.stopRefreshing(); gate = nil; gateID = id

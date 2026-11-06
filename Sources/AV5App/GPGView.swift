@@ -12,6 +12,9 @@ import AV5Authorization
     private let slot = NSPopUpButton()
     private let launchers = NSPopUpButton()
     private let alternate = NSButton(checkboxWithTitle: "Use alternate signing key for this Verified Launcher", target: nil, action: nil)
+    private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
+    private let launcherOptions = NSStackView()
+    private let launcherEmpty = NSTextField(wrappingLabelWithString: "Verified Launchers appear here after requesting a signature.")
     private let status = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
     private let gate: GitHubView
@@ -24,12 +27,16 @@ import AV5Authorization
         alternate.target = self; alternate.action = #selector(selectAlternate)
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
-        let copy = NSButton(title: "Copy Public Key", target: self, action: #selector(copyPublic))
+        copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/Automic Vault 5 Helper.app/Contents/MacOS/av-gpg").path
         let command = NSTextField(wrappingLabelWithString: "Git signing program: \(path)"); command.isSelectable = true
         let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with AV5. Your current Git configuration is unchanged.")
-        let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers appear here after requesting a signature. An alternate-key rule selects that credential; it does not approve signing. A missing alternate key never falls back to the default.")
-        for item in [note, command, slot, status, NSStackView(views: [generate, add, copy]), selectorNote, launchers, alternate, gate.view, message] { view.addArrangedSubview(item) }
+        let selectorNote = NSTextField(wrappingLabelWithString: "An alternate-key rule selects that credential; it does not approve signing. A missing alternate key never falls back to the default.")
+        launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
+        for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), alternate] { launcherOptions.addArrangedSubview(item) }
+        for item in [ToolLayout.section("Signing key", [NSStackView(views: [NSTextField(labelWithString: "Key:"), slot]), status, NSStackView(views: [generate, add, copy])]),
+                     ToolLayout.section("Authorization Gate", [gate.view]),
+                     ToolLayout.section("Configuration", [ToolLayout.disclosure("Git setup", [note, command]), ToolLayout.disclosure("Alternate key rules", [selectorNote, launcherEmpty, launcherOptions])]), message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
     private var key: String { slot.indexOfSelectedItem == 1 ? "AV_GPG_AGENT_PRIVATE_KEY" : "AV_GPG_PRIVATE_KEY" }
@@ -51,6 +58,9 @@ import AV5Authorization
     }
     @objc private func selection() {
         status.stringValue = state?.configuration.publicKeys[key] == nil ? "No key in this slot." : "Signing key stored in AV5. Copy its public key to register it with GitHub or another verifier."
+        copy.isEnabled = state?.configuration.publicKeys[key] != nil && !busy
+        launcherOptions.isHidden = launchers.numberOfItems == 0
+        launcherEmpty.isHidden = launchers.numberOfItems != 0
         let launcher = launchers.selectedItem?.representedObject as? String
         alternate.isEnabled = launcher != nil && !busy
         alternate.state = launcher.map { state?.configuration.alternateLaunchers.contains($0) == true } == true ? .on : .off

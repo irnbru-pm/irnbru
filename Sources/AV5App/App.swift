@@ -54,7 +54,7 @@ import ServiceManagement
         installButton.isEnabled = false
         refreshPackageButton.target = self; refreshPackageButton.action = #selector(refreshGH)
         installerButton.target = self; installerButton.action = #selector(enableInstaller)
-        let packageActions = NSStackView(views: [installButton, refreshPackageButton, installerButton])
+        let packageActions = NSStackView(views: [refreshPackageButton])
         packageActions.spacing = 10
         let packageNote = NSTextField(wrappingLabelWithString: "Command: /opt/av/av5/bin/gh\nUpdates retain old generations. Removal and cleanup remain disabled.")
         packageNote.textColor = .secondaryLabelColor
@@ -73,11 +73,11 @@ import ServiceManagement
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
         updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
         navigation = ToolNavigation(pages: [
-            ("GitHub CLI", "terminal", [packageStatus, packageActions, packageNote, updateView.view, githubView.view]),
-            ("AWS CLI", "cloud", [awsUpdateView.view, awsCredentialView.view, awsView.view]),
+            ("GitHub CLI", "terminal", [ToolLayout.section("Installation", [updateView.view, installButton, installerButton, ToolLayout.disclosure("Installation details", [packageStatus, packageActions, packageNote])]), ToolLayout.section("Authorization Gate", [githubView.view])]),
+            ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), ToolLayout.section("Authorization Gate", [awsView.view])]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
-            ("General", "gearshape", [login, githubView.touchID, updateView.defaultAuto, status, reconnect, note]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         window.contentViewController = navigation
         window.minSize = NSSize(width: 920, height: 620)
@@ -269,6 +269,8 @@ import ServiceManagement
                 self.packageBusy = false
                 self.packageStatus.stringValue = error ?? "GitHub CLI · \(result ?? "Unknown status")"
                 self.installButton.isEnabled = error == nil && result == "Not installed"
+                self.installButton.isHidden = error == nil && result != "Not installed"
+                self.installerButton.isHidden = error == nil
                 self.refreshPackageButton.isEnabled = true
             }
         }

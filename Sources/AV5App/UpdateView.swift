@@ -25,9 +25,9 @@ import AV5Installation
         toolAuto.addItems(withTitles: ["Use default", "Automatic updates off", "Automatic minor/patch updates on"])
         toolAuto.target = self; toolAuto.action = #selector(configure)
         toolAuto.setAccessibilityLabel("\(name) automatic updates")
-        let note = NSTextField(wrappingLabelWithString: "Major upgrades always require Update. Checks need no approval. Existing generations are retained.")
+        let note = NSTextField(wrappingLabelWithString: "Major upgrades always need your approval.")
         note.textColor = .secondaryLabelColor
-        for item in [status, NSStackView(views: [check, update]), defaultAuto, NSStackView(views: [NSTextField(labelWithString: "\(name):"), toolAuto]), note] { view.addArrangedSubview(item) }
+        for item in [status, NSStackView(views: [check, update]), defaultAuto, NSStackView(views: [NSTextField(labelWithString: "Automatic updates:"), toolAuto]), note] { view.addArrangedSubview(item) }
         defaultAuto.isEnabled = false; toolAuto.isEnabled = false
         defaultAuto.isHidden = tool != "gh"
     }
@@ -50,8 +50,9 @@ import AV5Installation
                 }
                 self.snapshot = snapshot
                 let state = snapshot.installation
-                self.status.stringValue = state.installed == nil ? "\(self.name) is not installed." : state.updateAvailable ? "Available: \(state.candidate.version) · Installed: \(state.installed!.version)" : "\(self.name) is up to date with this app's reviewed catalog (\(state.candidate.version))."
+                self.status.stringValue = state.installed == nil ? "\(self.name) is not installed." : state.updateAvailable ? "Available: \(state.candidate.version) · Installed: \(state.installed!.version)" : "Version \(state.candidate.version) · Up to date"
                 self.update.title = state.updateAvailable && state.installed?.version == state.candidate.version ? "Update Packaged Integration" : state.installed == nil && self.tool == "aws" ? "Install AWS CLI" : "Update to \(state.candidate.version)"
+                self.update.isHidden = !state.updateAvailable && state.installed != nil
                 self.update.isEnabled = state.updateAvailable || (self.tool == "aws" && state.installed == nil)
                 self.defaultAuto.state = snapshot.preferences.automaticDefault ? .on : .off
                 self.toolAuto.selectItem(at: (self.tool == "aws" ? snapshot.preferences.awsOverride : snapshot.preferences.ghOverride).map { $0 ? 2 : 1 } ?? 0)
