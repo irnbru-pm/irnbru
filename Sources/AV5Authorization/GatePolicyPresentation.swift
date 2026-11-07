@@ -1,0 +1,58 @@
+import Foundation
+
+/// Port of AV4's track coordinates. Presentation only; the helper still validates every edit.
+public struct GatePolicyRegions {
+    public let levels: [SecretGateProtection]
+    public let columnCount: Int
+    public let allowEnd: Int
+    public let denyStart: Int
+    public init(tool: CredentialTool, protection: SecretGateProtection, denial: SecretGateProtection?) {
+        let levels = Self.levels(for: tool)
+        self.levels = levels
+        columnCount = levels.count + ((tool == .gh || tool == .aws) ? 1 : 0)
+        allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? (tool == .aws && protection == .readOnlyAndLocalWrites ? 1 : 0)
+        denyStart = denial == .unknownOnly ? ((tool == .gh || tool == .aws) ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? (tool == .aws && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
+    }
+    public static func levels(for tool: CredentialTool) -> [SecretGateProtection] {
+        switch tool {
+        case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
+        case .aws: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
+        case .ssh: [.fullExceptSecretDumps]
+        case .gpg: [.readOnlyAndLocalWrites]
+        }
+    }
+    public static func title(_ level: SecretGateProtection, tool: CredentialTool) -> String {
+        if tool == .ssh && level == .fullExceptSecretDumps { return "Allow Authentication" }
+        if tool == .gpg && level == .readOnlyAndLocalWrites { return "Allow Signing" }
+        if level == .fullIncludingSecretDumps { return tool == .aws ? "Elevated Secret Application" : "Secret Disclosure" }
+        return level == .unknownOnly ? "Unknown" : level.title
+    }
+    public func snappedBoundary(fraction: Double) -> Int {
+        guard fraction.isFinite else { return 0 }
+        return Int((min(1, max(0, fraction)) * Double(columnCount)).rounded())
+    }
+    public func protection(at boundary: Int) -> SecretGateProtection {
+        boundary <= 0 ? .noAccess : levels[min(boundary, levels.count) - 1]
+    }
+    public func denial(at boundary: Int) -> SecretGateProtection? {
+        if boundary >= columnCount { return nil }
+        if boundary == levels.count { return .unknownOnly }
+        return boundary <= 0 ? .noAccess : levels[boundary]
+    }
+}
+
+/// Field-only drafts preserve inheritance and unrelated runtime/provenance settings.
+public enum GatePolicyChange: Equatable, Sendable {
+    case access(SecretGateProtection)
+    case denial(SecretGateProtection?)
+    case signing(access: SecretGateProtection, deny: Bool)
+    public func applying(to original: LauncherRule) -> LauncherRule {
+        var rule = original
+        switch self {
+        case .access(let value): rule.access = value
+        case .denial(let value): rule.denial = value
+        case .signing(let access, let deny): rule.access = access; rule.denial = deny ? .noAccess : nil
+        }
+        return rule
+    }
+}

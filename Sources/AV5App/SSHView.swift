@@ -48,7 +48,7 @@ import AV5Authorization
         note.textColor = .secondaryLabelColor
         for item in [ToolLayout.section("Agent", [enabled, note]),
                      ToolLayout.section("Keys", [emptyKeys, NSStackView(views: [NSTextField(labelWithString: "Key:"), keys, copy]), NSStackView(views: [addKey, keyActions]), ToolLayout.disclosure("Public key and connection", [publicKey, socket])]),
-                     ToolLayout.section("Authorization Gate", [gateContainer]), message] { view.addArrangedSubview(item) }
+                     gateContainer, message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
     private var selected: SSHAgentCredential? { state?.configuration.credentials.first { $0.id == keys.selectedItem?.representedObject as? String } }

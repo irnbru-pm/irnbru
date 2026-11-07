@@ -21,7 +21,7 @@ import AV5Authorization
     private let allow = NSButton(title: "Allow", target: nil, action: nil)
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
-    private let rules = NSPopUpButton()
+    private let policyTable: GatePolicyTable
     let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
     private let temporary = NSStackView()
     private var editor: GateEditor?
@@ -31,6 +31,10 @@ import AV5Authorization
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
         self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : tool == "aws" ? "AWS CLI" : tool == "gpg" ? "GPG Signing" : "SSH Agent"
         self.peer = peer
+        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { edit, completion in
+            guard let service = peer(), let data = try? JSONEncoder().encode(edit) else { completion("Approval service unavailable."); return }
+            service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
+        }
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
         requests.target = self; requests.action = #selector(selectRequest)
@@ -47,24 +51,22 @@ import AV5Authorization
         deny.target = self; deny.action = #selector(reject)
         more.target = self; more.action = #selector(moreAction)
         more.setAccessibilityLabel("Additional approval actions")
-        rules.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        rules.setAccessibilityLabel("\(toolName) policy rule")
-        let edit = NSButton(title: "Edit Gate…", target: self, action: #selector(editGate))
         touchID.isHidden = tool != "gh"
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
         emptyApprovals.textColor = .secondaryLabelColor
-        for item in [credentials, NSStackView(views: [rules, edit]), touchID, emptyApprovals, requests, scroll,
+        for item in [credentials, policyTable, touchID, emptyApprovals, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
         selectRequest()
     }
-    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss() }
+    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
@@ -96,7 +98,6 @@ import AV5Authorization
             error.stringValue = "Request handled or gate changed. The draft was not saved."
         }
         let selected = selectedID
-        let selectedRule = rules.selectedItem?.representedObject as? String
         state = snapshot
         credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials stored in Automic Vault."
         credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
@@ -106,12 +107,7 @@ import AV5Authorization
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
-        rules.removeAllItems(); rules.addItem(withTitle: "Default: " + (tool.hasPrefix("ssh-agent/") && snapshot.policy.defaultAccess == .fullExceptSecretDumps ? "Allow Authentication" : tool == "gpg" && snapshot.policy.defaultAccess == .readOnlyAndLocalWrites ? "Allow Signing" : snapshot.policy.defaultAccess.title))
-        for requirement in Set(snapshot.launcherNames.keys).union(snapshot.policy.launchers.keys).sorted() {
-            rules.addItem(withTitle: snapshot.launcherNames[requirement] ?? requirement)
-            rules.lastItem?.representedObject = requirement
-        }
-        if let selectedRule, let item = rules.itemArray.first(where: { $0.representedObject as? String == selectedRule }) { rules.select(item) }
+        policyTable.update(snapshot)
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
         if let failure = snapshot.error { error.stringValue = failure }
         selectRequest()
@@ -154,11 +150,10 @@ import AV5Authorization
         guard let action = more.selectedItem?.representedObject as? String else { return }
         if action == "configure" { showEditor(combined: true) } else { decide(action) }
     }
-    @objc private func editGate() { showEditor(combined: false) }
     private func showEditor(combined: Bool) {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         let request = combined ? selected : nil
-        let launcher = combined ? request?.launcherRequirement : rules.selectedItem?.representedObject as? String
+        let launcher = request?.launcherRequirement
         if combined && launcher == nil { return }
         editingRequest = request?.id; editingRevision = state.policy.revision
         editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { [weak self] edit in

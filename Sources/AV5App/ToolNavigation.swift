@@ -42,7 +42,7 @@ import AppKit
                 document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
                 stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
                 stack.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -28),
-                stack.widthAnchor.constraint(lessThanOrEqualToConstant: 700),
+                stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
                 stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 28),
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])

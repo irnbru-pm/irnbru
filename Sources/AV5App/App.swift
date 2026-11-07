@@ -73,8 +73,8 @@ import ServiceManagement
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
         updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
         navigation = ToolNavigation(pages: [
-            ("GitHub CLI", "terminal", [ToolLayout.section("Installation", [updateView.view, installButton, installerButton, ToolLayout.disclosure("Installation details", [packageStatus, packageActions, packageNote])]), ToolLayout.section("Authorization Gate", [githubView.view])]),
-            ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), ToolLayout.section("Authorization Gate", [awsView.view])]),
+            ("GitHub CLI", "terminal", [ToolLayout.section("Installation", [updateView.view, installButton, installerButton, ToolLayout.disclosure("Installation details", [packageStatus, packageActions, packageNote])]), githubView.view]),
+            ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), awsView.view]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),

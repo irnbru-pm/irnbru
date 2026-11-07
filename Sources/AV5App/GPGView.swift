@@ -35,7 +35,7 @@ import AV5Authorization
         launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
         for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), alternate] { launcherOptions.addArrangedSubview(item) }
         for item in [ToolLayout.section("Signing key", [NSStackView(views: [NSTextField(labelWithString: "Key:"), slot]), status, NSStackView(views: [generate, add, copy])]),
-                     ToolLayout.section("Authorization Gate", [gate.view]),
+                     gate.view,
                      ToolLayout.section("Configuration", [ToolLayout.disclosure("Git setup", [note, command]), ToolLayout.disclosure("Alternate key rules", [selectorNote, launcherEmpty, launcherOptions])]), message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
