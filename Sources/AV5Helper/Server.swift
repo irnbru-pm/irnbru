@@ -19,6 +19,15 @@ final class Session: NSObject, EngineService, Sendable {
         if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
         switch tool { case "gpg": return gpg.approvals; case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
     }
+    func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func revokeScript(_ path: String, revision: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
+            try await BlessingService.shared.revoke(path: path, revision: revision); reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
     func gpgState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try gpg.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }

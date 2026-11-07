@@ -47,7 +47,7 @@ import Security
         aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
-        do { try github?.start(); try aws?.start(); try gpg.start(); credentialServiceStarted = true }
+        do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
         let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
@@ -100,7 +100,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        github?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
+        BlessingService.shared.stop(); github?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

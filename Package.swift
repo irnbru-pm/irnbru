@@ -5,6 +5,7 @@ let package = Package(
     name: "AutomicVault5",
     platforms: [.macOS("27.0")],
     products: [
+        .executable(name: "AV5CLI", targets: ["AV5CLI"]),
         .executable(name: "AV5GPG", targets: ["AV5GPG"]),
         .executable(name: "AV5AWS", targets: ["AV5AWS"]),
         .executable(name: "AV5", targets: ["AV5App"]),
@@ -15,9 +16,10 @@ let package = Package(
     targets: [
         .target(name: "CProcessInfo", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bsm")]),
         .target(name: "AV5Authorization", dependencies: ["CProcessInfo", .product(name: "GraphQL", package: "GraphQL")]),
-        .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization"]),
+        .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization", "CProcessInfo"]),
         .executableTarget(name: "StageThreeProbe", dependencies: ["AV5Core", "AV5Authorization"], path: "Tests/StageThreeProbe"),
         .target(name: "AV5Core"),
+        .executableTarget(name: "AV5CLI", dependencies: ["AV5Authorization", "CProcessInfo"]),
         .executableTarget(name: "AV5GPG", dependencies: ["AV5Authorization"]),
         .executableTarget(name: "AV5AWS", dependencies: ["AV5Authorization"]),
         .target(name: "AV5UI", dependencies: ["AV5Authorization"]),

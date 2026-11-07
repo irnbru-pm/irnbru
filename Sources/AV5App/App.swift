@@ -23,6 +23,7 @@ import ServiceManagement
     private var awsView: GitHubView!
     private var awsCredentialView: AWSCredentialView!
     private var gpgView: GPGView!
+    private var scriptsView: ScriptsView!
     private var sshView: SSHView!
     private var githubView: GitHubView!
     private var packageBusy = false
@@ -68,6 +69,7 @@ import ServiceManagement
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
+        scriptsView = ScriptsView { [weak self] in self?.managementPeer() }
         sshView = SSHView { [weak self] in self?.managementPeer() }
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
@@ -77,6 +79,7 @@ import ServiceManagement
             ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), awsView.view]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
+            ("Blessed Scripts", "scroll", [scriptsView.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         window.contentViewController = navigation

@@ -1,0 +1,176 @@
+import Foundation
+import Darwin
+import CryptoKit
+
+public let blessedScriptMaximumBytes = 1024 * 1024
+
+private enum BlessedScriptFileError: Error, LocalizedError {
+    case cannotOpen
+    case cannotVerifyPath
+    case cannotReadMetadata
+    case notRegularFile
+    case tooLarge
+    case pathChanged
+    case cannotRead
+
+    var errorDescription: String? {
+        switch self {
+        case .cannotOpen: "script could not be opened securely"
+        case .cannotVerifyPath: "script path could not be verified"
+        case .cannotReadMetadata: "script metadata could not be read"
+        case .notRegularFile: "script is not a regular file"
+        case .tooLarge: "script exceeds the 1 MiB size limit"
+        case .pathChanged: "script path changed while it was being verified"
+        case .cannotRead: "script contents could not be read"
+        }
+    }
+}
+
+public func readBlessedScript(path: String) throws -> Data {
+    let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+    guard descriptor >= 0 else { throw BlessedScriptFileError.cannotOpen }
+    defer { close(descriptor) }
+
+    var info = stat()
+    var resolvedPath = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    var canonicalPath = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(descriptor, F_GETPATH, &resolvedPath) == 0,
+          path.withCString({ realpath($0, &canonicalPath) }) != nil
+    else {
+        throw BlessedScriptFileError.cannotVerifyPath
+    }
+    let openedPath = String(
+        decoding: resolvedPath.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) },
+        as: UTF8.self
+    )
+    let canonicalPathString = String(
+        decoding: canonicalPath.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) },
+        as: UTF8.self
+    )
+    guard fstat(descriptor, &info) == 0 else { throw BlessedScriptFileError.cannotReadMetadata }
+    guard info.st_mode & S_IFMT == S_IFREG else { throw BlessedScriptFileError.notRegularFile }
+    guard info.st_size >= 0, info.st_size <= blessedScriptMaximumBytes else { throw BlessedScriptFileError.tooLarge }
+    guard openedPath == canonicalPathString else { throw BlessedScriptFileError.pathChanged }
+
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+    while data.count <= blessedScriptMaximumBytes {
+        let limit = min(buffer.count, blessedScriptMaximumBytes + 1 - data.count)
+        let count = buffer.withUnsafeMutableBytes {
+            Darwin.read(descriptor, $0.baseAddress, limit)
+        }
+        if count == 0 { return data }
+        if count < 0 {
+            if errno == EINTR { continue }
+            throw BlessedScriptFileError.cannotRead
+        }
+        data.append(contentsOf: buffer.prefix(count))
+    }
+    throw BlessedScriptFileError.tooLarge
+}
+
+public struct ScriptDeclaration: Codable, Equatable, Sendable {
+    public let interpreter: String
+    public let capabilities: [String: SecretGateProtection]
+    public let inherit: Bool
+    public init(contents: Data) throws {
+        guard contents.count <= blessedScriptMaximumBytes, let text = String(data: contents, encoding: .utf8), !text.contains("\0") else { throw AuthorizationFailure("Script must be UTF-8 and at most 1 MiB.") }
+        let lines = text.components(separatedBy: "\n")
+        guard let first = lines.first, first.hasPrefix("#!") else { throw AuthorizationFailure("An absolute interpreter shebang is required.") }
+        let words = first.dropFirst(2).split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        let target: String
+        if words.count == 1 { target = words[0] }
+        else if words.count == 4, words[0].hasPrefix("/"), words[1] == "run", words[2] == "--" { target = words[3] }
+        else { throw AuthorizationFailure("Use #!/bin/sh or #!/absolute/path/av run -- /bin/sh. Interpreter arguments are not supported.") }
+        guard ["/bin/sh", "/bin/bash", "/bin/zsh"].contains(target) else { throw AuthorizationFailure("This release supports snapshot execution with /bin/sh, /bin/bash, and /bin/zsh.") }
+        interpreter = target
+        var index = 1
+        while index < lines.count && lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
+        guard index < lines.count, lines[index] == "# --- automic-vault" else { throw AuthorizationFailure("A capabilities declaration is required immediately after the shebang and optional blank lines.") }
+        index += 1
+        guard index < lines.count else { throw AuthorizationFailure("Missing capabilities declaration.") }
+        var capabilities: [String: SecretGateProtection] = [:]
+        var inherit = false
+        switch lines[index] {
+        case "# capabilities: {}": index += 1
+        case "# capabilities: { inherit: true }": inherit = true; index += 1
+        case "# capabilities:":
+            index += 1
+            while index < lines.count, lines[index].hasPrefix("#   ") {
+                let parts = lines[index].dropFirst(4).components(separatedBy: ": ")
+                guard parts.count == 2, capabilities[parts[0]] == nil else { throw AuthorizationFailure("Invalid or duplicate capability.") }
+                let gate = parts[0]
+                let level: SecretGateProtection
+                switch parts[1] {
+                case "read-only": level = .readOnly
+                case "local-write": level = .readOnlyAndLocalWrites
+                case "write", "trusted": level = .fullExceptSecretDumps
+                case "full": level = .fullIncludingSecretDumps
+                default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
+                }
+                let ssh = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") && UUID(uuidString: String(gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count))) != nil
+                guard gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
+                capabilities[gate] = level; index += 1
+            }
+            guard !capabilities.isEmpty else { throw AuthorizationFailure("Use capabilities: {} for an empty ceiling.") }
+        default: throw AuthorizationFailure("Unsupported capabilities declaration.")
+        }
+        guard index < lines.count, lines[index] == "# ---" else { throw AuthorizationFailure("Missing declaration terminator or unsupported declaration field.") }
+        self.capabilities = capabilities; self.inherit = inherit
+    }
+    public func allows(gate: String, classification: SecretGateRequestClassification) -> Bool {
+        capabilities[gate == "gpg" ? "gpg-signing" : gate]?.allows(classification) == true
+    }
+}
+
+public struct ScriptBlessing: Codable, Equatable, Sendable {
+    public let revision: UUID
+    public let path: String
+    public let contents: Data
+    public let declaration: ScriptDeclaration
+    public let endorsedLaunchers: [String: LauncherRuntimeRequirement]
+    public init(path: String, contents: Data, endorsedLaunchers: [String: LauncherRuntimeRequirement] = [:]) throws {
+        self.revision = UUID(); self.path = path; self.contents = contents
+        declaration = try ScriptDeclaration(contents: contents); self.endorsedLaunchers = endorsedLaunchers
+    }
+    public func endorses(requirement: String, runtime: LauncherRuntimeProtection) -> Bool {
+        guard let expected = endorsedLaunchers[requirement] else { return false }
+        return expected == runtime.secretGateAdmissionRequirement
+    }
+    public var digest: String { SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined() }
+    public func validateFile() throws {
+        guard try readBlessedScript(path: path) == contents else { throw AuthorizationFailure("Script changed. Run av bless again to review it.") }
+    }
+}
+
+public struct ScriptWireRequest: Codable, Sendable {
+    public let operation: String
+    public let path: String
+    public let arguments: [String]
+    public let endorse: Bool
+    public let child: Int32?
+    public init(_ operation: String, path: String = "", arguments: [String] = [], endorse: Bool = false, child: Int32? = nil) {
+        self.operation = operation; self.path = path; self.arguments = arguments; self.endorse = endorse; self.child = child
+    }
+}
+
+public enum ScriptCapabilityDecision: Equatable, Sendable {
+    case ordinaryPolicy, allow, approvalRequired
+    public static func resolve(_ declarations: [ScriptDeclaration], gate: String, classification: SecretGateRequestClassification) -> Self {
+        let ceilings = declarations.filter { !$0.inherit }
+        guard !ceilings.isEmpty else { return .ordinaryPolicy }
+        return ceilings.allSatisfy { $0.allows(gate: gate, classification: classification) } ? .allow : .approvalRequired
+    }
+}
+
+public struct ScriptBlessingSummary: Codable, Sendable {
+    public let path: String
+    public let revision: UUID
+    public let digest: String
+    public let declaration: ScriptDeclaration
+    public let endorsedLaunchers: [String: LauncherRuntimeRequirement]
+    public init(_ blessing: ScriptBlessing) {
+        path = blessing.path; revision = blessing.revision; digest = blessing.digest
+        declaration = blessing.declaration; endorsedLaunchers = blessing.endorsedLaunchers
+    }
+}

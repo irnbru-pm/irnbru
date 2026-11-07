@@ -28,6 +28,7 @@ private final class AWSPeer: @unchecked Sendable {
         let revision: UUID
         let machineRevision: UUID?
         let credentialRevision: UUID
+        let validateScript: () throws -> Void
         var issued: AWSCredentials?
     }
     private var authorizations: [ProcessExecution: Authorization] = [:]
@@ -112,6 +113,7 @@ private final class AWSPeer: @unchecked Sendable {
                     issue(cached, registration: registration, peer: peer, finish: finish)
                     return
                 }
+                let script = try BlessingService.shared.context(for: evidence)
                 try approvals.submit(operation: .use, key: "AWS_CREDENTIAL", evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
                     guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
                     switch result {
@@ -121,7 +123,7 @@ private final class AWSPeer: @unchecked Sendable {
                         do {
                             guard let credentialRevision = try self.approvals.credentialRevision("AWS_CREDENTIAL") else { throw AuthorizationFailure("AWS credential disappeared.") }
                             let authorization = Authorization(evidence: evidence, base: try JSONDecoder().decode(AWSCredentials.self, from: data),
-                                revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision)
+                                revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, validateScript: script.validate)
                             self.issue(authorization, registration: registration, peer: peer, finish: finish)
                         } catch { finish(.failure(error)) }
                     }
@@ -135,6 +137,7 @@ private final class AWSPeer: @unchecked Sendable {
             do {
                 let evidence = authorization.evidence
                 let validate = {
+                    try authorization.validateScript()
                     try peer.cancellation.validate(); try peer.execution.validate()
                     try registration.cancellation.validate(); try registration.launcher.validate()
                     try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)

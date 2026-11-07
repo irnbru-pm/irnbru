@@ -32,6 +32,8 @@ mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/L
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
 cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"
+cp "$bin/AV5CLI" "$helper/Contents/MacOS/av"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.cli "$helper/Contents/MacOS/av"
 cp "$bin/AV5GPG" "$helper/Contents/MacOS/av-gpg"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg-key "$helper/Contents/MacOS/AV5GPGKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg "$helper/Contents/MacOS/av-gpg"

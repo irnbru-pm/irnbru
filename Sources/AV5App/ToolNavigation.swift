@@ -29,7 +29,7 @@ import AppKit
         scrolls = pages.map { page in
             let heading = NSTextField(labelWithString: page.title)
             heading.font = .systemFont(ofSize: 26, weight: .bold)
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by Automic Vault.", "GPG Signing": "Sign commits without exposing your private key.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by Automic Vault.", "GPG Signing": "Sign commits without exposing your private key.", "Blessed Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: [heading, subtitle] + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22

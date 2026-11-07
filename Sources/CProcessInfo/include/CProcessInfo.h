@@ -60,3 +60,6 @@ bool av_process_signing_evidence(pid_t pid, AVProcessSigningEvidence *out);
 
 // Advisory update scheduling only. -1 means enumeration failed; 0 is NOT an exec barrier.
 int av_process_running_under(const char *directory);
+
+// Signed CLI only: child starts suspended, reading the reviewed script from fd 3.
+int av_spawn_script(const char *interpreter, char *const argv[], char *const envp[], int script_fd, pid_t *pid);

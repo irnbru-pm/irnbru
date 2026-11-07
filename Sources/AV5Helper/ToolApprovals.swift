@@ -8,6 +8,7 @@ import AV5UI
         let launchers: [VerifiedLauncher]
         let task: AgentTaskContext?
         let denialOffered: Bool
+        let scriptScoped: Bool
         let request: CredentialRequest
         let cancellation: RequestCancellation
         let machineRevision: UUID?
@@ -98,15 +99,18 @@ import AV5UI
         for launcher in launchers { launcherNames[launcher.requirement] = launcher.name }
         let task = try agentTaskContext(for: evidence.target)
         let decision = policy.decision(for: request, launchers: launchers)
+        let script = try BlessingService.shared.context(for: evidence)
+        let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
+        let validateCombined = { try validateContext(); try script.validate() }
         if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        let entry = Pending(launchers: launchers, task: task, denialOffered: false, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), validateContext: validateContext, finish: finish)
-        if decision == .allow {
+        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, request: request,
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), validateContext: validateCombined, finish: finish)
+        if scriptDecision == .allow || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             finish(.success(try fulfill(entry)), false); return
         }
-        if tool != .ssh, operation == .use, let launcher = launchers.first, let task,
+        if scriptDecision == .ordinaryPolicy, tool != .ssh, operation == .use, let launcher = launchers.first, let task,
            evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true {
             var result: String?
             if try grants.withActiveLease(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,
@@ -117,8 +121,8 @@ import AV5UI
             }
         }
         let offerDenial = launchers.first.map { denials.presented($0.requirement) } ?? false
-        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, validateContext: validateContext, finish: finish)
+        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, request: request,
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, validateContext: validateCombined, finish: finish)
         order.append(request.id)
         notify(); refreshCards()
     }
@@ -207,7 +211,7 @@ import AV5UI
         }
     }
     private func grantScope(_ entry: Pending) -> TemporaryAccessGrantScope? {
-        guard tool != .ssh, entry.request.operation == .use, let launcher = entry.launchers.first,
+        guard !entry.scriptScoped, tool != .ssh, entry.request.operation == .use, let launcher = entry.launchers.first,
               let runtime = launcher.runtime.secretGateAdmissionRequirement, let task = entry.task,
               entry.request.evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true,
               temporaryAccessGrantUnavailableReason(hasToolSpecificGate: true, classification: entry.request.classification,
@@ -217,8 +221,6 @@ import AV5UI
     }
     private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil) throws -> String? {
         try validate(entry)
-        // Script execution/registration is not an accepted AV5 protocol operation in
-        // this stage. No caller-supplied Blessing or capability claim creates authority.
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy.revision },
             currentCredentialRevision: { try self.load(entry.request.key)?.revision },

@@ -143,6 +143,7 @@ private final class GPGPeer: @unchecked Sendable {
             guard evidence.target == peer.execution, isGPGSigningInvocation(evidence.arguments) else { throw AuthorizationFailure("Invalid GPG client.") }
             let payload = Data(bytes: bytes, count: xpc_data_get_length(value))
             let generation = configuration.generation, revision = authentication.currentRevision
+            let script = try BlessingService.shared.context(for: evidence)
             try validate(generation, revision)
             let key = configuration.key(for: evidence.launchers.map(\.requirement))
             peer.active = true; active += 1
@@ -150,7 +151,7 @@ private final class GPGPeer: @unchecked Sendable {
                 defer { peer.active = false; active -= 1 }
                 do {
                     let check = { [self] in
-                        try validate(generation, revision); try peer.cancellation.validate(); try evidence.validate()
+                        try validate(generation, revision); try peer.cancellation.validate(); try evidence.validate(); try script.validate()
                     }
                     let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
                     let value: String = try await withCheckedThrowingContinuation { continuation in

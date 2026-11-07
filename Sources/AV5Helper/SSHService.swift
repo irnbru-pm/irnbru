@@ -127,6 +127,7 @@ import AV5Authorization
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
+            let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)
             let arguments = try JSONDecoder().decode([String].self, from: inspection)
             guard arguments.count == 3, arguments[1].hasPrefix("public-key-sha256="),
@@ -145,6 +146,7 @@ import AV5Authorization
             let revision = gate.currentRevision, keyRevision = try gate.credentialRevision(credential.secretName)
             let signature = try await SSHKeyTool.run("sign", credential: value, packet: packet)
             try validateRequest(peer, evidence, generation, authenticationRevision)
+            try script.validate()
             try gate.validateSSHRelease(evidence: evidence, revision: revision, credentialRevision: keyRevision)
             guard signature.first == 14 else { throw AuthorizationFailure("SSH signing failed.") }
             try peer.send(signature)

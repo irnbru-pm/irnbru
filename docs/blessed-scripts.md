@@ -1,0 +1,78 @@
+# Blessed Scripts
+
+Review a script once, then run its declared tool permissions through AV5:
+
+```sh
+export PATH="$HOME/src/av5/build/bin:$PATH"   # development build; leaves AV4 installed
+av bless ./release.sh
+av run ./release.sh argument
+av unbless ./release.sh
+```
+
+Use `av bless --endorse-launcher ./release.sh` to let the invoking Verified Launcher
+run that exact Blessing without a run approval. Rebless after edits; the review
+shows changed lines and the entire new script. Endorsement is an explicit choice
+each time. The app's **Blessed Scripts** page lists stored Blessings and revokes them.
+
+Ordinary scripts can use AV when available:
+
+```sh
+#!/bin/sh
+
+# --- automic-vault
+# capabilities:
+#   gh: write
+#   aws: read-only
+#   gpg-signing: local-write
+# ---
+
+if [ -z "${AV_RUN:-}" ] && command -v av >/dev/null 2>&1; then
+  exec av run "$0" "$@"
+fi
+
+# Your script follows.
+```
+
+`AV_RUN` prevents recursion; it proves nothing to the helper. Without `av`, the
+script runs normally. If AV denies the run or is unavailable after re-exec, the
+script stops. Use explicit `av run child.sh` for a separately scoped nested script:
+the inherited marker otherwise skips the optional guard.
+
+For a script that requires AV, use an absolute, space-free CLI path:
+
+```sh
+#!/Users/mxcl/src/av5/build/bin/av run -- /bin/sh
+# --- automic-vault
+# capabilities:
+#   gh: read-only
+# ---
+```
+
+The first implementation supports `/bin/sh`, `/bin/bash`, and `/bin/zsh`. It runs
+verified bytes through an anonymous pipe. `$0` is `/dev/fd/3`; use
+`${AV_SCRIPT_PATH:-$0}` when code needs its original location, or `AV_SCRIPT_DIR`
+inside AV. The declared interpreter cannot have additional shebang arguments.
+
+Supported capabilities:
+
+| Gate | Levels |
+| --- | --- |
+| `gh` | `read-only`, `local-write`, `write`, `full` |
+| `aws` | `read-only`, `write`, `full` |
+| `gpg-signing` | `local-write` |
+| `ssh-agent/AV_SSH_CREDENTIAL_<UUID>` | `trusted` (or `write`), exact key only |
+
+`write` excludes Secret Disclosure; `full` includes recognized Secret Disclosure
+(and elevated AWS credential use). Unknown operations always require approval.
+Explicit gate denials still apply. SSH authority does not restrict destinations.
+
+Use `# capabilities: {}` for an empty ceiling: every later gated operation needs
+approval. Use `# capabilities: { inherit: true }` to explicitly retain ordinary
+context permissions. Omitting the declaration is an error. Nested explicit
+ceilings intersect; an inner script cannot widen its outer script's permissions.
+
+A Blessing covers the reviewed script, not its sourced files, commands found via
+PATH, or other external inputs. It is not a sandbox. Arguments remain part of the
+caller's responsibility. Detached descendants lose the scope when their original
+script ancestry is no longer observable. Scripts plus stored metadata must fit
+within 1 MiB; there is no mutable-path fallback.
