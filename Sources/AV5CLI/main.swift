@@ -34,7 +34,9 @@ func main() throws -> Int32 {
             throw AuthorizationFailure(error ?? "AV5 approval service is unavailable. Open its menu bar app.")
         }
         guard let value = xpc_dictionary_get_value(response, "contents") else { return Data() }
-        guard xpc_get_type(value) == XPC_TYPE_DATA, xpc_data_get_length(value) <= blessedScriptMaximumBytes, let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid snapshot.") }
+        guard xpc_get_type(value) == XPC_TYPE_DATA, xpc_data_get_length(value) <= blessedScriptMaximumBytes else { throw AuthorizationFailure("Invalid snapshot.") }
+        if xpc_data_get_length(value) == 0 { return Data() }
+        guard let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid snapshot.") }
         return Data(bytes: bytes, count: xpc_data_get_length(value))
     }
     let contents = try request(ScriptWireRequest(operation, path: path, arguments: args, endorse: endorse))
