@@ -85,8 +85,11 @@ private final class ScriptPeer: @unchecked Sendable {
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(runnerRequirement as CFString, [], &requirement) == errSecSuccess, let requirement else { throw AuthorizationFailure("Invalid runner requirement.") }
         let runners = chain.filter { liveProcessSigningInformation(pid: $0.pid, requirement: requirement)?.matchesRequirement == true }
-        let active = runners.compactMap { executions[$0] }
-        let unknownRunner = runners.count != active.count
+        // A known controller that changes identity must fail validation, not disappear into ordinary policy.
+        let active = executions.values.filter { execution in
+            chain.contains { $0.pid == execution.evidence.target.pid && $0.started == execution.evidence.target.started }
+        }
+        let unknownRunner = runners.contains { runner in !active.contains { $0.evidence.target == runner } }
         for execution in active { try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate() }
         // The child must be in this request's original ancestry, not a sibling of the runner.
         let validInterpreters = active.filter { (try? $0.interpreter.validate()) != nil }
@@ -102,7 +105,7 @@ private final class ScriptPeer: @unchecked Sendable {
         return ({ gate, classification in
             if unknownRunner || missingChild { return .approvalRequired }
             return ScriptCapabilityDecision.resolve(active.map { $0.blessing.declaration }, gate: gate, classification: classification)
-        }, check, !runners.isEmpty)
+        }, check, !runners.isEmpty || !active.isEmpty)
     }
     private func accept(_ event: xpc_object_t) {
         guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }
