@@ -33,12 +33,15 @@ import AV5Authorization
         guard !expanded else { return }; expanded = true
         styleMask.remove(.nonactivatingPanel); styleMask.insert(.resizable)
         setContentSize(NSSize(width: 760, height: 600)); minSize = NSSize(width: 560, height: 400); center()
-        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true; scroll.borderType = .bezelBorder
-        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
-        text.isEditable = false; text.isSelectable = true; text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        text.string = reviewText; text.isVerticallyResizable = true; text.autoresizingMask = [.width]
-        text.textContainer?.widthTracksTextView = true; text.setAccessibilityLabel("Complete script review")
-        scroll.documentView = text
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasHorizontalScroller = false; scroll.borderType = .bezelBorder
+        let text = scroll.documentView as! NSTextView
+        text.isEditable = false; text.isSelectable = true; text.isRichText = false
+        text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        text.string = reviewText; text.isHorizontallyResizable = false
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.containerSize = NSSize(width: 720, height: CGFloat.greatestFiniteMagnitude)
+        text.setAccessibilityLabel("Complete script review")
         let confirm = NSButton(title: confirmTitle, target: self, action: #selector(approve))
         install([scroll, NSStackView(views: [NSButton(title: "Cancel", target: self, action: #selector(deny)), confirm])])
         scroll.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true

@@ -38,6 +38,8 @@ import AV5Authorization
         } }
     }
     @objc private func selection() {
+        scripts.isHidden = records.isEmpty
+        revoke.isHidden = records.isEmpty
         guard records.indices.contains(scripts.indexOfSelectedItem) else { details.stringValue = "No Blessed Scripts yet."; revoke.isEnabled = false; return }
         let record = records[scripts.indexOfSelectedItem]
         let capabilities = record.declaration.inherit ? "Inherit execution context" : record.declaration.capabilities.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.title)" }.joined(separator: "\n")

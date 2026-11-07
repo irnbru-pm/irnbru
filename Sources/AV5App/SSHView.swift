@@ -71,7 +71,7 @@ import AV5Authorization
     @objc private func selectKey() {
         emptyKeys.isHidden = selected != nil
         keys.isEnabled = selected != nil
-        publicKey.stringValue = selected.map { "\($0.fingerprint)\n\($0.publicKey)" } ?? "No SSH keys. Generate one or import an OpenSSH private key."
+        publicKey.stringValue = selected.map { "\($0.fingerprint)\n\($0.publicKey)\n\nScript capability gate: \($0.gateID)" } ?? "No SSH keys. Generate one or import an OpenSSH private key."
         keyActions.isEnabled = selected != nil && !busy
         for button in actions.prefix(5).suffix(3) { button.isEnabled = selected != nil && !busy }
         let id = selected?.gateID

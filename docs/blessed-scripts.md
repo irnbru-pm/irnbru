@@ -52,6 +52,9 @@ The first implementation supports `/bin/sh`, `/bin/bash`, and `/bin/zsh`. It run
 verified bytes through an anonymous pipe. `$0` is `/dev/fd/3`; use
 `${AV_SCRIPT_PATH:-$0}` when code needs its original location, or `AV_SCRIPT_DIR`
 inside AV. The declared interpreter cannot have additional shebang arguments.
+`/bin/sh` uses the system-selected Apple shell. Replacing the interpreter with
+`exec` (including a shell’s tail-call optimization) ends automatic script authority;
+subsequent gated operations require Approval.
 
 Supported capabilities:
 
@@ -60,7 +63,9 @@ Supported capabilities:
 | `gh` | `read-only`, `local-write`, `write`, `full` |
 | `aws` | `read-only`, `write`, `full` |
 | `gpg-signing` | `local-write` |
-| `ssh-agent/AV_SSH_CREDENTIAL_<UUID>` | `trusted` (or `write`), exact key only |
+| `ssh-agent/<UUID>` | `trusted` (or `write`), exact key only |
+
+The SSH page shows the selected key’s capability gate under **Public key and connection**.
 
 `write` excludes Secret Disclosure; `full` includes recognized Secret Disclosure
 (and elevated AWS credential use). Unknown operations always require approval.

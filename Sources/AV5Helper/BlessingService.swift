@@ -67,9 +67,10 @@ private final class ScriptPeer: @unchecked Sendable {
     func revoke(path: String, revision: UUID, validateRequester: @escaping () throws -> Void = {}) async throws {
         guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else { throw AuthorizationFailure("Blessing changed or is unavailable.") }
         let authRevision = authentication.currentRevision
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let check = { [self] in
             try validateRequester()
-            guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
+            guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
         try await review(title: "Revoke Blessing?", details: "Path: \(old.path)\nRevokes this Blessing and all its Launcher Endorsements.\n\n" + String(decoding: old.contents, as: UTF8.self), confirm: "Revoke Blessing", validate: check)
         try await authentication.authenticate(); try check(); try store.delete(account(path))
@@ -86,13 +87,15 @@ private final class ScriptPeer: @unchecked Sendable {
         let runners = chain.filter { liveProcessSigningInformation(pid: $0.pid, requirement: requirement)?.matchesRequirement == true }
         let active = runners.compactMap { executions[$0] }
         let unknownRunner = runners.count != active.count
-        for execution in active { try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate(); try execution.interpreter.validate() }
+        for execution in active { try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate() }
         // The child must be in this request's original ancestry, not a sibling of the runner.
-        let missingChild = active.contains { !chain.contains($0.interpreter) }
+        let validInterpreters = active.filter { (try? $0.interpreter.validate()) != nil }
+        let missingChild = validInterpreters.count != active.count || active.contains { !chain.contains($0.interpreter) }
         let check = { [self] in
             guard !stopped else { throw AuthorizationFailure("Script service stopped.") }
             for execution in active {
-                try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate(); try execution.interpreter.validate()
+                try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate()
+                if validInterpreters.contains(where: { $0.interpreter == execution.interpreter }) { try execution.interpreter.validate() }
                 guard executions[execution.evidence.target]?.blessing.revision == execution.blessing.revision else { throw AuthorizationFailure("Script execution ended.") }
             }
         }
@@ -152,11 +155,11 @@ private final class ScriptPeer: @unchecked Sendable {
             var raw = AVProcessIdentity(), parent = AVProcessIdentity()
             guard av_process_identity(pid, &raw), av_original_parent_identity(&raw, &parent),
                   parent.pid == peer.execution.pid, parent.pidversion == peer.execution.version,
-                  child.uid == peer.execution.uid, child.session == peer.execution.session, child.path == blessing.declaration.interpreter else { throw AuthorizationFailure("Interpreter is not this runner's original child.") }
+                  child.uid == peer.execution.uid, child.session == peer.execution.session, child.path == (try blessing.declaration.executable) else { throw AuthorizationFailure("Interpreter is not this runner's original child.") }
             var requirement: SecRequirement?
             guard SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement) == errSecSuccess, let requirement,
                   liveProcessSigningInformation(pid: pid, requirement: requirement)?.matchesRequirement == true,
-                  try processArguments(pid) == (blessing.declaration.interpreter == "/bin/zsh" ? ["-f"] : []) + ["/dev/fd/3"] + arguments else { throw AuthorizationFailure("Interpreter identity or invocation changed.") }
+                  try processArguments(pid) == blessing.declaration.interpreterArguments(arguments) else { throw AuthorizationFailure("Interpreter identity or invocation changed.") }
             try child.validate(); try peer.cancellation.validate()
             executions[peer.execution] = Execution(blessing: blessing, evidence: controller, interpreter: child, cancellation: peer.cancellation)
             peer.registered = true; peer.prepared = nil
@@ -166,9 +169,10 @@ private final class ScriptPeer: @unchecked Sendable {
               request.path == URL(fileURLWithPath: request.path).standardizedFileURL.resolvingSymlinksInPath().path,
               request.arguments.count < 1024, request.arguments.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script command.") }
         let old = try load(request.path), revision = authentication.currentRevision
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let check = { [self] in
             try evidence.validate(); try peer.cancellation.validate()
-            guard !stopped, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
+            guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
         }
         if request.operation == "unbless" {
             guard let old else { throw AuthorizationFailure("No Blessing for this path.") }
@@ -191,11 +195,16 @@ private final class ScriptPeer: @unchecked Sendable {
                 let before = String(decoding: old.contents, as: UTF8.self).components(separatedBy: "\n")
                 let after = String(decoding: contents, as: UTF8.self).components(separatedBy: "\n")
                 details += "\nCHANGED LINES (− previous, + current):\n"
+                // Bound the diff's quadratic worst case; large edits review as full replacement.
+                if before.count * after.count > 250_000 {
+                    details += "− ENTIRE PREVIOUS SCRIPT:\n" + before.joined(separator: "\n") + "\n+ ENTIRE CURRENT SCRIPT appears below.\n"
+                } else {
                 for change in after.difference(from: before) {
                     switch change {
                     case .remove(let offset, let line, _): details += "− \(offset + 1): \(line)\n"
                     case .insert(let offset, let line, _): details += "+ \(offset + 1): \(line)\n"
                     }
+                }
                 }
                 details += "\nPrevious endorsements are replaced by the choice above.\n"
             }

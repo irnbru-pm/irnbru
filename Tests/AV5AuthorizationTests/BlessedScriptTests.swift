@@ -54,10 +54,11 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
 }
 
 @Test func sshCapabilityIsBoundToOneKey() throws {
-    let key = "ssh-agent/AV_SSH_CREDENTIAL_" + UUID().uuidString
+    let key = "ssh-agent/" + UUID().uuidString
     let declaration = try ScriptDeclaration(contents: script("# capabilities:\n#   \(key): trusted"))
     #expect(declaration.allows(gate: key, classification: .mutating))
-    #expect(!declaration.allows(gate: "ssh-agent/AV_SSH_CREDENTIAL_" + UUID().uuidString, classification: .mutating))
+    #expect(declaration.allows(gate: key.replacingOccurrences(of: "ssh-agent/", with: "ssh-agent/AV_SSH_CREDENTIAL_"), classification: .mutating))
+    #expect(!declaration.allows(gate: "ssh-agent/" + UUID().uuidString, classification: .mutating))
 }
 
 @Test func contentAndCanonicalPathAreBound() throws {

@@ -28,7 +28,9 @@ The signed, hardened, unentitled bundled CLI communicates with the helper over a
 separate authenticated XPC service. The helper independently reads the script,
 validates its Blessing, captures original execution ancestry, and obtains any
 required human approval before returning the exact reviewed snapshot. The CLI
-starts an Apple shell suspended with an anonymous read pipe at fd 3, closes other
+resolves `/bin/sh` to its allowlisted system-selected Apple shell (preserving sh
+invocation mode), then starts that shell suspended with an anonymous read pipe at
+fd 3, closes other
 nonstandard descriptors, and removes shell startup/function-injection variables.
 Only the CLI owns the pipe's writer. Before activation the helper verifies the
 runner's live identity, original child relationship, child execution identity,
@@ -39,7 +41,9 @@ The CLI is ancestry, never a Verified Launcher. A memory-only registration binds
 that live runner and interpreter to the Blessing. Gate requests must contain that
 exact interpreter in their original ancestry. Nested explicit ceilings intersect.
 Revocation, changes, disconnection, changed execution identity, or stale context
-invalidate authority. Checks run again immediately before credential release and
+invalidate automatic authority. An interpreter replaced by `exec` (including shell
+tail-call optimization) requires Approval for subsequent gated operations rather
+than inheriting the old execution identity. Checks run again immediately before credential release and
 after asynchronous AWS issuance/SSH or GPG signing. A signed runner still in the
 chain but lacking registration requires ordinary human approval, including after
 helper restart. Forging or inheriting `AV_RUN` establishes no authority.

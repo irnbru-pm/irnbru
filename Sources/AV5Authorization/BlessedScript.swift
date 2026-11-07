@@ -108,7 +108,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                 case "full": level = .fullIncludingSecretDumps
                 default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
                 }
-                let ssh = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") && UUID(uuidString: String(gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count))) != nil
+                let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
                 guard gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
                 capabilities[gate] = level; index += 1
             }
@@ -118,8 +118,25 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         guard index < lines.count, lines[index] == "# ---" else { throw AuthorizationFailure("Missing declaration terminator or unsupported declaration field.") }
         self.capabilities = capabilities; self.inherit = inherit
     }
+    public var executable: String {
+        get throws {
+            guard interpreter == "/bin/sh" else { return interpreter }
+            // macOS sh is a selector that execs a system shell, changing pidversion.
+            let selection = "/private/var/select/sh"
+            let target: String
+            do { target = try FileManager.default.destinationOfSymbolicLink(atPath: selection) }
+            catch CocoaError.fileReadNoSuchFile { return "/bin/bash" }
+            guard ["/bin/bash", "/bin/dash", "/bin/zsh"].contains(target) else { throw AuthorizationFailure("Unsupported system sh selection.") }
+            return target
+        }
+    }
+    public func interpreterArguments(_ arguments: [String]) throws -> [String] {
+        (try executable == "/bin/zsh" ? ["-f"] : []) + ["/dev/fd/3"] + arguments
+    }
     public func allows(gate: String, classification: SecretGateRequestClassification) -> Bool {
-        capabilities[gate == "gpg" ? "gpg-signing" : gate]?.allows(classification) == true
+        // SSH policy storage retains its credential-name key; declarations use the public per-key gate ID.
+        let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : (gate == "gpg" ? "gpg-signing" : gate)
+        return capabilities[declaredGate]?.allows(classification) == true
     }
 }
 

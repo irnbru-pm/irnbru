@@ -48,12 +48,13 @@ func main() throws -> Int32 {
     var env = ProcessInfo.processInfo.environment
     for key in env.keys where key.hasPrefix("DYLD_") || ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "ZDOTDIR"].contains(key) || key.hasPrefix("BASH_FUNC_") { env.removeValue(forKey: key) }
     env["AV_RUN"] = "1"; env["AV_SCRIPT_PATH"] = path; env["AV_SCRIPT_DIR"] = URL(fileURLWithPath: path).deletingLastPathComponent().path
-    let interpreterArgs = [declaration.interpreter] + (declaration.interpreter == "/bin/zsh" ? ["-f"] : []) + ["/dev/fd/3"] + args
+    let executable = try declaration.executable
+    let interpreterArgs = [declaration.interpreter] + (try declaration.interpreterArguments(args))
     let argv = interpreterArgs.map { strdup($0) } + [nil]
     let envp = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
     defer { argv.forEach { free($0) }; envp.forEach { free($0) } }
     var child: Int32 = 0
-    let status = av_spawn_script(declaration.interpreter, argv, envp, fds[0], &child)
+    let status = av_spawn_script(executable, argv, envp, fds[0], &child)
     guard status == 0 else { throw AuthorizationFailure("Cannot start interpreter (\(status)).") }
     var waited = false
     defer { if !waited { kill(child, SIGKILL); var status: Int32 = 0; _ = waitpid(child, &status, 0) } }
