@@ -27,6 +27,8 @@ def run(*args, status=0):
 
 with tempfile.TemporaryDirectory(prefix='av5-script-test-') as directory:
     script = Path(directory) / 'script.sh'
+    for flag in ['-e', '--endorse-launcher']:
+        assert 'could not be opened securely' in run(cli, 'bless', flag, script, status=1).stderr
     script.write_text('#!/bin/sh\n' + body)
     script.chmod(0o700)
     print('Approve the empty-capability test Blessing.', flush=True)

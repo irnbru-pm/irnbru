@@ -7,10 +7,10 @@ import CProcessInfo
 func main() throws -> Int32 {
     var args = Array(CommandLine.arguments.dropFirst())
     if let first = args.first, first.hasPrefix("run ") { args = first.split(separator: " ").map(String.init) + args.dropFirst() }
-    guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: av bless [--endorse-launcher] PATH | av run PATH [ARGS…] | av unbless PATH") }
+    guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: av bless [-e | --endorse-launcher] PATH | av run PATH [ARGS…] | av unbless PATH") }
     args.removeFirst()
     var endorse = false
-    if operation == "bless", args.first == "--endorse-launcher" { endorse = true; args.removeFirst() }
+    if operation == "bless", ["-e", "--endorse-launcher"].contains(args.first ?? "") { endorse = true; args.removeFirst() }
     var requestedInterpreter: String?
     if operation == "run", args.first == "--", args.count >= 3 { args.removeFirst(); requestedInterpreter = args.removeFirst() }
     guard !args.isEmpty else { throw AuthorizationFailure("Missing script path.") }

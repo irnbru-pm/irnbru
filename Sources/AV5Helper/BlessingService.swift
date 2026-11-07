@@ -72,7 +72,7 @@ private final class ScriptPeer: @unchecked Sendable {
             try validateRequester()
             guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
-        try await review(title: "Revoke Blessing?", details: "Path: \(old.path)\nRevokes this Blessing and all its Launcher Endorsements.\n\n" + String(decoding: old.contents, as: UTF8.self), confirm: "Revoke Blessing", validate: check)
+        try await review(title: "Revoke Blessing?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, confirm: "Revoke Blessing", validate: check)
         try await authentication.authenticate(); try check(); try store.delete(account(path))
     }
     private func validate(_ value: ScriptBlessing) throws {
@@ -191,45 +191,27 @@ private final class ScriptPeer: @unchecked Sendable {
         let encoded = try encoder.encode(blessing)
         guard encoded.count <= 1024 * 1024 else { throw AuthorizationFailure("Script and Blessing metadata exceed the 1 MiB storage limit.") }
         if request.operation == "bless" {
-            var details = "Path: \(request.path)\nInterpreter: \(blessing.declaration.interpreter)\nSHA256: \(blessing.digest)\n"
-            details += request.endorse ? "Endorse ONLY \(evidence.launchers.first!.name) for this exact Blessing.\n\(evidence.launchers.first!.requirement)\n" : "No Launcher Endorsement. Runs that grant authority require Approval.\n"
-            details += "\nReview all code and arguments. Sourced files, commands resolved through PATH, and other external inputs are not covered by this Blessing.\n"
-            if let old, old.contents != contents {
-                let before = String(decoding: old.contents, as: UTF8.self).components(separatedBy: "\n")
-                let after = String(decoding: contents, as: UTF8.self).components(separatedBy: "\n")
-                details += "\nCHANGED LINES (− previous, + current):\n"
-                // Bound the diff's quadratic worst case; large edits review as full replacement.
-                if before.count * after.count > 250_000 {
-                    details += "− ENTIRE PREVIOUS SCRIPT:\n" + before.joined(separator: "\n") + "\n+ ENTIRE CURRENT SCRIPT appears below.\n"
-                } else {
-                for change in after.difference(from: before) {
-                    switch change {
-                    case .remove(let offset, let line, _): details += "− \(offset + 1): \(line)\n"
-                    case .insert(let offset, let line, _): details += "+ \(offset + 1): \(line)\n"
-                    }
-                }
-                }
-                details += "\nPrevious endorsements are replaced by the choice above.\n"
-            }
-            details += "\nCOMPLETE SCRIPT:\n" + String(decoding: contents, as: UTF8.self)
-            try await review(title: "Review Script Blessing", details: details, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", validate: check)
+            var details = request.endorse ? "Endorse ONLY \(evidence.launchers.first!.name) for this exact Blessing.\n\(evidence.launchers.first!.requirement)\n" : "No Verified Launchers endorsed. Runs that grant authority require Approval.\n"
+            if old != nil { details += "Previous endorsements are replaced by the choice above.\n" }
+            details += "Sourced files, commands resolved through PATH, and other external inputs are not covered by this Blessing."
+            try await review(title: "Review Script Blessing", details: details, blessing: blessing, previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", validate: check)
             try await authentication.authenticate(); try check(); try blessing.validateFile()
             try store.write(encoded, account: account(request.path)); return Data()
         }
         guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Script is not blessed or has changed. Run av bless PATH first.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         if grantsAuthority && !evidence.launchers.prefix(1).contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) }) {
-            let details = "Path: \(old.path)\nLauncher: \(evidence.launchers.first?.name ?? "Unverified Launcher")\nWorking directory: \(evidence.workingDirectory)\nArguments: \(request.arguments.debugDescription)\n\nApprove this invocation under the declared capability ceiling.\n\nCOMPLETE SCRIPT:\n" + String(decoding: contents, as: UTF8.self)
-            try await review(title: "Run Blessed Script?", details: details, confirm: "Approve and Run", validate: check)
+            let details = "Launcher: \(evidence.launchers.first?.name ?? "Unverified Launcher")\nWorking directory: \(evidence.workingDirectory)\nArguments: \(request.arguments.debugDescription)\n\nApprove this invocation under the declared capability ceiling."
+            try await review(title: "Run Blessed Script?", details: details, blessing: old, confirm: "Approve and Run", validate: check)
             try await authentication.authenticate()
         }
         try check(); try validate(old)
         peer.prepared = (old, request.arguments, evidence, revision)
         return contents
     }
-    private func review(title: String, details: String, confirm: String, validate: @escaping () throws -> Void) async throws {
+    private func review(title: String, details: String, blessing: ScriptBlessing, previous: Data? = nil, confirm: String, validate: @escaping () throws -> Void) async throws {
         let id = UUID(), deadline = ContinuousClock.now.advanced(by: .seconds(300))
-        let window = ScriptReview(title: title, summary: title + "\nReview the complete script and requested authority before approving.", details: details, confirm: confirm, slot: reviews.count)
+        let window = ScriptReview(title: title, summary: title + "\nReview the complete script and requested authority before approving.", details: details, blessing: blessing, previous: previous, confirm: confirm, slot: reviews.count)
         reviews[id] = window
         let expiry = Task { @MainActor in
             while !Task.isCancelled {

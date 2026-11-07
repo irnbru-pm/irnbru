@@ -9,9 +9,9 @@ av run ./release.sh argument
 av unbless ./release.sh
 ```
 
-Use `av bless --endorse-launcher ./release.sh` to let the invoking Verified Launcher
+Use `av bless -e ./release.sh` (or `--endorse-launcher`) to let the invoking Verified Launcher
 run that exact Blessing without a run approval. Rebless after edits; the review
-shows changed lines and the entire new script. Endorsement is an explicit choice
+shows AV4’s unified diff, with context and red/green changes, alongside the complete current script. Endorsement is an explicit choice
 each time. The app's **Blessed Scripts** page lists stored Blessings and revokes them.
 
 Ordinary scripts can use AV when available:
