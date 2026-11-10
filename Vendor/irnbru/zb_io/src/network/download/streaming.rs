@@ -41,6 +41,11 @@ impl StreamingDownloader {
         self.limits = Some(Default::default());
         self
     }
+    pub fn with_remaining_bottle_budget(mut self, bytes: u64) -> Self {
+        let limits = self.limits.get_or_insert_with(Default::default);
+        limits.expanded = limits.expanded.min(bytes);
+        self
+    }
     pub fn set_cancellation(&mut self, cancelled: fn() -> bool) {
         self.cancelled = cancelled;
     }

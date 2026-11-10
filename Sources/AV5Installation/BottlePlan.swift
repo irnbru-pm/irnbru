@@ -1,0 +1,100 @@
+import Foundation
+
+public struct BottleReview: Codable, Sendable {
+    public struct Package: Codable, Sendable {
+        public let name: String
+        public let version: String
+        public let generation: String
+        public let bottleDigest: String
+    }
+    public let job: UUID
+    public let requested: String
+    public let packages: [Package]
+    public let destinations: [String]
+    public let state: String
+    public let digest: String
+}
+
+// Only the daemon constructs this from its own isolated job, never from caller data.
+public struct BottlePlan: Sendable {
+    struct Generation: Sendable { let data: Data; let manifest: PreparedGeneration; let identity: PreparedGeneration.Identity }
+    let requested: String
+    let generations: [Generation]
+    let links: [String: String]
+    public static func validName(_ name: String) -> Bool {
+        name.utf8.first.map({ (97...122).contains($0) || (48...57).contains($0) }) == true && name.utf8.count <= 128 && name.utf8.allSatisfy {
+            (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
+        } && !name.hasPrefix(".") && !name.contains("..")
+    }
+    public init(requested: String, manifests: [Data]) throws {
+        guard Self.validName(requested), !["gh", "awscli", "aws-cli"].contains(requested),
+              !manifests.isEmpty, manifests.count <= 32,
+              manifests.reduce(0, { $0 + $1.count }) <= 32 * 1024 * 1024 else { throw Self.invalid() }
+        self.requested = requested
+        var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
+        for data in manifests {
+            let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+            guard Self.validName(identity.name), !["gh", "awscli", "aws-cli"].contains(identity.name),
+                  values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
+            bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
+            guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
+            values[identity.name] = Generation(data: data, manifest: manifest, identity: identity)
+        }
+        var visited = Set<String>(), active = Set<String>(), ordered: [Generation] = []
+        func visit(_ name: String) throws {
+            guard let item = values[name], !active.contains(name) else { throw Self.invalid() }
+            if visited.contains(name) { return }
+            active.insert(name)
+            for dependency in item.identity.dependencies {
+                guard values[dependency.name]?.manifest.generation == dependency.generation else { throw Self.invalid() }
+                try visit(dependency.name)
+            }
+            active.remove(name); visited.insert(name); ordered.append(item)
+        }
+        try visit(requested)
+        guard visited.count == values.count else { throw Self.invalid() }
+        generations = ordered
+        var links: [String: String] = [:], normalized = Set<String>()
+        let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
+        for item in ordered {
+            let prefix = "pkg/\(item.identity.name)/\(item.manifest.generation)"
+            links["opt/\(item.identity.name)"] = "../" + prefix
+            for entry in item.manifest.entries {
+                let parts = entry.path.components(separatedBy: "/")
+                // Configuration is never silently discarded or written by package code.
+                guard !["etc", "var"].contains(parts[0]) else { throw InstallError.message("\(item.identity.name) requires system configuration/data publication, which is not supported yet.") }
+                guard roots.contains(parts[0]), parts.count > 1, entry.kind != "directory" else { continue }
+                guard !(parts[0] == "libexec" && parts[1] == "irnbru"),
+                      !(parts[0] == "bin" && ["bru", "jq", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
+                      links[entry.path] == nil,
+                      normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
+                links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path
+            }
+        }
+        // A leaf link cannot also be another package's parent directory.
+        for path in links.keys {
+            var parent = (path as NSString).deletingLastPathComponent
+            while !parent.isEmpty {
+                guard !links.keys.contains(where: { $0.precomposedStringWithCanonicalMapping.lowercased() == parent.precomposedStringWithCanonicalMapping.lowercased() }) else { throw Self.invalid() }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        guard links.count <= 4096 else { throw InstallError.message("Bottle plan has too many public paths for this installer.") }
+        self.links = links
+    }
+    public func review(job: UUID, state: String) throws -> BottleReview {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
+            generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
+        let destinations = links.keys.sorted().map { "/opt/bru/" + $0 }
+        // Hash exact prepared manifests as well as identities, state and public links.
+        struct Binding: Encodable {
+            let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String
+        }
+        let digest = TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested,
+            manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
+        return BottleReview(job: job, requested: requested, packages: packages,
+                            destinations: destinations, state: state, digest: digest)
+    }
+    static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
+}

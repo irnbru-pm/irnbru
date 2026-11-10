@@ -21,3 +21,6 @@ mod version;
 pub mod integrated;
 #[cfg(feature = "integrated")]
 pub mod preparation;
+
+#[cfg(feature = "integrated")]
+pub mod preparation_sandbox;

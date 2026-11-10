@@ -130,13 +130,14 @@ impl Catalog {
     }
 
     pub async fn fetch_all(&self, names: &[String]) -> Result<BTreeMap<String, Package>, String> {
-        self.collect(names, false).await
+        self.collect(names, false, 2048).await
     }
 
     async fn collect(
         &self,
         names: &[String],
         dependencies: bool,
+        limit: usize,
     ) -> Result<BTreeMap<String, Package>, String> {
         let mut pending: VecDeque<_> = names.iter().cloned().collect();
         let mut scheduled = BTreeSet::new();
@@ -150,7 +151,7 @@ impl Catalog {
                 if !scheduled.insert(name.clone()) {
                     continue;
                 }
-                if scheduled.len() > 2048 {
+                if scheduled.len() > limit {
                     return Err("dependency graph is unexpectedly large".into());
                 }
                 running.push(async move {
@@ -171,7 +172,17 @@ impl Catalog {
     }
 
     pub async fn resolve(&self, names: &[String]) -> Result<Vec<Package>, String> {
-        let mut packages = self.collect(names, true).await?;
+        self.resolve_with_limit(names, 2048).await
+    }
+    pub async fn resolve_for_preparation(&self, names: &[String]) -> Result<Vec<Package>, String> {
+        self.resolve_with_limit(names, 32).await
+    }
+    async fn resolve_with_limit(
+        &self,
+        names: &[String],
+        limit: usize,
+    ) -> Result<Vec<Package>, String> {
+        let mut packages = self.collect(names, true, limit).await?;
         let formulas = packages
             .iter()
             .map(|(n, p)| (n.clone(), p.formula.clone()))

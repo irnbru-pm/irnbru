@@ -130,3 +130,24 @@ The developer `bru-prepare` executable is intentionally not embedded in the app
 or exposed by `bru install` yet. Its unprivileged output is not authorization to
 publish. [ADR 0029](adr/0029-full-bottle-preparation-and-generation-sealing.md)
 records the format, limits, and remaining isolation/activation work.
+
+## Isolated general bottle installation
+
+Build with `./scripts/build.sh --install --run`, update the installer from the
+app, and refresh the CLI with `./scripts/install-cli.sh`. Run
+`./scripts/install-preparation.sh` once to provision the dedicated preparation
+identity; it requires administrator authentication. Apple Command Line Tools must
+be installed at their standard location.
+
+`bru install zstd` prepares the complete closure without installation authority,
+then presents one concrete review in IrnBru. Canceling publishes no command links.
+Approving uses the existing per-Mac authentication setting. `bru list` includes
+general installed generations alongside the existing jq and gh publishers.
+Initial general installs reject hooks, system etc/var payloads, conflicts and
+unsupported relocation rather than falling back to the standalone manager.
+
+Run `./scripts/test-preparation-isolation.sh` to prove the real preparation account
+can write its job but cannot read/write an otherwise-accessible external sentinel
+or execute `/usr/bin/true`. The probe is not shipped. This check requires the
+account setup and sudo; ordinary unit tests cannot establish the OS sandbox.
+The worker and approval contract is in [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md).

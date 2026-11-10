@@ -37,3 +37,8 @@ integrated = ["zb_io/system-config"]
 name = "bru-prepare"
 path = "src/bin/bru-prepare.rs"
 required-features = ["integrated"]
+
+[[bin]]
+name = "bru-isolation-probe"
+path = "tests/support/isolation_probe.rs"
+required-features = ["integrated"]

@@ -62,7 +62,7 @@ pub fn run() -> Result<()> {
                     PackageSource::Homebrew => println!("{}\t{}\thomebrew/core", package.formula.name, package.formula.effective_version()),
                 }
             }
-            println!("Plan only; broad bottle publication is not connected yet.");
+            println!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
         [command] if command == "list" || command == "status" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
@@ -70,13 +70,10 @@ pub fn run() -> Result<()> {
             // Validate the complete request before any package can be published.
             for name in names {
                 policy::core_name(name)?;
-                if !matches!(name.as_str(), "jq" | "gh") {
-                    return Err(format!("{name}: protected publication is not integrated yet; use bru plan {name}. No packages were installed.").into());
-                }
             }
             for name in names {
                 println!("Review {name} installation in IrnBru…");
-                let reply = request("install", name)?;
+                let reply = request(if matches!(name.as_str(), "jq" | "gh") { "install" } else { "bottle-install" }, name)?;
                 println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
             }
         }
@@ -86,6 +83,18 @@ pub fn run() -> Result<()> {
 }
 
 fn status() -> Result<()> {
+    let inventory = request("bottles", "")?;
+    for package in inventory["packages"]
+        .as_array()
+        .ok_or("invalid bottle inventory")?
+    {
+        println!(
+            "{}\t{}\t{}",
+            package["name"].as_str().ok_or("invalid package name")?,
+            package["version"].as_str().ok_or("invalid version")?,
+            package["path"].as_str().ok_or("invalid package path")?
+        );
+    }
     for name in ["jq", "gh"] {
         let value = request("state", name)?;
         if let Some(version) = value["installed"]["version"].as_str() {
@@ -97,6 +106,6 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Reviewed installation (jq and gh during integration)\n  list [--all]         List packages from the current protected publisher\n  --prefix             Print the installation prefix\n  --version            Print the Rust bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nUpgrades, removal, exec and services are not connected to the new publisher yet."
+        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  list [--all]         List packages from the current protected publisher\n  --prefix             Print the installation prefix\n  --version            Print the Rust bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nUpgrades, removal, exec and services are not connected to the new publisher yet."
     );
 }

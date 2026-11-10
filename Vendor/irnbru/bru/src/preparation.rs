@@ -62,7 +62,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
-    let packages = Catalog::new()?.resolve(names).await?;
+    let packages = Catalog::new()?.resolve_for_preparation(names).await?;
     // Reject the entire closure before downloading or preparing anything.
     for package in &packages {
         if package.source != PackageSource::Homebrew {
@@ -121,12 +121,16 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     let mut downloader =
         zb_io::network::download::StreamingDownloader::default().with_bottle_limits();
     downloader.set_cancellation(crate::cancel::requested);
+    let mut prepared_bytes = 0u64;
     for package in packages {
+        crate::cancel::check()?;
         let name = &package.formula.name;
         let identity = &identities[name];
         let generation = &generations[name];
         let bottle = policy::core_bottle(&package.formula)?;
         let extracted = downloader
+            .clone()
+            .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
             .extract(&bottle.url, &bottle.sha256, name, Arc::new(|_| {}), &output)
             .await?;
         let source = extracted.path().join(name).join(&identity.version);
@@ -181,6 +185,14 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         // a generation that still points at a mutable opt link or an old keg.
         reject_unpinned_paths(&destination, &mappings, bottle.build_prefix())?;
         let prepared = manifest(&destination, &serialized[name])?;
+        prepared_bytes += prepared
+            .entries
+            .iter()
+            .map(|e| e.size.unwrap_or(0))
+            .sum::<u64>();
+        if prepared_bytes > 4 * 1024 * 1024 * 1024 {
+            return Err("preparation job exceeds storage budget".into());
+        }
         let manifest_bytes = serde_json::to_vec(&prepared)?;
         if manifest_bytes.len() > 8 * 1024 * 1024 {
             return Err("prepared manifest exceeds size limit".into());

@@ -1,0 +1,87 @@
+//! Confinement for the signed preparation worker, before any network/package input.
+use std::os::unix::fs::MetadataExt;
+use std::{
+    ffi::{CStr, CString},
+    fs,
+    path::Path,
+};
+
+pub fn enter(job: &Path) -> std::io::Result<()> {
+    let fail = || std::io::Error::other("invalid isolated preparation identity or job");
+    let canonical = job.canonicalize()?;
+    let metadata = fs::symlink_metadata(job)?;
+    unsafe {
+        let account = libc::getpwnam(c"_irnbru_prepare".as_ptr());
+        if account.is_null()
+            || (*account).pw_uid == 0
+            || libc::getuid() != (*account).pw_uid
+            || libc::geteuid() != (*account).pw_uid
+            || libc::getgid() != (*account).pw_gid
+            || libc::getegid() != (*account).pw_gid
+        {
+            return Err(fail());
+        }
+    }
+    if canonical != job
+        || !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::getuid() }
+        || metadata.mode() & 0o777 != 0o700
+    {
+        return Err(fail());
+    }
+    let path = job.to_str().ok_or_else(fail)?;
+    if path.contains(['"', '\\']) || path.bytes().any(|b| b < 32) {
+        return Err(fail());
+    }
+    // Signing/relocation temporary files must stay inside the job too.
+    unsafe {
+        std::env::set_var("TMPDIR", path);
+    }
+    let profile = CString::new(format!(
+        r#"(version 1)
+(deny default)
+(allow sysctl-read)
+(allow file-read-metadata)
+(allow file-read* file-map-executable
+    (literal "/")
+    (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
+    (subpath "/Library/Apple") (subpath "/Library/Developer/CommandLineTools/usr") (subpath "/private/var/db/dyld")
+    (subpath "/private/var/select") (subpath "/private/etc")
+    (subpath "{path}")
+    (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom"))
+(allow file-write* (subpath "{path}") (literal "/dev/null"))
+(deny file-write-setugid)
+(allow process-fork)
+(allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool"))
+(allow network-outbound (remote ip "*:443"))
+(allow network-outbound (remote udp "*:53"))
+(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo")
+    (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent")
+    (global-name "com.apple.SecurityServer") (global-name "com.apple.networkd"))
+"#
+    ))
+    .map_err(|_| fail())?;
+    unsafe extern "C" {
+        fn sandbox_init(
+            profile: *const libc::c_char,
+            flags: u64,
+            error: *mut *mut libc::c_char,
+        ) -> i32;
+        fn sandbox_free_error(error: *mut libc::c_char);
+    }
+    unsafe {
+        let mut error = std::ptr::null_mut();
+        if sandbox_init(profile.as_ptr(), 0, &mut error) != 0 {
+            let message = if error.is_null() {
+                "sandbox initialization failed".into()
+            } else {
+                CStr::from_ptr(error).to_string_lossy().into_owned()
+            };
+            if !error.is_null() {
+                sandbox_free_error(error);
+            }
+            return Err(std::io::Error::other(message));
+        }
+    }
+    Ok(())
+}

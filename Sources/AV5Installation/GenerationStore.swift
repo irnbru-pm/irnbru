@@ -25,8 +25,11 @@ extension InstallationStore {
             guard output >= 0 else { throw Self.failure() }
             var published = false
             defer { if !published { _ = fchmod(output, 0o700) }; close(output) }
-            let input = open(source.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard input >= 0 else { throw Self.failure() }; defer { close(input) }
+            let filesystem = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            guard filesystem >= 0 else { throw Self.failure() }; defer { close(filesystem) }
+            // Every source ancestor is no-follow, not merely the generation leaf.
+            let input = try treeParent(Array(source.pathComponents.dropFirst()) + ["unused"], root: filesystem, create: false, protected: false)
+            defer { close(input) }
             for entry in manifest.entries.sorted(by: { $0.path < $1.path }) {
                 let parts = entry.path.components(separatedBy: "/"), name = parts.last!
                 let from = try treeParent(parts, root: input, create: false, protected: false)
@@ -62,7 +65,7 @@ extension InstallationStore {
             return result
         }
     }
-    private func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
+    func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
         try validateDirectory(root)
         guard try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444) == data else { throw InstallError.message("Generation identity has different prepared contents.") }
         for entry in manifest.entries {

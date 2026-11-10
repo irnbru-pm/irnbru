@@ -2,8 +2,8 @@
 
 Status: reconciliation underway. Rust full-bottle preparation and internal
 generation sealing, including streaming per-bottle resource limits, are implemented
-and tested in temporary prefixes; isolated
-worker authentication and live activation are next (ADR 0029). [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
+and tested in temporary prefixes. Isolated jobs, connection-bound approval and
+initial activation are being validated under [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md). [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
 is the current layout and integration contract. Preserve the Rust bru package
 manager, use Homebrew core as the broad source, and override gh with our Isotope.
 The earlier two-package Swift CLI is transitional and is being replaced.

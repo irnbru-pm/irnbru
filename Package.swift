@@ -23,7 +23,7 @@ let package = Package(
         .executableTarget(name: "AV5GPG", dependencies: ["AV5Authorization"]),
         .executableTarget(name: "AV5AWS", dependencies: ["AV5Authorization"]),
         .target(name: "AV5UI", dependencies: ["AV5Authorization"]),
-        .target(name: "AV5Installation"),
+        .target(name: "AV5Installation", dependencies: ["CProcessInfo"]),
         .executableTarget(name: "AV5Installer", dependencies: ["AV5Core", "AV5Installation", "CProcessInfo"]),
         .testTarget(name: "AV5InstallationTests", dependencies: ["AV5Installation"]),
         .executableTarget(name: "AV5App", dependencies: ["AV5Core", "AV5Authorization", "AV5UI", "AV5Installation"]),

@@ -2,8 +2,63 @@ import Foundation
 import AV5Core
 import AV5Installation
 import CProcessInfo
+import Synchronization
+
+final class InstallerConnection: Sendable {
+    let id = UUID()
+    let alive = Mutex(true)
+    var connected: Bool { alive.withLock { $0 } }
+}
 
 actor Installer {
+    private struct Pending {
+        let worker: BottleWorker
+        let plan: BottlePlan
+        let review: BottleReview
+        var approval: BottleApproval
+    }
+    private var pending: [UUID: Pending] = [:]
+    private var preparing = false
+    func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id) }
+    func prepareBottle(_ name: String, connection: InstallerConnection) async throws -> Data {
+        guard BottlePlan.validName(name), !preparing, pending.isEmpty, connection.connected else {
+            throw InstallError.message("Preparation is busy or the request is invalid.")
+        }
+        preparing = true; defer { preparing = false }
+        let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
+        let worker = try BottleWorker(executable: workerURL, formula: name)
+        defer { worker.stop() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        while try !worker.completed() {
+            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard connection.connected else { throw InstallError.message("Installation requester disconnected.") }
+        let plan = try worker.plan(requested: name)
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        let review = try plan.review(job: worker.id, state: store!.bottleState(for: plan))
+        pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
+            approval: BottleApproval(review: review, connection: connection.id))
+        let jobID = worker.id
+        Task { try? await Task.sleep(for: .seconds(300)); self.expire(connection.id, job: jobID) }
+        return try JSONEncoder().encode(review)
+    }
+    private func expire(_ session: UUID, job: UUID) {
+        if pending[session]?.review.job == job { pending.removeValue(forKey: session) }
+    }
+    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) throws -> String {
+        guard var value = pending.removeValue(forKey: connection.id) else {
+            throw InstallError.message("No prepared installation belongs to this connection.")
+        }
+        try value.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
+        guard let store else { throw InstallError.message("Installer unavailable.") }
+        return try store.publishBottle(value.plan, source: value.worker.source, expectedState: value.review.state) { connection.connected }
+    }
+
+    func bottleInventory() throws -> Data {
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        return try store!.bottleInventory()
+    }
     private var store: InstallationStore?
     func jqState() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
@@ -95,7 +150,19 @@ actor Installer {
 
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
+    let connection = InstallerConnection()
     init(_ installer: Installer) { self.installer = installer }
+    func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
+    func approveBottle(_ job: String, digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.approveBottle(job, digest: digest, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
+    func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bottleInventory(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.jqState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
@@ -146,7 +213,12 @@ final class Delegate: NSObject, NSXPCListenerDelegate {
         guard connection.effectiveUserIdentifier != 0 else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.helper))
         connection.exportedInterface = NSXPCInterface(with: InstallationService.self)
-        connection.exportedObject = Session(installer)
+        let session = Session(installer)
+        connection.exportedObject = session
+        connection.invalidationHandler = {
+            session.connection.alive.withLock { $0 = false }
+            Task { await session.installer.disconnect(session.connection) }
+        }
         connection.activate()
         return true
     }

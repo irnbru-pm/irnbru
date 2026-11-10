@@ -1,13 +1,49 @@
 fn main() -> bru::manager::Result<()> {
+    let parent = unsafe { libc::getppid() };
     let mut args = std::env::args().skip(1);
-    let output = args
+    let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    let isolated = output == "--isolated";
+    if isolated {
+        output = args.next().ok_or("missing isolated job")?;
+    }
     let names = args.collect::<Vec<_>>();
+    if isolated {
+        bru::preparation_sandbox::enter(std::path::Path::new(&output))?;
+        output = format!("{output}/output");
+    }
     if names.is_empty() {
         return Err("at least one formula is required".into());
     }
     bru::cancel::install()?;
+    if isolated {
+        if parent <= 1
+            || unsafe { libc::getppid() } != parent
+            || unsafe { libc::getpgrp() } != unsafe { libc::getpid() }
+        {
+            return Err("preparation parent disappeared".into());
+        }
+        // Keep the daemon's job lock alive until this process exits, but never
+        // pass it to relocation tools. Stop if the daemon disappears.
+        unsafe {
+            if libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) < 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if unsafe { libc::getppid() } != parent || std::time::Instant::now() >= deadline {
+                    unsafe {
+                        libc::kill(-libc::getpgrp(), libc::SIGKILL);
+                        libc::_exit(125);
+                    }
+                }
+            }
+        });
+    }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?

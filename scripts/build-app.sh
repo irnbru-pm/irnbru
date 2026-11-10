@@ -23,7 +23,7 @@ python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
-MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --features integrated
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
@@ -47,6 +47,8 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier c
 cp Native/SSHKey/target/release/av5-ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
+cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 /usr/bin/ditto build/catalog/jq "$app/Contents/Resources/Isotopes/jq"
 cp build/catalog/jq-manifest.json "$app/Contents/Resources/Isotopes/"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"

@@ -63,3 +63,5 @@ int av_process_running_under(const char *directory);
 
 // Signed CLI only: child starts suspended, reading the reviewed script from fd 3.
 int av_spawn_script(const char *interpreter, char *const argv[], char *const envp[], int script_fd, pid_t *pid);
+
+#include "AVPackageWorker.h"

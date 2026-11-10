@@ -137,6 +137,44 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { do { reply(try JSONEncoder().encode(await installation.state(tool: package.rawValue)), nil) }
                catch { reply(nil, error.localizedDescription) } }
     }
+    func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in
+            let client = BottleInstallationClient(); defer { client.close() }
+            do { reply(try await client.inventory(), nil) } catch { reply(nil, error.localizedDescription) }
+        }
+    }
+    func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard reviewPackageInstall, BottlePlan.validName(name), name != "gh",
+              installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
+            reply(nil, "Invalid bottle request or installation already in progress."); return
+        }
+        Task { @MainActor in
+            defer { installingPackage.withLock { $0 = false } }
+            let client = BottleInstallationClient()
+            var approvalRevision: UUID?
+            let monitor = Task { @MainActor in
+                while !Task.isCancelled {
+                    if !connected.withLock({ $0 }) || !approvals.isAvailable ||
+                        (approvalRevision != nil && approvalRevision != approvals.currentRevision) { client.close(); return }
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
+            defer { monitor.cancel(); client.close() }
+            do {
+                guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
+                let review = try await client.prepare(name)
+                let revision = approvals.currentRevision
+                approvalRevision = revision
+                guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
+                try PackageReview.confirmBottle(review)
+                try await approvals.authenticate()
+                guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                    throw InstallError.message("Approval settings changed or requester disconnected.")
+                }
+                reply(try await client.approve(review), nil)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard let package = ManagedPackage(rawValue: name), candidate == package.candidate.digest else {
             reply(nil, "Unsupported package or changed candidate."); return

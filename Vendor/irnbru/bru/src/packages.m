@@ -3,6 +3,8 @@
 #include <string.h>
 
 @protocol PackageService
+- (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
+- (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)packageInstallationState:(NSString *)package reply:(void (^)(NSData *, NSString *))reply;
 - (void)installPackage:(NSString *)package candidate:(NSString *)candidate reply:(void (^)(NSString *, NSString *))reply;
 @end
@@ -21,7 +23,19 @@ char *bru_package_request(const char *operation, const char *name) {
             failure = @"Package service unavailable. Open the current IrnBru app.";
         }];
         NSString *package = [NSString stringWithUTF8String:name];
-        [peer packageInstallationState:package reply:^(NSData *data, NSString *error) {
+        if (strcmp(operation, "bottles") == 0) {
+            [peer bottleInventoryWithReply:^(NSData *data, NSString *error) {
+                if (error || !data || data.length > 2 * 1024 * 1024) { failure = error ?: @"Invalid inventory."; return; }
+                id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid inventory."; return; }
+                state = decoded;
+            }];
+        } else if (strcmp(operation, "bottle-install") == 0) {
+            [peer installBottle:package reply:^(NSString *message, NSString *error) {
+                if (error || !message) { failure = error ?: @"Installation failed."; return; }
+                state = @{@"result": message};
+            }];
+        } else [peer packageInstallationState:package reply:^(NSData *data, NSString *error) {
             if (error) { failure = error; return; }
             if (!data || data.length > 8192) { failure = @"Invalid package response."; return; }
             id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];

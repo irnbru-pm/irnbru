@@ -20,6 +20,24 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 
 @MainActor enum PackageReview {
     private static var reviewing = false
+    static func confirmBottle(_ review: BottleReview) throws {
+        guard !reviewing else { throw InstallError.message("Another package review is open.") }
+        reviewing = true; defer { reviewing = false }
+        let alert = NSAlert()
+        alert.messageText = "Install \(review.requested)?"
+        alert.informativeText = "Requested by bru. Installs \(review.packages.count) protected package generations from Homebrew core into /opt/bru. Installation grants no credential access."
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 260))
+        text.isEditable = false; text.isSelectable = true
+        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        text.string = review.packages.map { "\($0.name) \($0.version)\nBottle SHA-256: \($0.bottleDigest)\nGeneration: \($0.generation)" }.joined(separator: "\n\n") + "\n\nPublic paths:\n" + review.destinations.joined(separator: "\n") + "\n\nApproval: \(review.digest)"
+        let scroll = NSScrollView(frame: text.frame); scroll.hasVerticalScroller = true; scroll.documentView = text
+        text.isVerticallyResizable = true; text.textContainer?.widthTracksTextView = true
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Install \(review.requested)")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
+    }
     static func confirm(_ package: ManagedPackage) throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
