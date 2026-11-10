@@ -1,5 +1,10 @@
 # Focus av5 on a lean core and tool-centric experience
 
+Update November 10, 2026: [ADR 0022](0022-irnbru-package-manager.md) supersedes
+the limited-catalog product boundary and establishes irnbru integration, starting
+with `jq` and `gh`. Other security invariants remain; remote approvals are deferred
+while the single-Mac product is completed.
+
 av5 is primarily for Max's own workflow. Its launch focuses on a fast, lean,
 well-written core, useful approval windows, a tool-centric UI, and a very limited
 catalog of signed tools. This supersedes the Node/npm-first launch plan and the

@@ -1,15 +1,23 @@
-# Automic Vault
+# irnbru (AV5 integration)
 
-av5 brings app-style identity and permissions to the command line, focused on
-Max's own workflow: a lean core, useful approvals, and a tool-centric experience.
-A very limited package catalog supplies signed tools. npm installation
-protections are for v6.
+The next version brings irnbru's Homebrew-bottle package foundation into AV5:
+protected installations, with execution control and secrets management added
+for supported packages. One tool-centric application owns the experience.
+
+This is the accepted direction, not completed integration. Start with `jq` from
+Homebrew and the existing credential-aware `gh` Isotope. `jq` initially gets
+protected installation; `gh` keeps its credential-use controls. Neither implies
+machine-wide execution control or protection for every Homebrew package.
+
+Follow the [incremental integration plan](docs/irnbru-integration-plan.md) and
+[ADR 0022](docs/adr/0022-irnbru-package-manager.md). Existing implementation and
+prior scope are recorded below; ADR 0022 supersedes their limited-catalog goal.
+The product rename does not yet change signing identities, Keychain groups,
+installation paths, or stored state.
 
 Requires Apple Silicon and macOS 27 or later. Automic Vault 4.x remains supported
-for users of earlier macOS versions.
-
-[ADR 0009](docs/adr/0009-av5-launch-scope.md) defines the current launch scope and
-supersedes the earlier Node/npm-first plan.
+for users of earlier macOS versions. Complete the single-Mac product before
+resuming remote approvals.
 
 ## Development
 
@@ -22,7 +30,10 @@ removal and cleanup remain disabled. Build and run alongside av4 using the
 remaining account checks.
 Patched AV organization clones live in [Isotopes](Isotopes/README.md).
 
-## av5 launch
+## Previous AV5 launch baseline
+
+The following records the earlier scope. The integration plan above is the active
+sequence; existing security invariants remain unless explicitly superseded.
 
 - Prune Varlock integration, Secret Proxies, and Homebrew hardening. Varlock
   support belongs on Varlock's side.
@@ -122,5 +133,5 @@ The scope decisions here do not change the shipped application's protections.
 [Minimal Isotope patches](docs/adr/0005-minimal-isotope-patches.md) and
 [authorization without runtime containment](docs/adr/0002-execution-approval-limits.md)
 remain design constraints. Protect av5-owned installations and keep installation
-authority separate from credential authority, without expanding the catalog or
-reintroducing deferred npm protections.
+authority separate from credential authority, while expanding the catalog through ADR 0022 without reintroducing deferred npm
+protections.

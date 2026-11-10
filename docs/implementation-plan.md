@@ -1,5 +1,11 @@
 # av5 incremental implementation plan
 
+Historical delivery plan. The active next steps are the
+[irnbru integration plan](irnbru-integration-plan.md), under
+[ADR 0022](adr/0022-irnbru-package-manager.md). Remote approvals remain deferred
+until the single-Mac product is complete; local Blessed Script review is already
+implemented. The stages below preserve their original scope and validation notes.
+
 Build for Apple Silicon and macOS 27 using AppKit and the applicable Axiom skills.
 Start with GitHub CLI end to end. Add AWS CLI, SSH Agent Gate, and GPG Signing
 Gate in separate increments. The launch scope is [ADR 0009](adr/0009-av5-launch-scope.md);
