@@ -20,7 +20,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 
 @MainActor enum PackageReview {
     private static var reviewing = false
-    static func confirmBottle(_ review: BottleReview) throws {
+    static func confirmBottle(_ review: BottleReview, isCurrent: @escaping @MainActor () -> Bool) throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let alert = NSAlert()
@@ -35,8 +35,19 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.accessoryView = scroll
         alert.addButton(withTitle: "Install \(review.requested)")
         alert.addButton(withTitle: "Cancel")
+        // A modal run loop cannot rely on the caller's cooperative Task monitor.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
+        let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if !isCurrent() || ContinuousClock.now >= deadline { NSApp.abortModal() }
+            }
+        }
+        RunLoop.main.add(monitor, forMode: .modalPanel)
+        defer { monitor.invalidate(); alert.window.orderOut(nil) }
         NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
+        guard isCurrent(), alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
+            throw InstallError.message("Installation canceled or requester disconnected.")
+        }
     }
     static func confirm(_ package: ManagedPackage) throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }

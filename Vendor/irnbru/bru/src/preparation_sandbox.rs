@@ -55,6 +55,7 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 (allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool"))
 (allow network-outbound (remote ip "*:443"))
 (allow network-outbound (remote udp "*:53"))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo")
     (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent")
     (global-name "com.apple.SecurityServer") (global-name "com.apple.networkd"))

@@ -166,7 +166,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
-                try PackageReview.confirmBottle(review)
+                try PackageReview.confirmBottle(review) {
+                    let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
+                    if !current { client.close() }
+                    return current
+                }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")

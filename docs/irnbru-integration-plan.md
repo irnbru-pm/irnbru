@@ -3,7 +3,8 @@
 Status: reconciliation underway. Rust full-bottle preparation and internal
 generation sealing, including streaming per-bottle resource limits, are implemented
 and tested in temporary prefixes. Isolated jobs, connection-bound approval and
-initial activation are being validated under [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md). [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
+supported initial activation are implemented under [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md),
+with live zstd/xz/lz4 installation verified on macOS 27. [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
 is the current layout and integration contract. Preserve the Rust bru package
 manager, use Homebrew core as the broad source, and override gh with our Isotope.
 The earlier two-package Swift CLI is transitional and is being replaced.
@@ -11,9 +12,8 @@ Existing standalone installations need no compatibility or migration.
 
 The sequence in ADR 0028 supersedes the narrowly scoped CLI work below. Earlier
 stage validation remains evidence for the existing protected publisher, not
-proof that arbitrary bottles can already be installed. General publication,
-complete package layout, system config/data ownership and generation-safe upgrades
-remain separate implementation steps.
+proof that every bottle is supported. System config/data ownership, package UI
+integration and generation-safe upgrades remain separate implementation steps.
 
 The first useful result is one application that installs `jq` from an official
 Homebrew bottle and manages the existing credential-aware `gh` Isotope. Both

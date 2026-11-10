@@ -1,5 +1,10 @@
 # Full bottle preparation and generation sealing
 
+Follow-up: [ADR 0030](0030-isolated-bottle-installation-jobs.md) implements the
+isolated job and approved activation requirements below for supported initial
+installs. System config/data publication remains deferred. This record describes
+the preceding preparation/sealing increment and its original validation scope.
+
 First publication-boundary increment under ADR 0028. This adds a developer
 preparation executable and an internal sealing primitive, not a public install API.
 

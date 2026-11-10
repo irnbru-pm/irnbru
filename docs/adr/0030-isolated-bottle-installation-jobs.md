@@ -57,6 +57,10 @@ necessary system trust/name-service access are allowed; user homes and arbitrary
 filesystem writes/executables are not. No hook exception is inherited from the
 standalone bru worker.
 
+System DNS also requires outbound access to the exact Unix socket
+`/private/var/run/mDNSResponder`; allowing only UDP port 53 does not support
+macOS name resolution. The profile probe's `--network` option covers this path.
+
 The initial public-link limit is 4,096 paths per plan. Existing matching generation
 links may be reused; every differing file/link remains a conflict. Receipts live
 inside their protected generations. The short-lived approved activation journal
@@ -79,3 +83,26 @@ therefore samples worker footprint every 100 ms and terminates the job on excess
 or inspection failure. This is a monitored budget, not a strict kernel memory
 ceiling; transient allocation can exceed it between samples. Archive and file
 limits independently constrain the supported preparation pipeline.
+
+## Local verification (2026-11-10)
+
+The signed app and root installer on macOS 27 prepared and installed zstd
+1.5.7_1 with lz4 1.11.1 and xz 5.8.4 using the dedicated preparation identity.
+Canceling before publication installed no command links. Disconnecting during
+review now closes the dialog and its installer connection; a fresh request gets
+a new review digest. Approving a subsequent request also verified reuse of the
+same protected generations. The modal review explicitly monitors its requester
+and deadline because a cooperative Task monitor cannot run reliably inside that
+modal loop.
+
+Compression/decompression round-tripped; dylib references use retained dependency
+generations and generation-local loader paths. All 193 installed paths were
+root-owned, with no ACLs or ordinary-user write access to files/directories;
+write-open probes against the command, library and documentation failed.
+The job directory was empty after completion. Existing jq and gh commands still
+ran, with gh reporting the Automic Vault Isotope build.
+
+The 52 Swift installation tests and 43 Rust bru library tests pass. Separate
+sandbox probes verified allowed job writes/signing/network access and denied
+unrelated reads/writes/execution. This validates the supported initial-install
+path, not the entire Homebrew catalog, system etc/var publication, or updates.

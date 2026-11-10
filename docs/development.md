@@ -112,7 +112,7 @@ The app embeds the actual Rust `bru` crate from the pinned vendor tree, built wi
 `--features integrated`. It retains bru command normalization and broad core
 resolution (`bru plan FORMULA...`), with an explicit gh Isotope override even in
 dependency graphs. `bru list` reads the existing protected publisher's inventory.
-Initial publication still supports jq and gh; unsupported mutations never call
+Initial publication supports jq, gh and supported general bottles; unsupported mutations never call
 the standalone manager. The original setuid binary and worker are not shipped.
 The target layout and remaining work are in ADR 0028. System etc/var relocation
 is enabled for the integrated preparation library, not retroactively applied to
@@ -126,10 +126,10 @@ Run `./scripts/test-full-bottle-preparation.sh` without sudo to prepare the full
 zstd dependency closure and feed its Rust manifests into Swift validation and
 sealing tests in temporary prefixes. It does not install those packages.
 
-The developer `bru-prepare` executable is intentionally not embedded in the app
-or exposed by `bru install` yet. Its unprivileged output is not authorization to
-publish. [ADR 0029](adr/0029-full-bottle-preparation-and-generation-sealing.md)
-records the format, limits, and remaining isolation/activation work.
+The app embeds a signed `bru-prepare` worker used only through daemon-owned,
+isolated jobs. Developer-mode output is not authorization to publish.
+[ADR 0029](adr/0029-full-bottle-preparation-and-generation-sealing.md) records the
+format and per-bottle limits; ADR 0030 adds job isolation and approved activation.
 
 ## Isolated general bottle installation
 
@@ -151,3 +151,6 @@ can write its job but cannot read/write an otherwise-accessible external sentine
 or execute `/usr/bin/true`. The probe is not shipped. This check requires the
 account setup and sudo; ordinary unit tests cannot establish the OS sandbox.
 The worker and approval contract is in [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md).
+`python3 scripts/test-preparation-profile.py --network` checks the shipped profile
+without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
+signing, and denied external file access/execution. Omit `--network` when offline.
