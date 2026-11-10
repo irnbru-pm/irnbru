@@ -8,7 +8,7 @@ if ! $stage && { pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgr
     echo 'Quit the AV5 app and helper before replacing their signed bundle.' >&2
     exit 1
 fi
-if ! $stage && launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1; then
+if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1; }; then
     echo 'Unregister the AV5 installer before replacing its signed bundle.' >&2
     exit 1
 fi
@@ -61,10 +61,10 @@ for root, identifier, executable, title, agent in [
             CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
             **({} if agent else {'CFBundleIconFile': 'AppIcon'})), f)
-with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.installer.plist', 'wb') as f:
-    plistlib.dump(dict(Label='com.automicvault.av5.installer',
+with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.irnbru-installer.plist', 'wb') as f:
+    plistlib.dump(dict(Label='com.automicvault.av5.irnbru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',
-        MachServices={'com.automicvault.av5.installer': True}, ProcessType='Interactive'), f)
+        MachServices={'com.automicvault.av5.irnbru-installer': True}, ProcessType='Interactive'), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp "$profile" "$helper/Contents/embedded.provisionprofile"

@@ -27,9 +27,10 @@ The build itself does not install gh or alter PATH.
 
 Open the app and choose Enable Installer. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
-GitHub CLI. The command is `/opt/av/av5/bin/gh`; invoke it explicitly. Removal and
-updates remain disabled. Credential operations are not implemented.
-See [stage-two validation](stage-2-validation.md) for outstanding privileged checks.
+GitHub CLI. The command is `/opt/irnbru/bin/gh`; invoke it explicitly. Its existing
+credential gates and retained-generation updates remain available. jq supports
+initial installation only. Removal and cleanup remain disabled.
+See [irnbru integration](irnbru-integration-plan.md) for current delivery status.
 Unregister the installer before moving or rebuilding its bundle once enabled;
 this development script refuses to replace a running installer.
 
@@ -39,7 +40,7 @@ this development script refuses to replace a running installer.
 - Management service and launch-agent label: `com.automicvault.av5.engine`.
 - Transient bootstrap plist: `~/Library/Application Support/com.automicvault.av5/LaunchAgent.plist`.
 - Login plist: `~/Library/LaunchAgents/com.automicvault.av5.engine.plist`.
-- Startup preference: helper's own UserDefaults domain. No credential/policy store yet.
+- Startup preference: helper's own UserDefaults domain. Credentials and policies remain in the helper’s existing private Keychain namespaces.
 - Main window close and main-app Command-Q leave the helper running.
 - The helper menu opens the main app or quits both. No KeepAlive restart loop.
 - Reconnect / Recover Helper restarts only AV5's job. A disconnect disables controls.
@@ -75,3 +76,20 @@ Use `./scripts/build-app.sh --stage` while the current installer remains enabled
 It creates a fresh signed bundle under `build/staged.*/` without replacing the
 bundle backing the running service. It does not activate that new build. The
 ordinary build still refuses to overwrite a running or registered installation.
+
+## Fresh irnbru prefix
+
+The new installer uses `/opt/irnbru` and a separate LaunchDaemon service
+`com.automicvault.av5.irnbru-installer`; it cannot fall back to the old prefix.
+Do not copy old receipts or create a compatibility symlink.
+
+Quit AV5 from its menu bar and stop commands using either managed prefix. From
+the checkout, preview the reset with `bash scripts/reset-irnbru-prefix.sh`, then
+run `sudo bash scripts/reset-irnbru-prefix.sh --apply` when ready. This deletes
+`/opt/irnbru` and `/opt/av/av5`, not `/opt/bru` or AV4. Keychain credentials and
+policies remain. Do not launch tools during the reset.
+
+Open the newly staged app, choose Enable / Update Installer on a tool page,
+approve any required macOS registration, then install jq and GitHub CLI again.
+AWS must also be reinstalled before its existing credentials can be used through
+the new managed path. No authentication namespaces or Secret values are migrated.

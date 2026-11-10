@@ -106,10 +106,10 @@ extension InstallationStore {
         return manifest
     }
     public static func validateAWSExecutable(_ path: String) throws {
-        let prefix = "/opt/av/av5/aws/"
+        let prefix = "/opt/irnbru/aws/"
         guard path.hasPrefix(prefix), path.hasSuffix("/aws") else { throw InstallError.message("Not a managed AWS Target.") }
         let digest = String(path.dropFirst(prefix.count).dropLast(4))
-        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/av/av5"), owner: 0, catalog: .current, verify: Catalog.verifySignature, create: false)
+        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/irnbru"), owner: 0, catalog: .current, verify: Catalog.verifySignature, create: false)
         let tree = openat(store.root, "aws", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard tree >= 0 else { throw Self.failure() }; defer { close(tree) }
         try store.validateDirectory(tree)
@@ -200,7 +200,7 @@ extension InstallationStore {
         }
     }
     public static func validateAWSLauncher(_ path: String) throws {
-        let prefix = "/opt/av/av5/aws-launchers/"
+        let prefix = "/opt/irnbru/aws-launchers/"
         guard path.hasPrefix(prefix), path.hasSuffix("/aws") else { throw InstallError.message("Unmanaged AWS launcher.") }
         let digest = String(path.dropFirst(prefix.count).dropLast(4))
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid AWS launcher generation.") }

@@ -2,7 +2,7 @@
   "schema": 1,
   "operation": "plan-only",
   "requested": "jq",
-  "proposed_prefix": "/opt/av/av5/bottles",
+  "proposed_prefix": "/opt/irnbru/bottles",
   "packages": [
     {
       "name": "oniguruma",

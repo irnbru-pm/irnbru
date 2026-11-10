@@ -40,8 +40,8 @@ func run() throws -> Int32 {
         defer { xpc_connection_cancel(connection) }
         print(value); return 0
     }
-    let target = URL(fileURLWithPath: "/opt/av/av5/bin/aws-vendor").resolvingSymlinksInPath().path
-    guard target.hasPrefix("/opt/av/av5/aws/"), target.hasSuffix("/aws") else { throw AuthorizationFailure("Install AWS CLI in the AV5 app first.") }
+    let target = URL(fileURLWithPath: "/opt/irnbru/bin/aws-vendor").resolvingSymlinksInPath().path
+    guard target.hasPrefix("/opt/irnbru/aws/"), target.hasSuffix("/aws") else { throw AuthorizationFailure("Install AWS CLI in the AV5 app first.") }
     let environment = ProcessInfo.processInfo.environment
     let metadata = AWSInvocation.isMetadata(arguments)
     let profile = metadata ? "default" : try AWSInvocation.profile(arguments, environment: environment)

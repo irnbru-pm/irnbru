@@ -1,5 +1,9 @@
 # Publish the reviewed jq bottle closure as one generation
 
+Update: [ADR 0025](0025-irnbru-prefix-and-shared-installation.md) moves the
+managed prefix to `/opt/irnbru` with explicit user-run reset and a distinct
+installer service. Paths below record the original implementation.
+
 November 10, 2026. Implements the first bounded bottle publication under ADR 0023.
 
 Preparation is a developer/build-time operation, not privileged installation.

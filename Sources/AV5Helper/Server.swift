@@ -5,7 +5,7 @@ import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
     let connected = Mutex(true)
-    private let installingJQ = Mutex(false)
+    private let installingPackage = Mutex(false)
     let engine: Engine
     let gpg: GPGService
     let ssh: SSHService
@@ -130,35 +130,47 @@ final class Session: NSObject, EngineService, Sendable {
             } catch { reply(error.localizedDescription) }
         }
     }
-    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try JSONEncoder().encode(await installation.state(tool: "jq")), nil) }
+    func packageInstallationState(_ package: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard let package = ManagedPackage(rawValue: package) else { reply(nil, "Unsupported package."); return }
+        Task { do { reply(try JSONEncoder().encode(await installation.state(tool: package.rawValue)), nil) }
                catch { reply(nil, error.localizedDescription) } }
     }
-    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard installingJQ.withLock({ busy in if busy { return false }; busy = true; return true }) else {
-            reply(nil, "jq installation is already in progress."); return
+    func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard let package = ManagedPackage(rawValue: name), candidate == package.candidate.digest else {
+            reply(nil, "Unsupported package or changed candidate."); return
+        }
+        guard installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
+            reply(nil, "Package installation is already in progress."); return
         }
         Task { @MainActor in
-            defer { installingJQ.withLock { $0 = false } }
+            defer { installingPackage.withLock { $0 = false } }
             do {
-                guard approvals.isAvailable, connected.withLock({ $0 }), candidate == JQCatalog.digest else { throw InstallError.message("Installation request changed or disconnected.") }
-                let state = try await installation.state(tool: "jq")
-                guard state.installed == nil else { throw InstallError.message("jq is already installed; updates are disabled.") }
+                guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected or approval service unavailable.") }
+                let state = try await installation.state(tool: package.rawValue)
+                guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
                 let revision = approvals.currentRevision
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 let result: String = try await withCheckedThrowingContinuation { continuation in
-                    installation.perform("jq-install") { result, failure in
+                    installation.perform(package == .jq ? "jq-install" : "install") { result, failure in
                         if let result { continuation.resume(returning: result) }
-                        else { continuation.resume(throwing: InstallError.message(failure ?? "jq installation failed.")) }
+                        else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
                     }
                 }
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
         }
     }
+    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        packageInstallationState("jq", reply: reply)
+    }
+    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        installPackage("jq", candidate: candidate, reply: reply)
+    }
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("status", reply: reply) }
-    func installGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("install", reply: reply) }
+    func installGH(reply: @escaping @Sendable (String?, String?) -> Void) {
+        installPackage("gh", candidate: Catalog.current.digest, reply: reply)
+    }
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("remove", reply: reply) }
 
     func snapshot(version: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {

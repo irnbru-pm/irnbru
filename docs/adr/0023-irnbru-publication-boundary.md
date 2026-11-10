@@ -1,5 +1,9 @@
 # Reuse irnbru preparation with AV5's root-owned publisher
 
+Update: [ADR 0025](0025-irnbru-prefix-and-shared-installation.md) moves the
+managed prefix to `/opt/irnbru` with explicit user-run reset and a distinct
+installer service. Paths below record the original implementation.
+
 Status: selected for stage-one integration, November 10, 2026. Publication of
 bottles remains unimplemented and disabled. Extends ADRs 0012, 0016, and 0022.
 

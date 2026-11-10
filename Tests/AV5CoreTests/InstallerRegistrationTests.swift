@@ -17,3 +17,8 @@ import Testing
         #expect(!attempted)
     }
 }
+
+@Test func newPrefixUsesAnIsolatedInstallerEndpoint() {
+    #expect(InstallationIdentity.service == "com.automicvault.av5.irnbru-installer")
+    #expect(InstallationIdentity.command == "/opt/irnbru/bin/gh")
+}
