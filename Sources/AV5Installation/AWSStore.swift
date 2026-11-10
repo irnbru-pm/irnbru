@@ -115,7 +115,7 @@ extension InstallationStore {
         try store.validateDirectory(tree)
         _ = try store.awsManifest(digest, tree: tree)
     }
-    private func treeParent(_ parts: [String], root: Int32, create: Bool, protected: Bool) throws -> Int32 {
+    func treeParent(_ parts: [String], root: Int32, create: Bool, protected: Bool) throws -> Int32 {
         var fd = dup(root)
         guard fd >= 0 else { throw Self.failure() }
         do {
@@ -132,7 +132,7 @@ extension InstallationStore {
             return fd
         } catch { close(fd); throw error }
     }
-    private func treeRead(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> Data {
+    func treeRead(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> Data {
         let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw Self.failure() }; defer { close(fd) }
         var info = stat()
@@ -146,7 +146,7 @@ extension InstallationStore {
         guard data.count == info.st_size else { throw InstallError.message("Distribution file changed during read.") }
         return data
     }
-    private func treeWrite(_ name: String, parent: Int32, bytes: Data, mode: mode_t) throws {
+    func treeWrite(_ name: String, parent: Int32, bytes: Data, mode: mode_t) throws {
         let fd = openat(parent, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Self.failure() }; defer { close(fd) }
         try FileHandle(fileDescriptor: fd, closeOnDealloc: false).write(contentsOf: bytes)

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "operation": "plan-only",
+  "requested": "jq",
+  "proposed_prefix": "/opt/av/av5/bottles",
+  "packages": [
+    {
+      "name": "oniguruma",
+      "source": "homebrew/core",
+      "version": "6.9.10",
+      "bottle_tag": "arm64_tahoe",
+      "url": "https://ghcr.io/v2/homebrew/core/oniguruma/blobs/sha256:eb6bda3b333f497b5d294388f39fd0902a5c79a52ae16858eff711d2d104cc4d",
+      "sha256": "eb6bda3b333f497b5d294388f39fd0902a5c79a52ae16858eff711d2d104cc4d",
+      "dependencies": []
+    },
+    {
+      "name": "jq",
+      "source": "homebrew/core",
+      "version": "1.8.2",
+      "bottle_tag": "arm64_tahoe",
+      "url": "https://ghcr.io/v2/homebrew/core/jq/blobs/sha256:ca67c64d0aaf1e5472790ec2cc081ff7972316f27095d8a8aab81b3321247036",
+      "sha256": "ca67c64d0aaf1e5472790ec2cc081ff7972316f27095d8a8aab81b3321247036",
+      "dependencies": [
+        "oniguruma"
+      ]
+    }
+  ]
+}

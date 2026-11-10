@@ -32,6 +32,18 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
         }
         let retained = ProbeConnection(connection: connection)
         switch operation {
+        case "jq-state":
+            proxy.jqInstallationState { data, error in
+                guard error == nil, let data, data.count <= 8192,
+                      let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      state["candidate"] != nil else { print(error ?? "Invalid jq state"); exit(1) }
+                print("Authenticated jq installation state: passed"); exit(0)
+            }
+        case "invalid-jq":
+            proxy.installJQ(candidate: "../../invalid") { result, error in
+                guard result == nil, error?.contains("candidate changed") == true else { print(error ?? "Invalid jq accepted"); exit(1) }
+                print("Invalid jq candidate refused by privileged service"); exit(0)
+            }
         case "aws-state", "aws-stale":
             proxy.awsInstallationState { data, error in
                 guard error == nil, let data, data.count <= 8192,

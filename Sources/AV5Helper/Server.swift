@@ -1,8 +1,11 @@
 import Foundation
 import AV5Core
+import AV5Installation
 import Synchronization
 
 final class Session: NSObject, EngineService, Sendable {
+    let connected = Mutex(true)
+    private let installingJQ = Mutex(false)
     let engine: Engine
     let gpg: GPGService
     let ssh: SSHService
@@ -127,6 +130,33 @@ final class Session: NSObject, EngineService, Sendable {
             } catch { reply(error.localizedDescription) }
         }
     }
+    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try JSONEncoder().encode(await installation.state(tool: "jq")), nil) }
+               catch { reply(nil, error.localizedDescription) } }
+    }
+    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard installingJQ.withLock({ busy in if busy { return false }; busy = true; return true }) else {
+            reply(nil, "jq installation is already in progress."); return
+        }
+        Task { @MainActor in
+            defer { installingJQ.withLock { $0 = false } }
+            do {
+                guard approvals.isAvailable, connected.withLock({ $0 }), candidate == JQCatalog.digest else { throw InstallError.message("Installation request changed or disconnected.") }
+                let state = try await installation.state(tool: "jq")
+                guard state.installed == nil else { throw InstallError.message("jq is already installed; updates are disabled.") }
+                let revision = approvals.currentRevision
+                try await approvals.authenticate()
+                guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
+                let result: String = try await withCheckedThrowingContinuation { continuation in
+                    installation.perform("jq-install") { result, failure in
+                        if let result { continuation.resume(returning: result) }
+                        else { continuation.resume(throwing: InstallError.message(failure ?? "jq installation failed.")) }
+                    }
+                }
+                reply(result, nil)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("status", reply: reply) }
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("install", reply: reply) }
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("remove", reply: reply) }
@@ -165,10 +195,12 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        connection.exportedObject = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg)
+        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg)
+        connection.exportedObject = session
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in
+            session.connected.withLock { $0 = false }
             self?.connections.withLock { _ = $0.removeValue(forKey: key) }
         }
         connections.withLock { $0[key] = Peer(connection: connection) }

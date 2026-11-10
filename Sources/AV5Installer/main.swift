@@ -5,6 +5,17 @@ import CProcessInfo
 
 actor Installer {
     private var store: InstallationStore?
+    func jqState() throws -> Data {
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        return try JSONEncoder().encode(store!.jqState())
+    }
+    func installJQ(candidate: String) throws -> String {
+        guard candidate == JQCatalog.digest else { throw InstallError.message("jq candidate changed.") }
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
+        let manifest = try resource(resources.appendingPathComponent("jq-manifest.json"), limit: 4 * 1024 * 1024)
+        return try store!.installJQ(source: resources.appendingPathComponent("jq"), manifest: manifest, candidate: candidate)
+    }
     func awsState() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
         let vendor = try store!.awsState()
@@ -85,6 +96,12 @@ actor Installer {
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
     init(_ installer: Installer) { self.installer = installer }
+    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.jqState(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.installJQ(candidate: candidate), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }

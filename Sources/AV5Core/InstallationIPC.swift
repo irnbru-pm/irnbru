@@ -7,6 +7,8 @@ public enum InstallationIdentity {
 }
 
 @objc public protocol InstallationService {
+    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishAWS(digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)

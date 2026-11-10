@@ -18,6 +18,7 @@ import ServiceManagement
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private var jqView: JQView!
     private var updateView: UpdateView!
     private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
@@ -70,6 +71,7 @@ import ServiceManagement
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
         scriptsView = ScriptsView { [weak self] in self?.managementPeer() }
+        jqView = JQView(peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
         sshView = SSHView { [weak self] in self?.managementPeer() }
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
@@ -80,6 +82,7 @@ import ServiceManagement
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("Blessed Scripts", "scroll", [scriptsView.view]),
+            ("jq", "curlybraces", [ToolLayout.section("Installation", [jqView.view])]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         window.contentViewController = navigation
@@ -178,13 +181,13 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        updateView.refresh(); awsUpdateView.refresh()
+        updateView.refresh(); awsUpdateView.refresh(); jqView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
-        updateView.invalidate(); awsUpdateView.invalidate()
+        updateView.invalidate(); awsUpdateView.invalidate(); jqView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -241,7 +244,7 @@ import ServiceManagement
                 showInstallerApproval()
             } else if service.status == .enabled {
                 refreshGH()
-                updateView.refresh(); awsUpdateView.refresh()
+                updateView.refresh(); awsUpdateView.refresh(); jqView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
             }

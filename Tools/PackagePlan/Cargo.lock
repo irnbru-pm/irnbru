@@ -1048,6 +1048,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "zb_core",
+ "zb_io",
 ]
 
 [[package]]

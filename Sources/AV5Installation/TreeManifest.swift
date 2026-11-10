@@ -13,7 +13,7 @@ public struct TreeManifest: Codable, Equatable, Sendable {
     public let version: String
     public let files: [File]
 
-    public static func decode(_ data: Data, digest: String) throws -> Self {
+    public static func decode(_ data: Data, digest: String, entryPoint: String = "aws") throws -> Self {
         guard data.count <= 4 * 1024 * 1024, Catalog.validDigest(digest), hash(data) == digest else {
             throw InstallError.message("The distribution manifest does not match the reviewed catalog.")
         }
@@ -38,7 +38,7 @@ public struct TreeManifest: Codable, Equatable, Sendable {
                 parent = (parent as NSString).deletingLastPathComponent
             }
         }
-        guard manifest.files.contains(where: { $0.path == "aws" && $0.native && $0.executable }) else { throw InstallError.message("Missing native AWS entry point.") }
+        guard manifest.files.contains(where: { $0.path == entryPoint && $0.native && $0.executable }) else { throw InstallError.message("Missing native distribution entry point.") }
         return manifest
     }
     public static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }

@@ -21,3 +21,12 @@ credential service is contacted. Cargo writes its normal build cache.
 The proposed prefix is diagnostic. This does not prove hook, relocation, runtime,
 or immutable-dependency compatibility, and the output cannot authorize an install.
 See [the publication boundary](../../docs/adr/0023-irnbru-publication-boundary.md).
+
+## Build-time preparation
+
+`prepare-jq` is a separate developer binary, not an installed management command.
+`scripts/prepare-jq.py` invokes it with a fresh private staging directory, verifies
+the resolved plan against `jq-plan.json`, and builds the reviewed runtime. It
+refuses root, hooks and candidate drift. The ordinary `irnbru-plan jq` command
+remains read-only and may show newer candidates that preparation will refuse
+until reviewed. Preparation never installs into a system prefix or contacts AV4.

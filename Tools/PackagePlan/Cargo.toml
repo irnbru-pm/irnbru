@@ -1,5 +1,6 @@
 [package]
 name = "irnbru-plan"
+default-run = "irnbru-plan"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.96"
@@ -11,3 +12,4 @@ zb_core = { path = "../../Vendor/irnbru/zb_core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "net", "time"] }
+zb_io = { path = "../../Vendor/irnbru/zb_io" }

@@ -27,8 +27,11 @@ The first irnbru integration increment supplies a read-only package planner:
 cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq
 ```
 
-See [stage-one validation](docs/irnbru-stage-1-validation.md). It resolves bottle
-candidates without installing packages or contacting the credential helper.
+The planner resolves candidates without installing packages or contacting the
+credential helper. The app now also installs a reviewed `jq` runtime from its
+sealed catalog: select jq in Tools, enable/update the installer if offered, then
+choose Install. The installed command is `/opt/av/av5/bin/jq`; jq updates and
+removal remain disabled. See [stage-two validation](docs/irnbru-stage-2-validation.md).
 
 
 The AppKit app and menu helper communicate through authenticated management

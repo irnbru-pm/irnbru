@@ -1,8 +1,9 @@
 # irnbru integration plan
 
-Status: stage 1 complete, November 10, 2026. See the
-[implementation and validation record](irnbru-stage-1-validation.md).
-Stage 2 is next; privileged bottle installation is not enabled.
+Status: stages 1 and 2 complete locally, November 10, 2026. See
+[stage-one validation](irnbru-stage-1-validation.md) and
+[stage-two validation](irnbru-stage-2-validation.md).
+Stage 3 is next; jq supports initial installation only.
 [ADR 0022](adr/0022-irnbru-package-manager.md) defines the direction. This is the
 active delivery sequence; the earlier AV5 stages remain an implementation record.
 

@@ -29,3 +29,6 @@ codesign --force --sign "$identity" --options runtime --identifier com.automicva
 "$probe" aws-state
 "$probe" invalid-aws
 "$probe" aws-stale
+
+"$probe" jq-state
+"$probe" invalid-jq
