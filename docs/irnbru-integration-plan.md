@@ -1,15 +1,16 @@
 # irnbru integration plan
 
-Status: stages 1 and 2 complete locally, November 10, 2026. See
-[stage-one validation](irnbru-stage-1-validation.md) and
-[stage-two validation](irnbru-stage-2-validation.md).
-Stage 3 is in progress: shared gh/jq installation UI and management are implemented,
-and packages now target `/opt/bru` under
-[ADR 0026](adr/0026-irnbru-app-and-bru-prefix.md), with `IrnBru.app` installed
-in `/Applications`. Live package validation at that prefix is pending; `bru status` and reviewed `bru install` now use the shared interface; remaining
-stage-three checks are not complete. jq still supports initial installation only.
-[ADR 0022](adr/0022-irnbru-package-manager.md) defines the direction. This is the
-active delivery sequence; the earlier AV5 stages remain an implementation record.
+Status: reconciliation underway. [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
+is the current layout and integration contract. Preserve the Rust bru package
+manager, use Homebrew core as the broad source, and override gh with our Isotope.
+The earlier two-package Swift CLI is transitional and is being replaced.
+Existing standalone installations need no compatibility or migration.
+
+The sequence in ADR 0028 supersedes the narrowly scoped CLI work below. Earlier
+stage validation remains evidence for the existing protected publisher, not
+proof that arbitrary bottles can already be installed. General publication,
+complete package layout, system config/data ownership and generation-safe upgrades
+remain separate implementation steps.
 
 The first useful result is one application that installs `jq` from an official
 Homebrew bottle and manages the existing credential-aware `gh` Isotope. Both
