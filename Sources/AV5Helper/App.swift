@@ -8,6 +8,7 @@ import Security
     private var statusItem: NSStatusItem!
     private var listener: NSXPCListener!
     private var server: Server!
+    private var packages: PackageServer?
     private let grantDisplay = GrantDisplay()
     private var github: GitHubService?
     private var aws: AWSService?
@@ -54,6 +55,7 @@ import Security
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
         server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
+        packages = PackageServer(server: server)
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()

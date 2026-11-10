@@ -90,3 +90,24 @@ Packages install into `/opt/bru` through the separate
 endpoint. Existing `/opt/irnbru` and `/opt/av/av5` installations are left alone;
 install jq, gh, and AWS afresh as needed. Credentials and policies retain their
 existing identities. No package files or receipts are migrated.
+
+## Command-line installation
+
+After installing the app, run `./scripts/install-cli.sh` as your normal user.
+It asks for sudo for setup, installs `/opt/bru/bin/bru` as a root-owned signed
+client, and adds `/opt/bru/bin` to `/etc/paths.d/bru`. Re-run it after updating
+the app. It refuses to replace a standalone irnbru command or unrelated PATH file.
+
+```sh
+/opt/bru/bin/bru status
+/opt/bru/bin/bru install jq
+/opt/bru/bin/bru install gh
+```
+
+Enable / Update Installer in IrnBru first. CLI installations require review in
+the app and the machine's configured authentication. The CLI runs without sudo.
+Open a new login shell to use `bru` without its full path. Existing PATH ordering
+still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
+Only jq and gh are supported here; other package operations remain in the app.
+Run `scripts/test-package-ipc.sh` with the current helper running to check the
+CLI's restricted service and rejection paths.

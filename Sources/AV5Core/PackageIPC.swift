@@ -1,0 +1,12 @@
+import Foundation
+
+public enum PackageIdentity {
+    public static let service = "com.automicvault.av5.packages"
+    public static let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.bru\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+}
+
+// The CLI cannot use the app's policy, credential, or approval-management methods.
+@objc public protocol PackageService {
+    func packageInstallationState(_ package: String, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func installPackage(_ package: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
+}

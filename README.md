@@ -148,3 +148,14 @@ The scope decisions here do not change the shipped application's protections.
 remain design constraints. Protect av5-owned installations and keep installation
 authority separate from credential authority, while expanding the catalog through ADR 0022 without reintroducing deferred npm
 protections.
+
+Install the signed command-line client and configure new login shells:
+
+```sh
+./scripts/install-cli.sh  # asks for sudo for setup only
+/opt/bru/bin/bru status
+/opt/bru/bin/bru install jq
+```
+
+Requires `/Applications/IrnBru.app` and its enabled installer. Package installation
+is reviewed in the app. The initial CLI supports jq and gh only.

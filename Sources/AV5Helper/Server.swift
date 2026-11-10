@@ -3,8 +3,9 @@ import AV5Core
 import AV5Installation
 import Synchronization
 
-final class Session: NSObject, EngineService, Sendable {
+final class Session: NSObject, EngineService, PackageService, Sendable {
     let connected = Mutex(true)
+    private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
     let engine: Engine
     let gpg: GPGService
@@ -13,7 +14,8 @@ final class Session: NSObject, EngineService, Sendable {
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false) { self.gpg = gpg;
+        self.reviewPackageInstall = reviewPackageInstall
         self.ssh = ssh
         self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
@@ -148,7 +150,10 @@ final class Session: NSObject, EngineService, Sendable {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected or approval service unavailable.") }
                 let state = try await installation.state(tool: package.rawValue)
                 guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
+                guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
+                if reviewPackageInstall { try PackageReview.confirm(package) }
+                guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 let result: String = try await withCheckedThrowingContinuation { continuation in

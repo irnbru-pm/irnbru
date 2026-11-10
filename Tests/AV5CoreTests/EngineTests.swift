@@ -52,5 +52,5 @@ import Testing
     #expect(plist["KeepAlive"] == nil)
     #expect(plist["RunAtLoad"] as? Bool == true)
     #expect(plist["ProgramArguments"] as? [String] == [agent.helperURL.path])
-    #expect(plist["MachServices"] as? [String: Bool] == [Identity.service: true, "com.automicvault.av5.approval": true, "com.automicvault.av5.aws": true, "com.automicvault.av5.gpg": true, "com.automicvault.av5.scripts": true])
+    #expect(plist["MachServices"] as? [String: Bool] == [PackageIdentity.service: true, Identity.service: true, "com.automicvault.av5.approval": true, "com.automicvault.av5.aws": true, "com.automicvault.av5.gpg": true, "com.automicvault.av5.scripts": true])
 }

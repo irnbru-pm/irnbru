@@ -5,6 +5,7 @@ let package = Package(
     name: "AutomicVault5",
     platforms: [.macOS("27.0")],
     products: [
+        .executable(name: "bru", targets: ["BruCLI"]),
         .executable(name: "AV5CLI", targets: ["AV5CLI"]),
         .executable(name: "AV5GPG", targets: ["AV5GPG"]),
         .executable(name: "AV5AWS", targets: ["AV5AWS"]),
@@ -19,6 +20,7 @@ let package = Package(
         .testTarget(name: "AV5AuthorizationTests", dependencies: ["AV5Authorization", "CProcessInfo"]),
         .executableTarget(name: "StageThreeProbe", dependencies: ["AV5Core", "AV5Authorization"], path: "Tests/StageThreeProbe"),
         .target(name: "AV5Core"),
+        .executableTarget(name: "BruCLI", dependencies: ["AV5Core", "AV5Installation"]),
         .executableTarget(name: "AV5CLI", dependencies: ["AV5Authorization", "CProcessInfo"]),
         .executableTarget(name: "AV5GPG", dependencies: ["AV5Authorization"]),
         .executableTarget(name: "AV5AWS", dependencies: ["AV5Authorization"]),
