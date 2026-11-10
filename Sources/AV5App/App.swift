@@ -41,7 +41,7 @@ import ServiceManagement
         menu.addItem(appItem)
         NSApp.mainMenu = menu
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Automic Vault 5"
         window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
@@ -83,6 +83,12 @@ import ServiceManagement
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         window.contentViewController = navigation
+        navigation.installToolbar(on: window)
+        let viewMenu = NSMenu(title: "View")
+        let sidebar = viewMenu.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
+        sidebar.keyEquivalentModifierMask = [.command, .control]; sidebar.target = navigation
+        let viewItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
+        viewItem.submenu = viewMenu; menu.addItem(viewItem)
         window.minSize = NSSize(width: 920, height: 620)
         window.setContentSize(NSSize(width: 1040, height: 780))
         window.center()

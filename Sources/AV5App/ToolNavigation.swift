@@ -1,6 +1,6 @@
 import AppKit
 
-@MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate {
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
@@ -17,23 +17,21 @@ import AppKit
         let scroll = NSScrollView()
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
-        table.headerView = nil; table.style = .sourceList; table.rowHeight = 38
+        table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
         table.setAccessibilityLabel("Tools and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
-        item.minimumThickness = 185; item.maximumThickness = 220; item.canCollapse = false
+        item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
+        splitView.autosaveName = "MainSidebar"
         addSplitViewItem(item)
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            let heading = NSTextField(labelWithString: page.title)
-            heading.font = .systemFont(ofSize: 26, weight: .bold)
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by Automic Vault.", "GPG Signing": "Sign commits without exposing your private key.", "Blessed Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
-            let stack = NSStackView(views: [heading, subtitle] + page.views)
+            let stack = NSStackView(views: [subtitle] + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
-            stack.setCustomSpacing(8, after: heading)
             stack.translatesAutoresizingMaskIntoConstraints = false
             let document = ToolDocument(); document.translatesAutoresizingMaskIntoConstraints = false
             let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
@@ -77,27 +75,41 @@ import AppKit
             }
         }
     }
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { row == pages.count - 1 ? 58 : 38 }
+    func installToolbar(on window: NSWindow) {
+        let toolbar = NSToolbar(identifier: "MainToolbar")
+        toolbar.delegate = self; toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar; window.toolbarStyle = .unified
+        toolbar.isVisible = true
+        updateWindowTitle()
+    }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        // AppKit creates all items in this toolbar from their standard identifiers.
+        nil
+    }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace]
+    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+    private func updateWindowTitle() {
+        guard pages.indices.contains(table.selectedRow) else { return }
+        view.window?.title = pages[table.selectedRow].title
+    }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSTableCellView()
-        let label = NSTextField(labelWithString: pages[row].title)
-        let icon = NSImageView(image: NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil) ?? NSImage())
-        icon.contentTintColor = .secondaryLabelColor
-        icon.setAccessibilityElement(false)
-        cell.textField = label; cell.imageView = icon
-        for child in [icon, label] { child.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(child) }
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 20), icon.heightAnchor.constraint(equalToConstant: 20),
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10), label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        if row == pages.count - 1 {
-            let separator = NSBox(); separator.boxType = .separator; separator.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(separator)
-            NSLayoutConstraint.activate([separator.topAnchor.constraint(equalTo: cell.topAnchor), separator.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8), separator.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8)])
+        let identifier = NSUserInterfaceItemIdentifier("SidebarTool")
+        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
+        if cell.textField == nil {
+            cell.identifier = identifier
+            let label = NSTextField(labelWithString: "")
+            let icon = NSImageView()
+            icon.setAccessibilityElement(false)
+            cell.addSubview(label); cell.addSubview(icon)
+            cell.textField = label; cell.imageView = icon
         }
+        cell.textField?.stringValue = pages[row].title
+        cell.imageView?.image = NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
@@ -116,6 +128,7 @@ import AppKit
             scroll.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: detail.view.topAnchor), scroll.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
+        updateWindowTitle()
         UserDefaults.standard.set(row, forKey: "selectedToolPage")
         view.window?.recalculateKeyViewLoop()
     }
