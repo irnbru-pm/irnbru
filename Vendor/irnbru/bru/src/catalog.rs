@@ -1,0 +1,472 @@
+use crate::policy;
+use futures::{StreamExt, stream::FuturesUnordered};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::Duration;
+use zb_core::Formula;
+
+#[derive(Clone, Debug)]
+pub struct Package {
+    pub formula: Formula,
+    pub metadata: Value,
+}
+
+const CONCURRENCY: usize = 8;
+const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
+
+pub struct Catalog {
+    client: reqwest::Client,
+    base_url: String,
+}
+
+impl Catalog {
+    pub fn new() -> Result<Self, String> {
+        let client = reqwest::Client::builder()
+            .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
+            .https_only(true)
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
+            .pool_max_idle_per_host(CONCURRENCY)
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            client,
+            base_url: "https://formulae.brew.sh/api/formula".into(),
+        })
+    }
+
+    pub async fn fetch(&self, name: &str) -> Result<Package, String> {
+        self.find(name)
+            .await
+            .map_err(|e| format!("cannot fetch {name}: {e}"))?
+            .ok_or_else(|| format!("cannot fetch {name}: HTTP 404 (formula not found)"))
+    }
+
+    /// Only a 404 permits discovery fallback; network and policy failures stay errors.
+    pub async fn find(&self, name: &str) -> Result<Option<Package>, String> {
+        policy::core_name(name)?;
+        self.json(
+            &format!("{}/{name}.json", self.base_url),
+            MAX_METADATA_BYTES,
+        )
+        .await?
+        .map(|metadata| parse(&serde_json::to_vec(&metadata).map_err(|e| e.to_string())?))
+        .transpose()
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<String>, String> {
+        let metadata = self
+            .json(&format!("{}.json", self.base_url), 64 * 1024 * 1024)
+            .await?
+            .ok_or("formula index not found")?;
+        let entries = metadata.as_array().ok_or("invalid formula index")?;
+        let names: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| entry["name"].as_str())
+            .filter(|name| policy::core_name(name).is_ok())
+            .map(str::to_owned)
+            .collect();
+        let mut matches: Vec<_> = names
+            .iter()
+            .filter(|name| name.contains(query))
+            .cloned()
+            .collect();
+        matches.sort();
+        matches.truncate(10);
+        if matches.is_empty() {
+            matches = zb_io::network::suggest::rank_formula_suggestions(query, &names, 10);
+        }
+        Ok(matches)
+    }
+
+    async fn json(&self, url: &str, limit: usize) -> Result<Option<Value>, String> {
+        crate::cancel::until(async {
+            let mut response = self
+                .client
+                .get(url)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if response.status() == reqwest::StatusCode::NOT_FOUND {
+                return Ok(None);
+            }
+            if !response.status().is_success() {
+                return Err(format!("HTTP {} fetching {url}", response.status()));
+            }
+            if response.content_length().is_some_and(|n| n > limit as u64) {
+                return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+                if chunk.len() > limit - bytes.len() {
+                    return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    pub async fn fetch_all(&self, names: &[String]) -> Result<BTreeMap<String, Package>, String> {
+        self.collect(names, false).await
+    }
+
+    async fn collect(
+        &self,
+        names: &[String],
+        dependencies: bool,
+    ) -> Result<BTreeMap<String, Package>, String> {
+        let mut pending: VecDeque<_> = names.iter().cloned().collect();
+        let mut scheduled = BTreeSet::new();
+        let mut running = FuturesUnordered::new();
+        let mut packages = BTreeMap::new();
+        loop {
+            while running.len() < CONCURRENCY {
+                let Some(name) = pending.pop_front() else {
+                    break;
+                };
+                if !scheduled.insert(name.clone()) {
+                    continue;
+                }
+                if scheduled.len() > 2048 {
+                    return Err("dependency graph is unexpectedly large".into());
+                }
+                running.push(async move {
+                    let package = self.fetch(&name).await?;
+                    Ok::<_, String>((name, package))
+                });
+            }
+            let Some(result) = running.next().await else {
+                break;
+            };
+            let (name, package) = result?;
+            if dependencies {
+                pending.extend(package.formula.runtime_dependencies());
+            }
+            packages.insert(name, package);
+        }
+        Ok(packages)
+    }
+
+    pub async fn resolve(&self, names: &[String]) -> Result<Vec<Package>, String> {
+        let mut packages = self.collect(names, true).await?;
+        let formulas = packages
+            .iter()
+            .map(|(n, p)| (n.clone(), p.formula.clone()))
+            .collect();
+        let order = zb_core::resolve_closure(names, &formulas).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        let mut seen = BTreeSet::new();
+        for name in order {
+            let package = packages
+                .remove(&name)
+                .ok_or("incomplete dependency graph")?;
+            policy::core_bottle(&package.formula)?;
+            if seen.insert(package.formula.name.clone()) {
+                result.push(package);
+            }
+        }
+        Ok(result)
+    }
+}
+
+pub fn parse(bytes: &[u8]) -> Result<Package, String> {
+    let metadata: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if metadata["tap"] != "homebrew/core" {
+        return Err("metadata is not from homebrew/core".into());
+    }
+    if metadata["post_install_defined"] == true {
+        return Err("legacy Ruby hooks are unsupported".into());
+    }
+    if metadata["disabled"] == true {
+        return Err("formula is disabled upstream".into());
+    }
+    let formula: Formula = serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?;
+    policy::core_name(&formula.name)?;
+    component(&formula.effective_version())?;
+    for name in formula
+        .runtime_dependencies()
+        .iter()
+        .chain(formula.aliases.iter())
+        .chain(formula.oldnames.iter())
+    {
+        policy::core_name(name)?;
+    }
+    Ok(Package { formula, metadata })
+}
+
+pub fn component(value: &str) -> Result<(), String> {
+    if value.is_empty()
+        || value.starts_with('.')
+        || value.contains("..")
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b))
+    {
+        return Err(format!("unsafe package path component: {value:?}"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+
+    fn formula(name: &str, dependencies: &[&str]) -> Value {
+        let sha = "a".repeat(64);
+        json!({"name":name,"tap":"homebrew/core","versions":{"stable":"1"},
+            "dependencies":dependencies,"bottle":{"stable":{"files":{"all":{
+                "cellar":":any_skip_relocation","sha256":sha,
+                "url":format!("https://ghcr.io/v2/homebrew/core/{name}/blobs/sha256:{sha}")}}}}})
+    }
+
+    fn local(server: &MockServer) -> Catalog {
+        Catalog {
+            client: reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap(),
+            base_url: server.uri(),
+        }
+    }
+
+    #[tokio::test]
+    async fn resolves_shared_dependencies_once_in_stable_order() {
+        let server = MockServer::start().await;
+        for (name, deps, delay) in [
+            ("a", vec!["shared"], 50),
+            ("b", vec!["shared"], 0),
+            ("shared", vec![], 0),
+        ] {
+            Mock::given(path(format!("/{name}.json")))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(formula(name, &deps))
+                        .set_delay(Duration::from_millis(delay)),
+                )
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        let packages = local(&server)
+            .resolve(&["a".into(), "b".into(), "a".into()])
+            .await
+            .unwrap();
+        assert_eq!(
+            packages
+                .iter()
+                .map(|p| p.formula.name.as_str())
+                .collect::<Vec<_>>(),
+            ["shared", "a", "b"]
+        );
+    }
+
+    #[tokio::test]
+    async fn starts_eight_requests_without_waiting_for_responses() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let server = MockServer::start().await;
+        let started = Arc::new(AtomicUsize::new(0));
+        let signal = Arc::new(tokio::sync::Notify::new());
+        let count = started.clone();
+        let notify = signal.clone();
+        Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(move |_: &wiremock::Request| {
+                count.fetch_add(1, Ordering::SeqCst);
+                notify.notify_one();
+                ResponseTemplate::new(200)
+                    .set_body_json(formula("x", &[]))
+                    .set_delay(Duration::from_secs(10))
+            })
+            .mount(&server)
+            .await;
+        let catalog = local(&server);
+        let names = (0..24).map(|n| format!("p{n}")).collect::<Vec<_>>();
+        let task = tokio::spawn(async move { catalog.fetch_all(&names).await });
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while started.load(Ordering::SeqCst) < CONCURRENCY {
+                signal.notified().await;
+            }
+        })
+        .await
+        .expect("requests must start concurrently, before any response");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(started.load(Ordering::SeqCst), CONCURRENCY);
+        task.abort();
+        let _ = task.await;
+    }
+
+    #[tokio::test]
+    async fn bounds_chunked_bodies_without_content_length() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            stream
+                .set_write_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let mut used = 0;
+            while !request[..used].ends_with(b"\r\n\r\n") {
+                let read = stream.read(&mut request[used..]).unwrap();
+                assert!(read > 0, "incomplete HTTP request");
+                used += read;
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+            let chunk = vec![b' '; 65536];
+            for _ in 0..=MAX_METADATA_BYTES / chunk.len() {
+                if stream
+                    .write_all(b"10000\r\n")
+                    .and_then(|_| stream.write_all(&chunk))
+                    .and_then(|_| stream.write_all(b"\r\n"))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            let _ = stream.write_all(b"0\r\n\r\n");
+        });
+        let catalog = Catalog {
+            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            base_url: format!("http://{address}"),
+        };
+        let error = catalog.fetch("large").await.unwrap_err();
+        assert!(error.contains("exceeds 2 MiB"), "{error}");
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn rejects_http_errors_redirects_oversized_and_untrusted_metadata() {
+        let server = MockServer::start().await;
+        let mut untrusted = formula("untrusted", &[]);
+        untrusted["tap"] = "third/party".into();
+        for (name, response, message) in [
+            ("missing", ResponseTemplate::new(404), "HTTP 404"),
+            (
+                "redirect",
+                ResponseTemplate::new(302)
+                    .insert_header("Location", format!("{}/target.json", server.uri())),
+                "HTTP 302",
+            ),
+            (
+                "large",
+                ResponseTemplate::new(200).set_body_bytes(vec![b' '; MAX_METADATA_BYTES + 1]),
+                "exceeds 2 MiB",
+            ),
+            (
+                "untrusted",
+                ResponseTemplate::new(200).set_body_json(untrusted),
+                "not from homebrew/core",
+            ),
+        ] {
+            Mock::given(path(format!("/{name}.json")))
+                .respond_with(response)
+                .expect(1)
+                .mount(&server)
+                .await;
+            let error = local(&server).fetch(name).await.unwrap_err();
+            assert!(error.contains(message), "{error}");
+            assert!(error.contains(name), "{error}");
+        }
+        assert!(local(&server).fetch("../escape").await.is_err());
+        assert_eq!(server.received_requests().await.unwrap().len(), 4);
+        let mut production = Catalog::new().unwrap();
+        production.base_url = server.uri();
+        assert!(production.fetch("plaintext").await.is_err());
+        assert_eq!(server.received_requests().await.unwrap().len(), 4);
+    }
+    #[tokio::test]
+    async fn native_install_resolves_exact_names_providers_and_search_without_guessing() {
+        let server = MockServer::start().await;
+        let mut catalog = local(&server);
+        catalog.base_url = format!("{}/formula", server.uri());
+        let prefix = tempfile::tempdir().unwrap();
+        let cache = prefix.path().join("var/cache/bru");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(
+            cache.join("executables.txt"),
+            "jq:jq\nripgrep:rg\none:shared\ntwo:shared\n",
+        )
+        .unwrap();
+        Mock::given(path("/formula/jq.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(formula("jq", &[])))
+            .mount(&server)
+            .await;
+        Mock::given(path("/formula/broken.json"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&server)
+            .await;
+        Mock::given(path("/formula.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {"name":"python"}, {"name":"python@3.14"}, {"name":"../invalid"}
+            ])))
+            .expect(2)
+            .mount(&server)
+            .await;
+        let names = crate::cli::install_names(
+            &catalog,
+            prefix.path(),
+            &["jq".into(), "rg".into(), "rg".into()],
+            |_, _| panic!("unambiguous lookup must not prompt"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(names, ["jq", "ripgrep"]);
+        let names = crate::cli::install_names(
+            &catalog,
+            prefix.path(),
+            &["shared".into(), "pythn".into()],
+            |query, choices| {
+                if query == "shared" {
+                    assert_eq!(choices, ["one", "two"]);
+                    Ok("two".into())
+                } else {
+                    assert_eq!(choices[0], "python");
+                    Ok(choices[0].clone())
+                }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(names, ["two", "python"]);
+        assert_eq!(
+            catalog.search("python").await.unwrap(),
+            ["python", "python@3.14"]
+        );
+        assert!(
+            crate::cli::install_names(&catalog, prefix.path(), &["shared".into()], |_, _| Err(
+                "cancelled".into()
+            ))
+            .await
+            .is_err()
+        );
+        assert!(
+            crate::cli::install_names(&catalog, prefix.path(), &["broken".into()], |_, _| panic!(
+                "network failures must not trigger search"
+            ))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("503")
+        );
+    }
+}

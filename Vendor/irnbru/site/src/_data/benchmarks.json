@@ -1,0 +1,37 @@
+{
+  "title": "Total install time (100 packages, macOS)",
+  "items": [
+    {
+      "label": "ZB",
+      "tag": "warm",
+      "width": 4,
+      "speedup": "25x",
+      "time": "29.9s",
+      "color": "var(--color-warm)"
+    },
+    {
+      "label": "HB",
+      "tag": "warm",
+      "width": 89,
+      "speedup": "",
+      "time": "756s",
+      "color": "var(--color-wave)"
+    },
+    {
+      "label": "ZB",
+      "tag": "cold",
+      "width": 13,
+      "speedup": "7.8x",
+      "time": "109s",
+      "color": "var(--color-cold)"
+    },
+    {
+      "label": "HB",
+      "tag": "cold",
+      "width": 100,
+      "speedup": "",
+      "time": "853s",
+      "color": "var(--color-wave)"
+    }
+  ]
+}

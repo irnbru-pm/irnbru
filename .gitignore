@@ -9,3 +9,5 @@ build/
 /Native/SSHKey/target/
 
 /Native/GPGKey/target/
+
+/Tools/PackagePlan/target/

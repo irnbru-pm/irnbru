@@ -1,6 +1,8 @@
 # irnbru integration plan
 
-Status: planned, November 10, 2026. No integration stage is complete yet.
+Status: stage 1 complete, November 10, 2026. See the
+[implementation and validation record](irnbru-stage-1-validation.md).
+Stage 2 is next; privileged bottle installation is not enabled.
 [ADR 0022](adr/0022-irnbru-package-manager.md) defines the direction. This is the
 active delivery sequence; the earlier AV5 stages remain an implementation record.
 

@@ -21,6 +21,16 @@ resuming remote approvals.
 
 ## Development
 
+The first irnbru integration increment supplies a read-only package planner:
+
+```sh
+cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq
+```
+
+See [stage-one validation](docs/irnbru-stage-1-validation.md). It resolves bottle
+candidates without installing packages or contacting the credential helper.
+
+
 The AppKit app and menu helper communicate through authenticated management
 IPC. Managed GitHub CLI and AWS CLI installations use protected generations,
 with credential-use approvals in the menu helper. Updates retain old generations;
