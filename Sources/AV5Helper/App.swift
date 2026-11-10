@@ -58,14 +58,18 @@ import Security
         listener.delegate = server
         listener.resume()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "AV5"
+        let statusImage = Bundle.main.url(forResource: "NSMenuItem", withExtension: "png")
+            .flatMap(NSImage.init(contentsOf:)) ?? NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Automic Vault")
+        statusImage?.size = NSSize(width: 15, height: 18)
+        statusImage?.isTemplate = true
+        statusItem.button?.image = statusImage
         var ghGrants: [AV5Authorization.GrantSummary] = []
         var gpgGrants: [AV5Authorization.GrantSummary] = []
         var awsGrants: [AV5Authorization.GrantSummary] = []
         let refreshGrants = { [weak self] in
             let grants = ghGrants + awsGrants + gpgGrants
             self?.grantDisplay.update(grants)
-            self?.statusItem.button?.title = grants.isEmpty ? "AV5" : "AV5 · Write Access"
+            self?.statusItem.button?.title = grants.isEmpty ? "" : "Write Access"
             self?.statusItem.button?.contentTintColor = grants.isEmpty ? nil : .systemOrange
         }
         grantDisplay.action = { id, action in

@@ -29,6 +29,9 @@ if $stage; then output=$(mktemp -d "$PWD/build/staged.XXXXXX"); fi
 app="$output/Automic Vault 5.app"
 helper="$app/Contents/Library/LoginItems/Automic Vault 5 Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
+mkdir -p "$helper/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
+cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
 cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"
@@ -53,7 +56,8 @@ for root, identifier, executable, title, agent in [
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL',
             CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
-            LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True), f)
+            LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
+            **({} if agent else {'CFBundleIconFile': 'AppIcon'})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='com.automicvault.av5.installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',
