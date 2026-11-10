@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-adapter = pathlib.Path(sys.argv[1]).resolve() / 'Contents/Library/LoginItems/Automic Vault 5 Helper.app/Contents/MacOS/av-gpg'
+adapter = pathlib.Path(sys.argv[1]).resolve() / 'Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av-gpg'
 with tempfile.TemporaryDirectory(prefix='av5-gpg-test.') as temporary:
     repo = pathlib.Path(temporary) / 'repo'
     subprocess.run(['git', 'init', '-q', str(repo)], check=True)

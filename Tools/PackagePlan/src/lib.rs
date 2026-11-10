@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::{collections::BTreeMap, path::Path};
 
 // A plan is diagnostic metadata, never an installation authorization or receipt.
-const PREFIX: &str = "/opt/irnbru/bottles";
+const PREFIX: &str = "/opt/bru/bottles";
 
 #[derive(Serialize)]
 pub struct Plan {

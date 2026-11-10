@@ -36,14 +36,14 @@ actor Installer {
         guard (state.installed?.digest ?? "") == replacing else { throw InstallError.message("AWS installation changed; refresh before updating.") }
         let previous = try store!.awsState().installed
         if previous != nil {
-            let running = av_process_running_under("/opt/irnbru/aws")
+            let running = av_process_running_under("/opt/bru/aws")
             guard running == 0 else { throw InstallError.message("AWS update deferred while tools are running or cannot be inspected.") }
         }
         let result: String
         if previous?.digest == AWSCatalog.manifestDigest { result = "Installed · \(AWSCatalog.version)" }
         else {
             result = try store!.publishAWS(source: resources.appendingPathComponent("aws"), manifest: manifest, replacing: previous?.digest) {
-                let running = av_process_running_under("/opt/irnbru/aws")
+                let running = av_process_running_under("/opt/bru/aws")
                 guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
                 return running > 0
             }
@@ -83,7 +83,7 @@ actor Installer {
         case "update":
             guard let data else { throw InstallError.message("Missing artifact.") }
             return try store.update(data, digest: digest, replacing: replacing) {
-                let running = av_process_running_under("/opt/irnbru/gh")
+                let running = av_process_running_under("/opt/bru/gh")
                 guard running >= 0 else { throw InstallError.message("Cannot check running tools; update deferred.") }
                 return running > 0
             }

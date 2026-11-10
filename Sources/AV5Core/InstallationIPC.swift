@@ -1,8 +1,8 @@
 import Foundation
 
 public enum InstallationIdentity {
-    public static let service = "com.automicvault.av5.irnbru-installer"
-    public static let command = "/opt/irnbru/bin/gh"
+    public static let service = "com.automicvault.av5.bru-installer"
+    public static let command = "/opt/bru/bin/gh"
     public static let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.installer\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
 }
 

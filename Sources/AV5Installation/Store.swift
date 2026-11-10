@@ -12,7 +12,7 @@ public final class InstallationStore {
 
     public convenience init(catalog: Catalog) throws {
         guard geteuid() == 0 else { throw InstallError.message("Installer must run as root.") }
-        try self.init(base: URL(fileURLWithPath: "/opt/irnbru"), owner: 0, catalog: catalog,
+        try self.init(base: URL(fileURLWithPath: "/opt/bru"), owner: 0, catalog: catalog,
                       verify: Catalog.verifySignature)
     }
 
@@ -53,11 +53,11 @@ public final class InstallationStore {
     }
     // Inspection never creates files, requests privileges, or trusts a caller's path.
     public static func validateManagedExecutable(_ path: String) throws {
-        let prefix = "/opt/irnbru/gh/"
+        let prefix = "/opt/bru/gh/"
         guard path.hasPrefix(prefix), path.hasSuffix("/gh") else { throw InstallError.message("Not a managed gh Target.") }
         let digest = String(path.dropFirst(prefix.count).dropLast(3))
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid managed generation path.") }
-        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/irnbru"), owner: 0,
+        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
             catalog: .current, verify: Catalog.verifySignature, create: false)
         let gh = openat(store.root, "gh", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard gh >= 0 else { throw Self.failure() }; defer { close(gh) }

@@ -19,6 +19,6 @@ import Testing
 }
 
 @Test func newPrefixUsesAnIsolatedInstallerEndpoint() {
-    #expect(InstallationIdentity.service == "com.automicvault.av5.irnbru-installer")
-    #expect(InstallationIdentity.command == "/opt/irnbru/bin/gh")
+    #expect(InstallationIdentity.service == "com.automicvault.av5.bru-installer")
+    #expect(InstallationIdentity.command == "/opt/bru/bin/gh")
 }

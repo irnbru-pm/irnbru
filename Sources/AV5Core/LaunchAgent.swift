@@ -5,7 +5,7 @@ public struct LaunchAgent: Sendable {
     public init(appURL: URL) { self.appURL = appURL }
 
     public var helperURL: URL {
-        appURL.appendingPathComponent("Contents/Library/LoginItems/Automic Vault 5 Helper.app/Contents/MacOS/AV5Helper")
+        appURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/AV5Helper")
     }
     private var supportURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/\(Identity.app)")

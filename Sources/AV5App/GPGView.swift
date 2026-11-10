@@ -28,7 +28,7 @@ import AV5Authorization
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
-        let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/Automic Vault 5 Helper.app/Contents/MacOS/av-gpg").path
+        let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av-gpg").path
         let command = NSTextField(wrappingLabelWithString: "Git signing program: \(path)"); command.isSelectable = true
         let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with AV5. Your current Git configuration is unchanged.")
         let selectorNote = NSTextField(wrappingLabelWithString: "An alternate-key rule selects that credential; it does not approve signing. A missing alternate key never falls back to the default.")

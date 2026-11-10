@@ -38,13 +38,13 @@ import ServiceManagement
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Automic Vault 5 Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit IrnBru Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         menu.addItem(appItem)
         NSApp.mainMenu = menu
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Automic Vault 5"
+        window.title = "IrnBru"
         window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         login.target = self
@@ -216,7 +216,7 @@ import ServiceManagement
         }
     }
     @objc private func enableInstaller() {
-        let service = SMAppService.daemon(plistName: "com.automicvault.av5.irnbru-installer.plist")
+        let service = SMAppService.daemon(plistName: "com.automicvault.av5.bru-installer.plist")
         packageRequestID = UUID()
         packageBusy = false
         refreshPackageButton.isEnabled = true
@@ -258,7 +258,7 @@ import ServiceManagement
     }
     }
     private func showInstallerApproval() {
-        packageStatus.stringValue = "Approve the AV5 installer in System Settings, then click Refresh."
+        packageStatus.stringValue = "Approve the IrnBru installer in System Settings, then click Refresh."
         SMAppService.openSystemSettingsLoginItems()
     }
     @objc private func refreshGH() { packageOperation(install: false) }

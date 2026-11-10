@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+install_app=false
+run=false
+for arg in "$@"; do
+    case "$arg" in
+        --install) install_app=true ;;
+        --run) run=true ;;
+        *) echo 'Usage: scripts/build.sh [--install [--run]]' >&2; exit 64 ;;
+    esac
+done
+if $run && ! $install_app; then echo '--run requires --install' >&2; exit 64; fi
+# Build away from any bundle backing a running service.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+bash scripts/build-app.sh --stage | tee "$log"
+app=$(tail -n 1 "$log")
+codesign --verify --strict --deep "$app"
+if ! $install_app; then exit 0; fi
+destination=/Applications/IrnBru.app
+if [[ -L "$destination" ]]; then echo "Refusing symlink: $destination" >&2; exit 1; fi
+if [[ -e "$destination" ]]; then
+    codesign --verify --strict -R 'identifier "com.automicvault.av5" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
+fi
+# Stop the user service so opening the installed app cannot reuse an older helper.
+target="gui/$(id -u)/com.automicvault.av5.engine"
+if launchctl print "$target" >/dev/null 2>&1; then launchctl bootout "$target"; fi
+pkill -u "$(id -u)" -x AV5Helper || [[ $? == 1 ]]
+pkill -u "$(id -u)" -x AV5 || [[ $? == 1 ]]
+for ((i=0; i<30; i++)); do
+    if ! pgrep -u "$(id -u)" -x AV5 >/dev/null && ! pgrep -u "$(id -u)" -x AV5Helper >/dev/null; then break; fi
+    sleep 1
+done
+if pgrep -u "$(id -u)" -x AV5 >/dev/null || pgrep -u "$(id -u)" -x AV5Helper >/dev/null; then
+    echo 'IrnBru has not quit; quit it and rerun.' >&2; exit 1
+fi
+service=com.automicvault.av5.bru-installer
+if launchctl print "system/$service" >/dev/null 2>&1; then
+    sudo launchctl bootout "system/$service"
+fi
+# Verify the copied bundle before replacing an existing installation.
+staging=$(mktemp -d /Applications/.IrnBru.XXXXXX)
+trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging"; else echo "Previous app preserved at $staging/previous.app" >&2; fi' EXIT
+ditto "$app" "$staging/IrnBru.app"
+codesign --verify --strict --deep "$staging/IrnBru.app"
+if [[ -e "$destination" ]]; then mv "$destination" "$staging/previous.app"; fi
+if ! mv "$staging/IrnBru.app" "$destination"; then
+    if [[ -d "$staging/previous.app" ]]; then mv "$staging/previous.app" "$destination"; fi
+    exit 1
+fi
+rm -rf "$staging/previous.app"
+mkdir -p build/bin
+ln -sfn "$destination/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" build/bin/av
+if $run; then open -n "$destination"; fi
+printf '%s\n' "$destination" 'Enable / Update Installer in IrnBru before installing packages into /opt/bru.'

@@ -80,12 +80,12 @@ import Security
         approvals.grantsChanged = { ghGrants = $0; refreshGrants() }
         gpg.approvals.grantsChanged = { gpgGrants = $0; refreshGrants() }
         awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
-        statusItem.button?.setAccessibilityLabel("Automic Vault 5")
+        statusItem.button?.setAccessibilityLabel("IrnBru")
         let menu = NSMenu()
-        let open = menu.addItem(withTitle: "Open Automic Vault 5", action: #selector(openApp), keyEquivalent: "")
+        let open = menu.addItem(withTitle: "Open IrnBru", action: #selector(openApp), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
-        let quit = menu.addItem(withTitle: "Quit Automic Vault 5", action: #selector(quitAll), keyEquivalent: "")
+        let quit = menu.addItem(withTitle: "Quit IrnBru", action: #selector(quitAll), keyEquivalent: "")
         quit.target = self
         statusItem.menu = menu
         signal(SIGTERM, SIG_IGN)

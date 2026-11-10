@@ -30,7 +30,7 @@ cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq
 The planner resolves candidates without installing packages or contacting the
 credential helper. The app now also installs a reviewed `jq` runtime from its
 sealed catalog: select jq in Tools, enable/update the installer if offered, then
-choose Install. The installed command is `/opt/irnbru/bin/jq`; jq updates and
+choose Install. The installed command is `/opt/bru/bin/jq`; jq updates and
 removal remain disabled. See [stage-two validation](docs/irnbru-stage-2-validation.md).
 
 

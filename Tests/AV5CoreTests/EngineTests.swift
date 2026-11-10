@@ -46,7 +46,7 @@ import Testing
 }
 
 @Test func launchAgentIsSeparateAndNotKeptAlive() throws {
-    let agent = LaunchAgent(appURL: URL(fileURLWithPath: "/Applications/Automic Vault 5.app"))
+    let agent = LaunchAgent(appURL: URL(fileURLWithPath: "/Applications/IrnBru.app"))
     let plist = try #require(PropertyListSerialization.propertyList(from: agent.plist, format: nil) as? [String: Any])
     #expect(plist["Label"] as? String == Identity.service)
     #expect(plist["KeepAlive"] == nil)

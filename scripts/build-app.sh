@@ -8,7 +8,7 @@ if ! $stage && { pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgr
     echo 'Quit the AV5 app and helper before replacing their signed bundle.' >&2
     exit 1
 fi
-if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1; }; then
+if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.bru-installer >/dev/null 2>&1; }; then
     echo 'Unregister the AV5 installer before replacing its signed bundle.' >&2
     exit 1
 fi
@@ -27,8 +27,8 @@ swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
 if $stage; then output=$(mktemp -d "$PWD/build/staged.XXXXXX"); fi
-app="$output/Automic Vault 5.app"
-helper="$app/Contents/Library/LoginItems/Automic Vault 5 Helper.app"
+app="$output/IrnBru.app"
+helper="$app/Contents/Library/LoginItems/IrnBru Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
@@ -52,8 +52,8 @@ cp build/catalog/aws-manifest.json build/catalog/AV5AWS "$app/Contents/Resources
 python3 - "$app" "$helper" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [
-    (sys.argv[1], 'com.automicvault.av5', 'AV5', 'Automic Vault 5', False),
-    (sys.argv[2], 'com.automicvault.av5.helper', 'AV5Helper', 'Automic Vault 5 Helper', True),
+    (sys.argv[1], 'com.automicvault.av5', 'AV5', 'IrnBru', False),
+    (sys.argv[2], 'com.automicvault.av5.helper', 'AV5Helper', 'IrnBru Helper', True),
 ]:
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
@@ -61,10 +61,10 @@ for root, identifier, executable, title, agent in [
             CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
             **({} if agent else {'CFBundleIconFile': 'AppIcon'})), f)
-with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.irnbru-installer.plist', 'wb') as f:
-    plistlib.dump(dict(Label='com.automicvault.av5.irnbru-installer',
+with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.bru-installer.plist', 'wb') as f:
+    plistlib.dump(dict(Label='com.automicvault.av5.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',
-        MachServices={'com.automicvault.av5.irnbru-installer': True}, ProcessType='Interactive'), f)
+        MachServices={'com.automicvault.av5.bru-installer': True}, ProcessType='Interactive'), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp "$profile" "$helper/Contents/embedded.provisionprofile"

@@ -4,9 +4,9 @@ Status: stages 1 and 2 complete locally, November 10, 2026. See
 [stage-one validation](irnbru-stage-1-validation.md) and
 [stage-two validation](irnbru-stage-2-validation.md).
 Stage 3 is in progress: shared gh/jq installation UI and management are implemented,
-and the prefix is changing to `/opt/irnbru` under
-[ADR 0025](adr/0025-irnbru-prefix-and-shared-installation.md). Live validation
-awaits the user-run reset; CLI package commands and remaining stage-three checks
+and packages now target `/opt/bru` under
+[ADR 0026](adr/0026-irnbru-app-and-bru-prefix.md), with `IrnBru.app` installed
+in `/Applications`. Live package validation at that prefix is pending; CLI package commands and remaining stage-three checks
 are not complete. jq still supports initial installation only.
 [ADR 0022](adr/0022-irnbru-package-manager.md) defines the direction. This is the
 active delivery sequence; the earlier AV5 stages remain an implementation record.

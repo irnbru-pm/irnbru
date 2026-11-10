@@ -8,8 +8,7 @@ Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI 
 ```sh
 ./scripts/prepare-gh.sh
 swift test
-./scripts/build-app.sh
-open 'build/Automic Vault 5.app'
+./scripts/build.sh --install --run
 ./scripts/test-ipc.sh
 ```
 
@@ -27,7 +26,7 @@ The build itself does not install gh or alter PATH.
 
 Open the app and choose Enable Installer. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
-GitHub CLI. The command is `/opt/irnbru/bin/gh`; invoke it explicitly. Its existing
+GitHub CLI. The command is `/opt/bru/bin/gh`; invoke it explicitly. Its existing
 credential gates and retained-generation updates remain available. jq supports
 initial installation only. Removal and cleanup remain disabled.
 See [irnbru integration](irnbru-integration-plan.md) for current delivery status.
@@ -77,19 +76,17 @@ It creates a fresh signed bundle under `build/staged.*/` without replacing the
 bundle backing the running service. It does not activate that new build. The
 ordinary build still refuses to overwrite a running or registered installation.
 
-## Fresh irnbru prefix
+## IrnBru installation
 
-The new installer uses `/opt/irnbru` and a separate LaunchDaemon service
-`com.automicvault.av5.irnbru-installer`; it cannot fall back to the old prefix.
-Do not copy old receipts or create a compatibility symlink.
+`./scripts/build.sh --install --run` builds and signs a fresh staged bundle,
+stops the previous user app/helper, installs `/Applications/IrnBru.app`, and
+opens that exact app. Omit `--run` to install without opening; omit both flags
+to build only. Replacing an enabled `/opt/bru` installer requires sudo to stop
+its daemon before replacing the signed bundle. Enable / Update Installer in
+the installed app afterward.
 
-Quit AV5 from its menu bar and stop commands using either managed prefix. From
-the checkout, preview the reset with `bash scripts/reset-irnbru-prefix.sh`, then
-run `sudo bash scripts/reset-irnbru-prefix.sh --apply` when ready. This deletes
-`/opt/irnbru` and `/opt/av/av5`, not `/opt/bru` or AV4. Keychain credentials and
-policies remain. Do not launch tools during the reset.
-
-Open the newly staged app, choose Enable / Update Installer on a tool page,
-approve any required macOS registration, then install jq and GitHub CLI again.
-AWS must also be reinstalled before its existing credentials can be used through
-the new managed path. No authentication namespaces or Secret values are migrated.
+Packages install into `/opt/bru` through the separate
+`com.automicvault.av5.bru-installer` service. Older daemons cannot satisfy this
+endpoint. Existing `/opt/irnbru` and `/opt/av/av5` installations are left alone;
+install jq, gh, and AWS afresh as needed. Credentials and policies retain their
+existing identities. No package files or receipts are migrated.

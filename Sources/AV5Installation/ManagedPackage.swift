@@ -6,5 +6,5 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
     public var name: String { self == .gh ? "GitHub CLI" : "jq" }
     public var source: String { self == .gh ? "Automic Vault Isotope" : "Homebrew core" }
     public var candidate: Catalog { self == .gh ? .current : JQCatalog.candidate }
-    public var command: String { "/opt/irnbru/bin/" + rawValue }
+    public var command: String { "/opt/bru/bin/" + rawValue }
 }

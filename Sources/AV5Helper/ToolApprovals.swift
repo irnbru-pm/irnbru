@@ -365,7 +365,7 @@ import AV5UI
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         super.init(contentRect: NSRect(x: screen.maxX - 400, y: screen.maxY - CGFloat(slot + 1) * 170, width: 380, height: 155), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "Automic Vault 5"; level = .floating; isReleasedWhenClosed = false
+        title = "IrnBru"; level = .floating; isReleasedWhenClosed = false
         hidesOnDeactivate = false
         let title = NSTextField(wrappingLabelWithString: summary.title)
         title.font = .boldSystemFont(ofSize: 14)
