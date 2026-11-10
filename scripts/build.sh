@@ -21,7 +21,7 @@ if ! $install_app; then exit 0; fi
 destination=/Applications/IrnBru.app
 if [[ -L "$destination" ]]; then echo "Refusing symlink: $destination" >&2; exit 1; fi
 if [[ -e "$destination" ]]; then
-    codesign --verify --strict -R 'identifier "com.automicvault.av5" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
+    codesign --verify --strict -R '=identifier "com.automicvault.av5" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
 fi
 # Stop the user service so opening the installed app cannot reuse an older helper.
 target="gui/$(id -u)/com.automicvault.av5.engine"

@@ -32,7 +32,7 @@ if path_file.exists():
     if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or path_file.read_bytes() != b'/opt/bru/bin\n':
         raise SystemExit('Refusing unrelated paths.d/bru')
 source = pathlib.Path('/Applications/IrnBru.app/Contents/MacOS/bru')
-requirement = 'identifier "com.automicvault.av5.bru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" and ! entitlement["com.apple.security.get-task-allow"] exists'
+requirement = '=identifier "com.automicvault.av5.bru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" and ! entitlement["com.apple.security.get-task-allow"] exists'
 with tempfile.TemporaryDirectory(prefix='.cli-', dir=prefix/'cli') as stage:
     stage = pathlib.Path(stage)
     prepared = stage/'generation'
