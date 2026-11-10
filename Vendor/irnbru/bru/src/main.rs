@@ -1,9 +1,11 @@
+#[cfg(not(feature = "integrated"))]
 use bru::{
     catalog,
     identity::{self, Caller},
     manager::{self, Manager, Result},
     services, vault,
 };
+#[cfg(not(feature = "integrated"))]
 use std::{io::IsTerminal, path::Path};
 
 fn main() {
@@ -20,6 +22,12 @@ fn main() {
     }
 }
 
+#[cfg(feature = "integrated")]
+fn run() -> bru::manager::Result<()> {
+    bru::integrated::run()
+}
+
+#[cfg(not(feature = "integrated"))]
 fn run() -> Result<()> {
     let caller = Caller::capture()?;
     let mut argv = std::env::args_os();
@@ -249,6 +257,7 @@ fn run() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "integrated"))]
 fn help(brew: bool) {
     let title = if brew {
         "brew compatibility via bru"

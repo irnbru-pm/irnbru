@@ -5,10 +5,17 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 use zb_core::Formula;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PackageSource {
+    Homebrew,
+    Isotope,
+}
+
 #[derive(Clone, Debug)]
 pub struct Package {
     pub formula: Formula,
     pub metadata: Value,
+    pub source: PackageSource,
 }
 
 const CONCURRENCY: usize = 8;
@@ -47,13 +54,22 @@ impl Catalog {
     /// Only a 404 permits discovery fallback; network and policy failures stay errors.
     pub async fn find(&self, name: &str) -> Result<Option<Package>, String> {
         policy::core_name(name)?;
-        self.json(
-            &format!("{}/{name}.json", self.base_url),
-            MAX_METADATA_BYTES,
-        )
-        .await?
-        .map(|metadata| parse(&serde_json::to_vec(&metadata).map_err(|e| e.to_string())?))
-        .transpose()
+        if cfg!(feature = "integrated") && name == "gh" {
+            return gh_isotope().map(Some);
+        }
+        let package = self
+            .json(
+                &format!("{}/{name}.json", self.base_url),
+                MAX_METADATA_BYTES,
+            )
+            .await?
+            .map(|metadata| parse(&serde_json::to_vec(&metadata).map_err(|e| e.to_string())?))
+            .transpose()?;
+        if cfg!(feature = "integrated") && package.as_ref().is_some_and(|p| p.formula.name == "gh")
+        {
+            return gh_isotope().map(Some);
+        }
+        Ok(package)
     }
 
     pub async fn search(&self, query: &str) -> Result<Vec<String>, String> {
@@ -167,13 +183,29 @@ impl Catalog {
             let package = packages
                 .remove(&name)
                 .ok_or("incomplete dependency graph")?;
-            policy::core_bottle(&package.formula)?;
+            if package.source == PackageSource::Homebrew {
+                policy::core_bottle(&package.formula)?;
+            }
             if seen.insert(package.formula.name.clone()) {
                 result.push(package);
             }
         }
         Ok(result)
     }
+}
+
+// This is a source-selection node, not a bottle or an installable artifact receipt.
+fn gh_isotope() -> Result<Package, String> {
+    let formula = serde_json::from_value(serde_json::json!({
+        "name": "gh", "versions": {"stable": "managed"}, "dependencies": [],
+        "bottle": {"stable": {"files": {}}}
+    }))
+    .map_err(|e| e.to_string())?;
+    Ok(Package {
+        formula,
+        metadata: Value::Null,
+        source: PackageSource::Isotope,
+    })
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Package, String> {
@@ -198,7 +230,11 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
     {
         policy::core_name(name)?;
     }
-    Ok(Package { formula, metadata })
+    Ok(Package {
+        formula,
+        metadata,
+        source: PackageSource::Homebrew,
+    })
 }
 
 pub fn component(value: &str) -> Result<(), String> {
@@ -468,5 +504,67 @@ mod tests {
             .to_string()
             .contains("503")
         );
+    }
+}
+
+#[cfg(all(test, feature = "integrated"))]
+mod isotope_tests {
+    use super::*;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+
+    #[tokio::test]
+    async fn gh_never_fetches_a_bottle_even_as_a_dependency() {
+        let server = MockServer::start().await;
+        let sha = "a".repeat(64);
+        Mock::given(path("/parent.json")).respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "name":"parent", "tap":"homebrew/core", "versions":{"stable":"1"}, "dependencies":["gh"],
+            "bottle":{"stable":{"files":{"all":{"cellar":":any_skip_relocation", "sha256":sha,
+                "url":format!("https://ghcr.io/v2/homebrew/core/parent/blobs/sha256:{sha}")}}}}
+        }))).expect(1).mount(&server).await;
+        Mock::given(path("/gh.json"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let catalog = Catalog {
+            client: reqwest::Client::new(),
+            base_url: server.uri(),
+        };
+        let packages = catalog.resolve(&["parent".into()]).await.unwrap();
+        assert_eq!(packages[0].formula.name, "gh");
+        assert_eq!(packages[0].source, PackageSource::Isotope);
+        assert!(packages[0].formula.bottle.stable.files.is_empty());
+        assert_eq!(packages[1].source, PackageSource::Homebrew);
+    }
+
+    #[test]
+    fn upstream_metadata_cannot_claim_isotope_authority() {
+        let package = parse(br#"{"name":"ordinary","tap":"homebrew/core","irnbru_source":"isotope","versions":{"stable":"1"},"dependencies":[],"bottle":{"stable":{"files":{}}}}"#).unwrap();
+        assert_eq!(package.source, PackageSource::Homebrew);
+    }
+}
+
+#[cfg(all(test, feature = "integrated"))]
+mod isotope_alias_tests {
+    use super::*;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+    #[tokio::test]
+    async fn canonical_gh_alias_cannot_reintroduce_the_bottle() {
+        let server = MockServer::start().await;
+        Mock::given(path("/alias.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "name":"gh", "tap":"homebrew/core", "versions":{"stable":"999"}, "dependencies":[],
+                "bottle":{"stable":{"files":{}}}
+            })))
+            .mount(&server)
+            .await;
+        let catalog = Catalog {
+            client: reqwest::Client::new(),
+            base_url: server.uri(),
+        };
+        let packages = catalog.resolve(&["alias".into()]).await.unwrap();
+        assert_eq!(packages.len(), 1);
+        assert_eq!(packages[0].source, PackageSource::Isotope);
+        assert_eq!(packages[0].formula.versions.stable, "managed");
     }
 }

@@ -23,6 +23,7 @@ python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --features integrated
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
@@ -34,7 +35,7 @@ mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
-cp "$bin/bru" "$app/Contents/MacOS/bru"
+cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.bru "$app/Contents/MacOS/bru"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
 cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"

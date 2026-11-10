@@ -1,5 +1,8 @@
 # Reuse irnbru preparation with AV5's root-owned publisher
 
+Update: [ADR 0028](0028-rust-bru-reconciliation-and-filesystem-layout.md)
+reconciles the Rust CLI and defines the target filesystem layout.
+
 Update: [ADR 0025](0025-irnbru-prefix-and-shared-installation.md) moves the
 managed prefix to `/opt/irnbru` with explicit user-run reset and a distinct
 installer service. Paths below record the original implementation.

@@ -16,3 +16,6 @@ pub mod vault;
 pub const PREFIX: &str = "/opt/bru";
 
 mod version;
+
+#[cfg(feature = "integrated")]
+pub mod integrated;

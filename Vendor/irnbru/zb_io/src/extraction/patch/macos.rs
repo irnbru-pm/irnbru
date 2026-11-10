@@ -44,6 +44,7 @@ const QUARANTINE_XATTRS: &[&str] = &["com.apple.quarantine", "com.apple.provenan
 #[derive(Debug, Clone)]
 pub(crate) struct Relocation {
     build_prefix: String,
+    system_paths: Vec<(String, &'static str)>,
     build_cellar: String,
     prefix_cellar: String,
     prefix: String,
@@ -83,7 +84,15 @@ impl Relocation {
             version: pkg_version.to_string(),
             replacement: format!("/{store_name}/{pkg_name}/{pkg_version}/"),
         });
+        let mut system_paths = Vec::new();
+        if cfg!(feature = "system-config") {
+            for base in ["@@HOMEBREW_PREFIX@@", build_prefix, prefix.as_str()] {
+                system_paths.push((format!("{base}/etc"), "/etc"));
+                system_paths.push((format!("{base}/var"), "/var"));
+            }
+        }
         Self {
+            system_paths,
             build_prefix: build_prefix.to_string(),
             build_cellar: format!("{build_prefix}/Cellar"),
             prefix_cellar: format!("{prefix}/Cellar"),
@@ -97,6 +106,14 @@ impl Relocation {
     /// The new value of a Mach-O load path, or `None` to keep it.
     fn load_path(&self, path: &str) -> Option<String> {
         let mut new = path.to_string();
+        for (old, destination) in &self.system_paths {
+            if let Some(rest) = new.strip_prefix(old)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                new = format!("{destination}{rest}");
+                break;
+            }
+        }
         if new.contains("@@HOMEBREW_CELLAR@@") || new.contains("@@HOMEBREW_PREFIX@@") {
             new = new
                 .replace("@@HOMEBREW_CELLAR@@", &self.cellar)
@@ -144,19 +161,23 @@ impl Relocation {
         (new != path).then_some(new)
     }
 
-    fn text_replacements(&self) -> [(&str, &str); 10] {
-        [
-            (self.build_cellar.as_str(), self.cellar.as_str()),
-            (self.prefix_cellar.as_str(), self.cellar.as_str()),
-            ("@@HOMEBREW_PREFIX@@/Cellar", self.cellar.as_str()),
-            ("@@HOMEBREW_PREFIX@@", self.prefix.as_str()),
-            ("@@HOMEBREW_CELLAR@@", self.cellar.as_str()),
-            ("@@HOMEBREW_REPOSITORY@@", self.prefix.as_str()),
-            ("@@HOMEBREW_LIBRARY@@", self.library.as_str()),
-            ("@@HOMEBREW_PERL@@", "/usr/bin/perl"),
-            ("@@HOMEBREW_JAVA@@", "/usr/bin/java"),
-            (self.build_prefix.as_str(), self.prefix.as_str()),
-        ]
+    fn text_replacements(&self) -> Vec<(&str, &str)> {
+        self.system_paths
+            .iter()
+            .map(|(from, to)| (from.as_str(), *to))
+            .chain([
+                (self.build_cellar.as_str(), self.cellar.as_str()),
+                (self.prefix_cellar.as_str(), self.cellar.as_str()),
+                ("@@HOMEBREW_PREFIX@@/Cellar", self.cellar.as_str()),
+                ("@@HOMEBREW_PREFIX@@", self.prefix.as_str()),
+                ("@@HOMEBREW_CELLAR@@", self.cellar.as_str()),
+                ("@@HOMEBREW_REPOSITORY@@", self.prefix.as_str()),
+                ("@@HOMEBREW_LIBRARY@@", self.library.as_str()),
+                ("@@HOMEBREW_PERL@@", "/usr/bin/perl"),
+                ("@@HOMEBREW_JAVA@@", "/usr/bin/java"),
+                (self.build_prefix.as_str(), self.prefix.as_str()),
+            ])
+            .collect()
     }
 }
 
@@ -234,6 +255,13 @@ fn relocate_binary(path: &Path, relocation: &Relocation) -> Result<BinaryOutcome
     let metadata = fs::metadata(path).map_err(Error::store("failed to read metadata"))?;
     let mut contents = fs::read(path).map_err(Error::store("failed to read file"))?;
     let mut written = Vec::new();
+    for (old, new) in &relocation.system_paths {
+        written.extend(replace_prefix_in_place(
+            &mut contents,
+            old.as_bytes(),
+            new.as_bytes(),
+        ));
+    }
 
     // Rewrite the longer store prefix first, preserving binary offsets with
     // slash padding just as for the enclosing prefix.
@@ -741,7 +769,16 @@ mod tests {
         patch_binary_strings(&test_file, "/opt/homebrew", "/opt/zerobrew").unwrap();
 
         let patched = String::from_utf8_lossy(&fs::read(&test_file).unwrap()).into_owned();
-        assert!(patched.contains("/opt/zerobrew/etc/gitconfig"));
+        if cfg!(feature = "system-config") {
+            assert!(
+                Regex::new("/+")
+                    .unwrap()
+                    .replace_all(&patched, "/")
+                    .contains("/etc/gitconfig")
+            );
+        } else {
+            assert!(patched.contains("/opt/zerobrew/etc/gitconfig"));
+        }
         assert!(!patched.contains("/opt/homebrew"));
         assert!(
             patched.contains("/usr/local/lib/node_modules"),
@@ -1282,5 +1319,47 @@ echo "Hello from $PREFIX"
         // Harmless on a file without the attribute, and on nothing at all.
         strip_quarantine(&file);
         strip_quarantine(&tmp.path().join("missing"));
+    }
+}
+
+#[cfg(all(test, feature = "system-config"))]
+mod system_config_tests {
+    use super::*;
+    #[test]
+    fn maps_system_paths_without_rewriting_neighboring_names() {
+        let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "test", "1", "/opt/homebrew");
+        assert_eq!(
+            relocation.load_path("@@HOMEBREW_PREFIX@@/etc/x"),
+            Some("/etc/x".into())
+        );
+        assert_eq!(
+            relocation.load_path("/opt/homebrew/var/lib/x"),
+            Some("/var/lib/x".into())
+        );
+        assert_eq!(
+            relocation.load_path("/opt/homebrew/variant/x"),
+            Some("/opt/bru/variant/x".into())
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("config");
+        fs::write(&file, "a=@@HOMEBREW_PREFIX@@/etc\nb=/opt/homebrew/var/lib/x\nc=/opt/homebrew/etcetera\nd=/opt/homebrew/bin/x\n").unwrap();
+        text::rewrite_text(&file, &relocation.text_replacements()).unwrap();
+        assert_eq!(
+            fs::read_to_string(file).unwrap(),
+            "a=/etc\nb=/var/lib/x\nc=/opt/bru/etcetera\nd=/opt/bru/bin/x\n"
+        );
+    }
+    #[test]
+    fn binary_system_paths_preserve_offsets() {
+        let mut bytes = b"/opt/homebrew/etc/config\0/opt/homebrew/variant/x\0".to_vec();
+        let length = bytes.len();
+        replace_prefix_in_place(&mut bytes, b"/opt/homebrew/etc", b"/etc");
+        assert_eq!(bytes.len(), length);
+        assert!(bytes.starts_with(b"/etc/"));
+        assert!(
+            bytes
+                .windows(b"/opt/homebrew/variant".len())
+                .any(|w| w == b"/opt/homebrew/variant")
+        );
     }
 }

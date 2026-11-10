@@ -108,6 +108,14 @@ Enable / Update Installer in IrnBru first. CLI installations require review in
 the app and the machine's configured authentication. The CLI runs without sudo.
 Open a new login shell to use `bru` without its full path. Existing PATH ordering
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
-Only jq and gh are supported here; other package operations remain in the app.
+The app embeds the actual Rust `bru` crate from the pinned vendor tree, built with
+`--features integrated`. It retains bru command normalization and broad core
+resolution (`bru plan FORMULA...`), with an explicit gh Isotope override even in
+dependency graphs. `bru list` reads the existing protected publisher's inventory.
+Initial publication still supports jq and gh; unsupported mutations never call
+the standalone manager. The original setuid binary and worker are not shipped.
+The target layout and remaining work are in ADR 0028. System etc/var relocation
+is enabled for the integrated preparation library, not retroactively applied to
+existing packages or the old pinned build-time jq preparation.
 Run `scripts/test-package-ipc.sh` with the current helper running to check the
 CLI's restricted service and rejection paths.

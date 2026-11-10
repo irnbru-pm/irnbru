@@ -37,6 +37,7 @@ arwen = "0.0.5"
 object = "0.40.0"
 
 [features]
+system-config = []
 android-support = ["reqwest/native-tls"]
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

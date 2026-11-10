@@ -1,5 +1,8 @@
 # Package CLI and opt-in PATH setup
 
+Update: [ADR 0028](0028-rust-bru-reconciliation-and-filesystem-layout.md)
+reconciles the Rust CLI and defines the target filesystem layout.
+
 The user requested `/opt/bru/bin/bru` and macOS `/etc/paths.d/bru` setup.
 Provide `bru status [jq|gh]` and `bru install <jq|gh>` in the current shared
 package-lifecycle increment. Do not install the standalone irnbru manager or

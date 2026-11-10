@@ -66,6 +66,19 @@ fn replace_all(haystack: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut found = false;
     while let Some(i) = finder.find(rest) {
+        // System config mappings match a complete path component, not etcetera/variant.
+        if matches!(to, b"/etc" | b"/var")
+            && rest.get(i + from.len()).is_some_and(|c| {
+                !matches!(
+                    c,
+                    b'/' | b':' | b'\0' | b'\n' | b'\r' | b'\t' | b' ' | b'"' | b'\'' | b';' | b')'
+                )
+            })
+        {
+            out.extend_from_slice(&rest[..i + from.len()]);
+            rest = &rest[i + from.len()..];
+            continue;
+        }
         found = true;
         out.extend_from_slice(&rest[..i]);
         out.extend_from_slice(to);

@@ -12,8 +12,10 @@ machine-wide execution control or protection for every Homebrew package.
 Follow the [incremental integration plan](docs/irnbru-integration-plan.md) and
 [ADR 0022](docs/adr/0022-irnbru-package-manager.md). Existing implementation and
 prior scope are recorded below; ADR 0022 supersedes their limited-catalog goal.
-The product rename does not yet change signing identities, Keychain groups,
-installation paths, or stored state.
+The app is `IrnBru.app` and packages currently install under `/opt/bru`. Signing
+identities, Keychain groups and policy storage remain unchanged.
+[ADR 0028](docs/adr/0028-rust-bru-reconciliation-and-filesystem-layout.md) defines
+the target store layout and system `/etc` and `/var` relocation.
 
 Requires Apple Silicon and macOS 27 or later. Automic Vault 4.x remains supported
 for users of earlier macOS versions. Complete the single-Mac product before
@@ -158,4 +160,6 @@ Install the signed command-line client and configure new login shells:
 ```
 
 Requires `/Applications/IrnBru.app` and its enabled installer. Package installation
-is reviewed in the app. The initial CLI supports jq and gh only.
+is reviewed in the app. The CLI is the integrated Rust bru crate: `bru plan FORMULA...`
+resolves ordinary core packages, with gh selected as an Isotope. Publication still
+supports jq and gh while the general protected backend is being integrated.
