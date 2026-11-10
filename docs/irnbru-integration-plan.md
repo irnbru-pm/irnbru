@@ -1,7 +1,8 @@
 # irnbru integration plan
 
 Status: reconciliation underway. Rust full-bottle preparation and internal
-generation sealing are implemented and tested in temporary prefixes; isolated
+generation sealing, including streaming per-bottle resource limits, are implemented
+and tested in temporary prefixes; isolated
 worker authentication and live activation are next (ADR 0029). [ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md)
 is the current layout and integration contract. Preserve the Rust bru package
 manager, use Homebrew core as the broad source, and override gh with our Isotope.

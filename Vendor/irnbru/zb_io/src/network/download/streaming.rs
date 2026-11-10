@@ -21,6 +21,7 @@ pub struct StreamingDownloader {
     mirror: Option<String>,
     cancelled: fn() -> bool,
     downloads: Arc<Semaphore>,
+    limits: Option<crate::extraction::bounded::BottleLimits>,
 }
 impl Default for StreamingDownloader {
     fn default() -> Self {
@@ -28,12 +29,18 @@ impl Default for StreamingDownloader {
             client: http_client(),
             tokens: Arc::new(RwLock::new(HashMap::new())),
             mirror: None,
+            limits: None,
             cancelled: || false,
             downloads: Arc::new(Semaphore::new(50)),
         }
     }
 }
 impl StreamingDownloader {
+    /// Fail closed on oversized or unsupported integrated bottles during extraction.
+    pub fn with_bottle_limits(mut self) -> Self {
+        self.limits = Some(Default::default());
+        self
+    }
     pub fn set_cancellation(&mut self, cancelled: fn() -> bool) {
         self.cancelled = cancelled;
     }
@@ -132,6 +139,14 @@ impl StreamingDownloader {
             result = fetch_download_response_internal(&self.client, &self.tokens, url) => result?,
         };
         let total_bytes = response.content_length();
+        if self
+            .limits
+            .is_some_and(|limits| total_bytes.is_some_and(|size| size > limits.compressed))
+        {
+            return Err(DownloadError::permanent(Error::StoreCorruption {
+                message: "bottle exceeds download size limit".into(),
+            }));
+        }
         progress(InstallProgress::DownloadStarted {
             name: name.into(),
             total_bytes,
@@ -144,12 +159,16 @@ impl StreamingDownloader {
             })?;
         // Bounded backpressure: never buffer a complete bottle in memory or on disk.
         let (sender, receiver) = mpsc::channel(4);
+        let limits = self.limits;
+        let cancelled = self.cancelled;
         let extraction = tokio::task::spawn_blocking(move || {
             let mut reader = ChannelReader {
                 receiver,
                 current: bytes::Bytes::new(),
             };
-            if extract_archive_from_reader(&mut reader, temp.path())? != Extracted::Done {
+            if let Some(limits) = limits {
+                crate::extraction::bounded::extract(&mut reader, temp.path(), limits, cancelled)?;
+            } else if extract_archive_from_reader(&mut reader, temp.path())? != Extracted::Done {
                 return Err(Error::StoreCorruption {
                     message: "bottle is not a streamable tar archive".into(),
                 });
@@ -179,6 +198,15 @@ impl StreamingDownloader {
                 }
             };
             downloaded += chunk.len() as u64;
+            if self
+                .limits
+                .is_some_and(|limits| downloaded > limits.compressed)
+            {
+                failure = Some(DownloadError::permanent(Error::StoreCorruption {
+                    message: "bottle exceeds download size limit".into(),
+                }));
+                break;
+            }
             hash.update(&chunk);
             let sent = tokio::select! {
                 biased;
@@ -477,6 +505,70 @@ mod tests {
             .await;
         assert!(matches!(result, Err(Error::ChecksumMismatch { .. })));
         assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn bounded_extraction_failure_is_permanent_and_cleans_staging() {
+        let server = MockServer::start().await;
+        let body = bottle();
+        let checksum = sha(&body);
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let parent = tempfile::tempdir().unwrap();
+        let mut downloader = StreamingDownloader::default().with_bottle_limits();
+        downloader.limits.as_mut().unwrap().file = 1;
+        let result = downloader
+            .extract(
+                &server.uri(),
+                &checksum,
+                "fixture",
+                progress(),
+                parent.path(),
+            )
+            .await;
+        assert!(result.unwrap_err().to_string().contains("size limit"));
+        assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn enforces_download_budget_with_and_without_content_length() {
+        for content_length in [true, false] {
+            let parent = tempfile::tempdir().unwrap();
+            let body = bottle();
+            let checksum = sha(&body);
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut connection, _) = listener.accept().unwrap();
+                read_request(&mut connection);
+                write!(connection, "HTTP/1.1 200 OK\r\nConnection: close\r\n").unwrap();
+                if content_length {
+                    write!(connection, "Content-Length: {}\r\n", body.len()).unwrap();
+                }
+                connection.write_all(b"\r\n").unwrap();
+                // The client may close as soon as it sees the advertised length.
+                let _ = connection.write_all(&body);
+            });
+            let mut downloader = StreamingDownloader::default().with_bottle_limits();
+            downloader.limits.as_mut().unwrap().compressed = 1024;
+            let result = tokio::time::timeout(
+                Duration::from_secs(5),
+                downloader.extract(&url, &checksum, "fixture", progress(), parent.path()),
+            )
+            .await
+            .unwrap();
+            server.join().unwrap();
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("download size limit")
+            );
+            assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+        }
     }
 
     #[tokio::test]

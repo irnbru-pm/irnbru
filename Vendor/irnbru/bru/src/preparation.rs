@@ -118,7 +118,9 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         serialized.insert(identity.name.clone(), bytes);
         identities.insert(identity.name.clone(), identity);
     }
-    let downloader = zb_io::network::download::StreamingDownloader::default();
+    let mut downloader =
+        zb_io::network::download::StreamingDownloader::default().with_bottle_limits();
+    downloader.set_cancellation(crate::cancel::requested);
     for package in packages {
         let name = &package.formula.name;
         let identity = &identities[name];

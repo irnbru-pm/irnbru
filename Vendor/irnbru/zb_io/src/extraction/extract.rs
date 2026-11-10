@@ -122,7 +122,7 @@ pub fn extract_archive_from_reader<R: Read>(
     Ok(Extracted::Done)
 }
 
-fn extract_tar_archive<R: Read>(reader: R, dest_dir: &Path) -> Result<(), Error> {
+pub(super) fn extract_tar_archive<R: Read>(reader: R, dest_dir: &Path) -> Result<(), Error> {
     let mut archive = Archive::new(reader);
 
     archive.set_preserve_permissions(true);
