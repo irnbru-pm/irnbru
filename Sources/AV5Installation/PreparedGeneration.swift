@@ -1,0 +1,107 @@
+import Foundation
+
+// Structural validation is not provenance or permission to publish this generation.
+public struct PreparedGeneration: Codable, Sendable {
+    public struct Dependency: Codable, Sendable { let name: String; let generation: String }
+    public struct Identity: Codable, Sendable {
+        let recipe: String
+        let name: String
+        let version: String
+        let bottle_url: String
+        let bottle_digest: String
+        let bottle_tag: String
+        let metadata_digest: String
+        let dependencies: [Dependency]
+    }
+    public struct Entry: Codable, Sendable {
+        let path: String
+        let kind: String
+        let digest: String?
+        let size: Int?
+        let executable: Bool?
+        let target: String?
+    }
+    let format: Int
+    let identity: String
+    let entries: [Entry]
+    var generation: String { TreeManifest.hash(Data(identity.utf8)) }
+
+    public static func decode(_ data: Data) throws -> Self {
+        guard data.count <= 8 * 1024 * 1024 else { throw invalid() }
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
+              !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
+        let identity = try value.descriptor()
+        guard identity.recipe == "full-bottle-v1", component(identity.name), component(identity.version),
+              component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
+              identity.dependencies.count <= 2048 else { throw invalid() }
+        let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + identity.bottle_digest
+        guard identity.bottle_url.hasPrefix(prefix), identity.bottle_url.hasSuffix(suffix) else { throw invalid() }
+        let repository = String(identity.bottle_url.dropFirst(prefix.count).dropLast(suffix.count))
+        guard !repository.isEmpty, repository.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ component(String($0)) }) else { throw invalid() }
+        var dependencies = Set<String>()
+        for dependency in identity.dependencies {
+            guard component(dependency.name), dependency.name != identity.name, Catalog.validDigest(dependency.generation),
+                  dependencies.insert(dependency.name.lowercased()).inserted else { throw invalid() }
+        }
+        var paths: [String: Entry] = [:], normalized = Set<String>(), total = 0
+        for entry in value.entries {
+            guard safePath(entry.path), paths[entry.path] == nil,
+                  normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw invalid() }
+            switch entry.kind {
+            case "file":
+                guard let size = entry.size, size >= 0, size <= 256 * 1024 * 1024,
+                      let digest = entry.digest, Catalog.validDigest(digest), entry.executable != nil, entry.target == nil else { throw invalid() }
+                total += size
+                guard total <= 2 * 1024 * 1024 * 1024 else { throw invalid() }
+            case "directory":
+                guard entry.size == nil, entry.digest == nil, entry.executable == nil, entry.target == nil else { throw invalid() }
+            case "symlink":
+                guard let target = entry.target, !target.isEmpty, target.utf8.count <= 1024,
+                      target.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }), entry.size == nil, entry.digest == nil, entry.executable == nil else { throw invalid() }
+            default: throw invalid()
+            }
+            paths[entry.path] = entry
+        }
+        for entry in value.entries {
+            let parent = (entry.path as NSString).deletingLastPathComponent
+            guard parent.isEmpty || paths[parent]?.kind == "directory" else { throw invalid() }
+            if entry.kind == "symlink" { _ = try value.resolve(entry.path, paths: paths, name: identity.name) }
+        }
+        return value
+    }
+    func descriptor() throws -> Identity { try JSONDecoder().decode(Identity.self, from: Data(identity.utf8)) }
+    private func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
+        var pending = path.components(separatedBy: "/"), resolved: [String] = [], links = 0
+        let prefix = "/opt/bru/pkg/\(name)/\(generation)/"
+        while !pending.isEmpty {
+            let part = pending.removeFirst()
+            if part == "." || part.isEmpty { continue }
+            if part == ".." {
+                guard !resolved.isEmpty else { throw Self.invalid() }
+                resolved.removeLast(); continue
+            }
+            resolved.append(part)
+            guard let entry = paths[resolved.joined(separator: "/")] else { throw Self.invalid() }
+            if let target = entry.target {
+                links += 1
+                guard links <= 40 else { throw Self.invalid() }
+                resolved.removeLast()
+                if target.hasPrefix("/") {
+                    guard target.hasPrefix(prefix) else { throw Self.invalid() }
+                    resolved = []; pending = String(target.dropFirst(prefix.count)).components(separatedBy: "/") + pending
+                } else { pending = target.components(separatedBy: "/") + pending }
+            } else if !pending.isEmpty && entry.kind != "directory" { throw Self.invalid() }
+        }
+        return resolved.joined(separator: "/")
+    }
+    private static func component(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 255 && !value.hasPrefix(".") && !value.contains("..") &&
+        value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "._+-@".utf8.contains($0) }
+    }
+    private static func safePath(_ path: String) -> Bool {
+        !path.isEmpty && path.utf8.count <= 1024 && path != ".irnbru-receipt.json" &&
+        path.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }) && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }
+    }
+    private static func invalid() -> InstallError { .message("Unsafe or unsupported prepared generation.") }
+}

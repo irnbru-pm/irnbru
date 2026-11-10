@@ -67,7 +67,7 @@ fn replace_all(haystack: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
     let mut found = false;
     while let Some(i) = finder.find(rest) {
         // System config mappings match a complete path component, not etcetera/variant.
-        if matches!(to, b"/etc" | b"/var")
+        if (matches!(to, b"/etc" | b"/var") || to.starts_with(b"/opt/bru/pkg/"))
             && rest.get(i + from.len()).is_some_and(|c| {
                 !matches!(
                     c,

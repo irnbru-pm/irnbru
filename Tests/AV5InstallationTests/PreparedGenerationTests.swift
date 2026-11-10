@@ -1,0 +1,100 @@
+import Foundation
+import Darwin
+import Testing
+@testable import AV5Installation
+
+private let preparedBytes = Data("complete file".utf8)
+private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) throws -> Data {
+    let digest = String(repeating: "a", count: 64)
+    let identity = try JSONSerialization.data(withJSONObject: [
+        "recipe": "full-bottle-v1", "name": "fixture", "version": "1.2_3", "bottle_tag": "arm64_tahoe",
+        "bottle_digest": digest, "bottle_url": "https://ghcr.io/v2/homebrew/core/fixture/blobs/sha256:" + digest,
+        "metadata_digest": digest, "dependencies": []
+    ], options: [.sortedKeys])
+    var entries: [[String: Any]] = [
+        ["path": "bin", "kind": "directory"],
+        ["path": "bin/tool", "kind": "file", "digest": TreeManifest.hash(preparedBytes), "size": preparedBytes.count, "executable": true],
+        ["path": "bin/alias", "kind": "symlink", "target": "tool"],
+        ["path": "share", "kind": "directory"],
+        ["path": "share/manual", "kind": "file", "digest": TreeManifest.hash(preparedBytes), "size": preparedBytes.count, "executable": false]
+    ]
+    change(&entries)
+    return try JSONSerialization.data(withJSONObject: ["format": 1, "identity": String(decoding: identity, as: UTF8.self), "entries": entries])
+}
+
+@Test func preparedManifestBindsIdentityAndFullTree() throws {
+    let value = try PreparedGeneration.decode(preparedData())
+    #expect(try value.descriptor().version == "1.2_3")
+    #expect(value.generation == TreeManifest.hash(Data(value.identity.utf8)))
+    #expect(value.entries.count == 5)
+}
+@Test(arguments: ["../../outside", "/etc/passwd", "alias", "missing", "../bin/alias/../tool"])
+func preparedManifestRejectsEscapesCyclesAndDanglingLinks(_ target: String) throws {
+    let data = try preparedData { $0[2]["target"] = target }
+    #expect(throws: (any Error).self) { try PreparedGeneration.decode(data) }
+}
+@Test func preparedManifestRejectsAliasesAndFilesBelowLinks() throws {
+    for path in ["../bad", "/absolute", "bin/TOOL", "bin/alias/child", ".irnbru-receipt.json"] {
+        let data = try preparedData { entries in var file = entries[1]; file["path"] = path; entries.append(file) }
+        #expect(throws: (any Error).self) { try PreparedGeneration.decode(data) }
+    }
+}
+private func generationFixture(_ action: (URL, InstallationStore, URL, Data) throws -> Void) throws {
+    let pointer = try #require(realpath(FileManager.default.temporaryDirectory.path, nil)); defer { free(pointer) }
+    let root = URL(fileURLWithPath: String(cString: pointer)).appendingPathComponent("generation-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = root.appendingPathComponent("source")
+    for folder in ["bin", "share"] { try FileManager.default.createDirectory(at: source.appendingPathComponent(folder), withIntermediateDirectories: true) }
+    for path in ["bin/tool", "share/manual"] { try preparedBytes.write(to: source.appendingPathComponent(path)) }
+    try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("bin/alias").path, withDestinationPath: "tool")
+    let store = try InstallationStore(base: root.appendingPathComponent("store"), owner: getuid(), catalog: .current, verify: { _ in })
+    try action(root, store, source, preparedData())
+}
+@Test func sealsCompleteGenerationWithoutActivatingCommands() throws {
+    try generationFixture { root, store, source, data in
+        let result = try store.sealPreparedGeneration(source: source, manifest: data)
+        #expect(try Data(contentsOf: result.appendingPathComponent("share/manual")) == preparedBytes)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: result.appendingPathComponent("bin/alias").path) == "tool")
+        #expect((try FileManager.default.attributesOfItem(atPath: result.appendingPathComponent("bin/tool").path)[.posixPermissions] as? NSNumber)?.intValue == 0o555)
+        #expect((try FileManager.default.attributesOfItem(atPath: result.appendingPathComponent("share/manual").path)[.posixPermissions] as? NSNumber)?.intValue == 0o444)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/tool").path))
+        #expect(try store.sealPreparedGeneration(source: source, manifest: data) == result)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: result.appendingPathComponent("bin/tool").path)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
+    }
+}
+@Test func generationSubstitutionDoesNotPublishAndRetryWorks() throws {
+    try generationFixture { root, store, source, data in
+        try Data("wrong".utf8).write(to: source.appendingPathComponent("bin/tool"))
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
+        let generation = try PreparedGeneration.decode(data).generation
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/fixture/\(generation)").path))
+        try preparedBytes.write(to: source.appendingPathComponent("bin/tool"))
+        _ = try store.sealPreparedGeneration(source: source, manifest: data)
+    }
+}
+@Test func generationRefusesSourceSymlinkSubstitution() throws {
+    try generationFixture { _, store, source, data in
+        let file = source.appendingPathComponent("bin/tool")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createSymbolicLink(atPath: file.path, withDestinationPath: "../share/manual")
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
+    }
+}
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_PREPARED_TEST_ROOT"] != nil))
+func sealsRustPreparedBottleArtifacts() throws {
+    let input = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_PREPARED_TEST_ROOT"]))
+    try generationFixture { _, store, _, _ in
+        let paths = try #require(FileManager.default.enumerator(at: input.appendingPathComponent("pkg"), includingPropertiesForKeys: nil)?.allObjects as? [URL])
+        let manifests = paths.filter { $0.pathExtension == "json" && Catalog.validDigest($0.deletingPathExtension().lastPathComponent) }
+        #expect(!manifests.isEmpty)
+        for path in manifests {
+            let data = try Data(contentsOf: path)
+            let decoded = try PreparedGeneration.decode(data)
+            #expect(decoded.generation == path.deletingPathExtension().lastPathComponent)
+            let result = try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data)
+            #expect(try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data) == result)
+        }
+    }
+}

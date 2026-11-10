@@ -119,3 +119,14 @@ is enabled for the integrated preparation library, not retroactively applied to
 existing packages or the old pinned build-time jq preparation.
 Run `scripts/test-package-ipc.sh` with the current helper running to check the
 CLI's restricted service and rejection paths.
+
+## Full-bottle preparation boundary
+
+Run `./scripts/test-full-bottle-preparation.sh` without sudo to prepare the full
+zstd dependency closure and feed its Rust manifests into Swift validation and
+sealing tests in temporary prefixes. It does not install those packages.
+
+The developer `bru-prepare` executable is intentionally not embedded in the app
+or exposed by `bru install` yet. Its unprivileged output is not authorization to
+publish. [ADR 0029](adr/0029-full-bottle-preparation-and-generation-sealing.md)
+records the format, limits, and remaining isolation/activation work.

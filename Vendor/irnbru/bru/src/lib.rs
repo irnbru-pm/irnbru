@@ -19,3 +19,5 @@ mod version;
 
 #[cfg(feature = "integrated")]
 pub mod integrated;
+#[cfg(feature = "integrated")]
+pub mod preparation;

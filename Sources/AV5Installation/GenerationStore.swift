@@ -1,0 +1,94 @@
+import Foundation
+import Darwin
+
+extension InstallationStore {
+    // Internal preparation/publication primitive, deliberately absent from IPC.
+    // Enabling it requires independently authenticated preparation and Approval.
+    func sealPreparedGeneration(source: URL, manifest data: Data) throws -> URL {
+        let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+        return try locked {
+            let packages = try directory("pkg", at: root); defer { close(packages) }
+            let rack = try directory(identity.name, at: packages); defer { close(rack) }
+            let generation = manifest.generation
+            let result = base.appendingPathComponent("pkg/\(identity.name)/\(generation)", isDirectory: true)
+            var info = stat()
+            if fstatat(rack, generation, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+                let existing = openat(rack, generation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard existing >= 0 else { throw Self.failure() }; defer { close(existing) }
+                try verifyPreparedGeneration(existing, data: data, manifest: manifest)
+                return result
+            }
+            guard errno == ENOENT else { throw Self.failure() }
+            let stage = ".generation-" + UUID().uuidString
+            guard mkdirat(rack, stage, 0o700) == 0 else { throw Self.failure() }
+            let output = openat(rack, stage, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard output >= 0 else { throw Self.failure() }
+            var published = false
+            defer { if !published { _ = fchmod(output, 0o700) }; close(output) }
+            let input = open(source.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard input >= 0 else { throw Self.failure() }; defer { close(input) }
+            for entry in manifest.entries.sorted(by: { $0.path < $1.path }) {
+                let parts = entry.path.components(separatedBy: "/"), name = parts.last!
+                let from = try treeParent(parts, root: input, create: false, protected: false)
+                defer { close(from) }
+                let to = try treeParent(parts, root: output, create: false, protected: true)
+                defer { close(to) }
+                switch entry.kind {
+                case "directory":
+                    let sourceDirectory = openat(from, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    guard sourceDirectory >= 0 else { throw Self.failure() }; close(sourceDirectory)
+                    let directory = try directory(name, at: to); close(directory)
+                case "file":
+                    let bytes = try treeRead(name, parent: from, size: entry.size!, mode: nil)
+                    guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Prepared file changed: \(entry.path)") }
+                    try treeWrite(name, parent: to, bytes: bytes, mode: entry.executable! ? 0o555 : 0o444)
+                case "symlink":
+                    guard try generationLink(name, parent: from, protected: false) == entry.target else { throw InstallError.message("Prepared symlink changed.") }
+                    guard symlinkat(entry.target!, to, name) == 0 else { throw Self.failure() }
+                default: throw InstallError.message("Unsupported generation entry.")
+                }
+            }
+            try treeWrite(".irnbru-receipt.json", parent: output, bytes: data, mode: 0o444)
+            for entry in manifest.entries where entry.kind == "directory" {
+                let parts = entry.path.components(separatedBy: "/") + ["unused"]
+                let directory = try treeParent(parts, root: output, create: false, protected: true)
+                defer { close(directory) }
+                guard fsync(directory) == 0 else { throw Self.failure() }
+            }
+            guard fchmod(output, 0o755) == 0, fsync(output) == 0,
+                  renameat(rack, stage, rack, generation) == 0 else { throw Self.failure() }
+            published = true
+            guard fsync(rack) == 0 else { throw Self.failure() }
+            return result
+        }
+    }
+    private func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
+        try validateDirectory(root)
+        guard try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444) == data else { throw InstallError.message("Generation identity has different prepared contents.") }
+        for entry in manifest.entries {
+            let parts = entry.path.components(separatedBy: "/"), name = parts.last!
+            let parent = try treeParent(parts, root: root, create: false, protected: true)
+            defer { close(parent) }
+            switch entry.kind {
+            case "file":
+                let bytes = try treeRead(name, parent: parent, size: entry.size!, mode: entry.executable! ? 0o555 : 0o444)
+                guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Installed generation changed.") }
+            case "directory":
+                let directory = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard directory >= 0 else { throw Self.failure() }; defer { close(directory) }
+                try validateDirectory(directory)
+            case "symlink":
+                guard try generationLink(name, parent: parent, protected: true) == entry.target else { throw InstallError.message("Installed generation link changed.") }
+            default: throw InstallError.message("Invalid installed generation.")
+            }
+        }
+    }
+    private func generationLink(_ name: String, parent: Int32, protected: Bool) throws -> String {
+        var info = stat(), bytes = [UInt8](repeating: 0, count: 1025)
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT == S_IFLNK,
+              !protected || info.st_uid == owner else { throw InstallError.message("Unsafe generation symlink.") }
+        let count = readlinkat(parent, name, &bytes, bytes.count)
+        guard count > 0, count < bytes.count, let target = String(bytes: bytes.prefix(count), encoding: .utf8) else { throw Self.failure() }
+        return target
+    }
+}

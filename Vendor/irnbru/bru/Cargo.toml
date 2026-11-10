@@ -32,3 +32,8 @@ cc = "1"
 
 [features]
 integrated = ["zb_io/system-config"]
+
+[[bin]]
+name = "bru-prepare"
+path = "src/bin/bru-prepare.rs"
+required-features = ["integrated"]

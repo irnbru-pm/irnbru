@@ -45,6 +45,7 @@ const QUARANTINE_XATTRS: &[&str] = &["com.apple.quarantine", "com.apple.provenan
 pub(crate) struct Relocation {
     build_prefix: String,
     system_paths: Vec<(String, &'static str)>,
+    pinned_paths: Vec<(String, String)>,
     build_cellar: String,
     prefix_cellar: String,
     prefix: String,
@@ -93,6 +94,7 @@ impl Relocation {
         }
         Self {
             system_paths,
+            pinned_paths: Vec::new(),
             build_prefix: build_prefix.to_string(),
             build_cellar: format!("{build_prefix}/Cellar"),
             prefix_cellar: format!("{prefix}/Cellar"),
@@ -106,6 +108,13 @@ impl Relocation {
     /// The new value of a Mach-O load path, or `None` to keep it.
     fn load_path(&self, path: &str) -> Option<String> {
         let mut new = path.to_string();
+        for (old, destination) in &self.pinned_paths {
+            if let Some(rest) = new.strip_prefix(old)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                return Some(format!("{destination}{rest}"));
+            }
+        }
         for (old, destination) in &self.system_paths {
             if let Some(rest) = new.strip_prefix(old)
                 && (rest.is_empty() || rest.starts_with('/'))
@@ -162,9 +171,14 @@ impl Relocation {
     }
 
     fn text_replacements(&self) -> Vec<(&str, &str)> {
-        self.system_paths
+        self.pinned_paths
             .iter()
-            .map(|(from, to)| (from.as_str(), *to))
+            .map(|(from, to)| (from.as_str(), to.as_str()))
+            .chain(
+                self.system_paths
+                    .iter()
+                    .map(|(from, to)| (from.as_str(), *to)),
+            )
             .chain([
                 (self.build_cellar.as_str(), self.cellar.as_str()),
                 (self.prefix_cellar.as_str(), self.cellar.as_str()),
@@ -255,6 +269,15 @@ fn relocate_binary(path: &Path, relocation: &Relocation) -> Result<BinaryOutcome
     let metadata = fs::metadata(path).map_err(Error::store("failed to read metadata"))?;
     let mut contents = fs::read(path).map_err(Error::store("failed to read file"))?;
     let mut written = Vec::new();
+    for (old, new) in &relocation.pinned_paths {
+        if new.len() <= old.len() {
+            written.extend(replace_prefix_in_place(
+                &mut contents,
+                old.as_bytes(),
+                new.as_bytes(),
+            ));
+        }
+    }
     for (old, new) in &relocation.system_paths {
         written.extend(replace_prefix_in_place(
             &mut contents,
@@ -507,7 +530,28 @@ pub fn relocate_keg(
     build_prefix: &str,
 ) -> Result<(), Error> {
     let relocation = Relocation::new(cellar_dir, pkg_name, pkg_version, build_prefix);
+    relocate_with(keg_path, &relocation)
+}
 
+/// Preparation-only generation pinning. Callers must validate the complete closure.
+pub fn relocate_keg_pinned(
+    keg_path: &Path,
+    pkg_name: &str,
+    generation: &str,
+    build_prefix: &str,
+    mappings: Vec<(String, String)>,
+) -> Result<(), Error> {
+    let mut relocation = Relocation::new(
+        Path::new("/opt/bru/pkg"),
+        pkg_name,
+        generation,
+        build_prefix,
+    );
+    relocation.pinned_paths = mappings;
+    relocate_with(keg_path, &relocation)
+}
+
+fn relocate_with(keg_path: &Path, relocation: &Relocation) -> Result<(), Error> {
     // One walk: strip quarantine from everything, and sort regular files by
     // the first bytes so each is read once below.
     let mut binaries = Vec::new();
@@ -1360,6 +1404,40 @@ mod system_config_tests {
             bytes
                 .windows(b"/opt/homebrew/variant".len())
                 .any(|w| w == b"/opt/homebrew/variant")
+        );
+    }
+}
+
+#[cfg(test)]
+mod pinned_generation_tests {
+    use super::*;
+    #[test]
+    fn pins_dependency_load_paths_and_text_before_prefix_relocation() {
+        let mut relocation = Relocation::new(
+            Path::new("/opt/bru/pkg"),
+            "app",
+            "generation",
+            "/opt/homebrew",
+        );
+        relocation.pinned_paths = vec![(
+            "@@HOMEBREW_PREFIX@@/opt/libx".into(),
+            "/opt/bru/pkg/libx/exact-generation".into(),
+        )];
+        assert_eq!(
+            relocation.load_path("@@HOMEBREW_PREFIX@@/opt/libx/lib/x.dylib"),
+            Some("/opt/bru/pkg/libx/exact-generation/lib/x.dylib".into())
+        );
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("file");
+        fs::write(
+            &path,
+            "@@HOMEBREW_PREFIX@@/opt/libx/lib/x.dylib @@HOMEBREW_PREFIX@@/opt/libxyz/lib/y.dylib",
+        )
+        .unwrap();
+        text::rewrite_text(&path, &relocation.text_replacements()).unwrap();
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            "/opt/bru/pkg/libx/exact-generation/lib/x.dylib /opt/bru/opt/libxyz/lib/y.dylib"
         );
     }
 }
