@@ -1,7 +1,13 @@
 import Foundation
 import Darwin
 import Testing
+import CProcessInfo
 @testable import AV5Installation
+
+@Test func workerFootprintCanBeInspectedAndFailsClosedForMissingProcess() {
+    #expect(av_package_worker_footprint(getpid()) > 0)
+    #expect(av_package_worker_footprint(-1) == -1)
+}
 
 private func bottle(_ name: String = "example", dependency: (String, String)? = nil,
                     content: Data = Data("hello".utf8)) throws -> Data {

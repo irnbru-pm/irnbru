@@ -38,7 +38,7 @@ system identity with `/var/empty` as its home and no supplementary groups passed
 to the worker. The worker accepts at most 32 resolved packages and 4 GiB of
 prepared file data per job, with the streaming per-bottle bounds from ADR 0029.
 The supervisor bounds wall time (10 minutes), output (1 MiB), CPU time (300
-seconds), data segment (1 GiB), individual file size (256 MiB), file descriptors
+seconds), sampled physical footprint (1 GiB), individual file size (256 MiB), file descriptors
 (256) and processes for the preparation UID (32). Approval expires after five
 minutes; it cannot be transferred to a fresh connection or reused.
 
@@ -73,3 +73,9 @@ the exact profile: allowed job writes and ad-hoc signing, denied external sentin
 reads/writes, and denied arbitrary execution. On macOS 27, dyld requires read
 access to the root directory itself to initialize libignition. This is an exact
 `literal "/"` allowance, not recursive filesystem read access.
+
+macOS rejects finite `RLIMIT_DATA`/`RLIMIT_AS` values on this host. The daemon
+therefore samples worker footprint every 100 ms and terminates the job on excess
+or inspection failure. This is a monitored budget, not a strict kernel memory
+ceiling; transient allocation can exceed it between samples. Archive and file
+limits independently constrain the supported preparation pipeline.

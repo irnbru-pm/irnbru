@@ -98,7 +98,13 @@ public final class BottleWorker {
         }
         var exitInfo = siginfo_t()
         guard waitid(P_PID, id_t(process), &exitInfo, WEXITED | WNOHANG | WNOWAIT) == 0 else { throw InstallationStore.failure() }
-        if exitInfo.si_pid == 0 { return false }
+        if exitInfo.si_pid == 0 {
+            let footprint = av_package_worker_footprint(process)
+            guard footprint >= 0, footprint <= 1024 * 1024 * 1024 else {
+                stop(); throw InstallError.message("Preparation memory exceeded its budget or cannot be inspected.")
+            }
+            return false
+        }
         // Keep the exited child unreaped until group cleanup, so its PID cannot
         // be recycled into an unrelated process group between observation and kill.
         _ = kill(-process, SIGKILL)
