@@ -51,6 +51,7 @@ import AV5Authorization
         deny.target = self; deny.action = #selector(reject)
         more.target = self; more.action = #selector(moreAction)
         more.setAccessibilityLabel("Additional approval actions")
+        touchID.isEnabled = false
         touchID.isHidden = tool != "gh"
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
@@ -67,6 +68,13 @@ import AV5Authorization
         selectRequest()
     }
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
+    func invalidate() {
+        fetch = nil; state = nil
+        touchID.isEnabled = false
+        allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
+        editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
+        policyTable.dismiss()
+    }
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
@@ -108,6 +116,7 @@ import AV5Authorization
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
         policyTable.update(snapshot)
+        touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
         if let failure = snapshot.error { error.stringValue = failure }
         selectRequest()

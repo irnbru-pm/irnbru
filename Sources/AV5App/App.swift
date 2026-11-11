@@ -188,6 +188,7 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
+        githubView.invalidate(); awsView.invalidate()
         updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
         requestID = UUID()
