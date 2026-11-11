@@ -54,7 +54,7 @@ import AV5UI
         guard authenticationRevision == machineRevision?(), try credentialRevision("AWS_CREDENTIAL") == revision else { throw AuthorizationFailure("AWS credential or authentication settings changed.") }
         try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: "AWS_CREDENTIAL")
     }
-    private let policyStore = VaultStore(service: "com.automicvault.av5.gate-policy")
+    private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
     private let grants = TemporaryAccessGrantController()

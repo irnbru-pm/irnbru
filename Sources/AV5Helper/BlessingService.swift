@@ -21,7 +21,7 @@ private final class ScriptPeer: @unchecked Sendable {
 
 @MainActor final class BlessingService {
     static let shared = BlessingService()
-    private let store = VaultStore(service: "com.automicvault.av5.blessings")
+    private let store = VaultStore(service: "dev.mxcl.irnbru.blessings")
     private var authentication: ToolApprovals?
     private var listener: xpc_connection_t?
     private var stopped = true
@@ -33,11 +33,11 @@ private final class ScriptPeer: @unchecked Sendable {
         let cancellation: RequestCancellation
     }
     private var executions: [ProcessExecution: Execution] = [:]
-    private let runnerRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.cli\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    private let runnerRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.cli\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
 
     func start(authentication: ToolApprovals) throws {
         self.authentication = authentication; stopped = false
-        let listener = xpc_connection_create_mach_service("com.automicvault.av5.scripts", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
+        let listener = xpc_connection_create_mach_service("dev.mxcl.irnbru.scripts", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
         guard xpc_connection_set_peer_code_signing_requirement(listener, runnerRequirement) == 0 else { throw AuthorizationFailure("Cannot verify script clients.") }
         self.listener = listener
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }

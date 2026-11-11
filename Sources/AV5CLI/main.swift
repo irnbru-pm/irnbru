@@ -20,9 +20,9 @@ func main() throws -> Int32 {
     let declaration = operation == "unbless" ? nil : try ScriptDeclaration(contents: readBlessedScript(path: path))
     guard requestedInterpreter == nil || requestedInterpreter == declaration?.interpreter else { throw AuthorizationFailure("Interpreter does not match the Script Declaration.") }
     guard getuid() != 0, geteuid() == getuid(), args.count < 1024, args.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script execution context.") }
-    let connection = xpc_connection_create_mach_service("com.automicvault.av5.scripts", nil, 0)
+    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.scripts", nil, 0)
     defer { xpc_connection_cancel(connection) }
-    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify the helper.") }
     xpc_connection_set_event_handler(connection) { _ in }; xpc_connection_activate(connection)
     func request(_ input: ScriptWireRequest) throws -> Data {

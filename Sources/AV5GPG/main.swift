@@ -18,9 +18,9 @@ func run() throws -> Int32 {
         payload.append(chunk)
         guard payload.count <= 16 * 1024 * 1024 else { throw AuthorizationFailure("Signing payload exceeds 16 MiB.") }
     }
-    let connection = xpc_connection_create_mach_service("com.automicvault.av5.gpg", nil, 0)
+    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.gpg", nil, 0)
     defer { xpc_connection_cancel(connection) }
-    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
     xpc_connection_set_event_handler(connection) { _ in }
     xpc_connection_activate(connection)

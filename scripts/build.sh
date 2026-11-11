@@ -21,10 +21,24 @@ if ! $install_app; then exit 0; fi
 destination=/Applications/IrnBru.app
 if [[ -L "$destination" ]]; then echo "Refusing symlink: $destination" >&2; exit 1; fi
 if [[ -e "$destination" ]]; then
-    codesign --verify --strict -R '=identifier "com.automicvault.av5" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
+    # Accept the predecessor only as an installation to replace, never as an IPC peer.
+    codesign --verify --strict -R '=(identifier "dev.mxcl.irnbru" or identifier "com.automicvault.av5") and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
+fi
+# The predecessor daemon must not publish into the same prefix concurrently.
+legacy_service=com.automicvault.av5.bru-installer
+if launchctl print "system/$legacy_service" >/dev/null 2>&1; then
+    echo 'Stopping the predecessor installer requires administrator authentication.'
+    sudo launchctl bootout "system/$legacy_service"
 fi
 # Stop the user service so opening the installed app cannot reuse an older helper.
-target="gui/$(id -u)/com.automicvault.av5.engine"
+legacy_target="gui/$(id -u)/com.automicvault.av5.engine"
+if launchctl print "$legacy_target" >/dev/null 2>&1; then launchctl bootout "$legacy_target"; fi
+legacy_login="$HOME/Library/LaunchAgents/com.automicvault.av5.engine.plist"
+if [[ -e "$legacy_login" ]]; then
+    # Preserve the old configuration without letting login restart both helpers.
+    mv "$legacy_login" "${legacy_login}.disabled.$(date +%s)"
+fi
+target="gui/$(id -u)/dev.mxcl.irnbru.engine"
 if launchctl print "$target" >/dev/null 2>&1; then launchctl bootout "$target"; fi
 pkill -u "$(id -u)" -x AV5Helper || [[ $? == 1 ]]
 pkill -u "$(id -u)" -x AV5 || [[ $? == 1 ]]
@@ -36,7 +50,7 @@ if pgrep -u "$(id -u)" -x AV5 >/dev/null || pgrep -u "$(id -u)" -x AV5Helper >/d
     echo 'IrnBru has not quit; quit it and rerun.' >&2; exit 1
 fi
 keep_installer=false
-service=com.automicvault.av5.bru-installer
+service=dev.mxcl.irnbru.bru-installer
 if launchctl print "system/$service" >/dev/null 2>&1; then
     if python3 scripts/installer-unchanged.py "$destination" "$app"; then
         keep_installer=true

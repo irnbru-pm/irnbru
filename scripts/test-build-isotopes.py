@@ -36,7 +36,7 @@ class ReleaseTests(unittest.TestCase):
                 upstream_commit=c["upstream_sha"], release=c["release_tag"], revision=1,
                 artifact=c["ARTIFACT"], identifier=c["IDENTIFIER"], team=c["TEAM"],
                 architecture="arm64", minimum_macos="27.0",
-                approval_service="com.automicvault.av5.approval", source_commit="b" * 40,
+                approval_service="dev.mxcl.irnbru.approval", source_commit="b" * 40,
                 sha256=c["digest"](binary), size=binary.stat().st_size)
             manifest = root / c["MANIFEST"]
             manifest.write_text(json.dumps(metadata))

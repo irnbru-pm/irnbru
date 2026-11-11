@@ -8,7 +8,7 @@ mkdir -p "$app/Contents/MacOS"
 xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/GPGSigning.swift Tests/Integration/GPGFixture.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
-with open(sys.argv[1],'wb') as f: plistlib.dump(dict(CFBundleIdentifier='com.automicvault.av5.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
+with open(sys.argv[1],'wb') as f: plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
 PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements build/helper-entitlements.plist "$app"

@@ -4,7 +4,7 @@ import Security
 import CryptoKit
 
 public let sshCredentialSecretName = "AV_SSH_CREDENTIAL"
-public let sshAgentConfigurationService = "com.automicvault.av5.ssh-agent"
+public let sshAgentConfigurationService = "dev.mxcl.irnbru.ssh-agent"
 
 /// The legacy identity is reserved for the original credential and its policy.
 public struct SSHAgentCredential: Codable, Equatable, Identifiable, Sendable {

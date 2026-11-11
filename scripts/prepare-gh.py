@@ -18,9 +18,9 @@ def command(*args):
 def read_pin(path):
     pin = json.loads(path.read_text())
     expected = dict(schema=1, package="gh", repository="irnbru-pm/gh-cli",
-                    artifact="gh-darwin-arm64", identifier="com.automicvault.av5.gh",
+                    artifact="gh-darwin-arm64", identifier="dev.mxcl.irnbru.gh",
                     team="ZU76A67LGU", architecture="arm64", minimum_macos="27.0",
-                    approval_service="com.automicvault.av5.approval")
+                    approval_service="dev.mxcl.irnbru.approval")
     if any(pin.get(k) != v for k, v in expected.items()):
         raise ValueError("Unexpected gh release identity or compatibility.")
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-irnbru\.[1-9][0-9]*", pin.get("release", "")):
@@ -48,7 +48,7 @@ def verify(path, pin):
         raise ValueError("gh does not match the checked-in size and SHA-256.")
     rule = ('anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" '
             'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
-            'and identifier "com.automicvault.av5.gh"')
+            'and identifier "dev.mxcl.irnbru.gh"')
     command("/usr/bin/codesign", "--verify", "--strict", "--all-architectures", "-R", "=" + rule, str(path))
     info = command("/usr/bin/codesign", "-d", "--verbose=4", str(path)).stderr
     flags = re.search(r"flags=0x([0-9a-fA-F]+)", info)

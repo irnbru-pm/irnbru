@@ -183,7 +183,7 @@ extension InstallationStore {
     }
     private static func verifyAWSLauncherSignature(_ url: URL) throws {
         var requirement: SecRequirement?, code: SecStaticCode?, info: CFDictionary?
-        let text = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.aws-launcher\""
+        let text = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.aws-launcher\""
         guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
               SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code, let requirement,
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess,

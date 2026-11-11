@@ -42,12 +42,12 @@ public enum ManagedTarget: String, Sendable {
     case github, aws, awsLauncher, sshClient, gpg, scriptRunner
     var requirement: String {
         switch self {
-        case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.cli\""
-        case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gpg\""
+        case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.cli\""
+        case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gpg\""
         case .sshClient: "anchor apple or anchor apple generic"
         case .github: ghRequirement
         case .aws: "anchor apple generic and certificate leaf[subject.OU] = \"94KV3E626L\""
-        case .awsLauncher: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.aws-launcher\""
+        case .awsLauncher: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.aws-launcher\""
         }
     }
 }
@@ -117,7 +117,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 }
 
-private let ghRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gh\""
+private let ghRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gh\""
 private func requirement(_ text: String) throws -> SecRequirement {
     var result: SecRequirement?
     guard SecRequirementCreateWithString(text as CFString, [], &result) == errSecSuccess, let result else {
@@ -136,7 +136,7 @@ private func verifiedLauncher(_ execution: ProcessExecution) throws -> VerifiedL
     guard runtime.allowsSecretGateAccess,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
           let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
-    guard !["com.automicvault.av5.aws-launcher", "com.automicvault.av5.cli"].contains(identifier) else { return nil }
+    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli"].contains(identifier) else { return nil }
     let designated = value as! SecRequirement
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }

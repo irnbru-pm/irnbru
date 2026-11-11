@@ -4,7 +4,7 @@ import Foundation
 @main enum GitHubProbe {
     static func main() { run() }
     nonisolated static func run() {
-        let connection = xpc_connection_create_mach_service("com.automicvault.av5.approval", nil, 0)
+        let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.approval", nil, 0)
         xpc_connection_set_event_handler(connection) { _ in }
         xpc_connection_activate(connection)
         let message = xpc_dictionary_create_empty()

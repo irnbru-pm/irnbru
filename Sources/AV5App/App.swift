@@ -220,7 +220,7 @@ import ServiceManagement
         }
     }
     @objc private func enableInstaller() {
-        let service = SMAppService.daemon(plistName: "com.automicvault.av5.bru-installer.plist")
+        let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
         packageRequestID = UUID()
         packageBusy = false
         refreshPackageButton.isEnabled = true

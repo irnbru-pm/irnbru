@@ -14,7 +14,7 @@ xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library So
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f:
-    plistlib.dump(dict(CFBundleIdentifier='com.automicvault.av5.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
+    plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
 PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
@@ -25,7 +25,7 @@ if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} =
 fi
 "$app/Contents/MacOS/Probe" write "$account"
 "$app/Contents/MacOS/Probe" read "$account"
-for role in com.automicvault.av5 com.automicvault.av5.installer com.automicvault.av5.gh com.automicvault.av5.aws-launcher com.automicvault.av5.ssh-key com.automicvault.av5.gpg com.automicvault.av5.gpg-key; do
+for role in dev.mxcl.irnbru dev.mxcl.irnbru.installer dev.mxcl.irnbru.gh dev.mxcl.irnbru.aws-launcher dev.mxcl.irnbru.ssh-key dev.mxcl.irnbru.gpg dev.mxcl.irnbru.gpg-key; do
     cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
     codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
     "$scratch/UnentitledProbe" reject "$account"

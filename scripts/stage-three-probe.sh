@@ -7,5 +7,5 @@ trap 'rm -rf "$scratch"' EXIT
 swift build --product StageThreeProbe > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log"; exit 1; }
 bin=$(swift build --show-bin-path)
 cp "$bin/StageThreeProbe" "$scratch/Probe"
-codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --identifier com.automicvault.av5 "$scratch/Probe"
+codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --identifier dev.mxcl.irnbru "$scratch/Probe"
 "$scratch/Probe" "${1:-snapshot}"

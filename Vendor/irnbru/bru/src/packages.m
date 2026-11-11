@@ -13,8 +13,8 @@
 // A transport adapter only. The helper owns review, catalog validation and publication.
 char *bru_package_request(const char *operation, const char *name) {
     @autoreleasepool {
-        NSXPCConnection *connection = [[NSXPCConnection alloc] initWithMachServiceName:@"com.automicvault.av5.packages" options:0];
-        [connection setCodeSigningRequirement:@"anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"];
+        NSXPCConnection *connection = [[NSXPCConnection alloc] initWithMachServiceName:@"dev.mxcl.irnbru.packages" options:0];
+        [connection setCodeSigningRequirement:@"anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"];
         connection.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:@protocol(PackageService)];
         [connection resume];
         __block NSString *failure;

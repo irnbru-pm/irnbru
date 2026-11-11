@@ -1,9 +1,9 @@
 import Foundation
 
 public enum Identity {
-    public static let app = "com.automicvault.av5"
-    public static let helper = "com.automicvault.av5.helper"
-    public static let service = "com.automicvault.av5.engine"
+    public static let app = "dev.mxcl.irnbru"
+    public static let helper = "dev.mxcl.irnbru.helper"
+    public static let service = "dev.mxcl.irnbru.engine"
     public static let team = "ZU76A67LGU"
 
     public static func requirement(for identifier: String) -> String {

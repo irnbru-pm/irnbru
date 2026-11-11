@@ -19,7 +19,7 @@ private final class GPGPeer: @unchecked Sendable {
 @MainActor final class GPGService {
     let approvals = ToolApprovals(tool: .gpg)
     private let authentication: ToolApprovals
-    private let store = VaultStore(service: "com.automicvault.av5.gpg-configuration")
+    private let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration")
     private let credentials = VaultStore()
     private var configuration = GPGConfiguration()
     private var listener: xpc_connection_t?
@@ -100,8 +100,8 @@ private final class GPGPeer: @unchecked Sendable {
         guard !stopped, generation == configuration.generation, revision == authentication.currentRevision else { throw AuthorizationFailure("GPG settings or authentication changed.") }
     }
     func start() throws {
-        let listener = xpc_connection_create_mach_service("com.automicvault.av5.gpg", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
-        let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gpg\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+        let listener = xpc_connection_create_mach_service("dev.mxcl.irnbru.gpg", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
+        let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gpg\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
         guard xpc_connection_set_peer_code_signing_requirement(listener, requirement) == 0 else { throw AuthorizationFailure("Cannot set GPG peer requirement.") }
         self.listener = listener
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }

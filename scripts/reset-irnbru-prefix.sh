@@ -22,7 +22,7 @@ for path in /opt /opt/bru; do
         echo "Refusing non-root-owned directory: $path" >&2; exit 1
     fi
 done
-for service in com.automicvault.av5.bru-installer; do
+for service in com.automicvault.av5.bru-installer dev.mxcl.irnbru.bru-installer; do
     if launchctl print "system/$service" >/dev/null 2>&1; then
         launchctl bootout "system/$service"
     fi

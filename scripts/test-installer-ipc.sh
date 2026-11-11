@@ -10,17 +10,17 @@ compile() {
 }
 compile
 "$probe" reject
-codesign --force --sign "$identity" --options runtime --identifier com.automicvault.av5 "$probe"
+codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru "$probe"
 "$probe" reject
 cat > "$entitlements" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>
 PLIST
-codesign --force --sign "$identity" --options runtime --identifier com.automicvault.av5.helper --entitlements "$entitlements" "$probe"
+codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru.helper --entitlements "$entitlements" "$probe"
 "$probe" reject
 # Our private signing key allows this temporary probe to impersonate the helper.
 compile
-codesign --force --sign "$identity" --options runtime --identifier com.automicvault.av5.helper "$probe"
+codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru.helper "$probe"
 "$probe" status
 "$probe" invalid-install
 "$probe" remove

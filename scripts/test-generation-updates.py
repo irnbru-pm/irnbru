@@ -10,6 +10,6 @@ with tempfile.TemporaryDirectory(prefix="av5-generation-fixtures-") as directory
     for name in ["old", "new"]:
         path = str(Path(directory) / name)
         subprocess.run(["xcrun", "clang", '-DVERSION="' + name + '"', str(repo / "Tests/ExecutionBarrier/generation.c"), "-o", path], check=True)
-        subprocess.run(["codesign", "--force", "--sign", identity, "--options", "runtime", "--identifier", "com.automicvault.av5.gh", path], check=True)
+        subprocess.run(["codesign", "--force", "--sign", identity, "--options", "runtime", "--identifier", "dev.mxcl.irnbru.gh", path], check=True)
     subprocess.run(["swift", "test", "--filter", "signedRunningGenerationSurvivesRacingActivation"], cwd=repo,
                    env=dict(os.environ, AV5_UPDATE_FIXTURES=directory), check=True, timeout=180)

@@ -37,7 +37,7 @@ import Foundation
                 print("GitHub fixture \(mode): passed"); return
             } catch { print(error.localizedDescription); exit(1) }
         }
-        let store = VaultStore(service: "com.automicvault.av5.signing-validation")
+        let store = VaultStore(service: "dev.mxcl.irnbru.signing-validation")
         let sentinel = Data("Synthetic AV5 signing validation value".utf8)
         do {
             switch mode {

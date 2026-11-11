@@ -3,8 +3,8 @@ import Foundation
 @main enum GPGFixture {
     static let marker = UUID(uuidString: "DA7DF487-90A8-47B0-ABFD-885A58B0A45B")!
     static func main() throws {
-        let store = VaultStore(service: "com.automicvault.av5.gpg-configuration"), secrets = VaultStore()
-        let policies = VaultStore(service: "com.automicvault.av5.gate-policy")
+        let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration"), secrets = VaultStore()
+        let policies = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
         let key = "AV_GPG_PRIVATE_KEY"
         let action = CommandLine.arguments[1]
         if action == "seed" {

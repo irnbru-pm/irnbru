@@ -1,5 +1,9 @@
 # Development
 
+Product identities now use `dev.mxcl.irnbru`; see [ADR 0040](adr/0040-irnbru-product-identities.md).
+The renamed helper needs its own Developer ID provisioning profile and starts
+with a separate Keychain namespace. Existing AV4/AV5 data is preserved, not imported.
+
 Requires Apple Silicon, macOS 27+, Xcode with the macOS 27 SDK, and the AV Developer
 ID signing identity. The app is AppKit-only; the authorization module uses the same GraphQL parser
 as av4.
@@ -38,25 +42,25 @@ inputs change, it requests administrator authentication before replacing it.
 
 ## Lifecycle and isolation
 
-- Main app: `com.automicvault.av5`; helper: `com.automicvault.av5.helper`.
-- Management service and launch-agent label: `com.automicvault.av5.engine`.
-- Transient bootstrap plist: `~/Library/Application Support/com.automicvault.av5/LaunchAgent.plist`.
-- Login plist: `~/Library/LaunchAgents/com.automicvault.av5.engine.plist`.
+- Main app: `dev.mxcl.irnbru`; helper: `dev.mxcl.irnbru.helper`.
+- Management service and launch-agent label: `dev.mxcl.irnbru.engine`.
+- Transient bootstrap plist: `~/Library/Application Support/dev.mxcl.irnbru/LaunchAgent.plist`.
+- Login plist: `~/Library/LaunchAgents/dev.mxcl.irnbru.engine.plist`.
 - Startup preference: helper's own UserDefaults domain. Credentials and policies remain in the helper’s existing private Keychain namespaces.
 - Main window close and main-app Command-Q leave the helper running.
 - The helper menu opens the main app or quits both. No KeepAlive restart loop.
 - Reconnect / Recover Helper restarts only AV5's job. A disconnect disables controls.
 
 Quit AV5 before rebuilding a signed bundle in place. If needed, unload only its
-job with `launchctl bootout gui/$(id -u)/com.automicvault.av5.engine`, then rebuild
+job with `launchctl bootout gui/$(id -u)/dev.mxcl.irnbru.engine`, then rebuild
 and reopen. Do not unload av4's services. To remove the scaffold's automatic login
 startup, turn off the checkbox before quitting; the launchd job remains usable in
 that login session and can be booted out separately.
 
 ## Measurement
 
-The app logs snapshot round-trip duration under subsystem `com.automicvault.av5`.
-The helper logs readiness under `com.automicvault.av5.helper`. Logs contain no
+The app logs snapshot round-trip duration under subsystem `dev.mxcl.irnbru`.
+The helper logs readiness under `dev.mxcl.irnbru.helper`. Logs contain no
 credentials or authorization history. Capture cold launch wall time, post-connect
 RSS/CPU, and management round-trip latency on the same machine before comparing
 later stages. Approval presentation and authorization latency cannot be measured
@@ -68,7 +72,7 @@ as its menu item, allowing lifecycle testing without driving a windowless menu.
 
 ## Helper provisioning and safe staged builds
 
-The build requires `Automic_Vault_5_Helper_Developer_ID.provisionprofile` under
+The build requires `IrnBru_Helper_Developer_ID.provisionprofile` under
 `~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `AV5_HELPER_PROFILE`.
 Only the nested helper receives the profile and private AV5 Keychain entitlement.
 `./scripts/test-keychain.sh` checks custody with synthetic data and removes its
@@ -97,7 +101,7 @@ This changes only development deployment; package authorization is unchanged.
 Run `python3 scripts/test-installer-unchanged.py` for the restart-decision checks.
 
 Packages install into `/opt/bru` through the separate
-`com.automicvault.av5.bru-installer` service. Older daemons cannot satisfy this
+`dev.mxcl.irnbru.bru-installer` service. Older daemons cannot satisfy this
 endpoint. Existing `/opt/irnbru` and `/opt/av/av5` installations are left alone;
 install jq, gh, and AWS afresh as needed. Credentials and policies retain their
 existing identities. No package files or receipts are migrated.

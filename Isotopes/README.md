@@ -27,7 +27,7 @@ and the source submodule together, then prepare, test and rebuild the app. The
 catalog keeps the upstream version for major/minor update policy; the reviewed
 digest distinguishes Isotope revisions and same-version integration updates.
 
-The `com.automicvault.av5.approval` endpoint serves managed gh credential
+The `dev.mxcl.irnbru.approval` endpoint serves managed gh credential
 requests. The management endpoint `.av5.engine` is separate. Only the menu helper
 has private Keychain access; credential values are not part of management
 snapshots.

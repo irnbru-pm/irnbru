@@ -10,7 +10,7 @@ enum HomebrewUpdates {
             .deletingLastPathComponent().appendingPathComponent("MacOS/bru")
         return try await Task.detached(priority: .userInitiated) {
             var code: SecStaticCode?, requirement: SecRequirement?
-            let identity = "anchor apple generic and identifier \"com.automicvault.av5.bru\" and certificate leaf[subject.OU] = \"ZU76A67LGU\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+            let identity = "anchor apple generic and identifier \"dev.mxcl.irnbru.bru\" and certificate leaf[subject.OU] = \"ZU76A67LGU\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
             guard SecStaticCodeCreateWithPath(client as CFURL, [], &code) == errSecSuccess,
                   SecRequirementCreateWithString(identity as CFString, [], &requirement) == errSecSuccess,
                   let code, let requirement,

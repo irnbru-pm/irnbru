@@ -1,8 +1,8 @@
 import Foundation
 
 public enum PackageIdentity {
-    public static let service = "com.automicvault.av5.packages"
-    public static let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.bru\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    public static let service = "dev.mxcl.irnbru.packages"
+    public static let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
 }
 
 // The CLI cannot use the app's policy, credential, or approval-management methods.

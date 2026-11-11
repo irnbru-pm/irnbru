@@ -4,9 +4,9 @@ import Security
 // Only the menu helper receives this access-group entitlement. The app, installer,
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
-    public static let accessGroup = "ZU76A67LGU.com.automicvault.av5.helper"
+    public static let accessGroup = "ZU76A67LGU.dev.mxcl.irnbru.helper"
     private let service: String
-    public init(service: String = "com.automicvault.av5.credentials") { self.service = service }
+    public init(service: String = "dev.mxcl.irnbru.credentials") { self.service = service }
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

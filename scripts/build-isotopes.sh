@@ -41,7 +41,7 @@ import tempfile
 FORK = "irnbru-pm/gh-cli"
 UPSTREAM = "cli/cli"  # GitHub's fork parent may be AV; never infer this.
 BRANCH = "irnbru"
-IDENTIFIER = "com.automicvault.av5.gh"
+IDENTIFIER = "dev.mxcl.irnbru.gh"
 TEAM = "ZU76A67LGU"
 IDENTITY = "Developer ID Application: Max Howell (ZU76A67LGU)"
 ARTIFACT = "gh-darwin-arm64"
@@ -126,7 +126,7 @@ def verify_pair(directory, expected_source=None):
                 "revision": args.revision, "artifact": ARTIFACT,
                 "identifier": IDENTIFIER, "team": TEAM,
                 "architecture": "arm64", "minimum_macos": "27.0",
-                "approval_service": "com.automicvault.av5.approval"}
+                "approval_service": "dev.mxcl.irnbru.approval"}
     if any(metadata.get(k) != v for k, v in expected.items()):
         raise RuntimeError("Release manifest identity or provenance mismatch.")
     if not re.fullmatch("[0-9a-f]{40}", metadata.get("source_commit", "")):
@@ -305,7 +305,7 @@ try:
                 release=release_tag, revision=args.revision, artifact=ARTIFACT,
                 sha256=digest(binary), size=binary.stat().st_size, identifier=IDENTIFIER, team=TEAM,
                 architecture="arm64", minimum_macos="27.0",
-                approval_service="com.automicvault.av5.approval",
+                approval_service="dev.mxcl.irnbru.approval",
                 go=run("go", "version", cwd=tree).stdout.strip(),
                 xcode=run("xcodebuild", "-version").stdout.strip(),
                 build={"trimpath": True, "cgo_enabled": "1",

@@ -17,7 +17,7 @@ enum GPGKeyTool {
     }
     private static func invoke(_ url: URL, operation: String, credential: GPGCredential, payload: Data, name: String, email: String) throws -> Data {
         var code: SecStaticCode?, requirement: SecRequirement?
-        let identity = "anchor apple generic and identifier \"com.automicvault.av5.gpg-key\" and certificate leaf[subject.OU] = \"ZU76A67LGU\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        let identity = "anchor apple generic and identifier \"dev.mxcl.irnbru.gpg-key\" and certificate leaf[subject.OU] = \"ZU76A67LGU\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
               SecRequirementCreateWithString(identity as CFString, [], &requirement) == errSecSuccess,
               let code, let requirement,

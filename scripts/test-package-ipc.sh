@@ -6,9 +6,9 @@ probe=$(mktemp -d)
 trap 'rm -rf "$probe"' EXIT
 xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Core/IPC.swift Sources/AV5Core/PackageIPC.swift Tests/Integration/PackageProbe.swift -o "$probe/probe"
 "$probe/probe" reject
-codesign --force --sign "$identity" --options runtime --identifier com.automicvault.av5.untrusted-probe "$probe/probe"
+codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru.untrusted-probe "$probe/probe"
 "$probe/probe" reject
-codesign --force --sign "$identity" --options runtime --identifier com.automicvault.av5.bru "$probe/probe"
+codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru.bru "$probe/probe"
 "$probe/probe" status
 "$probe/probe" stale
 "$probe/probe" management

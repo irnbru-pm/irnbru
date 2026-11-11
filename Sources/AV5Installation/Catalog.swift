@@ -23,7 +23,7 @@ public struct Catalog: Codable, Equatable, Sendable {
     public static func verifySignature(at url: URL) throws {
         var code: SecStaticCode?
         var requirement: SecRequirement?
-        let rule = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.gh\""
+        let rule = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gh\""
         guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
               SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
               let code, let requirement,

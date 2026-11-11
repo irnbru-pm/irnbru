@@ -7,7 +7,7 @@ mkdir -p build/catalog
 candidate=$(mktemp -d build/aws-launcher.XXXXXX)
 trap 'rm -rf "$candidate"' EXIT
 cp "$bin/AV5AWS" "$candidate/AV5AWS"
-codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --timestamp --identifier com.automicvault.av5.aws-launcher "$candidate/AV5AWS"
+codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --timestamp --identifier dev.mxcl.irnbru.aws-launcher "$candidate/AV5AWS"
 new_identity=$(bash scripts/signed-code-identity.sh "$candidate/AV5AWS")
 old_identity=$(bash scripts/signed-code-identity.sh build/catalog/AV5AWS) || old_identity=
 if [[ "$new_identity" != "$old_identity" ]]; then

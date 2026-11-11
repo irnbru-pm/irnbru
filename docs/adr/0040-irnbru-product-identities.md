@@ -1,0 +1,48 @@
+# 0040: Independent IrnBru product identities
+
+IrnBru uses `dev.mxcl.irnbru` for its app and `dev.mxcl.irnbru.*` for
+its helper, signed commands, installation services and IPC endpoints. The
+Developer ID team remains `ZU76A67LGU`. Exact signer and identifier checks,
+Hardened Runtime requirements and entitlement restrictions remain enforced.
+
+| Component | Identifier |
+| --- | --- |
+| App | `dev.mxcl.irnbru` |
+| Menu helper | `dev.mxcl.irnbru.helper` |
+| Rust bru | `dev.mxcl.irnbru.bru` |
+| Script runner / av CLI | `dev.mxcl.irnbru.cli` |
+| Installer | `dev.mxcl.irnbru.installer` |
+| Preparation worker | `dev.mxcl.irnbru.preparer` |
+| gh Isotope | `dev.mxcl.irnbru.gh` |
+| AWS launcher | `dev.mxcl.irnbru.aws-launcher` |
+| GPG command / key helper | `dev.mxcl.irnbru.gpg` / `dev.mxcl.irnbru.gpg-key` |
+| SSH key helper | `dev.mxcl.irnbru.ssh-key` |
+
+IPC suffixes are `engine`, `packages`, `approval`, `aws`, `gpg`, `scripts`
+and `bru-installer`. The helper alone receives the private Keychain group
+`ZU76A67LGU.dev.mxcl.irnbru.helper`, authorized by a new Developer ID profile.
+Credential storage uses `dev.mxcl.irnbru.credentials`. The old group is not
+added to the new helper's entitlements. New identities start with fresh
+credentials, policies, blessings and settings; this rename imports nothing.
+
+Automic Vault 4 and the predecessor AV5 data remain untouched. Import is a
+separate, user-approved project; temporary grants and live executions must not
+be imported. The existing explicit AV4 AWS import retains its AV4 peer check.
+Shared authority terminology continues to follow the
+[canonical model](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md).
+
+The installed predecessor and successor share `/opt/bru`; they must not publish
+concurrently. Deployment stops the predecessor installer before replacing the
+app, disables its login job while preserving the file, and stops its user helper.
+Only deployment accepts either app identity to verify the app being replaced;
+runtime IPC accepts only the new identities. AV4 services are not stopped.
+Existing package generations remain on disk. Old signed integrations must be
+replaced with new reviewed generations; a rename is not permission to adopt them.
+
+The gh Isotope must be rebuilt with the new helper requirement and endpoint,
+published under a new revision, and pinned by its actual manifest and digest.
+The published old manifest and binary are immutable: changing their identity
+fields locally or re-signing the cached artifact is not a valid migration.
+
+Swift target names, executable filenames and `AV5_*` build overrides are internal
+compatibility names and do not grant authority. They are outside this rename.

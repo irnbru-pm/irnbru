@@ -38,8 +38,8 @@ private final class AWSPeer: @unchecked Sendable {
     private var verified: Set<String> = []
     init(approvals: ToolApprovals) { self.approvals = approvals }
     func start() throws {
-        let listener = xpc_connection_create_mach_service("com.automicvault.av5.aws", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
-        let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.aws-launcher\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+        let listener = xpc_connection_create_mach_service("dev.mxcl.irnbru.aws", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
+        let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.aws-launcher\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
         guard xpc_connection_set_peer_code_signing_requirement(listener, requirement) == 0 else { throw AuthorizationFailure("Cannot verify AWS Gate Client.") }
         self.listener = listener
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }

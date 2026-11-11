@@ -5,7 +5,7 @@ import AV5Installation
 
 @MainActor final class ToolUpdates {
     private let installer: InstallationClient
-    private let store = VaultStore(service: "com.automicvault.av5.update-policy")
+    private let store = VaultStore(service: "dev.mxcl.irnbru.update-policy")
     private var preferences = UpdatePreferences()
     private var startupError: Error?
     private var busy = false

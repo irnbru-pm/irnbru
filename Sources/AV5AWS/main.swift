@@ -5,8 +5,8 @@ import Security
 import AV5Authorization
 
 func request(_ operation: String, fields: (xpc_object_t) throws -> Void = { _ in }) throws -> (String, xpc_connection_t) {
-    let connection = xpc_connection_create_mach_service("com.automicvault.av5.aws", nil, 0)
-    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"com.automicvault.av5.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.aws", nil, 0)
+    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
     xpc_connection_set_event_handler(connection) { _ in }
     xpc_connection_activate(connection)

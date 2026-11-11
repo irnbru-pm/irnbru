@@ -8,12 +8,12 @@ if ! $stage && { pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgr
     echo 'Quit the AV5 app and helper before replacing their signed bundle.' >&2
     exit 1
 fi
-if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.bru-installer >/dev/null 2>&1; }; then
+if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.bru-installer >/dev/null 2>&1 || launchctl print system/dev.mxcl.irnbru.bru-installer >/dev/null 2>&1; }; then
     echo 'Unregister the AV5 installer before replacing its signed bundle.' >&2
     exit 1
 fi
 identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
-profile=${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile"}
+profile=${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}
 mkdir -p build
 entitlements="$PWD/build/helper-entitlements.plist"
 python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
@@ -36,27 +36,27 @@ cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.bru "$app/Contents/MacOS/bru"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.bru "$app/Contents/MacOS/bru"
 cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
 cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"
 cp "$bin/AV5CLI" "$helper/Contents/MacOS/av"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.cli "$helper/Contents/MacOS/av"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.cli "$helper/Contents/MacOS/av"
 cp "$bin/AV5GPG" "$helper/Contents/MacOS/av-gpg"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg-key "$helper/Contents/MacOS/AV5GPGKey"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.gpg "$helper/Contents/MacOS/av-gpg"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg-key "$helper/Contents/MacOS/AV5GPGKey"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg "$helper/Contents/MacOS/av-gpg"
 cp Native/SSHKey/target/release/av5-ssh-key "$helper/Contents/MacOS/AV5SSHKey"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
 /usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"
 cp build/catalog/aws-manifest.json build/catalog/AV5AWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [
-    (sys.argv[1], 'com.automicvault.av5', 'AV5', 'IrnBru', False),
-    (sys.argv[2], 'com.automicvault.av5.helper', 'AV5Helper', 'IrnBru Helper', True),
+    (sys.argv[1], 'dev.mxcl.irnbru', 'AV5', 'IrnBru', False),
+    (sys.argv[2], 'dev.mxcl.irnbru.helper', 'AV5Helper', 'IrnBru Helper', True),
 ]:
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
@@ -64,12 +64,12 @@ for root, identifier, executable, title, agent in [
             CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
             **({} if agent else {'CFBundleIconFile': 'AppIcon'})), f)
-with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.bru-installer.plist', 'wb') as f:
-    plistlib.dump(dict(Label='com.automicvault.av5.bru-installer',
+with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
+    plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',
-        MachServices={'com.automicvault.av5.bru-installer': True}, ProcessType='Interactive'), f)
+        MachServices={'dev.mxcl.irnbru.bru-installer': True}, ProcessType='Interactive'), f)
 PY
-codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 # Reuse identical signed privileged files so installation can preserve their vnodes.
 for executable in AV5Installer bru-prepare; do
     candidate="$app/Contents/Library/PrivilegedHelperTools/$executable"

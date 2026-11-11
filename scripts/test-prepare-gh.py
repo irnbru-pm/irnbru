@@ -18,7 +18,9 @@ class ReleasePinTests(unittest.TestCase):
             path = Path(temp) / "pin.json"
             for key, value in [("repository", "other/repo"), ("release", "../other"),
                                ("size", 0), ("sha256", "bad"), ("team", "OTHER"),
-                               ("source_commit", "short"), ("upstream_tag", "v1.0.0"), ("revision", 2)]:
+                               ("source_commit", "short"), ("upstream_tag", "v1.0.0"), ("revision", pin["revision"] + 1),
+                               ("identifier", "com.automicvault.av5.gh"),
+                               ("approval_service", "com.automicvault.av5.approval")]:
                 with self.subTest(key=key):
                     path.write_text(json.dumps(dict(pin, **{key: value})))
                     with self.assertRaises(ValueError):
