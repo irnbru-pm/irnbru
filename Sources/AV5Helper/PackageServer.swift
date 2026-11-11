@@ -45,10 +45,9 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.addButton(withTitle: "\(action) \(review.requested)")
         alert.addButton(withTitle: "Cancel")
         // A modal run loop cannot rely on the caller's cooperative Task monitor.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
             MainActor.assumeIsolated {
-                if !isCurrent() || ContinuousClock.now >= deadline { NSApp.abortModal() }
+                if !isCurrent() { NSApp.abortModal() }
             }
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)

@@ -40,12 +40,7 @@ actor Installer {
         if review.current { return try JSONEncoder().encode(review) }
         pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
-        let jobID = worker.id
-        Task { try? await Task.sleep(for: .seconds(300)); self.expire(connection.id, job: jobID) }
         return try JSONEncoder().encode(review)
-    }
-    private func expire(_ session: UUID, job: UUID) {
-        if pending[session]?.review.job == job { pending.removeValue(forKey: session) }
     }
     func approveBottle(_ job: String, digest: String, connection: InstallerConnection) throws -> String {
         guard var value = pending.removeValue(forKey: connection.id) else {

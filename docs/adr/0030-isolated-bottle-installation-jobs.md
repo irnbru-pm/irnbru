@@ -17,7 +17,7 @@ exact dependency closure, manifests and proposed public links. It retains that
 plan server-side. The helper displays the concrete package versions, sources,
 digests and destinations, then applies this Mac's existing authentication rule.
 Approval binds a one-use job ID and plan digest to the same authenticated helper
-connection and expected installation state. Disconnect, expiry, cancellation,
+connection and expected installation state. Disconnect, cancellation,
 changed settings or changed state invalidate uncommitted authority. Preparation
 is not installation approval and grants no Secret Use.
 
@@ -44,8 +44,17 @@ to the worker. The worker accepts at most 32 resolved packages and 4 GiB of
 prepared file data per job, with the streaming per-bottle bounds from ADR 0029.
 The supervisor bounds wall time (10 minutes), output (1 MiB), CPU time (300
 seconds), sampled physical footprint (1 GiB), individual file size (256 MiB), file descriptors
-(256) and processes for the preparation UID (32). Approval expires after five
-minutes; it cannot be transferred to a fresh connection or reused.
+(256) and processes for the preparation UID (32). Package approval has no elapsed-time deadline while awaiting the user. It cannot
+be transferred to a fresh connection or reused. Disconnect and cancellation
+still discard the pending request; changed installation state still rejects
+publication. The worker's time and resource limits apply to preparation, not to
+the user's review.
+
+November 11, 2026: removed the original five-minute review/approval expiry.
+Human response time does not determine validity: the exact prepared plan stays
+bound to its live authenticated connection, and publication revalidates the
+installed state and prepared contents. A pending review retains its bounded job
+and occupies the existing single-review slot until resolved or disconnected.
 
 A root-owned lock is inherited by the worker and marked close-on-exec before
 relocation. The worker monitors its daemon parent. A new daemon cannot start a

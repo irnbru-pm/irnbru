@@ -9,7 +9,7 @@ Use the existing upgrade transaction for dependencies of a new installation.
 The requested package still cannot be replaced by `install`; use `upgrade` for
 that. Every already-installed dependency is verified against its protected
 receipt and included in the review's previous versions/generations and exact
-old/new link state. The same plan digest, connection binding, expiry, running-tool
+old/new link state. The same plan digest, connection binding, cancellation, running-tool
 checks, atomic journal and crash recovery apply. No path outside the reviewed
 dependency closure is eligible. Unrelated or modified links still fail closed.
 

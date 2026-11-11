@@ -23,26 +23,26 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
 }
 @Test func approvalBindsContentsStateJobAndConnectionAndIsOneUse() throws {
     let data = try bottle(), plan = try BottlePlan(requested: "example", manifests: [data])
-    let job = UUID(), connection = UUID(), time = ContinuousClock.now
+    let job = UUID(), connection = UUID()
     let review = try plan.review(job: job, state: "state")
     #expect(review.digest != (try plan.review(job: UUID(), state: "state")).digest)
     #expect(review.digest != (try plan.review(job: job, state: "changed")).digest)
     let different = try BottlePlan(requested: "example", manifests: [bottle(content: Data("changed".utf8))])
     #expect(review.digest != (try different.review(job: job, state: "state")).digest)
-    for mismatch in 0..<5 {
-        var permit = BottleApproval(review: review, connection: connection, now: time)
+    for mismatch in 0..<4 {
+        var permit = BottleApproval(review: review, connection: connection)
         #expect(throws: (any Error).self) {
             try permit.consume(job: mismatch == 0 ? UUID().uuidString : job.uuidString,
                 digest: mismatch == 1 ? "wrong" : review.digest, connection: mismatch == 2 ? UUID() : connection,
-                connected: mismatch != 3, now: mismatch == 4 ? time.advanced(by: .seconds(301)) : time)
+                connected: mismatch != 3)
         }
         #expect(throws: (any Error).self) {
-            try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true, now: time)
+            try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
         }
     }
-    var permit = BottleApproval(review: review, connection: connection, now: time)
-    try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true, now: time)
-    #expect(throws: (any Error).self) { try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true, now: time) }
+    var permit = BottleApproval(review: review, connection: connection)
+    try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
+    #expect(throws: (any Error).self) { try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true) }
 }
 @Test func planRejectsMissingOrUnrelatedDependenciesAndIsotopes() throws {
     let dependency = try bottle("dependency")
