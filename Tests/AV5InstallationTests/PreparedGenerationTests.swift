@@ -7,7 +7,7 @@ private let preparedBytes = Data("complete file".utf8)
 private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) throws -> Data {
     let digest = String(repeating: "a", count: 64)
     let identity = try JSONSerialization.data(withJSONObject: [
-        "recipe": "full-bottle-v1", "name": "fixture", "version": "1.2_3", "bottle_tag": "arm64_tahoe",
+        "recipe": "full-bottle-v2", "name": "fixture", "version": "1.2_3", "bottle_tag": "arm64_tahoe",
         "bottle_digest": digest, "bottle_url": "https://ghcr.io/v2/homebrew/core/fixture/blobs/sha256:" + digest,
         "metadata_digest": digest, "dependencies": []
     ], options: [.sortedKeys])

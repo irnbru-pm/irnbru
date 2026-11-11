@@ -13,8 +13,6 @@ Target layout (not yet the on-disk implementation):
 /opt/bru/sbin/
 /opt/bru/lib/
 /opt/bru/include/
-/opt/bru/etc/                         supplied configuration, protected links
-/opt/bru/var/                         supplied data, protected links
 /opt/bru/share/
 /opt/bru/opt/<package>                active-generation convenience link
 /opt/bru/pkg/<package>/<generation>/  complete immutable package tree
@@ -44,9 +42,9 @@ block the general relocation policy. Do not silently add writable compatibility
 links or relax sandbox boundaries to mask these exceptions.
 
 Relocation does not authorize writes to system directories. Under
-[ADR 0031](0031-supplied-configuration-and-data.md), supplied etc/var payloads
-stay in protected generations, with convenience links under `/opt/bru/etc` and
-`/opt/bru/var`. Users may copy them into runtime locations themselves. IrnBru
+[ADR 0034](0034-keg-local-supplied-examples.md), supplied etc/var payloads
+stay in each protected generation as `etc.example/` and `var.example/`, with no
+prefix-level links. Users may copy them into runtime locations themselves. IrnBru
 never installs those payloads into system `/etc` or `/var`, runs setup hooks, or
 makes the installed copies writable. Shared-prefix file conflicts still fail.
 

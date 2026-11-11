@@ -32,7 +32,7 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
-        guard identity.recipe == "full-bottle-v1", component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
         let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + identity.bottle_digest

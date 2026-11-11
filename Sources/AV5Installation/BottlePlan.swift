@@ -34,7 +34,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
+            guard identity.recipe == "full-bottle-v2", Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -55,8 +55,8 @@ public struct BottlePlan: Sendable {
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
         var links: [String: String] = [:], normalized = Set<String>()
-        // etc/var are protected supplied files for manual copying, not live system state.
-        let roots = ["bin", "sbin", "lib", "libexec", "include", "share", "etc", "var"]
+        // Supplied defaults stay in keg-local etc.example/var.example directories.
+        let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
         for item in ordered {
             let prefix = "pkg/\(item.identity.name)/\(item.manifest.generation)"
             links["opt/\(item.identity.name)"] = "../" + prefix

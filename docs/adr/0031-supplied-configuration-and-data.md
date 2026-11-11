@@ -1,5 +1,8 @@
 # Supplied configuration and data stay in our prefix
 
+Superseded by [ADR 0034](0034-keg-local-supplied-examples.md): defaults now live
+in keg-local `etc.example` and `var.example`, without prefix links.
+
 Install bottle `etc` and `var` payloads as protected package contents. Preserve
 them in `/opt/bru/pkg/<package>/<generation>/etc` and `var`, and expose their
 files through the same conflict-checked public links used for other resources:

@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
 };
 
-pub const RECIPE: &str = "full-bottle-v1";
+pub const RECIPE: &str = "full-bottle-v2";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
     pub name: String,
@@ -142,6 +142,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         fs::rename(source, &destination)?;
         // Reject special files/hard links before invoking relocation tools.
         let _ = manifest(&destination, &serialized[name])?;
+        normalize_examples(&destination)?;
         let mut mappings = Vec::new();
         let mut closure = BTreeSet::new();
         let mut pending = vec![name.clone()];
@@ -206,6 +207,32 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             "format": 1, "requested": names, "generations": generations
         }))?,
     )?;
+    Ok(())
+}
+
+// Supplied defaults are keg-local examples, never writable runtime state.
+fn normalize_examples(root: &Path) -> Result<()> {
+    let bottle = root.join(".bottle");
+    if let Ok(info) = fs::symlink_metadata(&bottle) {
+        if !info.is_dir() {
+            return Err("bottle metadata directory is redirected".into());
+        }
+    }
+    for name in ["etc", "var"] {
+        let destination = root.join(format!("{name}.example"));
+        for source in [root.join(name), bottle.join(name)] {
+            match fs::symlink_metadata(&source) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.into()),
+                Ok(info) if !info.is_dir() => return Err("supplied defaults must be directories".into()),
+                Ok(_) => {}
+            }
+            if fs::symlink_metadata(&destination).is_ok() {
+                return Err("conflicting supplied example directories".into());
+            }
+            fs::rename(source, &destination)?;
+        }
+    }
     Ok(())
 }
 
@@ -377,6 +404,31 @@ fn reject_unpinned_paths(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bottle_defaults_become_keg_local_examples() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join(".bottle/etc/tool")).unwrap();
+        fs::create_dir_all(root.path().join(".bottle/var/run/tool")).unwrap();
+        fs::write(root.path().join(".bottle/etc/tool/config"), "defaults").unwrap();
+        normalize_examples(root.path()).unwrap();
+        assert_eq!(fs::read_to_string(root.path().join("etc.example/tool/config")).unwrap(), "defaults");
+        assert!(root.path().join("var.example/run/tool").is_dir());
+        assert!(!root.path().join(".bottle/etc").exists());
+        assert!(!root.path().join("etc").exists());
+    }
+    #[test]
+    fn examples_reject_conflicts_and_redirected_roots() {
+        for conflicting in ["etc.example", ".bottle/etc"] {
+            let root = tempfile::tempdir().unwrap();
+            fs::create_dir_all(root.path().join("etc")).unwrap();
+            fs::create_dir_all(root.path().join(conflicting)).unwrap();
+            assert!(normalize_examples(root.path()).is_err());
+        }
+        let root = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("/tmp", root.path().join(".bottle")).unwrap();
+        assert!(normalize_examples(root.path()).is_err());
+    }
+
     use super::*;
     #[test]
     fn diagnostic_build_configuration_is_not_a_runtime_path() {

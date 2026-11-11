@@ -13,7 +13,7 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
                     content: Data = Data("hello".utf8)) throws -> Data {
     let hash = String(repeating: "a", count: 64)
     let identity = try JSONSerialization.data(withJSONObject: [
-        "recipe": "full-bottle-v1", "name": name, "version": "1.0", "bottle_tag": "arm64_tahoe",
+        "recipe": "full-bottle-v2", "name": name, "version": "1.0", "bottle_tag": "arm64_tahoe",
         "bottle_digest": hash, "bottle_url": "https://ghcr.io/v2/homebrew/core/\(name)/blobs/sha256:" + hash,
         "metadata_digest": hash, "dependencies": dependency.map { [["name": $0.0, "generation": $0.1]] } ?? []
     ], options: [.sortedKeys])
@@ -127,18 +127,18 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
     }
 }
 
-@Test func publishesSuppliedConfigurationAndDataOnlyInsideProtectedPrefix() throws {
+@Test func keepsSuppliedExamplesInsideKegWithoutPublicLinks() throws {
     try fixture { root, store, source, original in
         let generation = original.generations[0]
         var json = try #require(JSONSerialization.jsonObject(with: generation.data) as? [String: Any])
         var entries = try #require(json["entries"] as? [[String: Any]])
         let content = Data("supplied defaults".utf8)
         let package = source.appendingPathComponent("pkg/example/\(generation.manifest.generation)")
-        for directory in ["etc", "var", "var/example"] {
+        for directory in ["etc.example", "var.example", "var.example/example"] {
             entries.append(["path": directory, "kind": "directory"])
             try FileManager.default.createDirectory(at: package.appendingPathComponent(directory), withIntermediateDirectories: true)
         }
-        for path in ["etc/example.conf", "var/example/seed"] {
+        for path in ["etc.example/example.conf", "var.example/example/seed"] {
             entries.append(["path": path, "kind": "file", "size": content.count,
                             "digest": TreeManifest.hash(content), "executable": false])
             try content.write(to: package.appendingPathComponent(path))
@@ -146,14 +146,14 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
         json["entries"] = entries
         let plan = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: json)])
         let review = try plan.review(job: UUID(), state: "state")
-        #expect(review.destinations.contains("/opt/bru/etc/example.conf"))
-        #expect(review.destinations.contains("/opt/bru/var/example/seed"))
+        #expect(!review.destinations.contains { $0.contains("/etc") || $0.contains("/var") })
         #expect(review.destinations.allSatisfy { $0.hasPrefix("/opt/bru/") })
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
-        for path in ["etc/example.conf", "var/example/seed"] {
-            let published = root.appendingPathComponent("store/" + path)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/etc").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/var").path))
+        for path in ["etc.example/example.conf", "var.example/example/seed"] {
+            let published = root.appendingPathComponent("store/pkg/example/\(generation.manifest.generation)/" + path)
             #expect(try Data(contentsOf: published) == content)
-            #expect(published.resolvingSymlinksInPath().path == root.appendingPathComponent("store/pkg/example/\(generation.manifest.generation)/" + path).resolvingSymlinksInPath().path)
             var info = stat()
             #expect(stat(published.path, &info) == 0)
             #expect(info.st_mode & 0o777 == 0o444)
@@ -164,4 +164,11 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
 @Test func jqUsesOrdinaryBottlePlan() throws {
     let plan = try BottlePlan(requested: "jq", manifests: [bottle("jq")])
     #expect(plan.links["bin/jq"] == "../pkg/jq/\(plan.generations[0].manifest.generation)/bin/jq")
+}
+
+@Test func legacyRecipeRemainsReadableButCannotAuthorizeNewPublication() throws {
+    let data = try bottle("example")
+    let legacy = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "full-bottle-v2", with: "full-bottle-v1").utf8)
+    _ = try PreparedGeneration.decode(legacy)
+    #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [legacy]) }
 }
