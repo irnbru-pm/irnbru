@@ -33,6 +33,7 @@ mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/L
 mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
+cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/AV5" "$app/Contents/MacOS/AV5"
 cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.bru "$app/Contents/MacOS/bru"

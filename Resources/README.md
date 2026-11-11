@@ -4,8 +4,17 @@
 - `AppIcon.icns`: macOS icon sizes generated from the square artwork, filling
   each icon slot edge to edge without added padding.
   Regenerate with `swift scripts/prepare-app-icon.swift` from the checkout root.
-- `NSMenuItem.png`: the existing Automic Vault menu-bar shield from AV4. It is
-  rendered as a template image at 15 × 18 points; active temporary Write Access
+- `MenuBarSource.png`: imagegen's transparent, monochrome adaptation of the
+  app icon's layered cube emblem.
+- `NSMenuItem.png` and `NSMenuItem@2x.png`: 18-point template images generated
+  with `swift scripts/prepare-menu-icon.swift`; active temporary Write Access
   retains its orange tint and text.
 
 The main application and menu-bar helper deliberately use different artwork.
+
+## Menu bar generation
+
+Generated with the built-in imagegen tool using AppIcon.png as reference and
+transparent background enabled. Final prompt:
+
+> Use case: style-transfer. Asset type: macOS menu bar template icon for IrnBru, legible at 18x18 points. Reference image: supplied metal latch box app icon. Derive a radically simplified flat monochrome symbol from the distinctive layered cube emblem on the lower half of the box: diamond top and two stacked chevrons forming left and right cube faces. Isolate just that emblem, discard the box enclosure and latch entirely. Solid pure black bold geometric shapes with generously wide transparent gaps, rounded tips very subtly. Balanced square silhouette occupying 90 percent of canvas. Actual transparent background and transparent negative space, no white fill. No metal, shading, gradients, texture, outlines, text, shadow, border or extra details. It must stay recognizable as a layered package/cube at tiny menu bar size.
