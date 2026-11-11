@@ -13,8 +13,11 @@ import Synchronization
     }
     func close() { connection.invalidate() }
     func inventory() async throws -> Data { try await request { $0.bottleInventory(reply: $1) } }
-    func prepare(_ name: String) async throws -> BottleReview {
-        let data = try await request { $0.prepareBottle(name, reply: $1) }
+    func prepare(_ name: String, upgrading: Bool = false) async throws -> BottleReview {
+        let data = try await request { peer, reply in
+            if upgrading { peer.prepareBottleUpgrade(name, reply: reply) }
+            else { peer.prepareBottle(name, reply: reply) }
+        }
         guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleReview.self, from: data)
     }

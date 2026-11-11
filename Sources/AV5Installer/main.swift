@@ -20,7 +20,7 @@ actor Installer {
     private var pending: [UUID: Pending] = [:]
     private var preparing = false
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id) }
-    func prepareBottle(_ name: String, connection: InstallerConnection) async throws -> Data {
+    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
         guard BottlePlan.validName(name), !preparing, pending.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
@@ -34,9 +34,9 @@ actor Installer {
             try await Task.sleep(for: .milliseconds(100))
         }
         guard connection.connected else { throw InstallError.message("Installation requester disconnected.") }
-        let plan = try worker.plan(requested: name)
+        let plan = try worker.plan(requested: name, upgrading: upgrading)
         if store == nil { store = try InstallationStore(catalog: .current) }
-        let review = try plan.review(job: worker.id, state: store!.bottleState(for: plan))
+        let review = try store!.bottleReview(plan, job: worker.id)
         pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         let jobID = worker.id
@@ -131,6 +131,10 @@ final class Session: NSObject, InstallationService, Sendable {
     init(_ installer: Installer) { self.installer = installer }
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
+    func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func approveBottle(_ job: String, digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {

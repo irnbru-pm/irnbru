@@ -7,9 +7,12 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public let upgrading: Bool
+    public let previous: [Package]
     public let job: UUID
     public let requested: String
     public let packages: [Package]
+    public let removedDestinations: [String]
     public let destinations: [String]
     public let state: String
     public let digest: String
@@ -18,6 +21,7 @@ public struct BottleReview: Codable, Sendable {
 // Only the daemon constructs this from its own isolated job, never from caller data.
 public struct BottlePlan: Sendable {
     struct Generation: Sendable { let data: Data; let manifest: PreparedGeneration; let identity: PreparedGeneration.Identity }
+    let upgrading: Bool
     let requested: String
     let generations: [Generation]
     let links: [String: String]
@@ -26,7 +30,8 @@ public struct BottlePlan: Sendable {
             (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
         } && !name.hasPrefix(".") && !name.contains("..")
     }
-    public init(requested: String, manifests: [Data]) throws {
+    public init(requested: String, manifests: [Data], upgrading: Bool = false) throws {
+        self.upgrading = upgrading
         guard Self.validName(requested), !["bru", "gh", "awscli", "aws-cli"].contains(requested),
               !manifests.isEmpty, manifests.count <= 32,
               manifests.reduce(0, { $0 + $1.count }) <= 32 * 1024 * 1024 else { throw Self.invalid() }
@@ -54,6 +59,9 @@ public struct BottlePlan: Sendable {
         try visit(requested)
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
+        self.links = try Self.publicLinks(ordered)
+    }
+    static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Supplied defaults stay in keg-local etc.example/var.example directories.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
@@ -79,21 +87,21 @@ public struct BottlePlan: Sendable {
             }
         }
         guard links.count <= 4096 else { throw InstallError.message("Bottle plan has too many public paths for this installer.") }
-        self.links = links
+        return links
     }
-    public func review(job: UUID, state: String) throws -> BottleReview {
+    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = []) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
         let destinations = links.keys.sorted().map { "/opt/bru/" + $0 }
         // Hash exact prepared manifests as well as identities, state and public links.
         struct Binding: Encodable {
-            let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String
+            let upgrading: Bool; let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String
         }
-        let digest = TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested,
+        let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
-        return BottleReview(job: job, requested: requested, packages: packages,
-                            destinations: destinations, state: state, digest: digest)
+        return BottleReview(upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
+                            removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

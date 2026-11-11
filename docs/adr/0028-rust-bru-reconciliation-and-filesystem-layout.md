@@ -6,7 +6,9 @@ package compatibility and migration are not requirements.
 
 ## Layout
 
-Target layout (not yet the on-disk implementation):
+Original target layout; payload and supplied-default details are superseded by
+ADRs 0033/0034 below. Current delivery status is in the
+[integration plan](../irnbru-integration-plan.md):
 
 ```
 /opt/bru/bin/                         public command links
@@ -78,5 +80,6 @@ makes the installed copies writable. Shared-prefix file conflicts still fail.
    Services, removal, cleanup and incompatible hooks remain explicitly unavailable
    until their corresponding invariants are proved.
 
-Read-only resolution support is not an installation-support claim. During the
-first increment, jq/gh publication is still limited by the existing publisher.
+The first three increments have shipped for supported core bottles. Manual
+generation upgrades are the next increment under [ADR 0036](0036-homebrew-generation-upgrades.md).
+Read-only resolution is still not an installation-support claim.

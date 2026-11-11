@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import CProcessInfo
 
 extension InstallationStore {
     public func bottleInventory() throws -> Data {
@@ -27,6 +28,8 @@ extension InstallationStore {
         let manifests: [Data]
         let requested: String
         let links: [String: String]
+        var previous: [Data]? = nil
+        var upgrading: Bool? = nil
     }
     // A snapshot binds all relevant links. Existing links are reusable only when
     // they already select the same immutable generation; initial installs never replace.
@@ -36,15 +39,63 @@ extension InstallationStore {
             return try bottleSnapshot(plan)
         }
     }
-    private func bottleSnapshot(_ plan: BottlePlan) throws -> String {
+    private struct Transition {
+        let previous: [BottlePlan.Generation]
+        let oldLinks: [String: String]
+        let state: String
+    }
+    public func bottleReview(_ plan: BottlePlan, job: UUID) throws -> BottleReview {
+        try locked {
+            try recoverBottles()
+            let transition = try bottleTransition(plan)
+            if plan.upgrading && transition.oldLinks == plan.links {
+                throw InstallError.message("\(plan.requested) and its dependencies are already current.")
+            }
+            return try plan.review(job: job, state: transition.state, previous: transition.previous.map {
+                BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
+                    generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
+            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 })
+        }
+    }
+    private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }
+    private func bottleTransition(_ plan: BottlePlan) throws -> Transition {
+        var previous: [BottlePlan.Generation] = []
+        if plan.upgrading {
+            for item in plan.generations {
+                let name = item.identity.name
+                guard let link = try publicLink("opt/" + name) else {
+                    guard name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    continue
+                }
+                let parts = link.components(separatedBy: "/")
+                guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
+                      Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+                let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
+                defer { close(fd) }
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+                guard manifest.generation == parts[3], identity.name == name, identity.recipe == "full-bottle-v2" else {
+                    throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
+                }
+                try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+                previous.append(.init(data: data, manifest: manifest, identity: identity))
+            }
+        }
+        let oldLinks = try BottlePlan.publicLinks(previous)
         var snapshot: [String: String] = [:]
-        for (path, target) in plan.links {
+        for path in Set(plan.links.keys).union(oldLinks.keys) {
             let existing = try publicLink(path)
-            guard existing == nil || existing == target else { throw InstallError.message("Installation conflicts with /opt/bru/\(path). Updates are not enabled.") }
+            if let old = oldLinks[path] {
+                guard existing == old else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
+            } else {
+                guard existing == nil || (!plan.upgrading && existing == plan.links[path]) else {
+                    throw InstallError.message("Installation conflicts with /opt/bru/\(path). Use bru upgrade for installed packages.")
+                }
+            }
             snapshot[path] = existing ?? "absent"
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return TreeManifest.hash(try encoder.encode(snapshot))
+        return Transition(previous: previous, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
     }
     public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
@@ -56,10 +107,17 @@ extension InstallationStore {
         }
         return try locked {
             try recoverBottles()
-            guard connected(), try bottleSnapshot(plan) == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
+            let transition = try bottleTransition(plan)
+            guard connected(), transition.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
             try verifyBottleGenerations(plan)
-            let record = Activation(format: 1, manifests: plan.generations.map(\.data), requested: plan.requested, links: plan.links)
+            for item in transition.previous where plan.generations.first(where: { $0.identity.name == item.identity.name })?.manifest.generation != item.manifest.generation {
+                let running = av_process_running_under(base.appendingPathComponent("pkg/" + item.identity.name).path)
+                guard running == 0 else { throw InstallError.message("\(item.identity.name) is running or its processes cannot be inspected; upgrade deferred.") }
+            }
+            let record = Activation(format: 2, manifests: plan.generations.map(\.data), requested: plan.requested,
+                                    links: plan.links, previous: transition.previous.map(\.data), upgrading: plan.upgrading)
             let data = try JSONEncoder().encode(record)
+            guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
             guard connected() else { throw InstallError.message("Installation approval was withdrawn before activation.") }
             let temporary = ".bottle-approval-" + UUID().uuidString
@@ -67,7 +125,7 @@ extension InstallationStore {
             guard renameat(root, temporary, root, ".bottle-activation.json") == 0,
                   fsync(root) == 0 else { throw Self.failure() }
             try recoverBottles()
-            return "Installed \(plan.requested) and its protected dependency generations."
+            return "\(plan.upgrading ? "Upgraded" : "Installed") \(plan.requested) and its protected dependency generations."
         }
     }
     private func verifyBottleGenerations(_ plan: BottlePlan) throws {
@@ -84,15 +142,39 @@ extension InstallationStore {
         }
         let data = try treeRead(".bottle-activation.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
         let journal = try JSONDecoder().decode(Activation.self, from: data)
-        let plan = try BottlePlan(requested: journal.requested, manifests: journal.manifests)
-        guard journal.format == 1, journal.links == plan.links else { throw BottlePlan.invalid() }
+        let plan = try BottlePlan(requested: journal.requested, manifests: journal.manifests, upgrading: journal.upgrading ?? false)
+        guard [1, 2].contains(journal.format), journal.links == plan.links,
+              journal.format == 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
+        let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
+            let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+            guard plan.upgrading, plan.generations.contains(where: { $0.identity.name == identity.name }),
+                  identity.recipe == "full-bottle-v2" else { throw BottlePlan.invalid() }
+            let fd = try treeParent(["pkg", identity.name, manifest.generation, "unused"], root: root, create: false, protected: true)
+            defer { close(fd) }
+            try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+            return .init(data: data, manifest: manifest, identity: identity)
+        }
+        let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
-        _ = try bottleSnapshot(plan)
-        for (path, target) in plan.links.sorted(by: { $0.key < $1.key }) {
+        let paths = Set(plan.links.keys).union(oldLinks.keys).sorted()
+        // Recovery accepts only the approved old target or the exact committed new one.
+        for path in paths {
+            let existing = try publicLink(path)
+            guard existing == oldLinks[path] || existing == plan.links[path] else { throw BottlePlan.invalid() }
+        }
+        for path in paths {
+            let target = plan.links[path]
+            if try publicLink(path) == target { continue }
             let parts = path.components(separatedBy: "/")
             let parent = try treeParent(parts, root: root, create: true, protected: true); defer { close(parent) }
-            if try publicLink(path) == nil {
-                guard symlinkat(target, parent, parts.last!) == 0 else { throw Self.failure() }
+            if let target {
+                let temporary = ".bru-link-" + UUID().uuidString
+                guard symlinkat(target, parent, temporary) == 0 else { throw Self.failure() }
+                guard renameat(parent, temporary, parent, parts.last!) == 0 else {
+                    unlinkat(parent, temporary, 0); throw Self.failure()
+                }
+            } else {
+                guard unlinkat(parent, parts.last!, 0) == 0 else { throw Self.failure() }
             }
             guard fsync(parent) == 0 else { throw Self.failure() }
         }

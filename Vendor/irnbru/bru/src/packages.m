@@ -4,6 +4,7 @@
 
 @protocol PackageService
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
+- (void)upgradeBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)packageInstallationState:(NSString *)package reply:(void (^)(NSData *, NSString *))reply;
 - (void)installPackage:(NSString *)package candidate:(NSString *)candidate reply:(void (^)(NSString *, NSString *))reply;
@@ -29,6 +30,12 @@ char *bru_package_request(const char *operation, const char *name) {
                 id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
                 if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid inventory."; return; }
                 state = decoded;
+            }];
+        } else if (strcmp(operation, "bottle-upgrade") == 0) {
+            [peer upgradeBottle:package reply:^(NSString *message, NSString *error) {
+                failure = error;
+                if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
+                state = @{@"result": message};
             }];
         } else if (strcmp(operation, "bottle-install") == 0) {
             [peer installBottle:package reply:^(NSString *message, NSString *error) {

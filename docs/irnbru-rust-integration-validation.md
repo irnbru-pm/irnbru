@@ -25,7 +25,8 @@ The tested app is staged; replacing the registered Applications bundle and
 refreshing `/opt/bru/bin/bru` require the usual administrator setup. Existing
 package files, system configuration and runtime data were not migrated.
 
-Not yet implemented: arbitrary bottle publication, isolated preparation account,
+At the time of this November 10 validation (superseded by the current
+[integration plan](irnbru-integration-plan.md)), not yet implemented: arbitrary bottle publication, isolated preparation account,
 full pkg generations with pinned dependencies, system config/data publication,
 upgrade/removal/service adaptation. The etc/var relocation feature is currently
 library support, not authorization to write into those system directories.

@@ -155,7 +155,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard (reviewPackageInstall || name == "jq"), BottlePlan.validName(name), name != "gh",
+        changeBottle(name, upgrading: false, reply: reply)
+    }
+    func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(name, upgrading: true, reply: reply)
+    }
+    private func changeBottle(_ name: String, upgrading: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard (upgrading || reviewPackageInstall || name == "jq"), BottlePlan.validName(name), name != "gh",
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Invalid bottle request or installation already in progress."); return
         }
@@ -173,7 +179,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             defer { monitor.cancel(); client.close() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
-                let review = try await client.prepare(name)
+                let review = try await client.prepare(name, upgrading: upgrading)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }

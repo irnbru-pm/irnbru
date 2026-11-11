@@ -120,7 +120,7 @@ public final class BottleWorker {
         }
         return true
     }
-    public func plan(requested: String) throws -> BottlePlan {
+    public func plan(requested: String, upgrading: Bool = false) throws -> BottlePlan {
         guard process == 0 else { throw BottlePlan.invalid() }
         let filesystem = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard filesystem >= 0 else { throw InstallationStore.failure() }; defer { close(filesystem) }
@@ -139,7 +139,7 @@ public final class BottleWorker {
             guard manifest.generation == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
             manifests.append(bytes)
         }
-        return try BottlePlan(requested: requested, manifests: manifests)
+        return try BottlePlan(requested: requested, manifests: manifests, upgrading: upgrading)
     }
     private static func verifyRelocationTools() throws {
         let base = URL(fileURLWithPath: "/Library/Developer/CommandLineTools/usr")
