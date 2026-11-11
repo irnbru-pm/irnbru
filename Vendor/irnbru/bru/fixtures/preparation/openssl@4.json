@@ -1,0 +1,12 @@
+[
+  {
+    "source": {
+      "path": "{{etc}}/ca-certificates/cert.pem"
+    },
+    "target": {
+      "path": "{{pkgetc}}/cert.pem"
+    },
+    "force": true,
+    "type": "symlink"
+  }
+]

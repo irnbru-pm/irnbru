@@ -1,0 +1,81 @@
+# Reviewed Node preparation and installer responsibilities
+
+## Process and authority boundary
+
+The installed Rust `bru` uses its integrated mode. For installation it sends
+formula names over code-signature-checked XPC to the Swift menu bar helper. It
+cannot supply trusted manifests, artifact URLs, worker commands or publication
+paths. The main app is a view onto that helper's model.
+
+The helper asks the separate privileged Swift installer to prepare a job. The
+installer verifies and launches its bundled Rust `bru-prepare` under the
+non-login `_irnbru_prepare` account and mandatory job-local sandbox. Rust resolves,
+downloads, verifies, extracts and relocates bottles. Its output is evidence,
+never installation authority. Neither package code nor arbitrary hooks run in
+the privileged installer or credential-owning helper.
+
+The Swift installer independently validates the resulting dependency graph,
+complete manifests and public links. The menu bar helper reviews the concrete
+plan and obtains approval. Publication requires the same authenticated helper
+connection, one-use job ID, exact plan digest and expected installation state.
+Only the Swift installer seals protected generations and publishes links.
+The standalone Rust manager retained in the source is not the installed CLI's
+installation path.
+
+## Reviewed preparations
+
+Extend ADR 0030's no-hook rule only with explicit, versioned adaptations for
+`ca-certificates`, `openssl@4` and `node`. Match the complete API hook definitions
+against checked-in fixtures. Changes and all other hooks remain errors. Do not
+invoke the legacy general hook executor or its unknown-script fallback.
+
+CA preparation additionally checks the packaged script's SHA-256 against the
+reviewed native implementation. It exports certificates from the system and
+system-root keychains with the fixed OS `security find-certificate` invocation,
+then evaluates trust in process and applies the existing Mozilla merge and
+excluded-key rules. Permit that OS utility and read-only access to the system
+keychain in the worker sandbox; no package executable permission or system
+write permission is added. No user login keychain or IrnBru Secret is an input.
+Failure to read/evaluate the required inputs must not become a script fallback.
+
+The resulting bundle is stored as `runtime/cert.pem` inside the CA generation.
+Its SHA-256 is part of generation identity, so a different trust snapshot also
+changes dependent generation identities. Do not reuse the old CA cache.
+A trust-store change does not mutate an installed generation: a later reviewed
+installation/upgrade prepares a new snapshot.
+
+Node and OpenSSL receive immutable copies of that bundle. Their launchers also
+set `OPENSSL_MODULES` to the exact OpenSSL generation unless explicitly supplied.
+The compiled module default is replaced with a path below `/dev/null`, which
+cannot contain modules; this avoids retaining a stale or mutable fallback. Public shell launchers
+set `SSL_CERT_FILE` to their exact generation's bundle when the caller has not
+set it, then exec the relocated real binary in `runtime/bin`. This avoids trying
+to expand fixed-size OpenSSL default-path strings. The environment override is
+ordinary TLS configuration, not a credential gate or an execution restriction;
+explicit user TLS settings retain their normal behavior. Direct invocation of
+the internal binary bypasses this default setup.
+
+Keep npm in Node's `libexec/lib/node_modules/npm`; command links and manual pages
+refer to this protected copy instead of a mutable shared npm directory. Ordinary
+project installs remain supported. This does not introduce npm installation or
+execution authorization, and does not make the protected prefix writable for
+`npm install -g` or npm self-updates.
+
+Required generated runtime assets are distinct from supplied editable examples.
+ADR 0034 still applies to general `etc.example`/`var.example` content. This change
+publishes nothing into system `/etc` or `/var`.
+
+The reviewed uvwasi pkg-config adaptation pins its libuv include/library paths
+to the dependency generation instead of the shared prefix. Its exact expected
+fields must match before replacement. Abseil gtest/gmock header filenames in
+compiled assertion diagnostics are excluded from runtime-path rejection only
+for the recognized header-path shape in libabsl Mach-O files.
+
+Hook-adapted packages and uvwasi use `full-bottle-v3`; unchanged hook-free packages retain
+v2 identities. Swift validates v3's supported package names and binds the CA
+bundle digest to its manifest entry. Existing v2 generations remain readable
+and upgradeable; no automatic removal or mutation is introduced.
+
+## Validation
+
+Implementation and live isolation/install validation are in progress.

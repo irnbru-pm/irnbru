@@ -1,5 +1,9 @@
 # Isolated bottle installation jobs
 
+ADR 0038 adds narrowly reviewed Node dependency preparations and documents the
+CLI/helper/worker/publication divide. Its fixed OS certificate-export utility
+is an additional worker executable; arbitrary package hooks remain prohibited.
+
 The root installer owns preparation jobs. The CLI supplies formula names, never
 paths, manifests, worker commands, or artifact URLs. A dedicated, non-login
 preparation account has no installation or credential authority. The installer

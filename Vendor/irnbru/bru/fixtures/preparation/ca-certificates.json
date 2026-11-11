@@ -1,0 +1,13 @@
+[
+  {
+    "command": {
+      "base": "libexec",
+      "path": "post-install"
+    },
+    "type": "run",
+    "args": [
+      "{{pkgshare}}/cacert.pem",
+      "{{pkgetc}}/cert.pem"
+    ]
+  }
+]

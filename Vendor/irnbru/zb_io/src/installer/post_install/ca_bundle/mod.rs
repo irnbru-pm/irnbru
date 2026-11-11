@@ -91,6 +91,25 @@ pub fn known_ca_bundle_script(script: &Path) -> bool {
         .is_some()
 }
 
+/// Isolated preparation must never fall back to executing an unknown script or
+/// reuse a cache whose trust inputs may have changed.
+pub fn build_reviewed_ca_bundle(ctx: &PostInstallContext) -> Result<Vec<u8>, StepError> {
+    let script = ctx.keg.join("libexec/post-install");
+    let bytes = fs::read(&script).map_err(StepError::io("reading CA recipe"))?;
+    let known = known_script(&hex(&Sha256::digest(&bytes))).ok_or_else(|| {
+        StepError::Unsupported("CA bundle script changed; review required".into())
+    })?;
+    let mozilla = fs::read(ctx.keg.join("share/ca-certificates/cacert.pem"))
+        .map_err(StepError::io("reading Mozilla certificates"))?;
+    let mut bundle = Bundle::new(known.excluded_keys);
+    append_system_certificates(ctx, &mut bundle, &mozilla)?;
+    let bytes = bundle.into_bytes();
+    if bytes.is_empty() {
+        return Err(StepError::Failed("Empty CA bundle".into()));
+    }
+    Ok(bytes)
+}
+
 /// The system trust stores the script reads, in the order it reads them.
 #[cfg(target_os = "macos")]
 const TRUST_SOURCES: &[&str] = &[

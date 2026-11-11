@@ -16,6 +16,7 @@ use std::{
 };
 
 pub const RECIPE: &str = "full-bottle-v2";
+mod hooks;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
     pub name: String,
@@ -31,6 +32,8 @@ pub struct Identity {
     pub bottle_tag: String,
     pub metadata_digest: String,
     pub dependencies: Vec<Dependency>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation_digest: Option<String>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -70,17 +73,43 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 "Isotopes use their reviewed source; bottle preparation cannot replace gh".into(),
             );
         }
-        if !package.formula.post_install_steps.is_empty() {
-            return Err(format!(
-                "{}: installation hooks are not integrated",
-                package.formula.name
-            )
-            .into());
-        }
+        hooks::validate(&package.formula.name, &package.metadata)?;
     }
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
+    // System trust is a preparation input: seal its resulting bytes into the
+    // CA generation identity before assigning dependent generations.
+    let mut ca_source = None;
+    let mut ca_digest = None;
+    if let Some(package) = packages
+        .iter()
+        .find(|p| p.formula.name == "ca-certificates")
+    {
+        let bottle = policy::core_bottle(&package.formula)?;
+        let extracted = zb_io::network::download::StreamingDownloader::default()
+            .with_bottle_limits()
+            .extract(
+                &bottle.url,
+                &bottle.sha256,
+                "ca-certificates",
+                Arc::new(|_| {}),
+                &output,
+            )
+            .await?;
+        let source = extracted
+            .path()
+            .join("ca-certificates")
+            .join(package.formula.effective_version());
+        if source.canonicalize()? != source {
+            return Err("redirected CA source".into());
+        }
+        let _ = manifest(&source, "{}")?;
+        let staged = output.join("ca-source");
+        fs::rename(source, &staged)?;
+        ca_digest = Some(hooks::prepare_ca(&staged, &output)?);
+        ca_source = Some(staged);
+    }
     let mut identities = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut generations: BTreeMap<String, String> = BTreeMap::new();
@@ -101,7 +130,14 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             })
             .collect::<Result<Vec<_>>>()?;
         let identity = Identity {
-            recipe: RECIPE.into(),
+            recipe: if package.formula.post_install_steps.is_empty()
+                && package.formula.name != "uvwasi"
+            {
+                RECIPE
+            } else {
+                "full-bottle-v3"
+            }
+            .into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url,
@@ -109,6 +145,11 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             bottle_tag: bottle.tag,
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
+            preparation_digest: if package.formula.name == "ca-certificates" {
+                ca_digest.clone()
+            } else {
+                None
+            },
         };
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
@@ -128,18 +169,25 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         let identity = &identities[name];
         let generation = &generations[name];
         let bottle = policy::core_bottle(&package.formula)?;
-        let extracted = downloader
-            .clone()
-            .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
-            .extract(&bottle.url, &bottle.sha256, name, Arc::new(|_| {}), &output)
-            .await?;
-        let source = extracted.path().join(name).join(&identity.version);
-        if source.canonicalize()? != source || !source.is_dir() {
-            return Err("unexpected extracted package root".into());
-        }
         let destination = output.join("pkg").join(name).join(generation);
         fs::create_dir_all(destination.parent().unwrap())?;
-        fs::rename(source, &destination)?;
+        if name == "ca-certificates" {
+            fs::rename(
+                ca_source.take().ok_or("missing prepared CA source")?,
+                &destination,
+            )?;
+        } else {
+            let extracted = downloader
+                .clone()
+                .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
+                .extract(&bottle.url, &bottle.sha256, name, Arc::new(|_| {}), &output)
+                .await?;
+            let source = extracted.path().join(name).join(&identity.version);
+            if source.canonicalize()? != source || !source.is_dir() {
+                return Err("unexpected extracted package root".into());
+            }
+            fs::rename(source, &destination)?;
+        }
         // Reject special files/hard links before invoking relocation tools.
         let _ = manifest(&destination, &serialized[name])?;
         normalize_examples(&destination)?;
@@ -159,6 +207,26 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         for dependency in &closure {
             let record = &identities[dependency];
             let target = format!("/opt/bru/pkg/{dependency}/{}", generations[dependency]);
+            if dependency == "openssl@4" {
+                // This fixed-size OpenSSL default cannot hold a generation path.
+                // Disable the default; public launchers set the pinned module path.
+                for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
+                    mappings.push((
+                        format!(
+                            "{prefix}/Cellar/openssl@4/{}/lib/ossl-modules",
+                            record.version
+                        ),
+                        "/dev/null/irnbru-modules".into(),
+                    ));
+                }
+                mappings.push((
+                    format!(
+                        "@@HOMEBREW_CELLAR@@/openssl@4/{}/lib/ossl-modules",
+                        record.version
+                    ),
+                    "/dev/null/irnbru-modules".into(),
+                ));
+            }
             for prefix in [bottle.build_prefix(), "/opt/bru", "@@HOMEBREW_PREFIX@@"] {
                 mappings.push((format!("{prefix}/opt/{dependency}"), target.clone()));
                 mappings.push((
@@ -182,6 +250,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             bottle.build_prefix(),
             mappings.clone(),
         )?;
+        hooks::adapt(name, &destination, &output, &generations)?;
         // Long non-load-command strings cannot always be expanded. Do not publish
         // a generation that still points at a mutable opt link or an old keg.
         reject_unpinned_paths(&destination, &mappings, bottle.build_prefix())?;
@@ -364,6 +433,10 @@ fn reject_unpinned_paths(
     let build_configuration = regex::bytes::Regex::new(
         r"^--disable-debug --disable-dependency-tracking --prefix=/[^\x00\s]+ --libdir=/[^\x00\s]+ --disable-silent-rules --disable-maintainer-mode CC=clang$",
     )?;
+    // Abseil's compiled gtest/gmock assertion source locations are diagnostics,
+    // not headers loaded by the dylib at runtime.
+    let assertion_source =
+        regex::bytes::Regex::new(r"^/opt/bru/+include/(?:gtest|gmock)/[A-Za-z0-9_/-]+\.h$")?;
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
         let entry = entry?;
         let bytes = if entry.file_type().is_file() {
@@ -381,7 +454,9 @@ fn reject_unpinned_paths(
         for string in bytes.split_inclusive(|byte| *byte == 0) {
             if macho
                 && string.last() == Some(&0)
-                && build_configuration.is_match(&string[..string.len() - 1])
+                && (build_configuration.is_match(&string[..string.len() - 1])
+                    || (entry.file_name().to_string_lossy().starts_with("libabsl_")
+                        && assertion_source.is_match(&string[..string.len() - 1])))
             {
                 normalized.push(0);
                 continue;

@@ -1,0 +1,105 @@
+[
+  {
+    "path": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules"
+    },
+    "type": "mkdir_p"
+  },
+  {
+    "path": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man1"
+    },
+    "type": "mkdir_p"
+  },
+  {
+    "path": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man5"
+    },
+    "type": "mkdir_p"
+  },
+  {
+    "path": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man7"
+    },
+    "type": "mkdir_p"
+  },
+  {
+    "paths": [
+      {
+        "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm"
+      }
+    ],
+    "recursive": true,
+    "guards": [
+      {
+        "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm",
+        "condition": "if_exists",
+        "id": "1"
+      }
+    ],
+    "type": "remove"
+  },
+  {
+    "source": {
+      "path": "{{libexec}}/lib/node_modules/npm"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules"
+    },
+    "recursive": true,
+    "type": "copy"
+  },
+  {
+    "source": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm/bin/npm-cli.js"
+    },
+    "target": {
+      "path": "{{bin}}/npm"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm/bin/npx-cli.js"
+    },
+    "target": {
+      "path": "{{bin}}/npx"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm/man/man1/{npm,npx,package-}*"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man1"
+    },
+    "force": true,
+    "source_glob": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm/man/man5/{npm,npx,package-}*"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man5"
+    },
+    "force": true,
+    "source_glob": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{HOMEBREW_PREFIX}}/lib/node_modules/npm/man/man7/{npm,npx,package-}*"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/man/man7"
+    },
+    "force": true,
+    "source_glob": true,
+    "type": "symlink"
+  }
+]

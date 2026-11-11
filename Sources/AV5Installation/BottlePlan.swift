@@ -40,7 +40,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard identity.recipe == "full-bottle-v2", Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }

@@ -77,7 +77,7 @@ extension InstallationStore {
                 defer { close(fd) }
                 let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard manifest.generation == parts[3], identity.name == name, identity.recipe == "full-bottle-v2" else {
+                guard manifest.generation == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
                 try verifyPreparedGeneration(fd, data: data, manifest: manifest)
@@ -151,7 +151,7 @@ extension InstallationStore {
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard plan.upgrading, plan.generations.contains(where: { $0.identity.name == identity.name }),
-                  identity.recipe == "full-bottle-v2" else { throw BottlePlan.invalid() }
+                  ["full-bottle-v2", "full-bottle-v3"].contains(identity.recipe) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", identity.name, manifest.generation, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
             try verifyPreparedGeneration(fd, data: data, manifest: manifest)

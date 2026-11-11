@@ -28,6 +28,31 @@ private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) 
     #expect(value.generation == TreeManifest.hash(Data(value.identity.utf8)))
     #expect(value.entries.count == 5)
 }
+
+@Test func caPreparationBindsTrustSnapshotAndRejectsUnknownRecipes() throws {
+    var data = try #require(JSONSerialization.jsonObject(with: preparedData()) as? [String: Any])
+    let raw = try #require(data["identity"] as? String)
+    var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+    identity["recipe"] = "full-bottle-v3"
+    identity["name"] = "ca-certificates"
+    identity["preparation_digest"] = TreeManifest.hash(preparedBytes)
+    var entries = try #require(data["entries"] as? [[String: Any]])
+    entries += [["path": "runtime", "kind": "directory"],
+                ["path": "runtime/cert.pem", "kind": "file", "digest": TreeManifest.hash(preparedBytes), "size": preparedBytes.count, "executable": false]]
+    data["entries"] = entries
+    func encoded() throws -> Data {
+        data["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
+        return try JSONSerialization.data(withJSONObject: data)
+    }
+    let first = try PreparedGeneration.decode(encoded())
+    identity["preparation_digest"] = String(repeating: "b", count: 64)
+    #expect(throws: (any Error).self) { try PreparedGeneration.decode(encoded()) }
+    entries[entries.count-1]["digest"] = String(repeating: "b", count: 64)
+    data["entries"] = entries
+    #expect(try PreparedGeneration.decode(encoded()).generation != first.generation)
+    identity["name"] = "unreviewed"
+    #expect(throws: (any Error).self) { try PreparedGeneration.decode(encoded()) }
+}
 @Test(arguments: ["../../outside", "/etc/passwd", "alias", "missing", "../bin/alias/../tool"])
 func preparedManifestRejectsEscapesCyclesAndDanglingLinks(_ target: String) throws {
     let data = try preparedData { $0[2]["target"] = target }

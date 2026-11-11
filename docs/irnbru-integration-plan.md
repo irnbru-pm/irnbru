@@ -105,3 +105,11 @@ The original first milestone—install jq from Homebrew and gh from its Isotope
 through one protected package manager—is delivered. Expand package compatibility
 and deeper credential/execution integrations independently, one reviewed tool at
 a time, keeping patches minimal.
+
+## Node compatibility increment
+
+Implement the reviewed preparations in [ADR 0038](adr/0038-reviewed-node-preparation.md):
+CA trust snapshots, immutable Node/npm runtime assets, and exact dependency paths.
+The CLI requests installation over authenticated XPC; Rust prepares in the
+isolated worker, and Swift retains approval and privileged publication authority.
+Unknown hooks remain rejected. Live validation is in progress.

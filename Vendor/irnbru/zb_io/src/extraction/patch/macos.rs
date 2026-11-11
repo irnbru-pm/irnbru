@@ -244,7 +244,7 @@ fn replace_prefix_in_place(contents: &mut [u8], old: &[u8], new: &[u8]) -> Vec<R
     while let Some(found) = finder.find(&contents[from..]) {
         let start = from + found;
         let end = start + old.len();
-        let boundary = matches!(contents.get(end), None | Some(0) | Some(b'/') | Some(b':'));
+        let boundary = matches!(contents.get(end), None | Some(0) | Some(b'/') | Some(b':') | Some(b'"'));
         if boundary {
             contents[start..start + new.len()].copy_from_slice(new);
             contents[start + new.len()..end].fill(b'/');
@@ -1439,5 +1439,17 @@ mod pinned_generation_tests {
             fs::read_to_string(path).unwrap(),
             "/opt/bru/pkg/libx/exact-generation/lib/x.dylib /opt/bru/opt/libxyz/lib/y.dylib"
         );
+    }
+}
+
+#[cfg(test)]
+mod quoted_path_tests {
+    #[test]
+    fn relocates_quoted_defaults_without_matching_longer_names() {
+        let mut bytes = b"MODULESDIR: \"/old/modules\"\0/old/modules\0/old/modules-other\0".to_vec();
+        super::replace_prefix_in_place(&mut bytes, b"/old/modules", b"/dev/null");
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.starts_with("MODULESDIR: \"/dev/null///\""));
+        assert!(text.ends_with("/old/modules-other\0"));
     }
 }
