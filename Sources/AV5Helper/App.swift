@@ -4,7 +4,8 @@ import AV5Authorization
 import OSLog
 import Security
 
-@MainActor final class HelperDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class HelperDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var countItems: [NSMenuItem] = []
     private var statusItem: NSStatusItem!
     private var listener: NSXPCListener!
     private var server: Server!
@@ -91,6 +92,13 @@ import Security
         awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
         statusItem.button?.setAccessibilityLabel("IrnBru")
         let menu = NSMenu()
+        menu.delegate = self
+        countItems = ApprovalCounts.shared.titles.map { title in
+            let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            return item
+        }
+        menu.addItem(.separator())
         let open = menu.addItem(withTitle: "Open IrnBru", action: #selector(openApp), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
@@ -105,6 +113,10 @@ import Security
         source.resume()
         terminationSignal = source
         log.info("Helper ready; gh credential service initialized")
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        for (item, title) in zip(countItems, ApprovalCounts.shared.titles) { item.title = title }
     }
 
     @objc private func openApp() {
