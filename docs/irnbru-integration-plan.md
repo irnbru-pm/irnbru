@@ -73,9 +73,10 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 1. Reconcile residual branding/help and installer diagnostics. Document actual
    bottle support and runtime path exceptions; do not imply the whole catalog
    or every execution is supported.
-2. Run the product regression pass: gh, AWS, SSH, GPG and Blessed Scripts together;
-   concurrent approvals, helper/app restart, signing/IPC boundaries, accessibility,
-   and performance against the early baseline.
+2. The [local regression pass](local-product-regression-2026-11-11.md) is complete,
+   including concurrent approvals, interruption/recovery, signing/IPC checks and
+   performance samples. Complete its remaining release checks: dedicated VoiceOver,
+   logout/login, real AWS STS/MFA, clean-machine testing and longer energy profiling.
 3. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
