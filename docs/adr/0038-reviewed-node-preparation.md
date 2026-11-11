@@ -71,6 +71,19 @@ fields must match before replacement. Abseil gtest/gmock header filenames in
 compiled assertion diagnostics are excluded from runtime-path rejection only
 for the recognized header-path shape in libabsl Mach-O files.
 
+Node 26's embedded `process.config` snapshot and JSON build configuration
+contain header/linker search paths and its original installation prefix. The
+runtime audit recognizes only the serialized-string headers, exact JSON fields,
+and libnode ABI used by this reviewed bottle; unknown remaining paths still
+fail. These build metadata values do not authorize library loading. Installed
+Mach-O load commands remain generation-pinned. Native-addon build compatibility
+must be validated separately; the exception is not a promise that every embedded
+build path works after relocation.
+
+Initial installation may review replacements of already-installed dependencies
+using the existing upgrade transaction, as specified by ADR 0039. It still
+cannot replace the requested package itself without an explicit upgrade.
+
 Hook-adapted packages and uvwasi use `full-bottle-v3`; unchanged hook-free packages retain
 v2 identities. Swift validates v3's supported package names and binds the CA
 bundle digest to its manifest entry. Existing v2 generations remain readable

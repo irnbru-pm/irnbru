@@ -450,6 +450,17 @@ fn reject_unpinned_paths(
             continue;
         };
         let macho = bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]);
+        let bytes = if macho
+            && root
+                .parent()
+                .and_then(Path::file_name)
+                .is_some_and(|n| n == "node")
+            && entry.file_name() == "libnode.147.dylib"
+        {
+            without_node_build_metadata(&bytes)?
+        } else {
+            bytes
+        };
         let mut normalized = Vec::with_capacity(bytes.len());
         for string in bytes.split_inclusive(|byte| *byte == 0) {
             if macho
@@ -479,8 +490,93 @@ fn reject_unpinned_paths(
     Ok(())
 }
 
+// Node 26's V8 snapshot serializes process.config build metadata as length-prefixed
+// strings. Only these exact header/prefix strings may be omitted from the runtime
+// path audit; load commands and ordinary C strings must still pass it.
+fn without_node_build_metadata(bytes: &[u8]) -> Result<Vec<u8>> {
+    let pattern = regex::bytes::Regex::new(
+        r"(?:-L)?/opt/bru/(?:/+opt/[a-z0-9@_-]+/(?:include|lib)|pkg/+node/[0-9._]+)",
+    )?;
+    let mut result = bytes.to_vec();
+    for found in pattern.find_iter(bytes) {
+        let start = found.start();
+        if start < 12 {
+            continue;
+        }
+        let header = &bytes[start - 12..start];
+        let length = u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize;
+        if header[0] == 1
+            && header[2] == 0x4f
+            && header[4..8] == [3, 0, 0, 0]
+            && length == found.len()
+        {
+            result[found.range()].fill(0);
+        }
+    }
+    let assertion = regex::bytes::Regex::new(r"^/opt/bru/+opt/nbytes/include/nbytes\.h:[0-9]+$")?;
+    let mut offset = 0;
+    for string in bytes.split_inclusive(|b| *b == 0) {
+        let content = string.strip_suffix(&[0]).unwrap_or(string);
+        if assertion.is_match(content) {
+            result[offset..offset + content.len()].fill(0);
+        } else if content.starts_with(b"{\n  \"variables\":") {
+            let mut config: serde_json::Value = serde_json::from_slice(content)?;
+            let prefix = config["variables"]
+                .as_object_mut()
+                .ok_or("invalid Node build configuration")?
+                .remove("node_prefix");
+            let includes = config["target_defaults"]
+                .as_object_mut()
+                .ok_or("invalid Node build configuration")?
+                .remove("include_dirs");
+            let libraries = config["target_defaults"]
+                .as_object_mut()
+                .unwrap()
+                .remove("libraries");
+            if prefix.is_none()
+                || includes.is_none()
+                || libraries.is_none()
+                || serde_json::to_string(&config)?.contains("/opt/bru")
+            {
+                return Err("unreviewed path in Node build configuration".into());
+            }
+            for found in pattern.find_iter(content) {
+                result[offset + found.start()..offset + found.end()].fill(0);
+            }
+        }
+        offset += string.len();
+    }
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn node_metadata_exception_requires_the_snapshot_header() {
+        let path = b"/opt/bru//////opt/abseil/include";
+        assert_eq!(without_node_build_metadata(path).unwrap(), path);
+        let mut bytes = vec![1, 0x18, 0x4f, 0x64, 3, 0, 0, 0];
+        bytes.extend_from_slice(&(path.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(path);
+        assert!(
+            without_node_build_metadata(&bytes).unwrap()[12..]
+                .iter()
+                .all(|b| *b == 0)
+        );
+        bytes[8] += 1;
+        assert_eq!(without_node_build_metadata(&bytes).unwrap(), bytes);
+    }
+    #[test]
+    fn node_json_exception_rejects_unreviewed_fields() {
+        let config = b"{\n  \"variables\": {\"node_prefix\": \"/opt/bru/pkg/node/26.13.0_2\"}, \"target_defaults\": {\"include_dirs\": [], \"libraries\": []}}\0";
+        let audited = without_node_build_metadata(config).unwrap();
+        assert!(!audited.windows(8).any(|s| s == b"/opt/bru"));
+        let unreviewed = String::from_utf8(config.to_vec()).unwrap().replace(
+            "\"node_prefix\":",
+            "\"runtime\": \"/opt/bru/opt/evil\", \"node_prefix\":",
+        );
+        assert!(without_node_build_metadata(unreviewed.as_bytes()).is_err());
+    }
     #[test]
     fn bottle_defaults_become_keg_local_examples() {
         let root = tempfile::tempdir().unwrap();

@@ -77,6 +77,19 @@ pub(super) fn adapt(
                 &format!("{dependency}/lib/libuv.dylib"),
             ),
         )?;
+        let cmake = root.join("lib/cmake/uvwasi/uvwasiTargets.cmake");
+        let text = fs::read_to_string(&cmake)?;
+        if !text.contains("INTERFACE_LINK_LIBRARIES \"/opt/bru/lib/libuv.dylib\"") {
+            return Err("uvwasi CMake recipe changed; review required".into());
+        }
+        fs::set_permissions(&cmake, fs::Permissions::from_mode(0o644))?;
+        fs::write(
+            cmake,
+            text.replace(
+                "\"/opt/bru/lib/libuv.dylib\"",
+                &format!("\"{dependency}/lib/libuv.dylib\""),
+            ),
+        )?;
         return Ok(());
     }
     if !["node", "openssl@4"].contains(&name) {

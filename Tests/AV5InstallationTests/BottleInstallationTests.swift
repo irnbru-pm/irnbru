@@ -420,3 +420,24 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(throws: (any Error).self) { try store.bottleReview(substituted, job: UUID()) }
     }
 }
+
+@Test func newPackageReviewsDependencyReplacementAndRetainsOldGeneration() throws {
+    try fixture { root, store, source, old in
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let replacement = try upgradeFixture(old, source: source, removedCommand: true)
+        let dependency = replacement.generations[0]
+        let client = try bottle("client", dependency: ("example", dependency.manifest.generation))
+        let plan = try BottlePlan(requested: "client", manifests: [client, dependency.data])
+        let clientGeneration = try PreparedGeneration.decode(client).generation
+        let bin = source.appendingPathComponent("pkg/client/\(clientGeneration)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("client"))
+        let review = try store.bottleReview(plan, job: UUID())
+        #expect(!review.upgrading)
+        #expect(review.previous.map(\.name) == ["example"])
+        #expect(review.removedDestinations.contains("/opt/bru/bin/example"))
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example/\(old.generations[0].manifest.generation)/bin/example").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/client")) == Data("hello".utf8))
+    }
+}

@@ -32,7 +32,8 @@ extension InstallationStore {
         var upgrading: Bool? = nil
     }
     // A snapshot binds all relevant links. Existing links are reusable only when
-    // they already select the same immutable generation; initial installs never replace.
+    // they select the same generation. Reviewed dependency transitions may replace
+    // dependency links; initial installs never replace the requested package.
     public func bottleState(for plan: BottlePlan) throws -> String {
         try locked {
             try recoverBottles()
@@ -63,11 +64,11 @@ extension InstallationStore {
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }
     private func bottleTransition(_ plan: BottlePlan) throws -> Transition {
         var previous: [BottlePlan.Generation] = []
-        if plan.upgrading {
-            for item in plan.generations {
+        do {
+            for item in plan.generations where plan.upgrading || item.identity.name != plan.requested {
                 let name = item.identity.name
                 guard let link = try publicLink("opt/" + name) else {
-                    guard name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    guard !plan.upgrading || name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
                     continue
                 }
                 let parts = link.components(separatedBy: "/")
@@ -150,7 +151,7 @@ extension InstallationStore {
               journal.format == 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard plan.upgrading, plan.generations.contains(where: { $0.identity.name == identity.name }),
+            guard (plan.upgrading || identity.name != plan.requested), plan.generations.contains(where: { $0.identity.name == identity.name }),
                   ["full-bottle-v2", "full-bottle-v3"].contains(identity.recipe) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", identity.name, manifest.generation, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }

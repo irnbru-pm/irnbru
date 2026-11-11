@@ -27,6 +27,12 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let action = review.upgrading ? "Upgrade" : "Install"
         alert.messageText = "\(action) \(review.requested)?"
         alert.informativeText = "Reviews \(review.packages.count) protected package generations from Homebrew core in /opt/bru. Replaced generations are retained. This does not grant credential access."
+        let changedDependencies = review.previous.filter { old in
+            old.name != review.requested && review.packages.contains { $0.name == old.name && $0.generation != old.generation }
+        }
+        if !changedDependencies.isEmpty {
+            alert.informativeText += " This also updates \(changedDependencies.count) installed dependencies listed below."
+        }
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 260))
         text.isEditable = false; text.isSelectable = true
         text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
