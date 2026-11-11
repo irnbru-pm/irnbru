@@ -100,8 +100,20 @@ force; exceeding the public-link budget still rejects the entire plan.
 
 ## Validation
 
-Rust preparation tests, native CA regression tests and 63 Swift installation
-tests pass. The full 25-package Node graph prepares, forms a reviewable plan and
+Rust preparation tests (53), native CA regression tests (19) and 64 Swift
+installation tests pass. The full 25-package Node graph prepares, forms a reviewable plan and
 seals successfully. Under the real isolated preparation account, CA output
 matches the unprivileged snapshot; unrelated reads/writes and arbitrary
-execution remain blocked. Live publication and runtime validation are pending.
+execution remain blocked.
+
+November 11, 2026: installed the complete Node 26.13.0_2 graph through the
+isolated worker and explicit app review, then exercised a reviewed upgrade to
+the v4 runtime layout. Public commands report Node 26.13.0, npm/npx 11.20.0 and
+OpenSSL 4.1.0. Registry HTTPS succeeds; a local self-signed TLS server is rejected.
+A temporary, self-authored package installs offline with npm and runs through
+npx. Node, OpenSSL and CA generations are not user-writable; old dependency
+payloads remain. Native addons and third-party lifecycle scripts were not tested.
+
+The test machine's v1 lz4/xz/zstd public links were explicitly migrated with user
+approval, backed up under `/opt/.bru-v1-dependency-links.drtyl4ft`; their payloads
+were preserved. Normal installation still does not silently migrate v1 receipts.

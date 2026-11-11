@@ -112,4 +112,7 @@ Implement the reviewed preparations in [ADR 0038](adr/0038-reviewed-node-prepara
 CA trust snapshots, immutable Node/npm runtime assets, and exact dependency paths.
 The CLI requests installation over authenticated XPC; Rust prepares in the
 isolated worker, and Swift retains approval and privileged publication authority.
-Unknown hooks remain rejected. Live validation is in progress.
+Unknown hooks remain rejected. Delivered and live-tested on November 11, 2026:
+Node installation and reviewed generation upgrade, npm/npx local-package smoke,
+registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
+See ADR 0038 for the exact validation scope and remaining native-addon coverage.
