@@ -18,3 +18,16 @@ introduced. Copying configuration and creating runtime directories remain manual
 The preparation recipe is `full-bottle-v2`, giving corrected packages new
 identities. Existing v1 receipts remain readable; new publication plans require
 v2. Old generations and links are not silently migrated or removed.
+
+## Validation
+
+November 10, 2026: 46 integrated Rust tests and 50 installation tests passed.
+Installed signed build `build/staged.mbp1Js/IrnBru.app` and reinstalled tinyproxy
+1.11.3 through normal review. Its v2 generation has a protected
+`etc.example/tinyproxy/tinyproxy.conf` and empty `var.example/log/tinyproxy` and
+`var.example/run/tinyproxy` directories. Neither prefix-level etc/var paths nor
+system configuration/runtime paths were created. A temporary configuration copy
+passed a loopback-only HTTP proxy test; the test server was stopped afterward.
+Existing v1 packages still appeared in inventory. The old tinyproxy generation
+was retained, with its former public links backed up under
+`/opt/.bru-tinyproxy-links.zu6aso34`.

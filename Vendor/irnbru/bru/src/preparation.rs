@@ -224,7 +224,9 @@ fn normalize_examples(root: &Path) -> Result<()> {
             match fs::symlink_metadata(&source) {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(error) => return Err(error.into()),
-                Ok(info) if !info.is_dir() => return Err("supplied defaults must be directories".into()),
+                Ok(info) if !info.is_dir() => {
+                    return Err("supplied defaults must be directories".into());
+                }
                 Ok(_) => {}
             }
             if fs::symlink_metadata(&destination).is_ok() {
@@ -411,7 +413,10 @@ mod tests {
         fs::create_dir_all(root.path().join(".bottle/var/run/tool")).unwrap();
         fs::write(root.path().join(".bottle/etc/tool/config"), "defaults").unwrap();
         normalize_examples(root.path()).unwrap();
-        assert_eq!(fs::read_to_string(root.path().join("etc.example/tool/config")).unwrap(), "defaults");
+        assert_eq!(
+            fs::read_to_string(root.path().join("etc.example/tool/config")).unwrap(),
+            "defaults"
+        );
         assert!(root.path().join("var.example/run/tool").is_dir());
         assert!(!root.path().join(".bottle/etc").exists());
         assert!(!root.path().join("etc").exists());
