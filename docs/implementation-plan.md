@@ -5,7 +5,7 @@ Historical delivery plan. The active next steps are the
 [ADR 0022](adr/0022-irnbru-package-manager.md). Remote approvals remain deferred
 until the single-Mac product is complete; local Blessed Script review is already
 implemented. Homebrew publication, Packages UI, and update discovery are delivered;
-manual Homebrew upgrades are tracked in the active plan. The stages below preserve their original scope and validation notes.
+manual Homebrew upgrades are implemented and live-verified in the active plan. The stages below preserve their original scope and validation notes.
 
 Build for Apple Silicon and macOS 27 using AppKit and the applicable Axiom skills.
 Start with GitHub CLI end to end. Add AWS CLI, SSH Agent Gate, and GPG Signing

@@ -40,9 +40,9 @@ Evidence: [isolated publication](adr/0030-isolated-bottle-installation-jobs.md),
 [package layout](pkg-layout-validation.md), [keg examples](adr/0034-keg-local-supplied-examples.md),
 [update discovery](adr/0035-read-only-homebrew-update-checks.md).
 
-## Current increment: Homebrew upgrades
+## Delivered increment: Homebrew upgrades
 
-Implement `bru upgrade FORMULA...` and Upgrade on a selected Homebrew package.
+Implemented `bru upgrade FORMULA...` and Upgrade on a selected Homebrew package.
 The same isolated preparation and approval path resolves a fresh candidate and
 its dependency closure. Review old/new versions and generations, changed
 public paths, and retired links. All upgrades require explicit review; automatic
@@ -55,7 +55,7 @@ transition forward. Retain every old payload and dependency generation.
 See [ADR 0036](adr/0036-homebrew-generation-upgrades.md) and the
 [current validation record](homebrew-upgrade-validation.md).
 
-Required evidence:
+Verified evidence (automated boundary tests plus signed live tinyproxy activation):
 
 - Initial install cannot replace an existing generation; upgrade requires an
   installed package. Unmanaged paths and changed state are rejected.
@@ -70,14 +70,13 @@ Required evidence:
 
 ## Remaining local product work
 
-1. Finish the signed live upgrade verification and record results.
-2. Reconcile residual branding/help and installer diagnostics. Document actual
+1. Reconcile residual branding/help and installer diagnostics. Document actual
    bottle support and runtime path exceptions; do not imply the whole catalog
    or every execution is supported.
-3. Run the product regression pass: gh, AWS, SSH, GPG and Blessed Scripts together;
+2. Run the product regression pass: gh, AWS, SSH, GPG and Blessed Scripts together;
    concurrent approvals, helper/app restart, signing/IPC boundaries, accessibility,
    and performance against the early baseline.
-4. Decide release packaging and rollout after the local product passes. Existing
+3. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
 

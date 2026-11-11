@@ -21,14 +21,32 @@ November 11, 2026. Implements [ADR 0036](adr/0036-homebrew-generation-upgrades.m
   Its CLI advertises named-package upgrades and refuses `bru upgrade gh` in favor
   of the existing reviewed tool update controls.
 
-## Pending live verification
+## Signed live verification
 
-The signed build is staged at `build/staged.PXeGeF/IrnBru.app`. Administrator
-approval is pending to replace the changed root installer, install the app and
-refresh `/opt/bru/bin/bru` in one setup step. This setup does not upgrade bottles.
+Installed `/Applications/IrnBru.app` and refreshed `/opt/bru/bin/bru` after
+administrator authentication, then registered the updated daemon. Strict deep
+signature verification passed. No Homebrew packages changed during setup.
 
-Still to exercise against that installed build: Packages Upgrade selection and
-review, CLI-to-helper-to-daemon upgrade preparation, cancellation/no-op behavior,
-and a real candidate activation when a changed candidate is available. The
-unit tests establish the publisher and native dependency-retention behavior;
-they are not a claim that a live Homebrew upgrade has already been performed.
+- `bru upgrade tinyproxy` prepared a new generation and showed the exact review.
+  Canceling returned a cancellation error and left all 168 recorded public links
+  unchanged.
+- Selecting tinyproxy in Packages enabled Upgrade; the toolbar prepared the same
+  candidate through the app management interface. Approving activated it and
+  returned the Packages view to its normal eight-package inventory.
+- This was a same-upstream-version generation replacement (1.11.3), not a
+  claim of testing a newer upstream release. Previous generation
+  `e52b6d008832dfd859a15e3b4a2abf5423e6809cfdb25029702883d0eca3c9b5`
+  remains; active generation is
+  `ed8ed389a10c5527ddc7476772be5db47b00f06fffc3bcda56b89df8a779f42f`.
+- Exactly the eleven reviewed tinyproxy links changed. Other recorded package
+  links were untouched. Both generations remained root-owned and inaccessible
+  for ordinary-user writes. Their keg-local example configuration remained;
+  no prefix-level etc/var directories or activation journal remained.
+- `/opt/bru/bin/tinyproxy -v` reports 1.11.3. Repeating the CLI upgrade reports
+  that tinyproxy and its dependencies are already current, with no approval or
+  publication. Currently that informational no-op uses exit status 1.
+
+Live activation covered one package. Multi-generation dependency retention,
+running-tool deferral and interrupted recovery are covered by the automated
+publisher/native tests above; a broader live dependency upgrade remains useful
+release regression coverage.

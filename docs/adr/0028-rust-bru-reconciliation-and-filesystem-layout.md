@@ -81,5 +81,5 @@ makes the installed copies writable. Shared-prefix file conflicts still fail.
    until their corresponding invariants are proved.
 
 The first three increments have shipped for supported core bottles. Manual
-generation upgrades are the next increment under [ADR 0036](0036-homebrew-generation-upgrades.md).
+generation upgrades are delivered under [ADR 0036](0036-homebrew-generation-upgrades.md).
 Read-only resolution is still not an installation-support claim.
