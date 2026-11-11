@@ -377,3 +377,36 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(String(decoding: currentOutput.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "2")
     }
 }
+
+@Test func anotherUpgradeInvalidatesEarlierReview() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let second = try upgradeFixture(original, source: source, version: "2.0")
+        let third = try upgradeFixture(original, source: source, version: "3.0")
+        let earlierReview = try store.bottleReview(second, job: UUID())
+        _ = try store.publishBottle(third, source: source, expectedState: store.bottleState(for: third)) { true }
+        #expect(throws: (any Error).self) { try store.publishBottle(second, source: source, expectedState: earlierReview.state) { true } }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/example").path) == third.links["bin/example"])
+    }
+}
+
+@Test func upgradeRecoveryRefusesUnexpectedTargetsWithoutOverwritingThem() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let plan = try upgradeFixture(original, source: source)
+        let item = plan.generations[0]
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(item.manifest.generation)"), manifest: item.data)
+        struct Journal: Encodable {
+            let format = 2; let upgrading = true; let requested = "example"
+            let manifests: [Data]; let previous: [Data]; let links: [String: String]
+        }
+        let journal = Journal(manifests: [item.data], previous: original.generations.map(\.data), links: plan.links)
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(journal), mode: 0o400)
+        let command = root.appendingPathComponent("store/bin/example")
+        try FileManager.default.removeItem(at: command)
+        try FileManager.default.createSymbolicLink(atPath: command.path, withDestinationPath: "../unrelated")
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../unrelated")
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}

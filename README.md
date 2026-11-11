@@ -4,9 +4,9 @@ The next version brings irnbru's Homebrew-bottle package foundation into AV5:
 protected installations, with execution control and secrets management added
 for supported packages. One tool-centric application owns the experience.
 
-This is the accepted direction, not completed integration. Start with `jq` from
-Homebrew and the existing credential-aware `gh` Isotope. `jq` initially gets
-protected installation; `gh` keeps its credential-use controls. Neither implies
+The integrated Rust `bru` installs supported Homebrew core bottles and selects
+the credential-aware `gh` Isotope. `jq` gets protected installation; `gh` keeps
+its credential-use controls. Neither implies
 machine-wide execution control or protection for every Homebrew package.
 
 Follow the [incremental integration plan](docs/irnbru-integration-plan.md) and
@@ -16,8 +16,8 @@ The app is `IrnBru.app` and packages currently install under `/opt/bru`. Signing
 identities, Keychain groups and policy storage remain unchanged.
 [ADR 0028](docs/adr/0028-rust-bru-reconciliation-and-filesystem-layout.md) defines
 the target store layout and system `/etc` and `/var` relocation. Supplied files
-stay under `/opt/bru/etc` and `/opt/bru/var` for manual copying; see
-[ADR 0031](docs/adr/0031-supplied-configuration-and-data.md).
+stay inside each keg as `etc.example` and `var.example` for manual copying; see
+[ADR 0034](docs/adr/0034-keg-local-supplied-examples.md).
 
 Requires Apple Silicon and macOS 27 or later. Automic Vault 4.x remains supported
 for users of earlier macOS versions. Complete the single-Mac product before
@@ -25,18 +25,21 @@ resuming remote approvals.
 
 ## Development
 
-The first irnbru integration increment supplies a read-only package planner:
+The installed CLI uses the protected publisher:
 
 ```sh
-cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq
+bru plan jq
+bru install jq
+bru upgrade jq
+bru list
 ```
 
-The planner resolves candidates without installing packages or contacting the
-credential helper. The app now also installs a reviewed `jq` runtime from its
-sealed catalog: select jq in Tools, enable/update the installer if offered, then
-choose Install. The installed command is `/opt/bru/bin/jq`; jq updates and
-removal remain disabled. See [stage-two validation](docs/irnbru-stage-2-validation.md).
-
+Installation and upgrades prepare a fresh candidate and show its concrete review
+in IrnBru. Packages lists installed versions and provides Refresh, Check for
+Updates and Upgrade. Discovery does not authorize publication; all Homebrew
+upgrades require review. Previous payload and dependency generations are retained.
+Removal, cleanup and services remain unavailable. See the
+[current plan](docs/irnbru-integration-plan.md) for scope and validation status.
 
 The AppKit app and menu helper communicate through authenticated management
 IPC. Managed GitHub CLI and AWS CLI installations use protected generations,

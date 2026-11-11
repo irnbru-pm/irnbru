@@ -52,7 +52,8 @@ Only links owned by verified active receipts may be replaced. Recheck the exact
 state before committing, defer observed running tools, durably record the
 approved transition, and recover interrupted activation by rolling that exact
 transition forward. Retain every old payload and dependency generation.
-See [ADR 0036](adr/0036-homebrew-generation-upgrades.md).
+See [ADR 0036](adr/0036-homebrew-generation-upgrades.md) and the
+[current validation record](homebrew-upgrade-validation.md).
 
 Required evidence:
 

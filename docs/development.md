@@ -175,3 +175,17 @@ The worker and approval contract is in [ADR 0030](adr/0030-isolated-bottle-insta
 `python3 scripts/test-preparation-profile.py --network` checks the shipped profile
 without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
 signing, and denied external file access/execution. Omit `--network` when offline.
+
+## Homebrew upgrades
+
+Use `bru upgrade FORMULA...`, or select a Homebrew package in Packages and choose
+Upgrade. This resolves a new candidate in an isolated job, then reviews old/new
+versions, dependency generations and retired public links. Every upgrade requires
+approval; update checks and automatic Isotope policies do not grant it.
+Running tools defer activation. Old payloads remain; a retired command link can
+be removed when the new package no longer provides it. gh/AWS use their existing
+tool-specific update controls. `bru upgrade` without names and automatic Homebrew
+updates are not implemented.
+
+Run `swift test --filter AV5InstallationTests` for upgrade activation, interruption,
+conflict, running-process and lazy dependency-load regression coverage.
