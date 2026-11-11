@@ -69,5 +69,9 @@ are denied. Untrusted and signed-but-unmanaged gh peers are denied.
 The predecessor gh/AWS command symlinks were preserved in a root-only backup
 under `/opt/bru/.av5-command-links-*`, with package generations left intact.
 They cannot be adopted by the new signature checks. gh was installed afresh
-through the reviewed installer and matches revision 2's pinned bytes. AWS also
-requires a fresh installation from its tool page; this does not import secrets.
+through the reviewed installer and matches revision 2's pinned bytes. AWS was
+installed afresh from its tool page and reports version 2.39.3 with launcher
+identity `dev.mxcl.irnbru.aws-launcher`. Neither installation imported secrets.
+The live installer probes pass, including rejection of invalid packages, stale
+AWS updates, removal and the retired jq endpoint. The renamed CLI lists packages
+successfully.
