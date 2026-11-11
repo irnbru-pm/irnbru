@@ -82,6 +82,12 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
 
+## Independent Isotope maintenance
+
+Start with gh under irnbru-pm without moving Automic Vault repositories. Follow
+the [Isotope release plan](isotope-release-plan.md) for source bootstrap, exact
+release provenance, controlled signing and the later pinned-artifact transition.
+
 ## Deferred
 
 Remote Mac/iPhone approvals; general execution-control expansion; npm protections;

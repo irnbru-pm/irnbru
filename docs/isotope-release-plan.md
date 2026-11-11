@@ -72,3 +72,24 @@ Follow [minimal patches](adr/0005-minimal-isotope-patches.md), the
 [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
 [architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md)
 and [positioning](https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md).
+
+## Bootstrap status — November 11, 2026
+
+Prepared the independent source checkout at ~/src/irnbru-gh-cli, branch irnbru,
+commit c779fe915df1d9e677a75bc8c86907fa0ba32f9c. Its origin is
+https://github.com/irnbru-pm/gh-cli.git. This commit includes the existing endpoint
+adaptation and IRNBRU.md with provenance, patch inventory and validation results.
+
+Focused keyring tests, the macOS XPC request-builder tests and go test ./...
+passed. make lint reports four inherited unused functions in unchanged
+internal/config/refreshable.go; this is recorded as a pre-release maintenance item.
+
+GitHub rejected creation with HTTP 401; the managed gh credential is invalid.
+The remote repository has not been created and the source commit is not yet
+published. The app's existing AV submodule and patch remain unchanged until
+authenticated creation, publication and a fresh-fetch check succeed.
+
+Next: create the fork, explicitly keep Actions disabled, publish only the irnbru
+branch (not all inherited tags), select it as the default, then pin that
+published commit in the app and replace patch application with clean-source
+validation. Do not claim the source transition or first binary release is done.
