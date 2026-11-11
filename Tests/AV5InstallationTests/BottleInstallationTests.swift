@@ -206,7 +206,7 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(try Data(contentsOf: oldCommand) == Data("hello".utf8))
         #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/new-command")) == Data("new contents".utf8))
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
-        #expect(throws: (any Error).self) { try store.bottleReview(plan, job: UUID()) }
+        #expect(try store.bottleReview(plan, job: UUID()).current)
     }
 }
 
@@ -408,5 +408,15 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(throws: (any Error).self) { try store.bottleInventory() }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../unrelated")
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+@Test func currentUpgradeRequiresIdenticalProtectedContents() throws {
+    try fixture { _, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let current = try BottlePlan(requested: "example", manifests: original.generations.map(\.data), upgrading: true)
+        #expect(try store.bottleReview(current, job: UUID()).current)
+        let substituted = try BottlePlan(requested: "example", manifests: [bottle(content: Data("substituted".utf8))], upgrading: true)
+        #expect(throws: (any Error).self) { try store.bottleReview(substituted, job: UUID()) }
     }
 }

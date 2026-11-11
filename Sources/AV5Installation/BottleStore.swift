@@ -48,13 +48,16 @@ extension InstallationStore {
         try locked {
             try recoverBottles()
             let transition = try bottleTransition(plan)
-            if plan.upgrading && transition.oldLinks == plan.links {
-                throw InstallError.message("\(plan.requested) and its dependencies are already current.")
+            let current = plan.upgrading && transition.oldLinks == plan.links
+            if current {
+                guard plan.generations.allSatisfy({ item in transition.previous.contains { $0.data == item.data } }) else {
+                    throw InstallError.message("Generation identity has different prepared contents.")
+                }
             }
             return try plan.review(job: job, state: transition.state, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
-            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 })
+            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current)
         }
     }
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }

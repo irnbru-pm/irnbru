@@ -35,8 +35,7 @@ bru list
 ```
 
 Installation and upgrades prepare a fresh candidate and show its concrete review
-in IrnBru. Packages lists installed versions and provides Refresh, Check for
-Updates and Upgrade. Discovery does not authorize publication; all Homebrew
+in IrnBru. Packages lists installed versions and provides Refresh (including update checks) and Upgrade. Discovery does not authorize publication; all Homebrew
 upgrades require review. Previous payload and dependency generations are retained.
 Removal, cleanup and services remain unavailable. See the
 [current plan](docs/irnbru-integration-plan.md) for scope and validation status.

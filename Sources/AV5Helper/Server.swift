@@ -183,6 +183,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
+                if review.current {
+                    reply("\(name) and its dependencies are already current.", nil); return
+                }
                 try PackageReview.confirmBottle(review) {
                     let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     if !current { client.close() }

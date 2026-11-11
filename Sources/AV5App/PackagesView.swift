@@ -29,13 +29,12 @@ import AV5Installation
     }
     private struct Updates: Decodable { let packages: [UpdateResult] }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
-    let checkItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesCheckUpdates"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade…", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [refreshItem, checkItem, upgradeItem] }
-    private let checkButton = NSButton(title: "Check for Updates", target: nil, action: nil)
+    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
+    private var updateFailure: String?
     private var checking = false
     private var checkRequest = UUID()
     private let table = NSTableView()
@@ -52,12 +51,9 @@ import AV5Installation
         self.peer = peer; self.enableInstaller = enableInstaller
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 14
-        refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages"
+        refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages and check for updates"
         refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")
-        refreshItem.target = self; refreshItem.action = #selector(refresh); refreshItem.autovalidates = false
-        checkButton.target = self; checkButton.action = #selector(checkForUpdates)
-        checkButton.bezelStyle = .texturedRounded
-        checkItem.label = "Check for Updates"; checkItem.view = checkButton; checkItem.autovalidates = false
+        refreshItem.target = self; refreshItem.action = #selector(checkForUpdates); refreshItem.autovalidates = false
         upgradeButton.target = self; upgradeButton.action = #selector(upgradeSelected)
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
         upgradeItem.label = "Upgrade Selected Package"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
@@ -85,22 +81,22 @@ import AV5Installation
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
-        request = UUID(); checkRequest = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
-        refreshItem.isEnabled = false; checkButton.isEnabled = false
+        request = UUID(); checkRequest = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; updateFailure = nil; table.reloadData(); updateUpgradeButton()
+        refreshItem.isEnabled = false
         status.stringValue = "Reconnect to the helper to view installed packages."
     }
     @objc func refresh() {
         guard let peer = peer() else { invalidate(); return }
         guard !checking, !upgrading else { return }
         let id = UUID(); request = id; pending = 3; failures = []; rows = []
-        table.reloadData(); updateUpgradeButton(); refreshItem.isEnabled = false; checkButton.isEnabled = false; installer.isHidden = true
+        table.reloadData(); updateUpgradeButton(); refreshItem.isEnabled = false; installer.isHidden = true
         status.stringValue = "Checking installed packages and reviewed updates…"
         peer.bottleInventory { [weak self] data, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 if let data, data.count <= 2 * 1024 * 1024,
                    let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
-                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: self.cachedStatus(name: $0.name, version: $0.version) ?? "Not checked") }
+                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: self.cachedStatus(name: $0.name, version: $0.version) ?? (self.updateFailure == nil ? "Not checked" : "Check failed — try again")) }
                 } else { self.failures.append(failure ?? "Package inventory unavailable.") }
                 self.finishReply()
             }
@@ -132,7 +128,7 @@ import AV5Installation
     @objc private func checkForUpdates() {
         guard !checking, !upgrading, pending == 0, let peer = peer() else { return }
         checking = true; updateUpgradeButton(); let id = UUID(); checkRequest = id
-        refreshItem.isEnabled = false; checkButton.isEnabled = false
+        refreshItem.isEnabled = false
         status.stringValue = "Checking Homebrew for updates…"
         peer.checkBottleUpdates { [weak self] data, failure in
             Task { @MainActor in
@@ -141,13 +137,11 @@ import AV5Installation
                 guard let data, data.count <= 1024 * 1024,
                       let updates = try? JSONDecoder().decode(Updates.self, from: data) else {
                     self.checked = [:]
-                    for index in self.rows.indices where self.rows[index].source == "Homebrew core" {
-                        self.rows[index].updates = "Check failed — try again"
-                    }
-                    self.table.reloadData(); self.updateUpgradeButton(); self.refreshItem.isEnabled = true; self.checkButton.isEnabled = true
-                    self.status.stringValue = failure ?? "Could not check Homebrew. Try again."
+                    self.updateFailure = failure ?? "Could not check Homebrew. Try again."
+                    self.refresh()
                     return
                 }
+                self.updateFailure = nil
                 self.checked = updates.packages.reduce(into: [:]) { $0[$1.name] = $1 }
                 self.refresh()
             }
@@ -158,11 +152,12 @@ import AV5Installation
         rows.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         table.reloadData(); updateUpgradeButton()
         guard pending == 0 else { return }
-        refreshItem.isEnabled = true; checkButton.isEnabled = true
+        refreshItem.isEnabled = true
         installer.isHidden = failures.isEmpty
-        status.stringValue = failures.isEmpty
+        let messages = failures + [updateFailure].compactMap { $0 }
+        status.stringValue = messages.isEmpty
             ? (rows.isEmpty ? "No packages installed." : "\(rows.count) installed packages")
-            : "Some package information is unavailable. " + Array(Set(failures)).sorted().joined(separator: " ")
+            : "Some package information is unavailable. " + Array(Set(messages)).sorted().joined(separator: " ")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private func updateUpgradeButton() {
@@ -175,7 +170,7 @@ import AV5Installation
               rows[selected].source == "Homebrew core", let peer = peer() else { return }
         let name = rows[selected].name, id = request
         upgrading = true; updateUpgradeButton()
-        refreshItem.isEnabled = false; checkButton.isEnabled = false
+        refreshItem.isEnabled = false
         status.stringValue = "Preparing \(name) and its dependencies for upgrade review…"
         peer.upgradeBottle(name) { [weak self] result, failure in
             Task { @MainActor in
@@ -185,7 +180,7 @@ import AV5Installation
                     self.checked = [:]; self.refresh()
                 } else {
                     self.status.stringValue = failure ?? "Upgrade failed."
-                    self.refreshItem.isEnabled = true; self.checkButton.isEnabled = true
+                    self.refreshItem.isEnabled = true
                     self.updateUpgradeButton()
                 }
             }

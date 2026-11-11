@@ -7,6 +7,7 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public let current: Bool
     public let upgrading: Bool
     public let previous: [Package]
     public let job: UUID
@@ -89,7 +90,7 @@ public struct BottlePlan: Sendable {
         guard links.count <= 4096 else { throw InstallError.message("Bottle plan has too many public paths for this installer.") }
         return links
     }
-    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = []) throws -> BottleReview {
+    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
@@ -100,7 +101,7 @@ public struct BottlePlan: Sendable {
         }
         let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
-        return BottleReview(upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
+        return BottleReview(current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
                             removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }

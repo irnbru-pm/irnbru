@@ -1,8 +1,8 @@
 # Read-only Homebrew update checks
 
-Packages has separate native toolbar actions: Refresh reloads protected installed
-inventory and existing reviewed-tool update state; Check for Updates additionally
-fetches current Homebrew core metadata. Neither action approves or publishes a
+Packages has one native Refresh toolbar action that fetches
+current Homebrew core metadata and reload protected installed inventory and
+reviewed-tool update state. Internal inventory refreshes do not fetch metadata. Neither action approves or publishes a
 package, changes update policy, or retrieves a protected Secret.
 
 The menu helper launches the app's signature-verified bundled Rust client with
@@ -25,7 +25,7 @@ different remote version with a nonzero scheme is described as a version change,
 not confidently ordered as an upgrade or downgrade. Same-version bottle rebuild
 detection and Homebrew upgrade publication are outside this increment.
 
-Results are in-memory and matched to the installed version. Refresh does not
-silently perform another network check. Failures are never displayed as up to
+Results are in-memory and matched to the installed version. Internal inventory refresh does not
+silently perform another network check; explicit toolbar Refresh does. Failures are never displayed as up to
 date. GitHub CLI and AWS CLI retain their existing reviewed-catalog checks and
 publication policies.

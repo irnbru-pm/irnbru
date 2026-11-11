@@ -44,7 +44,8 @@ signature verification passed. No Homebrew packages changed during setup.
   no prefix-level etc/var directories or activation journal remained.
 - `/opt/bru/bin/tinyproxy -v` reports 1.11.3. Repeating the CLI upgrade reports
   that tinyproxy and its dependencies are already current, with no approval or
-  publication. Currently that informational no-op uses exit status 1.
+  publication. That original validation used exit status 1 for the informational no-op;
+  the subsequent correction returns a typed current result as CLI success.
 
 Live activation covered one package. Multi-generation dependency retention,
 running-tool deferral and interrupted recovery are covered by the automated

@@ -28,7 +28,7 @@ remains deferred.
   defaults themselves. No system config/data publication or setup hooks.
 - Packages lists all installations and versions. Separate tool pages contain
   credential and Authorization Gate controls. There is no jq-specific sidebar
-  entry. Refresh and Check for Updates are native toolbar actions.
+  entry. Refresh checks updates and reloads inventory through one native toolbar action.
 - Homebrew update discovery is read-only, bounded, and reports per-package
   failures. gh/AWS discovery continues to use the app's reviewed catalogs.
 - Local gh, AWS, SSH Agent, GPG Signing, and Blessed Script/reblessing flows are

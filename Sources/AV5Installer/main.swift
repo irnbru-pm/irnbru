@@ -37,6 +37,7 @@ actor Installer {
         let plan = try worker.plan(requested: name, upgrading: upgrading)
         if store == nil { store = try InstallationStore(catalog: .current) }
         let review = try store!.bottleReview(plan, job: worker.id)
+        if review.current { return try JSONEncoder().encode(review) }
         pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         let jobID = worker.id
