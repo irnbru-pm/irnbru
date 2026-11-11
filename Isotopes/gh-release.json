@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "package": "gh",
+  "repository": "irnbru-pm/gh-cli",
+  "upstream_repository": "cli/cli",
+  "upstream_tag": "v2.103.3",
+  "upstream_commit": "63837fb778d6a39f02be0ce76ff89f2bc8d74bdc",
+  "source_commit": "c78563fc3b578fa04bc46feb7e3387158bb6b11b",
+  "release": "v2.103.3-irnbru.1",
+  "revision": 1,
+  "artifact": "gh-darwin-arm64",
+  "sha256": "4eeb1d2b34ee529b64333625b0a9a71b01f51d0231bc1a14d43c00140138533e",
+  "size": 54586448,
+  "identifier": "com.automicvault.av5.gh",
+  "team": "ZU76A67LGU",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "approval_service": "com.automicvault.av5.approval",
+  "go": "go version go1.27.3 darwin/arm64",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "build": {
+    "trimpath": true,
+    "cgo_enabled": "1",
+    "deployment_target": "27.0",
+    "version_ldflag": "github.com/cli/cli/v2/internal/build.Version=v2.103.3-irnbru.1"
+  }
+}

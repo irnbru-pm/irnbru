@@ -163,3 +163,18 @@ capability without separate gh prompts. No descendant policy was broadened.
 Next: consume this exact release through the app's pinned catalog and validate
 installation and real credential flow. No installed gh generation or accepted
 app catalog was updated by this release task. No daily schedule was created.
+
+## Pinned artifact consumption
+
+App preparation now reads the checked-in Isotopes/gh-release.json and downloads
+the exact gh-darwin-arm64 release asset over HTTPS. It validates the pinned size
+and SHA-256, expected Developer ID signer/identifier, Hardened Runtime, absence
+of entitlements and arm64 architecture before accepting a download, and checks
+cached artifacts again on every build. A failed download/verification leaves
+the previous artifact and generated catalog intact.
+
+The app embeds the original release bytes without rebuilding or re-signing gh.
+The audit source submodule is pinned to the matching c78563fc3 source commit.
+Catalog version remains upstream v2.103.3; the digest distinguishes this Isotope
+revision so the existing major/minor update policy retains its meaning.
+The online manifest is not installation authority.

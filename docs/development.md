@@ -19,19 +19,22 @@ signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
 stage-one helper running; it tests management connectivity, not secret access.
 
-The gh submodule remains pinned to its published AV revision, with a tracked AV5
-patch applied locally. See [Isotopes](../Isotopes/README.md). The build embeds the signed gh artifact and generates its exact catalog digest.
-Go 1.27+ is required. Tests require that artifact; run `prepare-gh.sh` first.
-The build itself does not install gh or alter PATH.
+The build downloads the exact signed gh release pinned in
+Isotopes/gh-release.json, verifying size, digest, Developer ID identity,
+Hardened Runtime, entitlements and architecture. Cached bytes are reverified.
+It neither rebuilds nor re-signs gh; Go is needed only for Isotope development,
+not an ordinary app build. Tests require that artifact; run prepare-gh.sh first.
+The source submodule remains pinned to the release commit for audit/development.
+See [Isotopes](../Isotopes/README.md). The build itself does not install gh or
+alter PATH.
 
 Open the app and choose Enable Installer. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
 GitHub CLI. The command is `/opt/bru/bin/gh`; invoke it explicitly. Its existing
-credential gates and retained-generation updates remain available. jq supports
-initial installation only. Removal and cleanup remain disabled.
+credential gates and retained-generation updates remain available. Homebrew bottles support initial installation and reviewed upgrades. Removal and cleanup remain disabled.
 See [irnbru integration](irnbru-integration-plan.md) for current delivery status.
-Unregister the installer before moving or rebuilding its bundle once enabled;
-this development script refuses to replace a running installer.
+The build script keeps an unchanged registered installer running. If privileged
+inputs change, it requests administrator authentication before replacing it.
 
 ## Lifecycle and isolation
 

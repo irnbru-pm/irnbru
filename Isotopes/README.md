@@ -16,7 +16,16 @@ The fork retains upstream and Automic Vault history and attribution. Automic
 Vault repositories and releases are unchanged. See `gh-cli/IRNBRU.md` for exact
 source provenance and the patch inventory, and the
 [release plan](../docs/isotope-release-plan.md) for the next increments.
-No independent IrnBru binary release has been published yet.
+App builds use the independently released binary pinned in gh-release.json.
+prepare-gh.sh downloads that exact artifact and verifies its bytes, expected
+Developer ID signer/identifier, Hardened Runtime, empty entitlements and arm64
+architecture. It does not build or re-sign gh, or trust a remote manifest to
+change the pin. prepare-isotopes.sh is only for source development.
+
+To adopt another release, review its source and manifest, update gh-release.json
+and the source submodule together, then prepare, test and rebuild the app. The
+catalog keeps the upstream version for major/minor update policy; the reviewed
+digest distinguishes Isotope revisions and same-version integration updates.
 
 The `com.automicvault.av5.approval` endpoint serves managed gh credential
 requests. The management endpoint `.av5.engine` is separate. Only the menu helper
