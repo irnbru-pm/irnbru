@@ -35,14 +35,26 @@ done
 if pgrep -u "$(id -u)" -x AV5 >/dev/null || pgrep -u "$(id -u)" -x AV5Helper >/dev/null; then
     echo 'IrnBru has not quit; quit it and rerun.' >&2; exit 1
 fi
+keep_installer=false
 service=com.automicvault.av5.bru-installer
 if launchctl print "system/$service" >/dev/null 2>&1; then
-    sudo launchctl bootout "system/$service"
+    if python3 scripts/installer-unchanged.py "$destination" "$app"; then
+        keep_installer=true
+        echo 'Installer inputs unchanged; keeping the registered service running.'
+    else
+        echo 'Installer inputs changed; administrator authentication is needed to stop it.'
+        sudo launchctl bootout "system/$service"
+    fi
 fi
 # Verify the copied bundle before replacing an existing installation.
 staging=$(mktemp -d /Applications/.IrnBru.XXXXXX)
 trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging"; else echo "Previous app preserved at $staging/previous.app" >&2; fi' EXIT
 ditto "$app" "$staging/IrnBru.app"
+if $keep_installer; then
+    # Preserve the running executable's vnode for macOS live code identity checks.
+    rm -rf "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
+    cp -al "$destination/Contents/Library/PrivilegedHelperTools" "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
+fi
 codesign --verify --strict --deep "$staging/IrnBru.app"
 if [[ -e "$destination" ]]; then mv "$destination" "$staging/previous.app"; fi
 if ! mv "$staging/IrnBru.app" "$destination"; then
@@ -53,4 +65,7 @@ rm -rf "$staging/previous.app"
 mkdir -p build/bin
 ln -sfn "$destination/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" build/bin/av
 if $run; then open -n "$destination"; fi
-printf '%s\n' "$destination" 'Enable / Update Installer in IrnBru before installing packages into /opt/bru.'
+printf '%s\n' "$destination"
+if ! $keep_installer; then
+    echo 'Enable / Update Installer in IrnBru before installing packages into /opt/bru.'
+fi

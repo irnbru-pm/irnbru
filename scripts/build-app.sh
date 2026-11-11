@@ -69,6 +69,14 @@ with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/com.automicvault.av5.br
         MachServices={'com.automicvault.av5.bru-installer': True}, ProcessType='Interactive'), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
+# Reuse identical signed privileged files so installation can preserve their vnodes.
+for executable in AV5Installer bru-prepare; do
+    candidate="$app/Contents/Library/PrivilegedHelperTools/$executable"
+    installed="/Applications/IrnBru.app/Contents/Library/PrivilegedHelperTools/$executable"
+    candidate_identity=$(bash scripts/signed-code-identity.sh "$candidate")
+    installed_identity=$(bash scripts/signed-code-identity.sh "$installed") || installed_identity=
+    if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
+done
 cp "$profile" "$helper/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"

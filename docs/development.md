@@ -81,9 +81,17 @@ ordinary build still refuses to overwrite a running or registered installation.
 `./scripts/build.sh --install --run` builds and signs a fresh staged bundle,
 stops the previous user app/helper, installs `/Applications/IrnBru.app`, and
 opens that exact app. Omit `--run` to install without opening; omit both flags
-to build only. Replacing an enabled `/opt/bru` installer requires sudo to stop
-its daemon before replacing the signed bundle. Enable / Update Installer in
-the installed app afterward.
+to build only. An unchanged installer stays running without administrator
+access: the build compares signed privileged code, launch configuration, resource
+contents, links and permissions. It preserves the running executable's file
+identity and verifies the complete replacement bundle before activation.
+Signing timestamps alone do not count as code changes; unchanged AWS launcher
+signatures are reused so they do not generate spurious catalog updates.
+
+Changed or unverifiable installer inputs still require sudo to stop the daemon.
+In that case, choose Enable / Update Installer in the installed app afterward.
+This changes only development deployment; package authorization is unchanged.
+Run `python3 scripts/test-installer-unchanged.py` for the restart-decision checks.
 
 Packages install into `/opt/bru` through the separate
 `com.automicvault.av5.bru-installer` service. Older daemons cannot satisfy this

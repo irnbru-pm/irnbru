@@ -4,8 +4,15 @@ cd "$(dirname "$0")/.."
 swift build -c release --arch arm64 --product AV5AWS
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 mkdir -p build/catalog
-cp "$bin/AV5AWS" build/catalog/AV5AWS
-codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --timestamp --identifier com.automicvault.av5.aws-launcher build/catalog/AV5AWS
+candidate=$(mktemp -d build/aws-launcher.XXXXXX)
+trap 'rm -rf "$candidate"' EXIT
+cp "$bin/AV5AWS" "$candidate/AV5AWS"
+codesign --force --sign "${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --options runtime --timestamp --identifier com.automicvault.av5.aws-launcher "$candidate/AV5AWS"
+new_identity=$(bash scripts/signed-code-identity.sh "$candidate/AV5AWS")
+old_identity=$(bash scripts/signed-code-identity.sh build/catalog/AV5AWS) || old_identity=
+if [[ "$new_identity" != "$old_identity" ]]; then
+    cp "$candidate/AV5AWS" build/catalog/AV5AWS
+fi
 python3 - <<'PY'
 from pathlib import Path
 import hashlib
