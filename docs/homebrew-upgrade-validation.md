@@ -45,9 +45,15 @@ signature verification passed. No Homebrew packages changed during setup.
 - `/opt/bru/bin/tinyproxy -v` reports 1.11.3. Repeating the CLI upgrade reports
   that tinyproxy and its dependencies are already current, with no approval or
   publication. That original validation used exit status 1 for the informational no-op;
-  the subsequent correction returns a typed current result as CLI success.
+  the subsequent correction was live-verified with `/opt/bru/bin/bru upgrade
+  tinyproxy` returning the same message and exit status 0 without approval or
+  publication. All 60 installation tests pass after that correction.
 
 Live activation covered one package. Multi-generation dependency retention,
 running-tool deferral and interrupted recovery are covered by the automated
 publisher/native tests above; a broader live dependency upgrade remains useful
 release regression coverage.
+
+The installed Packages toolbar now has Refresh and Upgrade only. Live clicking
+Refresh changed all six Homebrew rows from Not checked to Up to date and reloaded
+the eight-package inventory; there is no separate Check for Updates button.
