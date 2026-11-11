@@ -24,3 +24,11 @@ are intentional; their separate `gh/`, `aws/` and `aws-launchers/` layouts remai
 transitional. `cli/<digest>/bru` is the package manager's own bootstrap installation.
 SSH-agent and GPG helpers are app-bundled components, not additional bottle
 publishers. No generation naming change is included here.
+
+The live jq bottle contains an embedded configure diagnostic with historical
+prefix/libdir arguments, observable through `jq --build-configuration`. The
+unpinned-path scan recognizes only that exact NUL-terminated diagnostic form in
+an arm64 Mach-O file; it is not a runtime search path. Other strings, load paths,
+text files and symlink targets still undergo the full rejection check. This is
+a narrow metadata compatibility rule, not a separate jq publisher or a blanket
+exception for paths anywhere in its executable.

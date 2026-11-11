@@ -330,6 +330,11 @@ fn reject_unpinned_paths(
             .iter()
             .map(|path| format!("{}(?:/|\\x00|$)", regex::escape(path))),
     )?;
+    // This exact configure diagnostic is printed by jq --build-configuration;
+    // its prefix/libdir values are build provenance, not runtime search paths.
+    let build_configuration = regex::bytes::Regex::new(
+        r"^--disable-debug --disable-dependency-tracking --prefix=/[^\x00\s]+ --libdir=/[^\x00\s]+ --disable-silent-rules --disable-maintainer-mode CC=clang$",
+    )?;
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
         let entry = entry?;
         let bytes = if entry.file_type().is_file() {
@@ -342,10 +347,20 @@ fn reject_unpinned_paths(
         } else {
             continue;
         };
+        let macho = bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]);
         let mut normalized = Vec::with_capacity(bytes.len());
-        for byte in bytes {
-            if byte != b'/' || normalized.last() != Some(&b'/') {
-                normalized.push(byte);
+        for string in bytes.split_inclusive(|byte| *byte == 0) {
+            if macho
+                && string.last() == Some(&0)
+                && build_configuration.is_match(&string[..string.len() - 1])
+            {
+                normalized.push(0);
+                continue;
+            }
+            for &byte in string {
+                if byte != b'/' || normalized.last() != Some(&b'/') {
+                    normalized.push(byte);
+                }
             }
         }
         if let Some(index) = patterns.matches(&normalized).iter().next() {
@@ -363,6 +378,21 @@ fn reject_unpinned_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn diagnostic_build_configuration_is_not_a_runtime_path() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("binary");
+        let diagnostic = b"--disable-debug --disable-dependency-tracking --prefix=/opt/homebrew/Cellar/jq/1.8.2 --libdir=/opt/homebrew/Cellar/jq/1.8.2/lib --disable-silent-rules --disable-maintainer-mode CC=clang\0";
+        let mut bytes = vec![0xcf, 0xfa, 0xed, 0xfe, 0];
+        bytes.extend_from_slice(diagnostic);
+        fs::write(&path, &bytes).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_ok());
+        bytes.extend_from_slice(b"/opt/homebrew/Cellar/jq/1.8.2/lib/libjq.dylib\0");
+        fs::write(&path, bytes).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+        fs::write(&path, diagnostic).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+    }
     #[test]
     fn inventories_the_complete_tree_without_following_links() {
         let root = tempfile::tempdir().unwrap();

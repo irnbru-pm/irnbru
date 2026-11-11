@@ -32,8 +32,8 @@ import Synchronization
                 if let data, error == nil { continuation.resume(returning: data) }
                 else { continuation.resume(throwing: InstallError.message(error ?? "Installer disconnected.")) }
             }
-            connection.invalidationHandler = { finish(nil, "Installer disconnected; installation review canceled.") }
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ finish(nil, $0.localizedDescription) }) as? InstallationService else {
+            connection.invalidationHandler = { @Sendable in finish(nil, "Installer disconnected; installation review canceled.") }
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, $0.localizedDescription) }) as? InstallationService else {
                 finish(nil, "Installer unavailable."); return
             }
             send(peer, finish)
