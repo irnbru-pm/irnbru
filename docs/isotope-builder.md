@@ -1,0 +1,78 @@
+# Daily Isotope maintenance
+
+The gh-only builder adapts the reentrant workflow from
+av.tap/scripts/build-isotopes.sh. It publishes directly to irnbru-pm/gh-cli
+GitHub Releases, without maintaining a Homebrew tap.
+
+Run from the av5 checkout. First bless the script using IrnBru's script CLI:
+
+```sh
+"/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" bless "$PWD/scripts/build-isotopes.sh"
+./scripts/build-isotopes.sh --dry-run
+./scripts/build-isotopes.sh
+```
+
+The ordinary invocation is the future daily job. No scheduled job has been
+installed. The re-exec marker AV_RUN avoids recursion; it is not authorization.
+The helper verifies live Blessing and Launcher authority independently.
+
+The script handles only gh and uses build/isotope-maintenance/gh-cli as its
+dedicated clone. Use --clone-root for another maintenance directory. Do not point
+it at the app's detached Isotope submodule.
+
+## Review and resume
+
+Discovery finds the latest stable cli/cli release and prepares an upstream merge.
+It exits **75** with instructions for the controlling agent, even if Git merged
+cleanly. Review the upstream changes, integration goal and complete patch delta.
+Resolve conflicts, run checks, and commit intentional changes. Then use the
+printed continuation command with the full reviewed commit SHA.
+
+Example shape (substitute the actual tag and commit):
+
+```sh
+./scripts/build-isotopes.sh --continue --tag v2.103.3 --revision 1 --commit FULL_REVIEWED_SHA
+```
+
+Continuation runs all Go tests, lint and XPC request-builder checks before
+building and signing. The four inherited unused-function lint findings currently
+block release; they must be resolved and reviewed rather than bypassed.
+
+The release vX.Y.Z-irnbru.N contains gh-darwin-arm64 and manifest.json. Local
+outputs remain under build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
+and reuses them. It never replaces published bytes. Increase --revision for an
+intentional rebuild of the same upstream version.
+
+An interrupted upload can resume the same draft and fill missing assets.
+Different existing bytes, an unexpected asset, changed source, moved upstream
+tag, failed signature, failed check, or divergent remote history stops the run.
+Inspect the failure; do not force-push or clobber the release to bypass it.
+
+## Distribution boundary
+
+Publishing is separate from shipping through IrnBru. The app still uses its
+reviewed catalog and local source build until the pinned-artifact consumer is
+implemented and the exact release passes installation and live integration tests.
+A GitHub manifest is provenance metadata, not new installation authority.
+
+Third-party taps are a separate planned compatibility increment. See
+[ADR 0037](adr/0037-reentrant-isotope-release-maintenance.md).
+
+## Validation
+
+```sh
+bash -n scripts/build-isotopes.sh
+python3 scripts/test-build-isotopes.py
+```
+
+Offline tests cover manifest/source binding, byte corruption, signer/runtime
+validation rejection, read-only discovery, authentication failure, interrupted
+draft upload and conflicting remote assets. They do not establish that a real
+signed release installs or performs credential operations correctly.
+
+November 11 validation: six offline tests, Bash syntax and ShellCheck passed.
+A live read-only discovery found cli/cli v2.103.3 and reported the review handoff
+without cloning or publishing. The binary verifier also passed against the
+existing installed gh, checking the real Developer ID requirement, runtime
+flags, entitlements, architecture and version. No signing or release upload was
+performed, and this is not a signed-release end-to-end validation.

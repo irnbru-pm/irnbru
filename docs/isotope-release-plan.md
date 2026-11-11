@@ -39,9 +39,10 @@ or release secrets from Automic Vault.
 4. Build on a reviewed macOS toolchain. Initially sign and publish through a
    controlled local release command. Pull-request jobs receive no signing keys,
    notarization credentials or release-write authority.
-5. Create irnbru-pm/isotopes when publishing the first release. It will hold
-   release manifests, maintenance conventions and update tracking. Avoid a
-   separate catalog service or automation framework before the gh path works.
+5. Attach the release manifest to the gh GitHub release alongside the binary.
+   Keep maintenance scripts and documentation here initially. Create a shared
+   irnbru-pm/isotopes repository when multiple Isotopes justify it; a tap is not
+   required for distribution.
 6. Update the app to download one exact released artifact and verify its pinned
    size, digest, expected signer/identifier and runtime requirements. The app's
    reviewed catalog remains authoritative. Remote manifests do not independently
@@ -51,7 +52,10 @@ or release secrets from Automic Vault.
 
 ## Ongoing maintenance
 
-Automate discovery of upstream releases into reviewable update PRs only.
+Use the [reentrant Blessed Script](isotope-builder.md), adapted from av.tap:
+daily discovery prepares the upstream merge and stops for controlling-agent
+review. Explicit continuation names the exact reviewed source commit, then
+runs checks, builds, signs and publishes to GitHub Releases.
 Compare the upstream change and the complete Isotope delta; preserve focused
 security tests. Conflicts, failed tests or unreviewed protocol changes block
 publication. Never fall back to stock gh while claiming credential integration.
@@ -102,3 +106,21 @@ commit, is the default branch, and Actions reports enabled=false. A fresh shallo
 HTTPS clone had a clean working tree; keyring tests and an unsigned CLI build
 passed. Preparation fixture tests and shell syntax checks passed. No installed
 app or package was replaced for this source-only increment.
+
+## Combined maintenance increment
+
+Implemented scripts/build-isotopes.sh and its offline boundary tests, carrying
+over av.tap's discover / review / continue lifecycle. See the
+[operator guide](isotope-builder.md) and [ADR 0037](adr/0037-reentrant-isotope-release-maintenance.md).
+Distinct revisions, signed-byte manifests, non-overwriting draft recovery and
+a clean reviewed source requirement replace the original builder's formula
+updates, tag forcing and cleanup.
+
+The builder is designed for a daily controlling-agent job; no schedule or new
+Blessing has been installed and no release was published by this increment.
+Next resolve the inherited lint findings, review a concrete gh candidate, then
+exercise signing/publication and the app's exact-artifact consumption.
+
+Third-party tap support is planned separately from Isotope hosting. Initial
+scope should be explicitly enrolled, namespaced bottle sources; arbitrary Ruby
+evaluation, source builds and privileged install hooks are not implied.

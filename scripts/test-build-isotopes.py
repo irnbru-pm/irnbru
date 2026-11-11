@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Offline release-boundary tests; no credentials, signing or GitHub mutations."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import types
+import unittest
+
+SCRIPT = Path(__file__).with_name("build-isotopes.sh").resolve()
+PYTHON = SCRIPT.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+compile(PYTHON, str(SCRIPT), "exec")
+scope = {}
+exec(compile(PYTHON.split("parser = argparse.ArgumentParser", 1)[0], str(SCRIPT), "exec"), scope)
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.context = copy.copy(scope)
+        self.context.update(args=types.SimpleNamespace(revision=1), tag="v2.103.3",
+                            release_tag="v2.103.3-irnbru.1", upstream_sha="a" * 40)
+        # Function globals must refer to this test's isolated namespace.
+        exec(compile(PYTHON.split("parser = argparse.ArgumentParser", 1)[0], str(SCRIPT), "exec"), self.context)
+
+    def test_manifest_binding_and_bytes(self):
+        c = self.context
+        c["verify_binary"] = lambda path: None
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary = root / c["ARTIFACT"]
+            binary.write_bytes(b"signed fixture")
+            metadata = dict(schema=1, package="gh", repository=c["FORK"],
+                upstream_repository=c["UPSTREAM"], upstream_tag=c["tag"],
+                upstream_commit=c["upstream_sha"], release=c["release_tag"], revision=1,
+                artifact=c["ARTIFACT"], identifier=c["IDENTIFIER"], team=c["TEAM"],
+                architecture="arm64", minimum_macos="27.0",
+                approval_service="com.automicvault.av5.approval", source_commit="b" * 40,
+                sha256=c["digest"](binary), size=binary.stat().st_size)
+            manifest = root / c["MANIFEST"]
+            manifest.write_text(json.dumps(metadata))
+            c["verify_pair"](root, "b" * 40)
+            with self.assertRaisesRegex(RuntimeError, "reviewed source"):
+                c["verify_pair"](root, "c" * 40)
+            for key in ("upstream_commit", "release", "team", "approval_service"):
+                altered = dict(metadata, **{key: "wrong"})
+                manifest.write_text(json.dumps(altered))
+                with self.assertRaises(RuntimeError):
+                    c["verify_pair"](root, "b" * 40)
+            manifest.write_text(json.dumps(metadata))
+            binary.write_bytes(b"tampered")
+            with self.assertRaisesRegex(RuntimeError, "digest/size"):
+                c["verify_pair"](root, "b" * 40)
+
+    def test_runtime_requirements(self):
+        c = self.context
+        config = dict(flags="0x10000", entitlements="", architecture="arm64",
+                      version=c["release_tag"], invalid_signature=False)
+        def run(*args):
+            if "--verify" in args:
+                self.assertTrue(args[args.index("-R") + 1].startswith("=anchor "))
+                if config["invalid_signature"]:
+                    raise RuntimeError("signature invalid")
+                return types.SimpleNamespace(stdout="", stderr="")
+            if "--verbose=4" in args:
+                return types.SimpleNamespace(stdout="", stderr="flags=" + config["flags"])
+            if "--entitlements" in args:
+                return types.SimpleNamespace(stdout=config["entitlements"], stderr="")
+            if "-archs" in args:
+                return types.SimpleNamespace(stdout=config["architecture"], stderr="")
+            return types.SimpleNamespace(stdout=config["version"], stderr="")
+        c["run"] = run
+        c["verify_binary"](Path("/fixture"))
+        for key, bad in [("flags", "0x0"), ("architecture", "x86_64"),
+                         ("version", "other"), ("invalid_signature", True),
+                         ("entitlements", '<?xml version="1.0"?><plist><dict><key>debug</key><true/></dict></plist>')]:
+            saved = config[key]
+            config[key] = bad
+            with self.assertRaises(RuntimeError):
+                c["verify_binary"](Path("/fixture"))
+            config[key] = saved
+
+    def test_dry_run_and_api_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            gh = root / "gh"
+            gh.write_text("""#!/bin/sh
+case "$*" in
+  *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/gh-cli/releases/tags/*)
+    echo "HTTP ${FIXTURE_STATUS:-404}" >&2; exit 1 ;;
+  *) echo "unexpected invocation" >&2; exit 99 ;;
+esac
+""")
+            gh.chmod(0o755)
+            env = dict(os.environ, AV_RUN="1", PATH=str(root) + ":" + os.environ["PATH"])
+            command = ["bash", str(SCRIPT), "--dry-run", "--clone-root", str(root / "clones")]
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("stop for review", result.stdout)
+            self.assertFalse((root / "clones").exists())
+            env["FIXTURE_STATUS"] = "401"
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("401", result.stderr)
+            self.assertFalse((root / "clones").exists())
+
+    def test_interrupted_upload_resumes_without_replacing_assets(self):
+        c = self.context
+        c["args"].commit = "b" * 40
+        c.update(source=Path("/fixture"), existing=None,
+                 clean=lambda: None, git=lambda *args: "b" * 40)
+        remote = {"value": None}
+        uploads = []
+        fail = {"manifest": True}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / c["ARTIFACT"]).write_bytes(b"signed fixture")
+            (root / c["MANIFEST"]).write_bytes(b"manifest fixture")
+            def api(endpoint):
+                return remote["value"]
+            def run(*args, **kwargs):
+                if args[:3] == ("gh", "release", "create"):
+                    remote["value"] = {"draft": True, "assets": []}
+                elif args[:3] == ("gh", "release", "upload"):
+                    name = Path(args[4]).name
+                    if name == c["MANIFEST"] and fail["manifest"]:
+                        raise RuntimeError("connection interrupted")
+                    uploads.append(name)
+                    remote["value"]["assets"].append({"name": name})
+                elif args[:3] == ("gh", "release", "download"):
+                    name = args[args.index("--pattern") + 1]
+                    directory = Path(args[args.index("--dir") + 1])
+                    (directory / name).write_bytes((root / name).read_bytes())
+                elif args[:3] == ("gh", "release", "edit"):
+                    remote["value"]["draft"] = False
+                return types.SimpleNamespace(stdout="", stderr="")
+            c.update(api=api, run=run, verify_remote=lambda *args: None)
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                c["publish"](root)
+            self.assertEqual(uploads, [c["ARTIFACT"]])
+            c["existing"] = remote["value"]
+            fail["manifest"] = False
+            c["publish"](root)
+            self.assertEqual(uploads, [c["ARTIFACT"], c["MANIFEST"]])
+            self.assertFalse(remote["value"]["draft"])
+
+    def test_conflicting_draft_asset_is_not_overwritten(self):
+        c = self.context
+        c["args"].commit = "b" * 40
+        release = {"draft": True, "assets": [{"name": c["ARTIFACT"]}]}
+        c.update(source=Path("/fixture"), existing=release,
+                 clean=lambda: None, git=lambda *args: "b" * 40,
+                 api=lambda endpoint: release)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / c["ARTIFACT"]).write_bytes(b"local")
+            def run(*args, **kwargs):
+                if args[:3] == ("gh", "release", "download"):
+                    directory = Path(args[args.index("--dir") + 1])
+                    (directory / c["ARTIFACT"]).write_bytes(b"different remote bytes")
+                elif args[:2] != ("git", "push"):
+                    self.fail(f"Unexpected mutation: {args}")
+                return types.SimpleNamespace(stdout="", stderr="")
+            c["run"] = run
+            with self.assertRaisesRegex(RuntimeError, "no asset was replaced"):
+                c["publish"](root)
+
+    def test_no_mutating_force_or_clobber(self):
+        # Guard against accidentally carrying over the old tap builder's behavior.
+        for option in ('"--force-with-lease"', '"--clobber"', '"clean", "-fd"', '"tag", "-f"'):
+            self.assertNotIn(option, PYTHON)
+
+
+if __name__ == "__main__":
+    unittest.main()

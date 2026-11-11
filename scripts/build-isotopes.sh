@@ -1,0 +1,299 @@
+#!/bin/bash
+# --- automic-vault
+# capabilities:
+#   gh: write
+#   gpg-signing: local-write
+# ---
+# Adapted from av.tap/scripts/build-isotopes.sh: discover, hand off, resume.
+set -euo pipefail
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  cat <<'HELP'
+Usage: scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
+       scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
+
+gh only. Daily discovery prepares an upstream merge and exits 75 for review.
+Resume with the exact reviewed commit to test, build, sign and publish.
+Existing releases are verified; published assets and tags are never replaced.
+--dry-run reads GitHub metadata without cloning, building or publishing.
+Run from the IrnBru checkout. No Homebrew tap or formula is involved.
+HELP
+  exit 0
+fi
+if [[ -z "${AV_RUN:-}" ]]; then
+  exec "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" run "$0" "$@"
+fi
+exec /usr/bin/python3 - "$@" <<'PY'
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+FORK = "irnbru-pm/gh-cli"
+UPSTREAM = "cli/cli"  # GitHub's fork parent may be AV; never infer this.
+BRANCH = "irnbru"
+IDENTIFIER = "com.automicvault.av5.gh"
+TEAM = "ZU76A67LGU"
+IDENTITY = "Developer ID Application: Max Howell (ZU76A67LGU)"
+ARTIFACT = "gh-darwin-arm64"
+MANIFEST = "manifest.json"
+
+def run(*args, cwd=None, env=None, check=True):
+    result = subprocess.run(args, cwd=cwd, env=env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if check and result.returncode:
+        raise RuntimeError(f"{args[0]} failed ({result.returncode}): {result.stderr[-4000:]}")
+    return result
+
+def git(*args):
+    return run("git", *args, cwd=source).stdout.strip()
+
+def api(endpoint):
+    result = run("gh", "api", endpoint, check=False)
+    if result.returncode:
+        # An auth/network/server failure is not evidence that a release is absent.
+        if "HTTP 404" in result.stderr:
+            return None
+        raise RuntimeError(result.stderr)
+    return json.loads(result.stdout)
+
+def clean():
+    if git("status", "--porcelain", "--untracked-files=all"):
+        raise RuntimeError("Source has local changes. Preserve or commit them; no cleanup was performed.")
+    for name in ("rebase-apply", "rebase-merge", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if Path(git("rev-parse", "--path-format=absolute", "--git-path", name)).exists():
+            raise RuntimeError("Finish the pending Git operation before continuing.")
+
+def digest(path):
+    with path.open("rb") as stream:
+        h = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def verify_binary(path):
+    rule = (f'anchor apple generic and certificate leaf[subject.OU] = "{TEAM}" '
+            f'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
+            f'and identifier "{IDENTIFIER}"')
+    run("/usr/bin/codesign", "--verify", "--strict", "--all-architectures", "-R", "=" + rule, str(path))
+    info = run("/usr/bin/codesign", "-d", "--verbose=4", str(path)).stderr
+    flags = re.search(r"flags=0x([0-9a-fA-F]+)", info)
+    if not flags or not int(flags[1], 16) & 0x10000:
+        raise RuntimeError("Artifact lacks Hardened Runtime.")
+    entitlements = run("/usr/bin/codesign", "-d", "--entitlements", ":-", str(path)).stdout.strip()
+    if entitlements and plistlib.loads(entitlements.encode()):
+        raise RuntimeError("Artifact has unexpected entitlements.")
+    if run("/usr/bin/lipo", "-archs", str(path)).stdout.strip() != "arm64":
+        raise RuntimeError("Expected only arm64.")
+    # Exercise the exact signed bytes, without credentials or network.
+    version = run(str(path), "--version").stdout
+    if release_tag not in version:
+        raise RuntimeError("Artifact version does not match its release.")
+
+def verify_pair(directory, expected_source=None):
+    metadata = json.loads((directory / MANIFEST).read_text())
+    expected = {"schema": 1, "package": "gh", "repository": FORK,
+                "upstream_repository": UPSTREAM, "upstream_tag": tag,
+                "upstream_commit": upstream_sha, "release": release_tag,
+                "revision": args.revision, "artifact": ARTIFACT,
+                "identifier": IDENTIFIER, "team": TEAM,
+                "architecture": "arm64", "minimum_macos": "27.0",
+                "approval_service": "com.automicvault.av5.approval"}
+    if any(metadata.get(k) != v for k, v in expected.items()):
+        raise RuntimeError("Release manifest identity or provenance mismatch.")
+    if not re.fullmatch("[0-9a-f]{40}", metadata.get("source_commit", "")):
+        raise RuntimeError("Invalid source commit.")
+    if expected_source and metadata["source_commit"] != expected_source:
+        raise RuntimeError("Release does not match the reviewed source commit.")
+    binary = directory / ARTIFACT
+    if metadata.get("sha256") != digest(binary) or metadata.get("size") != binary.stat().st_size:
+        raise RuntimeError("Release artifact digest/size mismatch.")
+    verify_binary(binary)
+    return metadata
+
+def verify_remote(release, expected_source=None):
+    if release["prerelease"] or release["tag_name"] != release_tag:
+        raise RuntimeError("Unexpected release metadata.")
+    names = [asset["name"] for asset in release["assets"]]
+    if sorted(names) != sorted([ARTIFACT, MANIFEST]):
+        raise RuntimeError("Release assets are incomplete or unexpected.")
+    with tempfile.TemporaryDirectory(prefix="irnbru-release-check-") as temporary:
+        directory = Path(temporary)
+        run("gh", "release", "download", release_tag, "--repo", FORK, "--dir", str(directory))
+        metadata = verify_pair(directory, expected_source)
+    refs = run("git", "ls-remote", f"https://github.com/{FORK}.git",
+               f"refs/tags/{release_tag}").stdout.split()
+    if not refs or refs[0] != metadata["source_commit"]:
+        raise RuntimeError("Release tag differs from the manifest source.")
+    return metadata
+
+def handoff():
+    print(f"""CONTROLLING AGENT ACTION REQUIRED
+Checkout: {source}
+Upstream: {UPSTREAM} {tag} ({upstream_sha})
+Release: {release_tag}
+
+Review the upstream delta and the Isotope patch inventory in IRNBRU.md.
+Resolve any merge, preserve credential routing and helper identity, run tests,
+and commit all intentional changes. Do not use stock gh as a fallback.
+Then run from the IrnBru checkout:
+  scripts/build-isotopes.sh --continue --tag {tag} --revision {args.revision} --commit REVIEWED_SHA --clone-root {shlex.quote(str(root))}
+""")
+    raise SystemExit(75)
+
+def publish(output):
+    clean()
+    if git("rev-parse", "HEAD") != args.commit:
+        raise RuntimeError("Source changed while building.")
+    # Exact source and distinct lightweight tag; never force either ref.
+    destination = f"git@github.com:{FORK}.git"
+    run("git", "push", "--atomic", destination,
+        f"{args.commit}:refs/heads/{BRANCH}",
+        f"{args.commit}:refs/tags/{release_tag}", cwd=source)
+    if not existing:
+        run("gh", "release", "create", release_tag, "--repo", FORK, "--verify-tag", "--draft",
+            "--title", release_tag, "--notes", f"IrnBru gh Isotope from {UPSTREAM} {tag}, source {args.commit}.")
+    current = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    if not current or not current["draft"]:
+        raise RuntimeError("Expected the draft release before uploading.")
+    for asset in current["assets"]:
+        if asset["name"] not in (ARTIFACT, MANIFEST):
+            raise RuntimeError("Unexpected draft asset; refusing to modify it.")
+        with tempfile.TemporaryDirectory() as temporary:
+            run("gh", "release", "download", release_tag, "--repo", FORK,
+                "--pattern", asset["name"], "--dir", temporary)
+            if digest(Path(temporary) / asset["name"]) != digest(output / asset["name"]):
+                raise RuntimeError("Existing draft asset differs; no asset was replaced.")
+    names = {asset["name"] for asset in current["assets"]}
+    for name in (ARTIFACT, MANIFEST):
+        if name not in names:
+            run("gh", "release", "upload", release_tag, str(output / name), "--repo", FORK)
+    verify_remote(api(f"repos/{FORK}/releases/tags/{release_tag}"), args.commit)
+    run("gh", "release", "edit", release_tag, "--repo", FORK, "--draft=false")
+    final = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    if not final or final["draft"]:
+        raise RuntimeError("Release is still a draft; retry continuation.")
+    verify_remote(final, args.commit)
+    print(f"Published and verified https://github.com/{FORK}/releases/tag/{release_tag}")
+
+parser = argparse.ArgumentParser(add_help=False)
+parser.add_argument("--dry-run", action="store_true")
+parser.add_argument("--continue", dest="resume", action="store_true")
+parser.add_argument("--tag")
+parser.add_argument("--commit")
+parser.add_argument("--revision", type=int, default=1)
+parser.add_argument("--clone-root", type=Path, default=Path("build/isotope-maintenance"))
+args = parser.parse_args()
+if args.revision < 1 or (args.resume and (not args.tag or not args.commit)):
+    parser.error("--continue requires --tag and --commit; revision must be positive")
+if not args.resume and (args.tag or args.commit):
+    parser.error("--tag and --commit require --continue")
+if args.commit and not re.fullmatch("[0-9a-f]{40}", args.commit):
+    parser.error("--commit must be a full commit SHA")
+
+try:
+    upstream_release = api(f"repos/{UPSTREAM}/releases/" +
+                           (f"tags/{args.tag}" if args.resume else "latest"))
+    if not upstream_release or upstream_release["draft"] or upstream_release["prerelease"]:
+        raise RuntimeError("No stable upstream release found.")
+    tag = upstream_release["tag_name"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise RuntimeError("Unexpected upstream tag; review required.")
+    release_tag = f"{tag}-irnbru.{args.revision}"
+    existing = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    if args.dry_run:
+        print(f"{UPSTREAM} {tag} -> {FORK} {release_tag}")
+        print("Existing release requires verification." if existing else "Would prepare source and stop for review.")
+        raise SystemExit(0)
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        raise RuntimeError("Build/release verification requires an Apple Silicon Mac.")
+    root = args.clone_root.expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    # Kernel-owned lock survives errors correctly; no stale lock-directory repair.
+    lock = (root / ".builder.lock").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    source = root / "gh-cli"
+    if not source.exists():
+        run("git", "clone", "--branch", BRANCH, f"https://github.com/{FORK}.git", str(source))
+    if git("remote", "get-url", "origin") != f"https://github.com/{FORK}.git":
+        raise RuntimeError("Unexpected origin; refusing to alter this checkout.")
+    if git("branch", "--show-current") != BRANCH:
+        raise RuntimeError(f"Expected branch {BRANCH}; no branch was reset.")
+    # Keep upstream tags separate from the inherited AV tags.
+    ref = f"refs/irnbru-upstream/{tag}"
+    run("git", "fetch", "--no-tags", f"https://github.com/{UPSTREAM}.git",
+        f"refs/tags/{tag}:{ref}", cwd=source)
+    upstream_sha = git("rev-parse", f"{ref}^{{commit}}")
+    if existing and not existing["draft"]:
+        verify_remote(existing, args.commit)
+        print(f"Verified existing {release_tag}; nothing to publish.")
+        raise SystemExit(0)
+    if not args.resume:
+        if existing:
+            print("A draft exists; resume with its reviewed source commit.")
+            handoff()
+        clean()
+        git("fetch", "--no-tags", "origin", BRANCH)
+        git("merge", "--ff-only", f"origin/{BRANCH}")
+        # Merge preserves published history and never requires a force push.
+        result = run("git", "merge", "--no-edit", ref, cwd=source, check=False)
+        if result.returncode:
+            print(result.stderr, file=sys.stderr)
+        handoff()
+    clean()
+    if git("rev-parse", "HEAD") != args.commit:
+        raise RuntimeError("HEAD differs from the reviewed --commit.")
+    git("merge-base", "--is-ancestor", upstream_sha, "HEAD")
+    output = root / release_tag
+    if output.exists():
+        # A partial local build is kept for inspection, never silently rebuilt.
+        verify_pair(output, args.commit)
+    else:
+        with tempfile.TemporaryDirectory(prefix="irnbru-gh-build-", dir=root) as temporary:
+            work = Path(temporary)
+            # Export exactly the reviewed tree, excluding ignored/untracked files.
+            archive = run("git", "archive", "--format=tar", "--output", str(work / "source.tar"),
+                          args.commit, cwd=source)
+            tree = work / "source"
+            tree.mkdir()
+            run("/usr/bin/tar", "-xf", str(work / "source.tar"), "-C", str(tree))
+            for command in [("go", "test", "./..."), ("make", "lint"),
+                            ("python3", "script/test-vault-keyring.py")]:
+                run(*command, cwd=tree)
+            artifact_dir = work / "release"
+            artifact_dir.mkdir()
+            binary = artifact_dir / ARTIFACT
+            env = dict(os.environ, GOOS="darwin", GOARCH="arm64", CGO_ENABLED="1",
+                       MACOSX_DEPLOYMENT_TARGET="27.0")
+            run("go", "build", "-trimpath", "-ldflags",
+                f"-X github.com/cli/cli/v2/internal/build.Version={release_tag}",
+                "-o", str(binary), "./cmd/gh", cwd=tree, env=env)
+            run("/usr/bin/codesign", "--force", "--sign", IDENTITY, "--options", "runtime",
+                "--timestamp", "--identifier", IDENTIFIER, str(binary))
+            metadata = dict(schema=1, package="gh", repository=FORK, upstream_repository=UPSTREAM,
+                upstream_tag=tag, upstream_commit=upstream_sha, source_commit=args.commit,
+                release=release_tag, revision=args.revision, artifact=ARTIFACT,
+                sha256=digest(binary), size=binary.stat().st_size, identifier=IDENTIFIER, team=TEAM,
+                architecture="arm64", minimum_macos="27.0",
+                approval_service="com.automicvault.av5.approval",
+                go=run("go", "version", cwd=tree).stdout.strip(),
+                xcode=run("xcodebuild", "-version").stdout.strip(),
+                build={"trimpath": True, "cgo_enabled": "1",
+                       "deployment_target": "27.0",
+                       "version_ldflag": f"github.com/cli/cli/v2/internal/build.Version={release_tag}"})
+            (artifact_dir / MANIFEST).write_text(json.dumps(metadata, indent=2) + "\n")
+            verify_pair(artifact_dir, args.commit)
+            artifact_dir.rename(output)
+    publish(output)
+except (RuntimeError, OSError, ValueError, KeyError) as error:
+    print(f"Isotope update stopped: {error}", file=sys.stderr)
+    raise SystemExit(1)
+PY

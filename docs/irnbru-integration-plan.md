@@ -88,10 +88,15 @@ Start with gh under irnbru-pm without moving Automic Vault repositories. Follow
 the [Isotope release plan](isotope-release-plan.md) for source bootstrap, exact
 release provenance, controlled signing and the later pinned-artifact transition.
 
+Third-party taps are a planned compatibility increment after the core bottle
+path: explicit enrollment, namespaced sources and reviewed metadata acquisition.
+They are separate from [Isotope release hosting](isotope-builder.md); no tap
+support is enabled yet.
+
 ## Deferred
 
 Remote Mac/iPhone approvals; general execution-control expansion; npm protections;
-services, taps, casks, source builds and incompatible hooks; package removal and
+services, casks, source builds and incompatible hooks; package removal and
 generation cleanup. No system `/etc` or `/var` publication is planned.
 Automatic Homebrew update policy, same-version rebuild discovery, and bulk
 upgrade selection are not implied by manual named-package upgrades.
