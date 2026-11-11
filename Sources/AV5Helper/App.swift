@@ -87,7 +87,7 @@ import Security
         let open = menu.addItem(withTitle: "Open IrnBru", action: #selector(openApp), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
-        let quit = menu.addItem(withTitle: "Quit IrnBru", action: #selector(quitAll), keyEquivalent: "")
+        let quit = menu.addItem(withTitle: "Quit", action: #selector(quitAll), keyEquivalent: "q")
         quit.target = self
         statusItem.menu = menu
         signal(SIGTERM, SIG_IGN)

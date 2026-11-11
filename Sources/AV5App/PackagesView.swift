@@ -30,7 +30,7 @@ import AV5Installation
     private struct Updates: Decodable { let packages: [UpdateResult] }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
-    private let upgradeButton = NSButton(title: "Upgrade…", target: nil, action: nil)
+    private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
     var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
