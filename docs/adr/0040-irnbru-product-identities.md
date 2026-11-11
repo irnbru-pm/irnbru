@@ -46,3 +46,17 @@ fields locally or re-signing the cached artifact is not a valid migration.
 
 Swift target names, executable filenames and `AV5_*` build overrides are internal
 compatibility names and do not grant authority. They are outside this rename.
+
+## Validation
+
+Apple issued the `IrnBru Helper Developer ID` profile for the new helper ID;
+the local validator confirms its team, signing certificate, expiration and
+private Keychain authorization. The old AV5 profile is rejected.
+
+The rebuilt gh release is `v2.103.3-irnbru.2`, from source
+`2517a648507f9dbee2eb7766e25a94f14d227ffe`, with SHA-256
+`c770137a63a0010fb89f948db896ecfa752e8f040d5b1030ae96275b235500eb`.
+The blessed release workflow verified the uploaded artifact before and after
+publication. App preparation independently downloaded and verified the pinned
+release. All 121 Swift tests, three pin-consumer tests, nine release-builder
+tests, gh's full Go suite and lint pass; the integrated Rust CLI builds.
