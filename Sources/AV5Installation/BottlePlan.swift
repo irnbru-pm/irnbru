@@ -62,6 +62,7 @@ public struct BottlePlan: Sendable {
         generations = ordered
         self.links = try Self.publicLinks(ordered)
     }
+    static let maximumPublicPaths = 16_384
     static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Supplied defaults stay in keg-local etc.example/var.example directories.
@@ -79,15 +80,16 @@ public struct BottlePlan: Sendable {
                 links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path
             }
         }
+        guard links.count <= maximumPublicPaths else { throw InstallError.message("Bottle plan has too many public paths for this installer.") }
         // A leaf link cannot also be another package's parent directory.
+        let canonicalPaths = Set(links.keys.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
         for path in links.keys {
             var parent = (path as NSString).deletingLastPathComponent
             while !parent.isEmpty {
-                guard !links.keys.contains(where: { $0.precomposedStringWithCanonicalMapping.lowercased() == parent.precomposedStringWithCanonicalMapping.lowercased() }) else { throw Self.invalid() }
+                guard !canonicalPaths.contains(parent.precomposedStringWithCanonicalMapping.lowercased()) else { throw Self.invalid() }
                 parent = (parent as NSString).deletingLastPathComponent
             }
         }
-        guard links.count <= 4096 else { throw InstallError.message("Bottle plan has too many public paths for this installer.") }
         return links
     }
     public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false) throws -> BottleReview {

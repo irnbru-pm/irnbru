@@ -2,7 +2,8 @@
 
 IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
-post-install hooks, or start services. Taps, casks, removal and generation cleanup
+arbitrary post-install hooks, or start services. Reviewed Node dependency steps
+are adapted inside the isolated preparation worker. Taps, casks, removal and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -20,6 +21,8 @@ A plan is a preview. Installation and upgrade resolve a fresh concrete candidate
 and its dependencies, prepare it in an isolated job, and request approval in
 IrnBru before publication. An unsupported bottle or dependency can make the whole
 candidate fail; being listed by Homebrew does not guarantee compatibility.
+Installing a new package can also update installed dependencies. Those old/new
+generations and link changes appear in the same review; old payloads are retained.
 
 Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
@@ -51,6 +54,24 @@ hook or writable runtime directories. Such packages may install successfully
 but need manual configuration or a compatibility fix. Report the formula,
 version, command and error, with credentials removed. Do not make the protected
 keg writable as a workaround.
+
+## Node and npm
+
+`bru install node` includes keg-local npm and npx. The reviewed preparation builds
+an immutable CA trust snapshot from system and Mozilla certificates. Node and
+OpenSSL launchers select their generation's bundle and OpenSSL modules through
+`SSL_CERT_FILE` and `OPENSSL_MODULES`, preserving explicit caller overrides.
+This required runtime data stays inside the keg, not in system `/etc`.
+
+Use the public commands in `/opt/bru/bin`; directly invoking `runtime/bin` skips
+that default TLS setup. Existing installations do not change when system trust
+changes; a reviewed package upgrade prepares a new snapshot.
+
+Project-local npm installations are supported. Global npm writes and npm
+self-updates cannot modify the protected prefix. There are no npm execution or
+installation gates in this increment. Native-addon build compatibility remains
+a separate validation target, particularly tools that consume Node's embedded
+build configuration instead of relocated headers/configuration files.
 
 ## When something fails
 

@@ -114,6 +114,10 @@ func sealsRustPreparedBottleArtifacts() throws {
         let paths = try #require(FileManager.default.enumerator(at: input.appendingPathComponent("pkg"), includingPropertiesForKeys: nil)?.allObjects as? [URL])
         let manifests = paths.filter { $0.pathExtension == "json" && Catalog.validDigest($0.deletingPathExtension().lastPathComponent) }
         #expect(!manifests.isEmpty)
+        let metadata = try JSONSerialization.jsonObject(with: Data(contentsOf: input.appendingPathComponent("plan.json"))) as! [String: Any]
+        let requested = try #require((metadata["requested"] as? [String])?.first)
+        let plan = try BottlePlan(requested: requested, manifests: manifests.map { try Data(contentsOf: $0) })
+        #expect(!(try plan.review(job: UUID(), state: "fixture")).destinations.isEmpty)
         for path in manifests {
             let data = try Data(contentsOf: path)
             let decoded = try PreparedGeneration.decode(data)

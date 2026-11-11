@@ -89,6 +89,16 @@ v2 identities. Swift validates v3's supported package names and binds the CA
 bundle digest to its manifest entry. Existing v2 generations remain readable
 and upgradeable; no automatic removal or mutation is introduced.
 
+The public-link budget is 16,384 paths per reviewed graph (the tested Node graph
+has 10,835, chiefly OpenSSL documentation and Node assets). Canonical parent/leaf
+collision checks use set membership, avoiding quadratic work. The manifest byte,
+package-count, payload-size, path-safety and approval-binding limits remain in
+force; exceeding the public-link budget still rejects the entire plan.
+
 ## Validation
 
-Implementation and live isolation/install validation are in progress.
+Rust preparation tests, native CA regression tests and 63 Swift installation
+tests pass. The full 25-package Node graph prepares, forms a reviewable plan and
+seals successfully. Under the real isolated preparation account, CA output
+matches the unprivileged snapshot; unrelated reads/writes and arbitrary
+execution remain blocked. Live publication and runtime validation are pending.
