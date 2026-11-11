@@ -3,26 +3,26 @@
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 if [[ $# != 1 || $1 != --apply ]]; then
-    echo 'Development reset: deletes /opt/irnbru and /opt/av/av5 only.'
-    echo 'Leaves /opt/bru, AV4, Keychain credentials and policy untouched.'
-    echo 'First quit AV5 from its menu bar and stop commands using either prefix.'
+    echo 'Development reset: moves /opt/bru into a root-owned backup under /opt/.bru-reset.*.'
+    echo 'Leaves AV4, Keychain credentials, policy and the preparation account untouched.'
+    echo 'First quit IrnBru from its menu bar and stop commands using /opt/bru.'
     echo 'Then run: sudo bash scripts/reset-irnbru-prefix.sh --apply'
     exit 0
 fi
 if [[ $EUID != 0 ]]; then echo 'Run this reset with sudo.' >&2; exit 1; fi
 if pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null; then
-    echo 'Quit Automic Vault 5 using its menu-bar Quit action before resetting.' >&2
+    echo 'Quit IrnBru using its menu-bar Quit action before resetting.' >&2
     exit 1
 fi
 # Refuse redirected ancestors or a prefix that is itself a symlink/mount point.
-for path in /opt /opt/av /opt/irnbru /opt/av/av5; do
+for path in /opt /opt/bru; do
     if [[ -L $path ]]; then echo "Refusing symlink: $path" >&2; exit 1; fi
     if [[ -e $path && ! -d $path ]]; then echo "Not a directory: $path" >&2; exit 1; fi
     if [[ -d $path && $(stat -f %u "$path") != 0 ]]; then
         echo "Refusing non-root-owned directory: $path" >&2; exit 1
     fi
 done
-for service in com.automicvault.av5.installer com.automicvault.av5.irnbru-installer; do
+for service in com.automicvault.av5.bru-installer; do
     if launchctl print "system/$service" >/dev/null 2>&1; then
         launchctl bootout "system/$service"
     fi
@@ -30,10 +30,16 @@ done
 if pgrep -x AV5Installer >/dev/null; then
     echo 'Installer has not stopped; wait and rerun this script.' >&2; exit 1
 fi
-# No directory device boundary may be crossed during deletion (including nested mounts).
+# Refuse nested mounts and active users before moving the prefix.
 python3 - <<'PY'
 import os, pathlib, stat, subprocess
-for name in ['/opt/irnbru', '/opt/av/av5']:
+for name in ['/opt', '/opt/bru']:
+    path = pathlib.Path(name)
+    if not path.exists(): continue
+    mode = subprocess.check_output(['/bin/ls', '-lde', name], text=True).split()[0]
+    if path.stat().st_mode & 0o022 or '+' in mode:
+        raise SystemExit(f'Refusing writable or ACL-bearing directory: {name}')
+for name in ['/opt/bru']:
     root = pathlib.Path(name)
     if not root.exists(): continue
     if root.stat().st_dev != root.parent.stat().st_dev:
@@ -53,6 +59,12 @@ for name in ['/opt/irnbru', '/opt/av/av5']:
 PY
 # This is operator-controlled maintenance: do not launch tools during the reset.
 # An open-file scan cannot prevent a concurrent direct launch.
-rm -rf -- /opt/irnbru /opt/av/av5
-install -d -o root -g wheel -m 755 /opt/irnbru
-printf '%s\n' 'Reset complete. Open the new app, Enable / Update Installer, then reinstall jq and gh.'
+if [[ -d /opt/bru ]]; then
+    backup=$(mktemp -d /opt/.bru-reset.XXXXXX)
+    chmod 700 "$backup"
+    mv /opt/bru "$backup/bru"
+    printf 'Previous prefix preserved at %s/bru\n' "$backup"
+fi
+printf '%s\n' 'Reset complete: /opt/bru is absent.' \
+    'Run sudo bash scripts/install-cli.sh to recreate the prefix and bru command.' \
+    'Then open IrnBru, Enable / Update Installer, and install packages with bru.'

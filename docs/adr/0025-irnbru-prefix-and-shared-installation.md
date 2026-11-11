@@ -1,5 +1,9 @@
 # Use /opt/irnbru and one reviewed installation interface
 
+Historical reset behavior below is superseded: the current development reset
+targets `/opt/bru` (ADR 0026) and preserves it as a backup rather than deleting it.
+See `docs/development.md` for the current reset/recreation procedure.
+
 Accepted November 10, 2026. The user requested a fresh `/opt/irnbru` installation
 and a script they will run to remove the current development installation.
 

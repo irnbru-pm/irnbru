@@ -99,7 +99,7 @@ client, and adds `/opt/bru/bin` to `/etc/paths.d/bru`. Re-run it after updating
 the app. It refuses to replace a standalone irnbru command or unrelated PATH file.
 
 ```sh
-/opt/bru/bin/bru status
+/opt/bru/bin/bru list
 /opt/bru/bin/bru install jq
 /opt/bru/bin/bru install gh
 ```
@@ -132,6 +132,14 @@ isolated jobs. Developer-mode output is not authorization to publish.
 format and per-bottle limits; ADR 0030 adds job isolation and approved activation.
 
 ## Isolated general bottle installation
+
+For a fresh development prefix, quit IrnBru and stop commands using `/opt/bru`,
+then run `sudo bash scripts/reset-irnbru-prefix.sh --apply`. This stops the root
+installer and moves the old prefix into a root-owned `/opt/.bru-reset.*` backup;
+it leaves `/opt/bru` absent. Credentials, policies, AV4 and the preparation account
+are preserved. Do not launch package commands during this maintenance operation.
+Run `sudo bash scripts/install-cli.sh` to recreate only the prefix and `bru`, then
+open IrnBru and enable/update its installer. The script without `--apply` is a dry run.
 
 Build with `./scripts/build.sh --install --run`, update the installer from the
 app, and refresh the CLI with `./scripts/install-cli.sh`. Run
