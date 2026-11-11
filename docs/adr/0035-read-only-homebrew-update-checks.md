@@ -1,9 +1,9 @@
 # Read-only Homebrew update checks
 
 Packages has one native Refresh toolbar action that fetches
-current Homebrew core metadata and reload protected installed inventory and
-reviewed-tool update state. Internal inventory refreshes do not fetch metadata. Neither action approves or publishes a
-package, changes update policy, or retrieves a protected Secret.
+current Homebrew core metadata and reloads protected installed inventory and
+reviewed-tool update state. Internal inventory refreshes do not fetch metadata.
+Neither path approves or publishes a package, changes update policy, or retrieves a protected Secret.
 
 The menu helper launches the app's signature-verified bundled Rust client with
 one fixed read-only command. The client reads inventory through the existing
