@@ -64,6 +64,25 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(c["release_state"](), draft)
         self.assertEqual(len(calls), 2)
 
+    def test_downloaded_binary_gets_executable_permission(self):
+        c = self.context
+        release = {"prerelease": False, "tag_name": c["release_tag"],
+                   "assets": [{"name": c["ARTIFACT"]}, {"name": c["MANIFEST"]}]}
+        def run(*args):
+            if args[:3] == ("gh", "release", "download"):
+                directory = Path(args[args.index("--dir") + 1])
+                binary = directory / c["ARTIFACT"]
+                binary.write_bytes(b"fixture")
+                binary.chmod(0o644)
+                return types.SimpleNamespace(stdout="", stderr="")
+            return types.SimpleNamespace(stdout="b" * 40 + " refs/tags/release", stderr="")
+        def verify(directory, source):
+            self.assertEqual((directory / c["ARTIFACT"]).stat().st_mode & 0o777, 0o500)
+            self.assertEqual((directory / c["ARTIFACT"]).read_bytes(), b"fixture")
+            return {"source_commit": "b" * 40}
+        c.update(run=run, verify_pair=verify)
+        c["verify_remote"](release, "b" * 40)
+
     def test_runtime_requirements(self):
         c = self.context
         config = dict(flags="0x10000", entitlements="", architecture="arm64",

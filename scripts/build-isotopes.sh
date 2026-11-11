@@ -148,6 +148,8 @@ def verify_remote(release, expected_source=None):
     with tempfile.TemporaryDirectory(prefix="irnbru-release-check-") as temporary:
         directory = Path(temporary)
         run("gh", "release", "download", release_tag, "--repo", FORK, "--dir", str(directory))
+        # GitHub assets do not retain POSIX mode bits.
+        (directory / ARTIFACT).chmod(0o500)
         metadata = verify_pair(directory, expected_source)
     refs = run("git", "ls-remote", f"https://github.com/{FORK}.git",
                f"refs/tags/{release_tag}").stdout.split()
