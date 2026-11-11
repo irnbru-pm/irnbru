@@ -93,8 +93,9 @@ import Security
         statusItem.button?.setAccessibilityLabel("IrnBru")
         let menu = NSMenu()
         menu.delegate = self
-        countItems = ApprovalCounts.shared.titles.map { title in
-            let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        countItems = ApprovalCounts.shared.rows.map { row in
+            let item = menu.addItem(withTitle: "\(row.label) \(row.count)", action: nil, keyEquivalent: "")
+            item.view = ApprovalCountView(label: row.label, count: row.count)
             item.isEnabled = false
             return item
         }
@@ -116,7 +117,10 @@ import Security
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        for (item, title) in zip(countItems, ApprovalCounts.shared.titles) { item.title = title }
+        for (item, row) in zip(countItems, ApprovalCounts.shared.rows) {
+            item.title = "\(row.label) \(row.count)"
+            (item.view as? ApprovalCountView)?.update(row.count)
+        }
     }
 
     @objc private func openApp() {
