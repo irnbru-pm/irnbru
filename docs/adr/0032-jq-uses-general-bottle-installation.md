@@ -32,3 +32,11 @@ an arm64 Mach-O file; it is not a runtime search path. Other strings, load paths
 text files and symlink targets still undergo the full rejection check. This is
 a narrow metadata compatibility rule, not a separate jq publisher or a blanket
 exception for paths anywhere in its executable.
+
+Live verification on 2026-11-10: the app installed jq 1.8.2 and oniguruma 6.9.10
+through the general review. `bru install jq` then reused the same generations.
+The sidebar reports Installed, inventory lists jq once, and the command points
+into `pkg/jq/<generation>/bin/jq`. Arithmetic and regex checks passed; `otool`
+confirmed exact jq/oniguruma generation paths. Write-open probes against the
+command, dependency and manual page were denied. Package IPC rejection checks
+also passed. The legacy link was backed up and its old files were retained.
