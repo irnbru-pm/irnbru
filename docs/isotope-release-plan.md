@@ -84,12 +84,21 @@ Focused keyring tests, the macOS XPC request-builder tests and go test ./...
 passed. make lint reports four inherited unused functions in unchanged
 internal/config/refreshable.go; this is recorded as a pre-release maintenance item.
 
-GitHub rejected creation with HTTP 401; the managed gh credential is invalid.
-The remote repository has not been created and the source commit is not yet
-published. The app's existing AV submodule and patch remain unchanged until
-authenticated creation, publication and a fresh-fetch check succeed.
+Published the source commit at https://github.com/irnbru-pm/gh-cli.
+The app now pins that fetchable commit, with no local patch application.
+Preparation rejects tracked and untracked source changes without discarding
+them. A temporary-repository test covers both refusal cases and a clean checkout.
 
-Next: create the fork, explicitly keep Actions disabled, publish only the irnbru
-branch (not all inherited tags), select it as the default, then pin that
-published commit in the app and replace patch application with clean-source
-validation. Do not claim the source transition or first binary release is done.
+The fork's inherited Actions are disabled. No signing secrets were transferred,
+no inherited release tags were pushed, and no binary release was published.
+The four inherited lint findings remain a pre-release maintenance item.
+
+Next: review inherited divergence and automation, then implement the controlled
+gh artifact build/sign/release command and its exact release manifest. Keep
+the app's current local source-build path until a verified release exists.
+
+Publication verification: the remote irnbru branch resolves to the recorded
+commit, is the default branch, and Actions reports enabled=false. A fresh shallow
+HTTPS clone had a clean working tree; keyring tests and an unsigned CLI build
+passed. Preparation fixture tests and shell syntax checks passed. No installed
+app or package was replaced for this source-only increment.

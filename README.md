@@ -47,7 +47,7 @@ removal and cleanup remain disabled. Build and run alongside av4 using the
 [development instructions](docs/development.md). See the
 [stage-five validation notes](docs/stage-5-validation.md) for tested coverage and
 remaining account checks.
-Patched AV organization clones live in [Isotopes](Isotopes/README.md).
+Pinned IrnBru Isotope source lives in [Isotopes](Isotopes/README.md).
 
 ## Compatibility
 

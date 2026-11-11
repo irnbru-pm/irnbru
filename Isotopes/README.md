@@ -1,17 +1,22 @@
 # Isotope sources
 
-Clone AV organization forks here as pinned submodules. Keep AV5-specific changes
-as small, tracked patches so a fresh checkout can reproduce the working tree:
+Isotope source is pinned to published commits in IrnBru-owned forks:
 
 ```sh
 ./scripts/prepare-isotopes.sh
 ```
 
-`gh-cli` is cloned from `automic-vault/gh-cli`, which already carries the upstream
-credential-routing patches. `patches/gh-cli-av5.patch` changes its approval service
-and expected server identity to AV5. The submodule appears locally modified after
-patch application; its gitlink intentionally remains at the published AV commit.
-Do not replace it with an unpublished local commit.
+`gh-cli` comes from [irnbru-pm/gh-cli](https://github.com/irnbru-pm/gh-cli),
+branch `irnbru`. Its pinned commit contains the reviewed credential-routing
+integration and helper-identity adaptation. Preparation requires a clean source
+checkout, including no untracked files; it never applies patches or discards
+local edits. Preserve local work before updating the source pin.
+
+The fork retains upstream and Automic Vault history and attribution. Automic
+Vault repositories and releases are unchanged. See `gh-cli/IRNBRU.md` for exact
+source provenance and the patch inventory, and the
+[release plan](../docs/isotope-release-plan.md) for the next increments.
+No independent IrnBru binary release has been published yet.
 
 The `com.automicvault.av5.approval` endpoint serves managed gh credential
 requests. The management endpoint `.av5.engine` is separate. Only the menu helper
