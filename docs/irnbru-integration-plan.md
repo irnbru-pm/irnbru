@@ -12,8 +12,9 @@ Existing standalone installations need no compatibility or migration.
 
 The sequence in ADR 0028 supersedes the narrowly scoped CLI work below. Earlier
 stage validation remains evidence for the existing protected publisher, not
-proof that every bottle is supported. System config/data ownership, package UI
-integration and generation-safe upgrades remain separate implementation steps.
+proof that every bottle is supported. Package UI integration and generation-safe upgrades remain separate steps.
+Supplied etc/var files stay protected under our prefix for users to copy;
+system config/data publication is excluded by [ADR 0031](adr/0031-supplied-configuration-and-data.md).
 
 The first useful result is one application that installs `jq` from an official
 Homebrew bottle and manages the existing credential-aware `gh` Isotope. Both

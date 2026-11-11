@@ -112,15 +112,48 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
     }
 }
-@Test func rejectsSystemConfigurationAndReservedCommandPublication() throws {
-    for path in ["etc", "var", "bin/bru", "bin/jq", "bin/gh", "bin/aws"] {
+@Test func rejectsReservedCommandPublication() throws {
+    for path in ["bin/bru", "bin/jq", "bin/gh", "bin/aws"] {
         let data = try bottle()
         var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var entries = try #require(json["entries"] as? [[String: Any]])
-        if path.contains("/") { entries[1]["path"] = path }
-        else { entries.append(["path": path, "kind": "directory"]) }
+        entries[1]["path"] = path
         json["entries"] = entries
         let changed = try JSONSerialization.data(withJSONObject: json)
         #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [changed]) }
+    }
+}
+
+@Test func publishesSuppliedConfigurationAndDataOnlyInsideProtectedPrefix() throws {
+    try fixture { root, store, source, original in
+        let generation = original.generations[0]
+        var json = try #require(JSONSerialization.jsonObject(with: generation.data) as? [String: Any])
+        var entries = try #require(json["entries"] as? [[String: Any]])
+        let content = Data("supplied defaults".utf8)
+        let package = source.appendingPathComponent("pkg/example/\(generation.manifest.generation)")
+        for directory in ["etc", "var", "var/example"] {
+            entries.append(["path": directory, "kind": "directory"])
+            try FileManager.default.createDirectory(at: package.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        for path in ["etc/example.conf", "var/example/seed"] {
+            entries.append(["path": path, "kind": "file", "size": content.count,
+                            "digest": TreeManifest.hash(content), "executable": false])
+            try content.write(to: package.appendingPathComponent(path))
+        }
+        json["entries"] = entries
+        let plan = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: json)])
+        let review = try plan.review(job: UUID(), state: "state")
+        #expect(review.destinations.contains("/opt/bru/etc/example.conf"))
+        #expect(review.destinations.contains("/opt/bru/var/example/seed"))
+        #expect(review.destinations.allSatisfy { $0.hasPrefix("/opt/bru/") })
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        for path in ["etc/example.conf", "var/example/seed"] {
+            let published = root.appendingPathComponent("store/" + path)
+            #expect(try Data(contentsOf: published) == content)
+            #expect(published.resolvingSymlinksInPath().path == root.appendingPathComponent("store/pkg/example/\(generation.manifest.generation)/" + path).resolvingSymlinksInPath().path)
+            var info = stat()
+            #expect(stat(published.path, &info) == 0)
+            #expect(info.st_mode & 0o777 == 0o444)
+        }
     }
 }

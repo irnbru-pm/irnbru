@@ -15,7 +15,9 @@ prior scope are recorded below; ADR 0022 supersedes their limited-catalog goal.
 The app is `IrnBru.app` and packages currently install under `/opt/bru`. Signing
 identities, Keychain groups and policy storage remain unchanged.
 [ADR 0028](docs/adr/0028-rust-bru-reconciliation-and-filesystem-layout.md) defines
-the target store layout and system `/etc` and `/var` relocation.
+the target store layout and system `/etc` and `/var` relocation. Supplied files
+stay under `/opt/bru/etc` and `/opt/bru/var` for manual copying; see
+[ADR 0031](docs/adr/0031-supplied-configuration-and-data.md).
 
 Requires Apple Silicon and macOS 27 or later. Automic Vault 4.x remains supported
 for users of earlier macOS versions. Complete the single-Mac product before

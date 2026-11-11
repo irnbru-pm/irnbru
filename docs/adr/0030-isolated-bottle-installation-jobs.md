@@ -26,8 +26,9 @@ after that point does not undo it.
 
 Initial scope is supported gzip Homebrew core bottles, with complete resources
 and exact dependency paths. Updates, removal, hooks, services and system etc/var
-publication remain disabled. Bottles needing those features are rejected rather
-than silently dropping files or granting shared write access. gh remains the
+publication remain disabled. Hooks and unsupported mutations are rejected.
+[ADR 0031](0031-supplied-configuration-and-data.md) permits supplied etc/var
+payloads as protected files under our prefix, without system publication. gh remains the
 reviewed Isotope route, never a Homebrew fallback. Existing jq/gh installation
 paths remain owned by their existing publisher until explicitly migrated.
 

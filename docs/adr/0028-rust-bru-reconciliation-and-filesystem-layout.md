@@ -13,13 +13,15 @@ Target layout (not yet the on-disk implementation):
 /opt/bru/sbin/
 /opt/bru/lib/
 /opt/bru/include/
+/opt/bru/etc/                         supplied configuration, protected links
+/opt/bru/var/                         supplied data, protected links
 /opt/bru/share/
 /opt/bru/opt/<package>                active-generation convenience link
 /opt/bru/pkg/<package>/<generation>/  complete immutable package tree
 /opt/bru/libexec/irnbru/               implementation executables
 /var/lib/irnbru/                      protected receipts and transaction state
-/etc/<package-specific paths>        configuration
-/var/<package-specific paths>        runtime data
+/etc/<package-specific paths>        runtime configuration, user-managed
+/var/<package-specific paths>        runtime data, user-managed
 ```
 
 Generation identity must bind source, upstream artifact, preparation recipe and
@@ -39,12 +41,12 @@ handled through user reports, reproduction and targeted mitigation. They do not
 block the general relocation policy. Do not silently add writable compatibility
 links or relax sandbox boundaries to mask these exceptions.
 
-Relocation does not authorize writes to system directories. Shared config/data
-publication needs a bounded, package-specific destination manifest, conflict
-handling and ownership policy. Preserve existing files; reject collisions rather
-than overwriting OS or administrator configuration. Hooks never run as root or
-write directly into system `/etc` or `/var`. Writable runtime state is scoped to
-its intended user/service identity, not a blanket writable prefix.
+Relocation does not authorize writes to system directories. Under
+[ADR 0031](0031-supplied-configuration-and-data.md), supplied etc/var payloads
+stay in protected generations, with convenience links under `/opt/bru/etc` and
+`/opt/bru/var`. Users may copy them into runtime locations themselves. IrnBru
+never installs those payloads into system `/etc` or `/var`, runs setup hooks, or
+makes the installed copies writable. Shared-prefix file conflicts still fail.
 
 ## Reconciliation
 
@@ -71,7 +73,7 @@ its intended user/service identity, not a blanket writable prefix.
 3. Introduce isolated full-bottle preparation and a publisher-verifiable plan,
    receipts and transactions for arbitrary supported core packages. Route app and
    CLI through that same model. Implement the pkg layout, command linking and
-   bounded config/data publication. Prove a package beyond jq and gh.
+   protected supplied config/data links. Prove a package beyond jq and gh.
 4. Adapt upgrades and dependency-generation pinning; retain old generations.
    Services, removal, cleanup and incompatible hooks remain explicitly unavailable
    until their corresponding invariants are proved.

@@ -55,14 +55,13 @@ public struct BottlePlan: Sendable {
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
         var links: [String: String] = [:], normalized = Set<String>()
-        let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
+        // etc/var are protected supplied files for manual copying, not live system state.
+        let roots = ["bin", "sbin", "lib", "libexec", "include", "share", "etc", "var"]
         for item in ordered {
             let prefix = "pkg/\(item.identity.name)/\(item.manifest.generation)"
             links["opt/\(item.identity.name)"] = "../" + prefix
             for entry in item.manifest.entries {
                 let parts = entry.path.components(separatedBy: "/")
-                // Configuration is never silently discarded or written by package code.
-                guard !["etc", "var"].contains(parts[0]) else { throw InstallError.message("\(item.identity.name) requires system configuration/data publication, which is not supported yet.") }
                 guard roots.contains(parts[0]), parts.count > 1, entry.kind != "directory" else { continue }
                 guard !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(parts[0] == "bin" && ["bru", "jq", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
