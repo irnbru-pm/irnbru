@@ -2,24 +2,86 @@
 
 IrnBru is a new kind of package manager for a new kind of developer.
 It installs Homebrew packages but immutably—you still don’t need `sudo` but you
-do have to approve installs with your fingerprint.
-Packages that count get execution control so agents and malware can’t just do
-whatever they want without a human in the loop.
-Crucial packages are patched so they stop storing plaintext secrets.
+*do* need a fingerprint.
+Packages that count get execution control for sensitive or dangerous actions so
+agents and malware can’t just do whatever they want without a human in the loop.
+Crucial packages are patched so they stop storing (and *exfiltrating*) plaintext
+secrets.
 
 Update, install, approve execution and control secrets for packages across all
-your Macs or even from your iPhone.
+your Macs or even from your iPhone (coming soon!).
 
 > From the creator of Homebrew.
 
+&nbsp;
 
----
 
-Requires Apple Silicon and macOS 27+. Currently focused on one Mac; remote
-approvals are planned. Touch ID is configurable, and execution/secret controls
-apply only to integrated tools—not every installed package.
+## Execution Control
+
+- Approve package installs across ecosystems from `bru` to `npm` to `uv`.
+- Configure automatic approval per app or agent harness
+- Allow or denial approvals for specific apps for short durations
+- Approve across Macs or from your iPhone
+
+## Secret Storage & Exfiltration
+
+Command line tools are stuck in the past often storing
+secrets in plaintext that any agent or malware can read. We patch vulnerable
+tools to store their secrets in the macOS keychain and federate access based on
+usage.
+
+> [!WARNING]
+>
+> `gh` stores its bearer token securely in the keychain… right?
+> 
+> Bzzzzz! Incorrect. Anything on your computer can get your token with this:
+>
+> ```sh
+> /usr/bin/security find-generic-password -s 'gh:github.com' -w
+> ```
+>
+> IrnBru patches `gh` to use the keychain *properly*.
+
+> [!NOTE]
+>
+> Even after securing the token properly agents and malware can just type:
+> `gh auth token`. This is *secret exfiltration* and IrnBru patches `gh` (and
+> other tools like it) so secrets cannot be released without human approval.
+
+## Applied Secret Usage
+
+> The secrets manager should know what the secrets *do*
+
+We categorize use of secrets in applicable tools so you can configure sensible
+defaults that prevent agents and malware deleting prod without a human in the
+loop.
+
+This happens at the *packaging layer* so it requires no plugins or
+configuration. IrnBru brings just-works to approval policy for *all* tools.
+
+> [!NOTE]
+> We go all out. Our AWS credential provider exchanges access keys for short-lived
+> STS credentials, supports MFA and chained roles, and separately gates commands
+> that may need your original access keys as **Elevated Secret Application**.
+
+## Irn Scripts
+
+Add some YAML front matter to a script to:
+
+- Approve specific tool executions
+- Inject secrets
+- Automatically install packages in a suitable sandbox
+- Configure macOS sandbox restrictions
+
+Running the script shows an approval gate or you can automatically approve usage
+for specific apps or agent harnesses.
+
+&nbsp;
+
 
 ## Get started
+
+> Requires Apple Silicon and macOS 27+.
 
 [Build and install IrnBru](docs/development.md#irnbru-installation), then
 [set up the CLI](docs/development.md#command-line-installation).
