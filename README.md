@@ -1,7 +1,18 @@
 # IrnBru
 
-A package manager with protected installations, plus credential management and
-execution integrations for supported tools.
+IrnBru is a new kind of package manager for a new kind of developer.
+It installs Homebrew packages but immutably—you still don’t need `sudo` but you
+do have to approve installs with your fingerprint.
+Packages that count get execution control so agents and malware can’t just do
+whatever they want without a human in the loop.
+Crucial packages are patched so they stop storing plaintext secrets.
+
+Update, install, approve execution and control secrets for packages across all
+your Macs or even from your iPhone.
+
+> From the creator of Homebrew.
+
+---
 
 The integrated Rust `bru` installs supported Homebrew core bottles and selects
 the credential-aware `gh` Isotope. `jq` gets protected installation; `gh` keeps
