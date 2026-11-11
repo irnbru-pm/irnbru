@@ -137,3 +137,29 @@ The first publication attempt created a draft but stopped because a tag lookup
 cannot find drafts. The corrected builder uses authenticated release listing
 as a fallback. It will resume this draft and reuse the verified signed bytes.
 No accepted app catalog or installed package has been changed.
+
+## Published first release — November 11, 2026
+
+Published and verified:
+https://github.com/irnbru-pm/gh-cli/releases/tag/v2.103.3-irnbru.1
+
+The resumed builder reused the original signed artifact and existing draft,
+compared both uploaded assets with local files, verified a downloaded executable
+before publication, then downloaded and verified again after publication.
+The release tag and manifest source match c78563fc3b578fa04bc46feb7e3387158bb6b11b.
+The artifact digest and size remain those recorded above.
+
+Live testing fixed three builder issues: preserving the registered Bash parent
+for descendant authority, finding drafts outside the published-tag endpoint,
+and restoring executable permission on the temporary GitHub download.
+Nine offline regression tests and ShellCheck pass. Only the downloaded file's
+mode changes; the signed bytes are never rewritten.
+
+The script is blessed but this launcher is not endorsed for automatic runs.
+The user approved each authority-granting invocation. After the shell fix, the
+Python/gh descendants completed credential requests under the declared script
+capability without separate gh prompts. No descendant policy was broadened.
+
+Next: consume this exact release through the app's pinned catalog and validate
+installation and real credential flow. No installed gh generation or accepted
+app catalog was updated by this release task. No daily schedule was created.

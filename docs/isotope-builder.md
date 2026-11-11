@@ -85,5 +85,11 @@ without extra descendant credential prompts. Invocations still require Approval
 unless their Verified Launcher is explicitly endorsed for this exact Blessing.
 
 The local artifact for v2.103.3-irnbru.1 passed full Go tests, lint, XPC
-request-builder tests and signing verification. An existing draft is being
-resumed; publication results are recorded in the release plan.
+request-builder tests and signing verification. The draft was resumed and published; post-publication download verification
+passed. Results are recorded in the release plan.
+
+The published-download check restores execute permission on its temporary gh
+file because GitHub assets do not preserve POSIX mode bits. It then verifies
+the signature, runtime, architecture and version. This case is covered by the
+ninth offline regression test. v2.103.3-irnbru.1 is published and verified; the
+app's pinned-artifact consumer remains the next increment.
