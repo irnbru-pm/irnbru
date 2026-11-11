@@ -99,7 +99,7 @@ class ReleaseTests(unittest.TestCase):
             gh.write_text("""#!/bin/sh
 case "$*" in
   *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
-  *irnbru-pm/gh-cli/releases?*) echo '[]' ;;
+  *irnbru-pm/gh-cli/releases[?]*) echo '[]' ;;
   *irnbru-pm/gh-cli/releases/tags/*)
     echo "HTTP ${FIXTURE_STATUS:-404}" >&2; exit 1 ;;
   *) echo "unexpected invocation" >&2; exit 99 ;;
