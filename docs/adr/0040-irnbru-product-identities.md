@@ -60,3 +60,14 @@ The blessed release workflow verified the uploaded artifact before and after
 publication. App preparation independently downloaded and verified the pinned
 release. All 121 Swift tests, three pin-consumer tests, nine release-builder
 tests, gh's full Go suite and lint pass; the integrated Rust CLI builds.
+
+Live deployment verified the renamed app, helper, installer and installed bru
+signatures. Authenticated management IPC and package IPC pass. The private
+Keychain probe can write/read/delete its synthetic item; all unentitled roles
+are denied. Untrusted and signed-but-unmanaged gh peers are denied.
+
+The predecessor gh/AWS command symlinks were preserved in a root-only backup
+under `/opt/bru/.av5-command-links-*`, with package generations left intact.
+They cannot be adopted by the new signature checks. gh was installed afresh
+through the reviewed installer and matches revision 2's pinned bytes. AWS also
+requires a fresh installation from its tool page; this does not import secrets.
