@@ -66,6 +66,25 @@ def api(endpoint):
         raise RuntimeError(result.stderr)
     return json.loads(result.stdout)
 
+def release_state():
+    published = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    if published:
+        return published
+    # REST's tag lookup excludes drafts; authenticated listing includes them.
+    page = 1
+    while True:
+        releases = api(f"repos/{FORK}/releases?per_page=100&page={page}")
+        if releases is None:
+            raise RuntimeError("Cannot list releases; absence is not established.")
+        matches = [item for item in releases if item["tag_name"] == release_tag]
+        if len(matches) > 1:
+            raise RuntimeError("Multiple drafts use this tag; review required.")
+        if matches:
+            return matches[0]
+        if len(releases) < 100:
+            return None
+        page += 1
+
 def clean():
     if git("status", "--porcelain", "--untracked-files=all"):
         raise RuntimeError("Source has local changes. Preserve or commit them; no cleanup was performed.")
@@ -162,7 +181,7 @@ def publish(output):
     if not existing:
         run("gh", "release", "create", release_tag, "--repo", FORK, "--verify-tag", "--draft",
             "--title", release_tag, "--notes", f"IrnBru gh Isotope from {UPSTREAM} {tag}, source {args.commit}.")
-    current = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    current = release_state()
     if not current or not current["draft"]:
         raise RuntimeError("Expected the draft release before uploading.")
     for asset in current["assets"]:
@@ -177,9 +196,9 @@ def publish(output):
     for name in (ARTIFACT, MANIFEST):
         if name not in names:
             run("gh", "release", "upload", release_tag, str(output / name), "--repo", FORK)
-    verify_remote(api(f"repos/{FORK}/releases/tags/{release_tag}"), args.commit)
+    verify_remote(release_state(), args.commit)
     run("gh", "release", "edit", release_tag, "--repo", FORK, "--draft=false")
-    final = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    final = release_state()
     if not final or final["draft"]:
         raise RuntimeError("Release is still a draft; retry continuation.")
     verify_remote(final, args.commit)
@@ -209,7 +228,7 @@ try:
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise RuntimeError("Unexpected upstream tag; review required.")
     release_tag = f"{tag}-irnbru.{args.revision}"
-    existing = api(f"repos/{FORK}/releases/tags/{release_tag}")
+    existing = release_state()
     if args.dry_run:
         print(f"{UPSTREAM} {tag} -> {FORK} {release_tag}")
         print("Existing release requires verification." if existing else "Would prepare source and stop for review.")

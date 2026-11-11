@@ -53,6 +53,17 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "digest/size"):
                 c["verify_pair"](root, "b" * 40)
 
+    def test_draft_lookup_after_tag_404(self):
+        c = self.context
+        draft = {"tag_name": c["release_tag"], "draft": True, "assets": []}
+        calls = []
+        def api(endpoint):
+            calls.append(endpoint)
+            return [draft] if "?" in endpoint else None
+        c["api"] = api
+        self.assertEqual(c["release_state"](), draft)
+        self.assertEqual(len(calls), 2)
+
     def test_runtime_requirements(self):
         c = self.context
         config = dict(flags="0x10000", entitlements="", architecture="arm64",
@@ -88,6 +99,7 @@ class ReleaseTests(unittest.TestCase):
             gh.write_text("""#!/bin/sh
 case "$*" in
   *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/gh-cli/releases?*) echo '[]' ;;
   *irnbru-pm/gh-cli/releases/tags/*)
     echo "HTTP ${FIXTURE_STATUS:-404}" >&2; exit 1 ;;
   *) echo "unexpected invocation" >&2; exit 99 ;;
