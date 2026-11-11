@@ -86,6 +86,7 @@ import ServiceManagement
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         window.contentViewController = navigation
+        navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)
         let viewMenu = NSMenu(title: "View")
         let sidebar = viewMenu.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")

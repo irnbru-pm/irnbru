@@ -27,6 +27,18 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    #[cfg(test)]
+    pub(crate) fn for_update_test(base_url: String) -> Self {
+        Self {
+            client: reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap(),
+            base_url,
+        }
+    }
+
     pub fn new() -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
@@ -41,6 +53,30 @@ impl Catalog {
         Ok(Self {
             client,
             base_url: "https://formulae.brew.sh/api/formula".into(),
+        })
+    }
+
+    // Update discovery is informational: disabled formulae and new hooks must
+    // still be reported, without making them eligible for installation.
+    pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
+        policy::core_name(name)?;
+        let metadata = self
+            .json(
+                &format!("{}/{name}.json", self.base_url),
+                MAX_METADATA_BYTES,
+            )
+            .await?
+            .ok_or("formula no longer found in Homebrew")?;
+        if metadata["tap"] != "homebrew/core" || metadata["name"] != name {
+            return Err("unexpected Homebrew formula identity".into());
+        }
+        let formula: Formula =
+            serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?;
+        component(&formula.effective_version())?;
+        Ok(Package {
+            formula,
+            metadata,
+            source: PackageSource::Homebrew,
         })
     }
 

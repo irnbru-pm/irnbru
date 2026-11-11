@@ -8,15 +8,35 @@ import AV5Installation
         let name: String
         let version: String
         let source: String
-        let updates: String
+        var updates: String
     }
     private struct Inventory: Decodable {
         struct Package: Decodable { let name: String; let version: String }
         let packages: [Package]
     }
+    private struct UpdateResult: Decodable {
+        let name: String; let installed: String; let latest: String?; let status: String; let error: String?
+        var text: String {
+            switch status {
+            case "current": return "Up to date"
+            case "available": return "\(latest ?? "New version") available"
+            case "ahead": return "Newer than Homebrew (\(latest ?? "unknown"))"
+            case "different": return "Homebrew version changed to \(latest ?? "unknown")"
+            case "disabled": return "Disabled in Homebrew"
+            default: return "Check failed — try again"
+            }
+        }
+    }
+    private struct Updates: Decodable { let packages: [UpdateResult] }
+    let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
+    let checkItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesCheckUpdates"))
+    var toolbarItems: [NSToolbarItem] { [refreshItem, checkItem] }
+    private let checkButton = NSButton(title: "Check for Updates", target: nil, action: nil)
+    private var checked: [String: UpdateResult] = [:]
+    private var checking = false
+    private var checkRequest = UUID()
     private let table = NSTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
-    private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
@@ -29,10 +49,14 @@ import AV5Installation
         self.peer = peer; self.enableInstaller = enableInstaller
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 14
-        refreshButton.target = self; refreshButton.action = #selector(refresh)
+        refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages"
+        refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")
+        refreshItem.target = self; refreshItem.action = #selector(refresh); refreshItem.autovalidates = false
+        checkButton.target = self; checkButton.action = #selector(checkForUpdates)
+        checkButton.bezelStyle = .texturedRounded
+        checkItem.label = "Check for Updates"; checkItem.view = checkButton; checkItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
         installer.isHidden = true
-        let actions = NSStackView(views: [refreshButton, installer])
         for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = 85
@@ -47,29 +71,30 @@ import AV5Installation
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Homebrew bottle upgrades are not available yet. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
+        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Homebrew bottle upgrades are not available yet. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
         note.textColor = .secondaryLabelColor
-        for item in [actions, status, scroll, note] { view.addArrangedSubview(item) }
+        for item in [installer, status, scroll, note] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         scroll.heightAnchor.constraint(equalToConstant: 400).isActive = true
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
-        request = UUID(); pending = 0; rows = []; table.reloadData()
-        refreshButton.isEnabled = false
+        request = UUID(); checkRequest = UUID(); checking = false; pending = 0; rows = []; checked = [:]; table.reloadData()
+        refreshItem.isEnabled = false; checkButton.isEnabled = false
         status.stringValue = "Reconnect to the helper to view installed packages."
     }
     @objc func refresh() {
         guard let peer = peer() else { invalidate(); return }
+        guard !checking else { return }
         let id = UUID(); request = id; pending = 3; failures = []; rows = []
-        table.reloadData(); refreshButton.isEnabled = false; installer.isHidden = true
+        table.reloadData(); refreshItem.isEnabled = false; checkButton.isEnabled = false; installer.isHidden = true
         status.stringValue = "Checking installed packages and reviewed updates…"
         peer.bottleInventory { [weak self] data, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 if let data, data.count <= 2 * 1024 * 1024,
                    let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
-                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: "Checks not yet available") }
+                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: self.cachedStatus(name: $0.name, version: $0.version) ?? "Not checked") }
                 } else { self.failures.append(failure ?? "Package inventory unavailable.") }
                 self.finishReply()
             }
@@ -94,12 +119,40 @@ import AV5Installation
             }
         }
     }
+    private func cachedStatus(name: String, version: String) -> String? {
+        guard let result = checked[name], result.installed == version else { return nil }
+        return result.text
+    }
+    @objc private func checkForUpdates() {
+        guard !checking, pending == 0, let peer = peer() else { return }
+        checking = true; let id = UUID(); checkRequest = id
+        refreshItem.isEnabled = false; checkButton.isEnabled = false
+        status.stringValue = "Checking Homebrew for updates…"
+        peer.checkBottleUpdates { [weak self] data, failure in
+            Task { @MainActor in
+                guard let self, self.checkRequest == id else { return }
+                self.checking = false
+                guard let data, data.count <= 1024 * 1024,
+                      let updates = try? JSONDecoder().decode(Updates.self, from: data) else {
+                    self.checked = [:]
+                    for index in self.rows.indices where self.rows[index].source == "Homebrew core" {
+                        self.rows[index].updates = "Check failed — try again"
+                    }
+                    self.table.reloadData(); self.refreshItem.isEnabled = true; self.checkButton.isEnabled = true
+                    self.status.stringValue = failure ?? "Could not check Homebrew. Try again."
+                    return
+                }
+                self.checked = updates.packages.reduce(into: [:]) { $0[$1.name] = $1 }
+                self.refresh()
+            }
+        }
+    }
     private func finishReply() {
         pending -= 1
         rows.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         table.reloadData()
         guard pending == 0 else { return }
-        refreshButton.isEnabled = true
+        refreshItem.isEnabled = true; checkButton.isEnabled = true
         installer.isHidden = failures.isEmpty
         status.stringValue = failures.isEmpty
             ? (rows.isEmpty ? "No packages installed." : "\(rows.count) installed packages")
@@ -117,7 +170,7 @@ import AV5Installation
         default: text = item.updates
         }
         let cell = NSTextField(labelWithString: text)
-        cell.lineBreakMode = .byTruncatingTail; cell.toolTip = text
+        cell.lineBreakMode = .byTruncatingTail; cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
         if column.identifier.rawValue == "Package" { cell.font = .systemFont(ofSize: 13, weight: .medium) }
         return cell
     }

@@ -64,6 +64,14 @@ pub fn run() -> Result<()> {
             }
             println!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
+        [command] if command == "--check-homebrew-updates" => {
+            let inventory = request("bottles", "")?;
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let result = runtime.block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
+            })??;
+            println!("{}", serde_json::to_string(&result)?);
+        }
         [command] if command == "list" || command == "status" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
         [command, names @ ..] if command == "install" && !names.is_empty() => {
@@ -108,4 +116,92 @@ fn help() {
     println!(
         "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  list [--all]         List packages from the current protected publisher\n  --prefix             Print the installation prefix\n  --version            Print the Rust bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nUpgrades, removal, exec and services are not connected to the new publisher yet."
     );
+}
+
+// Read-only catalog information; never passed to the publication backend as authority.
+async fn check_updates(inventory: Value) -> Result<Value> {
+    check_updates_using(inventory, Catalog::new()?).await
+}
+
+async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value> {
+    use futures::{StreamExt, stream};
+    let packages = inventory["packages"]
+        .as_array()
+        .ok_or("invalid package inventory")?;
+    if packages.len() > 512 {
+        return Err("too many packages for one update check".into());
+    }
+    let mut results = stream::iter(packages.iter().map(|package| {
+        let catalog = &catalog;
+        async move {
+            let name = package["name"].as_str().ok_or("invalid package name")?;
+            policy::core_name(name)?;
+            let installed = package["version"].as_str().ok_or("invalid installed version")?;
+            let result = match catalog.fetch_for_update(name).await {
+                Ok(latest) if latest.source == PackageSource::Homebrew => {
+                    let version = latest.formula.effective_version();
+                    let state = update_status(installed, &version,
+                        latest.metadata["version_scheme"].as_u64().unwrap_or(0),
+                        latest.metadata["disabled"].as_bool().unwrap_or(false));
+                    serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state})
+                }
+                Ok(_) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":"Package source changed"}),
+                Err(error) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":error}),
+            };
+            Ok::<Value, Box<dyn std::error::Error>>(result)
+        }
+    })).buffer_unordered(8).collect::<Vec<_>>().await.into_iter().collect::<Result<Vec<_>>>()?;
+    results.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Ok(serde_json::json!({"packages":results}))
+}
+
+fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> &'static str {
+    if disabled {
+        return "disabled";
+    }
+    let order = crate::version::compare_packages(latest, installed);
+    if order.is_eq() {
+        return "current";
+    }
+    // Existing protected receipts don't record version_scheme. Do not infer
+    // ordering across a changed scheme from the version text alone.
+    if scheme != 0 {
+        return "different";
+    }
+    if order.is_gt() { "available" } else { "ahead" }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    #[tokio::test]
+    async fn failed_formula_does_not_hide_successful_checks() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        let server = MockServer::start().await;
+        Mock::given(path("/good.json")).respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"name":"good","tap":"homebrew/core","versions":{"stable":"2.0"},"revision":1,"dependencies":[],"bottle":{"stable":{"files":{}}}})
+        )).mount(&server).await;
+        Mock::given(path("/broken.json"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&server)
+            .await;
+        let inventory = serde_json::json!({"packages":[{"name":"good","version":"1.0"},{"name":"broken","version":"1.0"}]});
+        let result = check_updates_using(inventory, Catalog::for_update_test(server.uri()))
+            .await
+            .unwrap();
+        assert_eq!(result["packages"][0]["status"], "failed");
+        assert_eq!(result["packages"][1]["status"], "available");
+        assert_eq!(result["packages"][1]["latest"], "2.0_1");
+        assert_eq!(server.received_requests().await.unwrap().len(), 2);
+    }
+    #[test]
+    fn update_checks_handle_revisions_prereleases_and_unknown_schemes() {
+        assert_eq!(update_status("1.0_9", "1.0_10", 0, false), "available");
+        assert_eq!(update_status("1.0_10", "1.0_9", 0, false), "ahead");
+        assert_eq!(update_status("1.0rc1", "1.0", 0, false), "available");
+        assert_eq!(update_status("1.0", "1.0rc1", 0, false), "ahead");
+        assert_eq!(update_status("1.0", "1.0_0", 0, false), "current");
+        assert_eq!(update_status("2025", "1.0", 1, false), "different");
+        assert_eq!(update_status("1.0", "1.0", 0, true), "disabled");
+    }
 }

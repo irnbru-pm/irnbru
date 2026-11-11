@@ -4,6 +4,7 @@ import AppKit
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
+    var packageToolbarItems: [NSToolbarItem] = []
     private var scrolls: [NSScrollView] = []
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -84,14 +85,13 @@ import AppKit
         updateWindowTitle()
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        // AppKit creates all items in this toolbar from their standard identifiers.
-        nil
+        packageToolbarItems.first { $0.itemIdentifier == identifier }
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + (pages.indices.contains(table.selectedRow) && pages[table.selectedRow].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : [])
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + packageToolbarItems.map(\.itemIdentifier)
     }
     private func updateWindowTitle() {
         guard pages.indices.contains(table.selectedRow) else { return }
@@ -139,6 +139,13 @@ import AppKit
             scroll.topAnchor.constraint(equalTo: detail.view.topAnchor), scroll.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
         updateWindowTitle()
+        if let toolbar = view.window?.toolbar {
+            let desired = pages[row].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : []
+            for index in toolbar.items.indices.reversed() where packageToolbarItems.contains(where: { $0.itemIdentifier == toolbar.items[index].itemIdentifier }) {
+                toolbar.removeItem(at: index)
+            }
+            for identifier in desired { toolbar.insertItem(withItemIdentifier: identifier, at: toolbar.items.count) }
+        }
         UserDefaults.standard.set(pages[row].title, forKey: "selectedNavigationPage")
         view.window?.recalculateKeyViewLoop()
     }

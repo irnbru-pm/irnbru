@@ -7,6 +7,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let connected = Mutex(true)
     private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
+    private let checkingBottleUpdates = Mutex(false)
     let engine: Engine
     let gpg: GPGService
     let ssh: SSHService
@@ -136,6 +137,16 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         guard let package = ManagedPackage(rawValue: package) else { reply(nil, "Unsupported package."); return }
         Task { do { reply(try JSONEncoder().encode(await installation.state(tool: package.rawValue)), nil) }
                catch { reply(nil, error.localizedDescription) } }
+    }
+    func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard checkingBottleUpdates.withLock({ busy in if busy { return false }; busy = true; return true }) else {
+            reply(nil, "An update check is already running."); return
+        }
+        Task {
+            defer { checkingBottleUpdates.withLock { $0 = false } }
+            do { reply(try await HomebrewUpdates.check(), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
     }
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in
