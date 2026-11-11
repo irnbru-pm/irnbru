@@ -85,6 +85,7 @@ private final class AWSPeer: @unchecked Sendable {
                 registrations = registrations.filter { (try? $0.key.validate()) != nil }
                 guard registrations.count < 128, registrations[peer.execution] == nil, client.arguments != ["--av5-credentials"] else { throw AuthorizationFailure("AWS registration unavailable.") }
                 let target = try string(message, "target", max: 4096)
+                guard target == String(peer.execution.path.dropLast("/bin/aws".count)) + "/vendor/aws" else { throw AuthorizationFailure("AWS launcher and vendor generation differ.") }
                 if !verified.contains(target) { try InstallationStore.validateAWSExecutable(target); verified.insert(target) }
                 let profile = try string(message, "profile", max: 256)
                 _ = try AWSInvocation.profile(["--profile", profile], environment: [:])

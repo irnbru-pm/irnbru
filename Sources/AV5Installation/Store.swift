@@ -45,7 +45,7 @@ public final class InstallationStore {
     }
     public func state() throws -> InstallationState {
         try locked {
-            let gh = try directory("gh", at: root); defer { close(gh) }
+            let gh = try packageDirectory("gh"); defer { close(gh) }
             let bin = try directory("bin", at: root); defer { close(bin) }
             let installed = try activeDigest(bin).map { try installedCatalog($0, at: gh) }
             return InstallationState(installed: installed, candidate: catalog)
@@ -53,13 +53,13 @@ public final class InstallationStore {
     }
     // Inspection never creates files, requests privileges, or trusts a caller's path.
     public static func validateManagedExecutable(_ path: String) throws {
-        let prefix = "/opt/bru/gh/"
+        let prefix = "/opt/bru/pkg/gh/"
         guard path.hasPrefix(prefix), path.hasSuffix("/gh") else { throw InstallError.message("Not a managed gh Target.") }
         let digest = String(path.dropFirst(prefix.count).dropLast(3))
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid managed generation path.") }
         let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
             catalog: .current, verify: Catalog.verifySignature, create: false)
-        let gh = openat(store.root, "gh", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let gh = try store.packageDirectory("gh", create: false)
         guard gh >= 0 else { throw Self.failure() }; defer { close(gh) }
         try store.validateDirectory(gh)
         _ = try store.installedCatalog(digest, at: gh)
@@ -74,8 +74,8 @@ public final class InstallationStore {
         let count = readlinkat(bin, "gh", &bytes, bytes.count)
         guard count > 0, count < bytes.count else { throw InstallError.message("Invalid managed command link.") }
         let target = String(decoding: bytes.prefix(count), as: UTF8.self)
-        let digest = String(target.dropFirst(6).dropLast(3))
-        guard Catalog.validDigest(digest), target == "../gh/\(digest)/gh" else { throw InstallError.message("Unexpected managed command target.") }
+        let digest = String(target.dropFirst("../pkg/gh/".count).dropLast(3))
+        guard Catalog.validDigest(digest), target == "../pkg/gh/\(digest)/gh" else { throw InstallError.message("Unexpected managed command target.") }
         return digest
     }
     private func installedCatalog(_ digest: String, at gh: Int32) throws -> Catalog {
@@ -116,7 +116,7 @@ public final class InstallationStore {
     private func publish(_ data: Data, digest: String, replacing previous: String?, isRunning: () throws -> Bool) throws -> String {
         try catalog.validate(data, requestedDigest: digest)
         return try locked {
-            let gh = try directory("gh", at: root)
+            let gh = try packageDirectory("gh")
             defer { close(gh) }
             let bin = try directory("bin", at: root)
             defer { close(bin) }
@@ -131,7 +131,7 @@ public final class InstallationStore {
                     guard try !isRunning() else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
                 }
                 guard try activeDigest(bin) == previous else { throw InstallError.message("The managed command changed during preparation.") }
-                let target = "../gh/\(digest)/gh"
+                let target = "../pkg/gh/\(digest)/gh"
                 if previous == nil {
                     guard symlinkat(target, bin, "gh") == 0 else { throw Self.failure() }
                 } else {
@@ -179,7 +179,7 @@ public final class InstallationStore {
                     }
                 }
                 guard fsync(file) == 0 else { throw Self.failure() }
-                try verify(base.appendingPathComponent("gh/\(stage)/gh"))
+                try verify(base.appendingPathComponent("pkg/gh/\(stage)/gh"))
                 guard fchmod(file, 0o555) == 0, fchmod(stageFD, 0o755) == 0 else { throw Self.failure() }
                 close(file)
             } catch { close(file); throw error }
@@ -218,7 +218,13 @@ public final class InstallationStore {
         let handle = FileHandle(fileDescriptor: file, closeOnDealloc: false)
         let data = try handle.readToEnd() ?? Data()
         try catalog.validate(data, requestedDigest: catalog.digest)
-        try verify(base.appendingPathComponent("gh/\(catalog.digest)/gh"))
+        try verify(base.appendingPathComponent("pkg/gh/\(catalog.digest)/gh"))
+    }
+
+    // Walk each protected component separately; O_NOFOLLOW on a slash-separated
+    // path would protect only its final component.
+    func packageDirectory(_ name: String, create: Bool = true) throws -> Int32 {
+        try treeParent(["pkg", name, "entry"], root: root, create: create, protected: true)
     }
 
     func locked<T>(name: String = ".installer-lock", _ action: () throws -> T) throws -> T {

@@ -52,7 +52,10 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
     #expect(good.generations.map(\.identity.name) == ["dependency", "example"])
     #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [parent]) }
     #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [bottle(), dependency]) }
-    #expect(throws: (any Error).self) { try BottlePlan(requested: "gh", manifests: [bottle("gh")]) }
+    for name in ["bru", "gh", "awscli", "aws-cli"] {
+        #expect(throws: (any Error).self) { try BottlePlan(requested: name, manifests: [bottle(name)]) }
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "jq", manifests: [bottle("jq"), bottle(name)]) }
+    }
 }
 private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws -> Void) throws {
     let pointer = try #require(realpath(FileManager.default.temporaryDirectory.path, nil)); defer { free(pointer) }

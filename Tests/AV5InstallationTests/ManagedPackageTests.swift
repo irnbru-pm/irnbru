@@ -23,3 +23,9 @@ import Testing
     #expect(throws: (any Error).self) { try InstallationStore.validateAWSExecutable("/opt/irnbru/aws/" + AWSCatalog.manifestDigest + "/aws") }
     #expect(throws: (any Error).self) { try InstallationStore.validateAWSLauncher("/opt/irnbru/aws-launchers/" + AWSCatalog.launcherDigest + "/aws") }
 }
+
+@Test func retiredStoresCannotAuthorizeCredentialUse() {
+    #expect(throws: (any Error).self) { try InstallationStore.validateManagedExecutable("/opt/bru/gh/" + Catalog.current.digest + "/gh") }
+    #expect(throws: (any Error).self) { try InstallationStore.validateAWSExecutable("/opt/bru/aws/" + AWSCatalog.manifestDigest + "/aws") }
+    #expect(throws: (any Error).self) { try InstallationStore.validateAWSLauncher("/opt/bru/aws-launchers/" + AWSCatalog.launcherDigest + "/aws") }
+}

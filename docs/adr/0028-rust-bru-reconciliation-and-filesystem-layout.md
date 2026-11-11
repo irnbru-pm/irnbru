@@ -28,7 +28,9 @@ Generation identity must bind source, upstream artifact, preparation recipe and
 exact dependency generations. Public links may select a current generation;
 installed runtime dependencies must not follow mutable active-generation links.
 Keep published generations until safe reclamation is separately implemented.
-The current `gh`, `aws`, `bottles`, and CLI-generation directories are transitional.
+All newly published payloads now use `pkg/`, including gh, AWS CLI and bru; see
+[ADR 0033](0033-unified-package-store.md). Old directories are retained until an
+explicit safe cleanup is implemented. Source-specific receipt validation remains.
 
 Relocate Homebrew prefix `etc` and `var` paths to system `/etc` and `/var`, before
 the general prefix mapping to `/opt/bru`. This includes placeholders and literal

@@ -27,14 +27,14 @@ public struct BottlePlan: Sendable {
         } && !name.hasPrefix(".") && !name.contains("..")
     }
     public init(requested: String, manifests: [Data]) throws {
-        guard Self.validName(requested), !["gh", "awscli", "aws-cli"].contains(requested),
+        guard Self.validName(requested), !["bru", "gh", "awscli", "aws-cli"].contains(requested),
               !manifests.isEmpty, manifests.count <= 32,
               manifests.reduce(0, { $0 + $1.count }) <= 32 * 1024 * 1024 else { throw Self.invalid() }
         self.requested = requested
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard Self.validName(identity.name), !["gh", "awscli", "aws-cli"].contains(identity.name),
+            guard Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }

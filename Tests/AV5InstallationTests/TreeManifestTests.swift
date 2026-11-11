@@ -50,15 +50,25 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
         ["path": "aws", "digest": TreeManifest.hash(aws), "size": aws.count, "executable": true, "native": true],
         ["path": "data/model.json", "digest": TreeManifest.hash(resource), "size": resource.count, "executable": false, "native": false]
     ]])
+    let launcher = try Data(contentsOf: URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/Resources/Isotopes/AV5AWS"))
+    let generation = AWSCatalog.combinedDigest(manifest: TreeManifest.hash(data), launcher: TreeManifest.hash(launcher))
     let digest = TreeManifest.hash(data), manifest = try TreeManifest.decode(data, digest: digest)
     let store = try InstallationStore(base: base.appendingPathComponent("managed"), owner: getuid(), catalog: .current, verify: { _ in })
     try Data("tampered".utf8).write(to: inputs.appendingPathComponent("data/model.json"))
-    #expect(throws: (any Error).self) { try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, previous: nil, isRunning: { false }) }
+    #expect(throws: (any Error).self) { try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false }) }
     #expect(try store.awsState().installed == nil)
     try resource.write(to: inputs.appendingPathComponent("data/model.json"))
-    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, previous: nil, isRunning: { false })
-    #expect(try store.awsState().installed?.digest == digest)
-    let installed = base.appendingPathComponent("managed/aws/\(digest)/data/model.json")
+    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
+    #expect(try store.awsState().installed?.digest == generation)
+    let command = base.appendingPathComponent("managed/bin/aws")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/aws-cli/\(generation)/bin/aws")
+    // A bad launcher must never activate an otherwise valid vendor distribution.
+    #expect(throws: (any Error).self) {
+        try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { false })
+    }
+    #expect(try store.awsState().installed?.digest == generation)
+    #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/bin/aws")) == launcher)
+    let installed = base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/vendor/data/model.json")
     let mode = try FileManager.default.attributesOfItem(atPath: installed.path)[.posixPermissions] as? NSNumber
     #expect(mode?.intValue == 0o444)
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installed.path)

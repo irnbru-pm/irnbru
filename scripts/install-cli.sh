@@ -17,12 +17,16 @@ def directory(path):
         raise SystemExit(f'Refusing writable or unexpected directory: {path}')
 
 prefix = pathlib.Path('/opt/bru')
-for path in ['/opt', '/opt/bru', '/opt/bru/bin', '/opt/bru/cli', '/private', '/private/etc', '/private/etc/paths.d']:
+for path in ['/opt', '/opt/bru', '/opt/bru/bin', '/opt/bru/pkg', '/opt/bru/pkg/bru', '/private', '/private/etc', '/private/etc/paths.d']:
     directory(pathlib.Path(path))
 link = prefix/'bin/bru'
 if link.is_symlink():
-    parts = os.readlink(link).split('/')
-    if len(parts) != 4 or parts[:2] != ['..', 'cli'] or parts[3] != 'bru' or len(parts[2]) != 64 or any(c not in '0123456789abcdef' for c in parts[2]):
+    target = os.readlink(link)
+    # Accept the exact old bootstrap link for migration, but copy and verify the
+    # app's signed client afresh; never adopt bytes from the old generation.
+    stem = next((p for p in ('../pkg/bru/', '../cli/') if target.startswith(p)), None)
+    digest = target[len(stem):-4] if stem and target.endswith('/bru') else ''
+    if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
         raise SystemExit(f'Refusing unrelated command link: {link}')
 elif link.exists(): raise SystemExit(f'Refusing existing command: {link}')
 path_file = pathlib.Path('/private/etc/paths.d/bru')
@@ -33,7 +37,7 @@ if path_file.exists():
         raise SystemExit('Refusing unrelated paths.d/bru')
 source = pathlib.Path('/Applications/IrnBru.app/Contents/MacOS/bru')
 requirement = '=identifier "com.automicvault.av5.bru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" and ! entitlement["com.apple.security.get-task-allow"] exists'
-with tempfile.TemporaryDirectory(prefix='.cli-', dir=prefix/'cli') as stage:
+with tempfile.TemporaryDirectory(prefix='.cli-', dir=prefix/'pkg/bru') as stage:
     stage = pathlib.Path(stage)
     prepared = stage/'generation'
     prepared.mkdir(mode=0o755)
@@ -48,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix='.cli-', dir=prefix/'cli') as stage:
     artifact.chmod(0o555)
     subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement, str(artifact)], check=True)
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
-    generation = prefix/'cli'/digest
+    generation = prefix/'pkg/bru'/digest
     if generation.exists() or generation.is_symlink():
         directory(generation)
         existing = generation/'bru'
@@ -59,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='.cli-', dir=prefix/'cli') as stage:
     else:
         os.rename(prepared, generation)
     temporary_link = stage/'command'
-    temporary_link.symlink_to(f'../cli/{digest}/bru')
+    temporary_link.symlink_to(f'../pkg/bru/{digest}/bru')
     os.replace(temporary_link, link)
 fd, temp = tempfile.mkstemp(prefix='.bru-', dir=path_file.parent)
 try:

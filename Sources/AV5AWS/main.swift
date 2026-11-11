@@ -40,8 +40,17 @@ func run() throws -> Int32 {
         defer { xpc_connection_cancel(connection) }
         print(value); return 0
     }
-    let target = URL(fileURLWithPath: "/opt/bru/bin/aws-vendor").resolvingSymlinksInPath().path
-    guard target.hasPrefix("/opt/bru/aws/"), target.hasSuffix("/aws") else { throw AuthorizationFailure("Install AWS CLI in the AV5 app first.") }
+    // Resolve our own kernel-reported executable, never argv[0] or a mutable
+    // public command link. Retained launchers use their matching vendor tree.
+    var executable = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(getpid(), &executable, UInt32(executable.count)) > 0 else { throw AuthorizationFailure("Cannot locate AWS launcher.") }
+    let path = String(cString: executable)
+    let prefix = "/opt/bru/pkg/aws-cli/", suffix = "/bin/aws"
+    let digest = String(path.dropFirst(prefix.count).dropLast(suffix.count))
+    guard path.hasPrefix(prefix), path.hasSuffix(suffix), digest.count == 64,
+          digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw AuthorizationFailure("Install AWS CLI in the IrnBru app first.") }
+    let target = prefix + digest + "/vendor/aws"
+
     let environment = ProcessInfo.processInfo.environment
     let metadata = AWSInvocation.isMetadata(arguments)
     let profile = metadata ? "default" : try AWSInvocation.profile(arguments, environment: environment)
