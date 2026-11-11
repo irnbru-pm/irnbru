@@ -74,6 +74,7 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         try await review(title: "Revoke Blessing?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, confirm: "Revoke Blessing", validate: check)
         try await authentication.authenticate(); try check(); try store.delete(account(path))
+        ApprovalCounts.shared.record(.manualApproval)
     }
     private func validate(_ value: ScriptBlessing) throws {
         guard !stopped, try load(value.path)?.revision == value.revision else { throw AuthorizationFailure("Blessing changed or was revoked.") }
@@ -196,17 +197,21 @@ private final class ScriptPeer: @unchecked Sendable {
             details += "Sourced files, commands resolved through PATH, and other external inputs are not covered by this Blessing."
             try await review(title: "Review Script Blessing", details: details, blessing: blessing, previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", validate: check)
             try await authentication.authenticate(); try check(); try blessing.validateFile()
-            try store.write(encoded, account: account(request.path)); return Data()
+            try store.write(encoded, account: account(request.path))
+            ApprovalCounts.shared.record(.manualApproval)
+            return Data()
         }
         guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Script is not blessed or has changed. Run av bless PATH first.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
-        if grantsAuthority && !evidence.launchers.prefix(1).contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) }) {
+        let needsApproval = grantsAuthority && !evidence.launchers.prefix(1).contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
+        if needsApproval {
             let details = "Launcher: \(evidence.launchers.first?.name ?? "Unverified Launcher")\nWorking directory: \(evidence.workingDirectory)\nArguments: \(request.arguments.debugDescription)\n\nApprove this invocation under the declared capability ceiling."
             try await review(title: "Run Blessed Script?", details: details, blessing: old, confirm: "Approve and Run", validate: check)
             try await authentication.authenticate()
         }
         try check(); try validate(old)
         peer.prepared = (old, request.arguments, evidence, revision)
+        ApprovalCounts.shared.record(needsApproval ? .manualApproval : .automaticApproval)
         return contents
     }
     private func review(title: String, details: String, blessing: ScriptBlessing, previous: Data? = nil, confirm: String, validate: @escaping () throws -> Void) async throws {

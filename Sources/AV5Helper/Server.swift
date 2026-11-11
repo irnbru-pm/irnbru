@@ -195,7 +195,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
-                reply(try await client.approve(review), nil)
+                let result = try await client.approve(review)
+                ApprovalCounts.shared.record(.manualApproval)
+                reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
         }
     }
@@ -224,6 +226,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
                     }
                 }
+                ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
         }

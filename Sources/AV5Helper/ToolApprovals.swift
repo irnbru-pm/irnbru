@@ -103,12 +103,15 @@ import AV5UI
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         let validateCombined = { try validateContext(); try script.validate() }
         if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
+            ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
         let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), validateContext: validateCombined, finish: finish)
         if scriptDecision == .allow || (scriptDecision == .ordinaryPolicy && decision == .allow) {
-            finish(.success(try fulfill(entry)), false); return
+            let result = try fulfill(entry)
+            ApprovalCounts.shared.record(.automaticApproval)
+            finish(.success(result), false); return
         }
         if scriptDecision == .ordinaryPolicy, tool != .ssh, operation == .use, let launcher = launchers.first, let task,
            evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true {
@@ -117,6 +120,7 @@ import AV5UI
                 launcherRuntimeProtection: launcher.runtime, agentTaskContext: task, classification: request.classification, { _ in
                     result = try fulfill(entry); return true
                 }) != nil {
+                ApprovalCounts.shared.record(.automaticApproval)
                 finish(.success(result), false); return
             }
         }
@@ -180,6 +184,7 @@ import AV5UI
                 grants.startWithLease(scope: scope, launcherName: launcher.name, authorizationGateName: tool.title) { _ in () }
                 grantsChanged(grants.snapshots().map(GrantSummary.init))
             }
+            ApprovalCounts.shared.record(.manualApproval)
             entry.finish(.success(result), true)
         } catch {
             entry.finish(.failure(error), true)
