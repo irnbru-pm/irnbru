@@ -62,6 +62,13 @@ import Security
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let statusImage = Bundle.main.url(forResource: "NSMenuItem", withExtension: "png")
             .flatMap(NSImage.init(contentsOf:)) ?? NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "IrnBru")
+        // Loading a PNG by URL does not discover its sibling @2x representation.
+        if let retinaURL = Bundle.main.url(forResource: "NSMenuItem@2x", withExtension: "png"),
+           let retinaData = try? Data(contentsOf: retinaURL),
+           let retina = NSBitmapImageRep(data: retinaData) {
+            retina.size = NSSize(width: 18, height: 18)
+            statusImage?.addRepresentation(retina)
+        }
         statusImage?.size = NSSize(width: 18, height: 18)
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
