@@ -78,7 +78,17 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    including concurrent approvals, interruption/recovery, signing/IPC checks and
    performance samples. Complete its remaining release checks: dedicated VoiceOver,
    logout/login, real AWS STS/MFA, clean-machine testing and longer energy profiling.
-3. Decide release packaging and rollout after the local product passes. Existing
+3. Handle caller cancellation consistently across approval gates. If the caller
+   aborts a tool call while its approval is pending (including process exit or
+   connection loss), invalidate that exact request and promptly remove its approval
+   window from the screen. Increment an in-memory Canceled counter in the menu
+   bar exactly once, separately from automatic denials and manual approvals; do
+   not introduce persistent history. A late approval or duplicate cancellation
+   must neither authorize the canceled operation nor count it again. Preserve
+   the existing commit boundary for operations already committed. Verify caller
+   aborts, disconnects, concurrent requests, and approval/cancellation races;
+   unrelated approval windows must remain open. This does not add a timeout.
+4. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
 
