@@ -35,8 +35,8 @@ Example shape (substitute the actual tag and commit):
 ```
 
 Continuation runs all Go tests, lint and XPC request-builder checks before
-building and signing. The four inherited unused-function lint findings currently
-block release; they must be resolved and reviewed rather than bypassed.
+building and signing. The first release removes the four inherited unused plaintext-parsing helpers;
+full tests and lint pass for reviewed source c78563fc3.
 
 The release vX.Y.Z-irnbru.N contains gh-darwin-arm64 and manifest.json. Local
 outputs remain under build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
@@ -76,3 +76,14 @@ without cloning or publishing. The binary verifier also passed against the
 existing installed gh, checking the real Developer ID requirement, runtime
 flags, entitlements, architecture and version. No signing or release upload was
 performed, and this is not a signed-release end-to-end validation.
+
+The first live run exposed two issues now fixed and regression-tested:
+keep the registered Bash interpreter alive while Python runs, and look up draft
+releases through authenticated listing when the published-tag endpoint returns
+404. After preserving Bash, discovery and continuation reached GitHub operations
+without extra descendant credential prompts. Invocations still require Approval
+unless their Verified Launcher is explicitly endorsed for this exact Blessing.
+
+The local artifact for v2.103.3-irnbru.1 passed full Go tests, lint, XPC
+request-builder tests and signing verification. An existing draft is being
+resumed; publication results are recorded in the release plan.

@@ -124,3 +124,16 @@ exercise signing/publication and the app's exact-artifact consumption.
 Third-party tap support is planned separately from Isotope hosting. Initial
 scope should be explicitly enrolled, namespaced bottle sources; arbitrary Ruby
 evaluation, source builds and privileged install hooks are not implied.
+
+## First live release candidate
+
+Reviewed source c78563fc3b578fa04bc46feb7e3387158bb6b11b removes the four
+unused plaintext credential parsing helpers. Full Go tests, lint and XPC request
+tests pass. The builder signed gh-darwin-arm64, 54,586,448 bytes, SHA-256
+4eeb1d2b34ee529b64333625b0a9a71b01f51d0231bc1a14d43c00140138533e.
+The fork branch and v2.103.3-irnbru.1 tag point to that source.
+
+The first publication attempt created a draft but stopped because a tag lookup
+cannot find drafts. The corrected builder uses authenticated release listing
+as a fallback. It will resume this draft and reuse the verified signed bytes.
+No accepted app catalog or installed package has been changed.
