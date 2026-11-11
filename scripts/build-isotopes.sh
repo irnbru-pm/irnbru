@@ -22,7 +22,8 @@ fi
 if [[ -z "${AV_RUN:-}" ]]; then
   exec "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" run "$0" "$@"
 fi
-exec /usr/bin/python3 - "$@" <<'PY'
+# Keep the registered shell alive so descendants retain the verified script chain.
+/usr/bin/python3 - "$@" <<'PY'
 import argparse
 import fcntl
 import hashlib

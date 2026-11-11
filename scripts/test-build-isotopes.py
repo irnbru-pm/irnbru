@@ -167,6 +167,10 @@ esac
             with self.assertRaisesRegex(RuntimeError, "no asset was replaced"):
                 c["publish"](root)
 
+    def test_snapshot_interpreter_remains_alive(self):
+        self.assertIn('/usr/bin/python3 - "$@"', SCRIPT.read_text())
+        self.assertNotIn('exec /usr/bin/python3', SCRIPT.read_text())
+
     def test_no_mutating_force_or_clobber(self):
         # Guard against accidentally carrying over the old tap builder's behavior.
         for option in ('"--force-with-lease"', '"--clobber"', '"clean", "-fd"', '"tag", "-f"'):
