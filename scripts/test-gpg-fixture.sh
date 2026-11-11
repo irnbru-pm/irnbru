@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 identity='Developer ID Application: Max Howell (ZU76A67LGU)'
-profile="$HOME/Library/MobileDevice/Provisioning Profiles/Automic_Vault_5_Helper_Developer_ID.provisionprofile"
+profile="$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"
 app="$PWD/build/gpg-fixture/Helper.app"
 mkdir -p "$app/Contents/MacOS"
 xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/GPGSigning.swift Tests/Integration/GPGFixture.swift -o "$app/Contents/MacOS/Probe"
