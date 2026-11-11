@@ -160,9 +160,9 @@ The user approved each authority-granting invocation. After the shell fix, the
 Python/gh descendants completed credential requests under the declared script
 capability without separate gh prompts. No descendant policy was broadened.
 
-Next: consume this exact release through the app's pinned catalog and validate
-installation and real credential flow. No installed gh generation or accepted
-app catalog was updated by this release task. No daily schedule was created.
+The release publication itself did not update installed gh generations or the
+accepted app catalog. Pinned consumption and installation are recorded below.
+No daily schedule was created.
 
 ## Pinned artifact consumption
 
@@ -178,3 +178,18 @@ The audit source submodule is pinned to the matching c78563fc3 source commit.
 Catalog version remains upstream v2.103.3; the digest distinguishes this Isotope
 revision so the existing major/minor update policy retains its meaning.
 The online manifest is not installation authority.
+
+Live validation completed with the rebuilt app installed at
+/Applications/IrnBru.app and its packaged integration update applied. The
+installed /opt/bru/bin/gh reports 2.103.3-irnbru.1 and matches the pinned release
+SHA-256 exactly. An authenticated GitHub API request returned mxcl through the
+existing credential flow. The app passes strict signature verification.
+
+All 116 Swift tests and three pin-consumer tests pass. The signed IPC probe
+rejects unsigned/untrusted peers and a correctly signed but unmanaged gh peer.
+The previous installed generation remains intact; no authorization policy was
+broadened.
+
+The app source is now hosted at https://github.com/irnbru-pm/irnbru (private),
+with main pushed and the independent gh source submodule pinned to the release
+commit. Existing Automic Vault repositories were not moved.
