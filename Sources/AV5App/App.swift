@@ -18,7 +18,7 @@ import ServiceManagement
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
-    private var jqView: PackageInstallView!
+    private var packagesView: PackagesView!
     private var ghInstallView: PackageInstallView!
     private var updateView: UpdateView!
     private var awsUpdateView: UpdateView!
@@ -69,18 +69,20 @@ import ServiceManagement
         gpgView = GPGView { [weak self] in self?.managementPeer() }
         scriptsView = ScriptsView { [weak self] in self?.managementPeer() }
         ghInstallView = PackageInstallView(package: .gh, peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
-        jqView = PackageInstallView(package: .jq, peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
+        packagesView = PackagesView(peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
         sshView = SSHView { [weak self] in self?.managementPeer() }
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
         updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
         navigation = ToolNavigation(pages: [
+            ("Packages", "shippingbox", [packagesView.view]),
+            ("TOOLS", "", []),
             ("GitHub CLI", "terminal", [ToolLayout.section("Installation", [ghInstallView.view, updateView.view]), githubView.view]),
             ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), awsView.view]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("Blessed Scripts", "scroll", [scriptsView.view]),
-            ("jq", "curlybraces", [ToolLayout.section("Installation", [jqView.view])]),
+            ("SETTINGS", "", []),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         window.contentViewController = navigation
@@ -179,13 +181,13 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        updateView.refresh(); awsUpdateView.refresh(); jqView.refresh(); ghInstallView.refresh()
+        updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
-        updateView.invalidate(); awsUpdateView.invalidate(); jqView.invalidate(); ghInstallView.invalidate()
+        updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -242,7 +244,7 @@ import ServiceManagement
                 showInstallerApproval()
             } else if service.status == .enabled {
                 refreshGH()
-                updateView.refresh(); awsUpdateView.refresh(); jqView.refresh(); ghInstallView.refresh()
+                updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
             }

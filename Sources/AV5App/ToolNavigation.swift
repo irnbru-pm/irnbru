@@ -19,7 +19,7 @@ import AppKit
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
         table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("Tools and settings")
+        table.setAccessibilityLabel("Packages, tools and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
@@ -28,7 +28,7 @@ import AppKit
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            let subtitle = NSTextField(wrappingLabelWithString: ["jq": "Query and transform JSON.", "GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by Automic Vault.", "GPG Signing": "Sign commits without exposing your private key.", "Blessed Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["Packages": "Your installed packages, versions and available updates.", "GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by Automic Vault.", "GPG Signing": "Sign commits without exposing your private key.", "Blessed Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: [subtitle] + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
@@ -49,8 +49,9 @@ import AppKit
             Self.fitContents(stack)
             return scroll
         }
-        let selected = UserDefaults.standard.integer(forKey: "selectedToolPage")
-        table.selectRowIndexes(IndexSet(integer: pages.indices.contains(selected) ? selected : 0), byExtendingSelection: false)
+        let selected = UserDefaults.standard.string(forKey: "selectedNavigationPage")
+        let row = pages.firstIndex { $0.title == selected && !$0.symbol.isEmpty } ?? 0
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         showSelection()
     }
     static func fitContents(_ stack: NSStackView) {
@@ -97,7 +98,15 @@ import AppKit
         view.window?.title = pages[table.selectedRow].title
     }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { pages[row].symbol.isEmpty }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !pages[row].symbol.isEmpty }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if pages[row].symbol.isEmpty {
+            let label = NSTextField(labelWithString: pages[row].title)
+            label.font = .systemFont(ofSize: 11, weight: .semibold)
+            label.textColor = .secondaryLabelColor
+            return label
+        }
         let identifier = NSUserInterfaceItemIdentifier("SidebarTool")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
         if cell.textField == nil {
@@ -114,7 +123,8 @@ import AppKit
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
     func selectTool(_ tool: String) {
-        guard let row = ["gh", "aws", "ssh", "gpg"].firstIndex(of: tool) else { return }
+        guard let title = ["gh": "GitHub CLI", "aws": "AWS CLI", "ssh": "SSH Agent", "gpg": "GPG Signing"][tool],
+              let row = pages.firstIndex(where: { $0.title == title }) else { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
@@ -129,7 +139,7 @@ import AppKit
             scroll.topAnchor.constraint(equalTo: detail.view.topAnchor), scroll.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
         updateWindowTitle()
-        UserDefaults.standard.set(row, forKey: "selectedToolPage")
+        UserDefaults.standard.set(pages[row].title, forKey: "selectedNavigationPage")
         view.window?.recalculateKeyViewLoop()
     }
 }

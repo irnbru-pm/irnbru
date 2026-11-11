@@ -1,0 +1,124 @@
+import AppKit
+import AV5Core
+import AV5Installation
+
+@MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    let view = NSStackView()
+    private struct Row {
+        let name: String
+        let version: String
+        let source: String
+        let updates: String
+    }
+    private struct Inventory: Decodable {
+        struct Package: Decodable { let name: String; let version: String }
+        let packages: [Package]
+    }
+    private let table = NSTableView()
+    private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
+    private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
+    private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private let peer: () -> EngineService?
+    private let enableInstaller: () -> Void
+    private var rows: [Row] = []
+    private var request = UUID()
+    private var pending = 0
+    private var failures: [String] = []
+
+    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void) {
+        self.peer = peer; self.enableInstaller = enableInstaller
+        super.init()
+        view.orientation = .vertical; view.alignment = .leading; view.spacing = 14
+        refreshButton.target = self; refreshButton.action = #selector(refresh)
+        installer.target = self; installer.action = #selector(configureInstaller)
+        installer.isHidden = true
+        let actions = NSStackView(views: [refreshButton, installer])
+        for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
+            column.title = name; column.width = width; column.minWidth = 85
+            table.addTableColumn(column)
+        }
+        table.style = .inset; table.usesAlternatingRowBackgroundColors = true
+        table.rowSizeStyle = .default; table.rowHeight = 34
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.dataSource = self; table.delegate = self
+        table.setAccessibilityLabel("Installed packages")
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
+        scroll.borderType = .bezelBorder; scroll.documentView = table
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Homebrew bottle upgrades are not available yet. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
+        note.textColor = .secondaryLabelColor
+        for item in [actions, status, scroll, note] { view.addArrangedSubview(item) }
+        scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 400).isActive = true
+    }
+    @objc private func configureInstaller() { enableInstaller() }
+    func invalidate() {
+        request = UUID(); pending = 0; rows = []; table.reloadData()
+        refreshButton.isEnabled = false
+        status.stringValue = "Reconnect to the helper to view installed packages."
+    }
+    @objc func refresh() {
+        guard let peer = peer() else { invalidate(); return }
+        let id = UUID(); request = id; pending = 3; failures = []; rows = []
+        table.reloadData(); refreshButton.isEnabled = false; installer.isHidden = true
+        status.stringValue = "Checking installed packages and reviewed updates…"
+        peer.bottleInventory { [weak self] data, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                if let data, data.count <= 2 * 1024 * 1024,
+                   let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
+                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: "Checks not yet available") }
+                } else { self.failures.append(failure ?? "Package inventory unavailable.") }
+                self.finishReply()
+            }
+        }
+        for tool in ["gh", "aws"] {
+            peer.toolUpdateState(tool) { [weak self] data, failure in
+                Task { @MainActor in
+                    guard let self, self.request == id else { return }
+                    if let data, data.count <= 16384,
+                       let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) {
+                        let state = snapshot.installation
+                        if let installed = state.installed {
+                            let update = state.updateAvailable
+                                ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
+                                : "Up to date in reviewed catalog"
+                            self.rows.append(Row(name: tool == "aws" ? "aws-cli" : "gh", version: installed.version,
+                                                 source: tool == "aws" ? "AWS + IrnBru" : "Automic Vault Isotope", updates: update))
+                        }
+                    } else { self.failures.append(failure ?? "\(tool) update state unavailable.") }
+                    self.finishReply()
+                }
+            }
+        }
+    }
+    private func finishReply() {
+        pending -= 1
+        rows.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        table.reloadData()
+        guard pending == 0 else { return }
+        refreshButton.isEnabled = true
+        installer.isHidden = failures.isEmpty
+        status.stringValue = failures.isEmpty
+            ? (rows.isEmpty ? "No packages installed." : "\(rows.count) installed packages")
+            : "Some package information is unavailable. " + Array(Set(failures)).sorted().joined(separator: " ")
+    }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard rows.indices.contains(row), let column = tableColumn else { return nil }
+        let item = rows[row]
+        let text: String
+        switch column.identifier.rawValue {
+        case "Package": text = item.name
+        case "Installed": text = item.version
+        case "Source": text = item.source
+        default: text = item.updates
+        }
+        let cell = NSTextField(labelWithString: text)
+        cell.lineBreakMode = .byTruncatingTail; cell.toolTip = text
+        if column.identifier.rawValue == "Package" { cell.font = .systemFont(ofSize: 13, weight: .medium) }
+        return cell
+    }
+}
