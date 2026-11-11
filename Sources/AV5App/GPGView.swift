@@ -30,7 +30,7 @@ import AV5Authorization
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av-gpg").path
         let command = NSTextField(wrappingLabelWithString: "Git signing program: \(path)"); command.isSelectable = true
-        let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with AV5. Your current Git configuration is unchanged.")
+        let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with IrnBru. Your current Git configuration is unchanged.")
         let selectorNote = NSTextField(wrappingLabelWithString: "An alternate-key rule selects that credential; it does not approve signing. A missing alternate key never falls back to the default.")
         launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
         for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), alternate] { launcherOptions.addArrangedSubview(item) }
@@ -57,7 +57,7 @@ import AV5Authorization
         } }
     }
     @objc private func selection() {
-        status.stringValue = state?.configuration.publicKeys[key] == nil ? "No key in this slot." : "Signing key stored in AV5. Copy its public key to register it with GitHub or another verifier."
+        status.stringValue = state?.configuration.publicKeys[key] == nil ? "No key in this slot." : "Signing key stored in IrnBru. Copy its public key to register it with GitHub or another verifier."
         copy.isEnabled = state?.configuration.publicKeys[key] != nil && !busy
         launcherOptions.isHidden = launchers.numberOfItems == 0
         launcherEmpty.isHidden = launchers.numberOfItems != 0
@@ -95,7 +95,7 @@ import AV5Authorization
         guard !busy, let window = view.window, followingPicker || window.attachedSheet == nil else { return }
         let selectedAlternate = slot.indexOfSelectedItem == 1
         let alert = NSAlert(); alert.messageText = "\(credential == nil ? "Generate" : "Import") \(selectedAlternate ? "alternate" : "default") signing key?"
-        alert.informativeText = "Replaces any key in this slot. AV5 does not export private keys; keep an independent backup of imported keys."
+        alert.informativeText = "Replaces any key in this slot. IrnBru does not export private keys; keep an independent backup of imported keys."
         alert.addButton(withTitle: credential == nil ? "Generate Key" : "Import Key"); alert.addButton(withTitle: "Cancel")
         let fields = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: credential == nil ? 64 : 28))
         let name = NSTextField(frame: NSRect(x: 0, y: 36, width: 360, height: 28)); name.placeholderString = "Name"; name.setAccessibilityLabel("Signing identity name")

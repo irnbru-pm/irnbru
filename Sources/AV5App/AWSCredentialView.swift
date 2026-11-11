@@ -17,20 +17,20 @@ import AV5Authorization
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Import AWS credentials from AV4?"
-        alert.informativeText = "AV4 will ask you to approve the transfer. This replaces AV5’s default AWS credential and leaves AV4’s credentials and policies unchanged."
+        alert.informativeText = "AV4 will ask you to approve the transfer. This replaces IrnBru’s default AWS credential and leaves AV4’s credentials and policies unchanged."
         alert.addButton(withTitle: "Import and Replace"); alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] result in
             guard result == .alertFirstButtonReturn else { return }
             self?.status.stringValue = "Waiting for AV4 approval…"
             peer.importAV4AWSCredential { [weak self] error in
-                Task { @MainActor in self?.status.stringValue = error ?? "AWS credentials imported into AV5’s private Keychain." }
+                Task { @MainActor in self?.status.stringValue = error ?? "AWS credentials imported into IrnBru’s private Keychain." }
             }
         }
     }
     @objc private func add() {
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert(); alert.messageText = "Save AWS access key pair?"
-        alert.informativeText = "This replaces AV5’s default AWS credential. Role profiles continue to use ~/.aws/config. AV4 and existing credential files are unchanged."
+        alert.informativeText = "This replaces IrnBru’s default AWS credential. Role profiles continue to use ~/.aws/config. AV4 and existing credential files are unchanged."
         alert.addButton(withTitle: "Save Credentials"); alert.addButton(withTitle: "Cancel")
         let access = NSTextField(), secret = NSSecureTextField()
         access.placeholderString = "Access key ID"; access.setAccessibilityLabel("AWS access key ID")
@@ -48,7 +48,7 @@ import AV5Authorization
             guard !access.stringValue.isEmpty, !secret.stringValue.isEmpty,
                   let data = try? JSONEncoder().encode(AWSCredentials(accessKeyID: access.stringValue, secretAccessKey: secret.stringValue)) else { self?.status.stringValue = "Both fields are required."; return }
             access.stringValue = ""; secret.stringValue = ""
-            peer.saveAWSCredential(data) { [weak self] error in Task { @MainActor in self?.status.stringValue = error ?? "AWS credential saved in AV5’s private Keychain." } }
+            peer.saveAWSCredential(data) { [weak self] error in Task { @MainActor in self?.status.stringValue = error ?? "AWS credential saved in IrnBru’s private Keychain." } }
         }
     }
 }

@@ -70,9 +70,10 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 
 ## Remaining local product work
 
-1. Reconcile residual branding/help and installer diagnostics. Document actual
-   bottle support and runtime path exceptions; do not imply the whole catalog
-   or every execution is supported.
+1. Branding/help and installer diagnostics are reconciled. The
+   [compatibility guide](package-compatibility.md) documents bottle support,
+   runtime path exceptions and recovery. See the [polish validation](polish-validation-2026-11-11.md)
+   for completed UI checks and remaining accessibility/display checks.
 2. The [local regression pass](local-product-regression-2026-11-11.md) is complete,
    including concurrent approvals, interruption/recovery, signing/IPC checks and
    performance samples. Complete its remaining release checks: dedicated VoiceOver,

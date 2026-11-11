@@ -98,7 +98,7 @@ pub fn run() -> Result<()> {
                 println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
             }
         }
-        _ => return Err("operation not integrated yet; use bru --help. The standalone mutation backend is disabled.".into()),
+        _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
     Ok(())
 }
@@ -127,7 +127,7 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  upgrade FORMULA...    Review upgrades and their dependency generations\n  list [--all]         List packages from the current protected publisher\n  --prefix             Print the installation prefix\n  --version            Print the Rust bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nRemoval, exec and services are not connected to the new publisher yet."
+        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  upgrade FORMULA...    Review upgrades and their dependency generations\n  list [--all]         List installed packages\n  --prefix             Print the installation prefix\n  --version            Print the bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nRequires the IrnBru menu bar helper. Run without sudo.\nSupports compatible Homebrew core bottles; no taps, casks, source builds,\nremoval, exec or services. Supplied defaults stay in each keg as\netc.example and var.example; copy them to /etc or /var yourself if needed."
     );
 }
 

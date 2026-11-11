@@ -35,12 +35,12 @@ import Synchronization
                 if let data, error == nil { continuation.resume(returning: data) }
                 else { continuation.resume(throwing: InstallError.message(error ?? "Installer disconnected.")) }
             }
-            connection.invalidationHandler = { @Sendable in finish(nil, "Installer disconnected; installation review canceled.") }
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, $0.localizedDescription) }) as? InstallationService else {
+            connection.invalidationHandler = { @Sendable in finish(nil, "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.") }
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, "Cannot connect to the IrnBru installer. Open Packages and choose Enable / Update Installer. " + $0.localizedDescription) }) as? InstallationService else {
                 finish(nil, "Installer unavailable."); return
             }
             send(peer, finish)
-            Task { try? await Task.sleep(for: .seconds(620)); finish(nil, "Installation request timed out.") }
+            Task { try? await Task.sleep(for: .seconds(620)); finish(nil, "Installation request timed out. Refresh Packages before retrying; publication may have completed.") }
         }
     }
 }

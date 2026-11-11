@@ -61,7 +61,7 @@ import Security
         listener.resume()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let statusImage = Bundle.main.url(forResource: "NSMenuItem", withExtension: "png")
-            .flatMap(NSImage.init(contentsOf:)) ?? NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Automic Vault")
+            .flatMap(NSImage.init(contentsOf:)) ?? NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "IrnBru")
         statusImage?.size = NSSize(width: 15, height: 18)
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage

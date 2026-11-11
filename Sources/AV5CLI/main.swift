@@ -31,7 +31,7 @@ func main() throws -> Int32 {
         let response = xpc_connection_send_message_with_reply_sync(connection, message)
         guard xpc_get_type(response) == XPC_TYPE_DICTIONARY, xpc_dictionary_get_bool(response, "ok") else {
             let error = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-            throw AuthorizationFailure(error ?? "AV5 approval service is unavailable. Open its menu bar app.")
+            throw AuthorizationFailure(error ?? "IrnBru approval service is unavailable. Open its menu bar app.")
         }
         guard let value = xpc_dictionary_get_value(response, "contents") else { return Data() }
         guard xpc_get_type(value) == XPC_TYPE_DATA, xpc_data_get_length(value) <= blessedScriptMaximumBytes else { throw AuthorizationFailure("Invalid snapshot.") }

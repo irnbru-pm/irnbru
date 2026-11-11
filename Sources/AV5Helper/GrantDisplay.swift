@@ -16,7 +16,7 @@ import AV5Authorization
         if panel == nil {
             let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
             let panel = NSPanel(contentRect: NSRect(x: screen.minX + 20, y: screen.minY + 20, width: 540, height: 120), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
-            panel.title = "Automic Vault · Temporary Write Access"
+            panel.title = "IrnBru · Temporary Write Access"
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false; panel.level = .floating
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
             stack.translatesAutoresizingMaskIntoConstraints = false

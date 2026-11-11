@@ -12,7 +12,7 @@ import AV5Authorization
     private let enabled = NSButton(checkboxWithTitle: "Enable SSH Agent", target: nil, action: nil)
     private let keyActions = NSPopUpButton(frame: .zero, pullsDown: true)
     private let keys = NSPopUpButton()
-    private let emptyKeys = NSTextField(wrappingLabelWithString: "Add a key to start authenticating with Automic Vault.")
+    private let emptyKeys = NSTextField(wrappingLabelWithString: "Add a key to start authenticating with IrnBru.")
     private let publicKey = NSTextField(wrappingLabelWithString: "")
     private let socket = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
@@ -87,7 +87,7 @@ import AV5Authorization
     @objc private func remove() {
         guard let key = selected, let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert(); alert.messageText = "Remove \(key.name)?"
-        alert.informativeText = "Removes this private key from AV5. This cannot be undone. Copies outside AV5 are unchanged."
+        alert.informativeText = "Removes this private key from IrnBru. This cannot be undone. Copies outside IrnBru are unchanged."
         alert.addButton(withTitle: "Remove Key"); alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] result in if result == .alertFirstButtonReturn { self?.submit(action: "remove", id: key.id) } }
     }
@@ -107,7 +107,7 @@ import AV5Authorization
                 guard contents.hasPrefix("-----BEGIN OPENSSH PRIVATE KEY-----") else {
                     let error = NSAlert()
                     error.messageText = "Choose an OpenSSH private key"
-                    error.informativeText = "A public key cannot create authentication signatures. Choose the private-key file (for example, id_ed25519 rather than id_ed25519.pub), or generate a new key in AV5."
+                    error.informativeText = "A public key cannot create authentication signatures. Choose the private-key file (for example, id_ed25519 rather than id_ed25519.pub), or generate a new key in IrnBru."
                     error.addButton(withTitle: "OK")
                     error.beginSheetModal(for: window)
                     return

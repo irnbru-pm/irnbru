@@ -1,0 +1,76 @@
+# Package compatibility
+
+IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
+or later. It does not run Homebrew formula Ruby code, build from source, execute
+post-install hooks, or start services. Taps, casks, removal and generation cleanup
+are not supported.
+
+## Installing and updating
+
+Run as your normal user, without sudo:
+
+```sh
+bru plan jq
+bru install jq
+bru list
+bru upgrade jq
+```
+
+A plan is a preview. Installation and upgrade resolve a fresh concrete candidate
+and its dependencies, prepare it in an isolated job, and request approval in
+IrnBru before publication. An unsupported bottle or dependency can make the whole
+candidate fail; being listed by Homebrew does not guarantee compatibility.
+
+Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
+package and choose Upgrade to review it. An already-current upgrade succeeds
+without another approval. Old generations are retained. General Homebrew
+upgrades are manual; there is no Upgrade All or automatic-update policy for them.
+
+GitHub CLI uses the patched Automic Vault Isotope, not Homebrew's gh bottle.
+Manage gh and AWS CLI updates on their tool pages; their versions come from the
+app's reviewed catalog. Installing an ordinary bottle grants neither credential
+access nor general execution authority. Credential integrations currently cover
+gh, AWS CLI, SSH authentication and GPG signing; Blessed Scripts carry explicitly
+reviewed capabilities. These are not machine-wide execution controls.
+
+## Files and supplied defaults
+
+Payloads live under `/opt/bru/pkg/<name>/<generation>`. Public links such as
+`/opt/bru/bin/jq` select the active generation. Dependency references remain
+pinned to their protected generations.
+
+Supplied configuration and data remain **inside the keg only**, under
+`etc.example` and `var.example`. IrnBru creates no public links for those
+directories and writes nothing into system `/etc` or `/var`. Use the package path
+from `bru list` to inspect them. If the tool needs them, review and copy the
+required files yourself, preserving any existing configuration.
+
+Relocated runtime references use `/etc` and `/var`. Some tools compute paths at
+runtime instead of using relocatable references; others need a formula's setup
+hook or writable runtime directories. Such packages may install successfully
+but need manual configuration or a compatibility fix. Report the formula,
+version, command and error, with credentials removed. Do not make the protected
+keg writable as a workaround.
+
+## When something fails
+
+- **Helper unavailable:** open `/Applications/IrnBru.app`; use Reconnect in
+  General if needed.
+- **Installer unavailable or out of date:** open Packages and choose
+  Enable / Update Installer. Approve the background item in System Settings if
+  requested, then Refresh.
+- **Download/update check failed:** check the connection and Refresh again.
+  Discovery alone does not install anything.
+- **Approval canceled or connection lost:** refresh inventory before retrying.
+  A new attempt requires its own concrete review.
+- **Timeout:** refresh inventory first; publication may have completed.
+- **Tool running:** quit the tool and retry its update. Old generations remain
+  available to processes already using them.
+- **Signature, receipt, content or ownership validation failed:** stop and report
+  the error. Do not bypass checks, change ownership, or re-sign the installed
+  payload.
+
+The package store protects against modification by ordinary user processes.
+It does not contain a root/kernel compromise or make installed code trustworthy.
+After a supported Target receives a credential, it controls that credential in
+its memory. See the shared [security model](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md).

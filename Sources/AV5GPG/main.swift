@@ -31,7 +31,7 @@ func run() throws -> Int32 {
           let value = xpc_dictionary_get_value(response, "signature"), xpc_get_type(value) == XPC_TYPE_DATA,
           xpc_data_get_length(value) <= 1024 * 1024, let bytes = xpc_data_get_bytes_ptr(value) else {
         let error = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-        throw AuthorizationFailure(error ?? "AV5 approval service is unavailable. Open the menu bar app.")
+        throw AuthorizationFailure(error ?? "IrnBru approval service is unavailable. Open the menu bar app.")
     }
     try FileHandle.standardOutput.write(contentsOf: Data(bytes: bytes, count: xpc_data_get_length(value)))
     fputs("[GNUPG:] SIG_CREATED D 1 10 00 0 0 0 0\n", stderr)

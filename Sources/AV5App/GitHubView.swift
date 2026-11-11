@@ -107,7 +107,7 @@ import AV5Authorization
         }
         let selected = selectedID
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No AV5 credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials stored in Automic Vault."
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
         credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {

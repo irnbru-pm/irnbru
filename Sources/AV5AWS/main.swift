@@ -17,7 +17,7 @@ func request(_ operation: String, fields: (xpc_object_t) throws -> Void = { _ in
     guard xpc_get_type(response) == XPC_TYPE_DICTIONARY, xpc_dictionary_get_bool(response, "ok") else {
         xpc_connection_cancel(connection)
         let text = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-        throw AuthorizationFailure(text ?? "AV5 approval service is unavailable. Open the menu bar app.")
+        throw AuthorizationFailure(text ?? "IrnBru approval service is unavailable. Open the menu bar app.")
     }
     return (xpc_dictionary_get_string(response, "value").map(String.init(cString:)) ?? "", connection)
 }

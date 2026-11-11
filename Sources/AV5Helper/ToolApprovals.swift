@@ -140,7 +140,7 @@ import AV5UI
         let r = entry.request
         let command = redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " ")
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
-        let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in AV5's private Keychain." : "Approving removes this credential from AV5's private Keychain."
+        let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
         let title = tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
@@ -192,7 +192,7 @@ import AV5UI
             let context = LAContext()
             var failure: NSError?
             if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure) {
-                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Approve this Automic Vault request") else { throw AuthorizationFailure("Authentication failed.") }
+                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Approve this IrnBru request") else { throw AuthorizationFailure("Authentication failed.") }
             } else if context.biometryType != .none || failure?.code != LAError.biometryNotAvailable.rawValue {
                 throw AuthorizationFailure("Biometric authentication could not be completed.")
             }
@@ -288,7 +288,7 @@ import AV5UI
         if enabled {
             let context = LAContext()
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
-                  try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Require Touch ID for Automic Vault approvals") else { throw AuthorizationFailure("Biometric authentication is unavailable.") }
+                  try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Require Touch ID for IrnBru approvals") else { throw AuthorizationFailure("Biometric authentication is unavailable.") }
         } else { try await authenticate() }
         guard !stopped, policy.revision == revision else { throw AuthorizationFailure("Settings changed during authentication.") }
         try persist(GateConfiguration(defaultAccess: policy.defaultAccess, defaultDenial: policy.defaultDenial,
