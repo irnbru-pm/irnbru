@@ -33,10 +33,12 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
-        if identity.recipe == "full-bottle-v3" {
+        if identity.recipe == "full-bottle-v4" {
+            guard ["node", "openssl@4"].contains(identity.name), identity.preparation_digest == nil else { throw invalid() }
+        } else if identity.recipe == "full-bottle-v3" {
             guard ["ca-certificates", "openssl@4", "node", "uvwasi"].contains(identity.name) else { throw invalid() }
             if identity.name == "ca-certificates" {
                 guard let digest = identity.preparation_digest, Catalog.validDigest(digest),

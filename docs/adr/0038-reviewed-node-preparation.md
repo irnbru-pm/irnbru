@@ -84,7 +84,10 @@ Initial installation may review replacements of already-installed dependencies
 using the existing upgrade transaction, as specified by ADR 0039. It still
 cannot replace the requested package itself without an explicit upgrade.
 
-Hook-adapted packages and uvwasi use `full-bottle-v3`; unchanged hook-free packages retain
+Node and OpenSSL use `full-bottle-v4`: their protected `runtime/lib -> ../lib`
+link preserves executable-relative dylib lookup after moving executables behind
+the TLS launchers. No shared search directory is introduced. CA and uvwasi use
+`full-bottle-v3`; unchanged hook-free packages retain
 v2 identities. Swift validates v3's supported package names and binds the CA
 bundle digest to its manifest entry. Existing v2 generations remain readable
 and upgradeable; no automatic removal or mutation is introduced.

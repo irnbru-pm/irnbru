@@ -127,3 +127,17 @@ func sealsRustPreparedBottleArtifacts() throws {
         }
     }
 }
+
+@Test func runtimeLayoutRecipeIsRestrictedToNodeAndOpenSSL() throws {
+    var data = try #require(JSONSerialization.jsonObject(with: preparedData()) as? [String: Any])
+    let raw = try #require(data["identity"] as? String)
+    var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+    identity["recipe"] = "full-bottle-v4"
+    for name in ["node", "openssl@4", "ca-certificates", "unknown"] {
+        identity["name"] = name
+        data["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        let bytes = try JSONSerialization.data(withJSONObject: data)
+        if ["node", "openssl@4"].contains(name) { _ = try PreparedGeneration.decode(bytes) }
+        else { #expect(throws: (any Error).self) { try PreparedGeneration.decode(bytes) } }
+    }
+}

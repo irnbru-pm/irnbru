@@ -130,7 +130,9 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             })
             .collect::<Result<Vec<_>>>()?;
         let identity = Identity {
-            recipe: if package.formula.post_install_steps.is_empty()
+            recipe: if ["node", "openssl@4"].contains(&package.formula.name.as_str()) {
+                "full-bottle-v4"
+            } else if package.formula.post_install_steps.is_empty()
                 && package.formula.name != "uvwasi"
             {
                 RECIPE

@@ -110,6 +110,9 @@ pub(super) fn adapt(
         return Err("redirected runtime executable".into());
     }
     fs::create_dir(root.join("runtime/bin"))?;
+    // Preserve @executable_path/../lib after moving the executable behind its launcher.
+    // This stays within the immutable generation; no shared library search path is added.
+    std::os::unix::fs::symlink("../lib", root.join("runtime/lib"))?;
     fs::rename(&source, root.join("runtime/bin").join(binary))?;
     let installed = format!("/opt/bru/pkg/{name}/{}", generations[name]);
     let modules = format!(
@@ -204,6 +207,8 @@ mod tests {
         let job = tempfile::tempdir().unwrap();
         let root = job.path().canonicalize().unwrap().join("openssl");
         fs::create_dir_all(root.join("bin")).unwrap();
+        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::write(root.join("lib/library.dylib"), "library").unwrap();
         fs::write(root.join("bin/openssl"), "original executable").unwrap();
         let ca = job.path().join("pkg/ca-certificates/ca/runtime");
         fs::create_dir_all(&ca).unwrap();
@@ -221,6 +226,7 @@ mod tests {
             fs::read_to_string(root.join("runtime/cert.pem")).unwrap(),
             "trusted certs"
         );
+        assert_eq!(fs::read(root.join("runtime/bin/../lib/library.dylib")).unwrap(), b"library");
         let launcher = fs::read_to_string(root.join("bin/openssl")).unwrap();
         assert!(launcher.contains("/opt/bru/pkg/openssl@4/ssl/runtime/cert.pem"));
         assert!(launcher.contains("${SSL_CERT_FILE+x}"));
