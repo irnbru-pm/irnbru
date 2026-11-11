@@ -13,6 +13,8 @@ public enum Identity {
 }
 
 @objc public protocol EngineService {
+    func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func packageInstallationState(_ package: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func installPackage(_ package: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)

@@ -113,7 +113,7 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
     }
 }
 @Test func rejectsReservedCommandPublication() throws {
-    for path in ["bin/bru", "bin/jq", "bin/gh", "bin/aws"] {
+    for path in ["bin/bru", "bin/gh", "bin/aws"] {
         let data = try bottle()
         var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var entries = try #require(json["entries"] as? [[String: Any]])
@@ -156,4 +156,9 @@ private func fixture(_ action: (URL, InstallationStore, URL, BottlePlan) throws 
             #expect(info.st_mode & 0o777 == 0o444)
         }
     }
+}
+
+@Test func jqUsesOrdinaryBottlePlan() throws {
+    let plan = try BottlePlan(requested: "jq", manifests: [bottle("jq")])
+    #expect(plan.links["bin/jq"] == "../pkg/jq/\(plan.generations[0].manifest.generation)/bin/jq")
 }

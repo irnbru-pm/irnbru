@@ -61,16 +61,12 @@ actor Installer {
     }
     private var store: InstallationStore?
     func jqState() throws -> Data {
-        if store == nil { store = try InstallationStore(catalog: .current) }
-        return try JSONEncoder().encode(store!.jqState())
+        throw InstallError.message("Use the general bottle inventory for jq.")
     }
     func installJQ(candidate: String) throws -> String {
-        guard candidate == JQCatalog.digest else { throw InstallError.message("jq candidate changed.") }
-        if store == nil { store = try InstallationStore(catalog: .current) }
-        let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
-        let manifest = try resource(resources.appendingPathComponent("jq-manifest.json"), limit: 4 * 1024 * 1024)
-        return try store!.installJQ(source: resources.appendingPathComponent("jq"), manifest: manifest, candidate: candidate)
+        throw InstallError.message("The legacy jq installer is disabled. Use bru install jq with the current app.")
     }
+
     func awsState() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
         let vendor = try store!.awsState()

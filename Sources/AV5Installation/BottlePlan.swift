@@ -64,7 +64,7 @@ public struct BottlePlan: Sendable {
                 let parts = entry.path.components(separatedBy: "/")
                 guard roots.contains(parts[0]), parts.count > 1, entry.kind != "directory" else { continue }
                 guard !(parts[0] == "libexec" && parts[1] == "irnbru"),
-                      !(parts[0] == "bin" && ["bru", "jq", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
+                      !(parts[0] == "bin" && ["bru", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
                       links[entry.path] == nil,
                       normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
                 links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path

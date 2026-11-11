@@ -29,8 +29,8 @@ and exact dependency paths. Updates, removal, hooks, services and system etc/var
 publication remain disabled. Hooks and unsupported mutations are rejected.
 [ADR 0031](0031-supplied-configuration-and-data.md) permits supplied etc/var
 payloads as protected files under our prefix, without system publication. gh remains the
-reviewed Isotope route, never a Homebrew fallback. Existing jq/gh installation
-paths remain owned by their existing publisher until explicitly migrated.
+reviewed Isotope route, never a Homebrew fallback. gh retains its existing publisher. ADR 0032 moves jq to the general bottle
+pipeline; existing legacy command links require explicit maintenance.
 
 ## Limits and local prerequisites
 

@@ -6,7 +6,7 @@ import Testing
     #expect(ManagedPackage(rawValue: "../jq") == nil)
     #expect(ManagedPackage(rawValue: "aws") == nil)
     #expect(ManagedPackage.gh.candidate == Catalog.current)
-    #expect(ManagedPackage.jq.candidate == JQCatalog.candidate)
+    #expect(ManagedPackage.jq.candidate == nil)
     #expect(ManagedPackage.gh.source == "Automic Vault Isotope")
     #expect(ManagedPackage.jq.source == "Homebrew core")
     #expect(ManagedPackage.gh.command == "/opt/bru/bin/gh")

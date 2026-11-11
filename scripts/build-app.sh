@@ -18,7 +18,6 @@ mkdir -p build
 entitlements="$PWD/build/helper-entitlements.plist"
 python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
-python3 scripts/prepare-jq.py
 python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
@@ -49,8 +48,6 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier c
 cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.automicvault.av5.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
-/usr/bin/ditto build/catalog/jq "$app/Contents/Resources/Isotopes/jq"
-cp build/catalog/jq-manifest.json "$app/Contents/Resources/Isotopes/"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
 /usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"
 cp build/catalog/aws-manifest.json build/catalog/AV5AWS "$app/Contents/Resources/Isotopes/"

@@ -73,7 +73,7 @@ pub fn run() -> Result<()> {
             }
             for name in names {
                 println!("Review {name} installation in IrnBru…");
-                let reply = request(if matches!(name.as_str(), "jq" | "gh") { "install" } else { "bottle-install" }, name)?;
+                let reply = request(if name == "gh" { "install" } else { "bottle-install" }, name)?;
                 println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
             }
         }
@@ -95,7 +95,7 @@ fn status() -> Result<()> {
             package["path"].as_str().ok_or("invalid package path")?
         );
     }
-    for name in ["jq", "gh"] {
+    for name in ["gh"] {
         let value = request("state", name)?;
         if let Some(version) = value["installed"]["version"].as_str() {
             println!("{name}\t{version}\t/opt/bru/bin/{name}");

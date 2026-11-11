@@ -144,7 +144,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard reviewPackageInstall, BottlePlan.validName(name), name != "gh",
+        guard (reviewPackageInstall || name == "jq"), BottlePlan.validName(name), name != "gh",
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Invalid bottle request or installation already in progress."); return
         }
@@ -180,7 +180,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard let package = ManagedPackage(rawValue: name), candidate == package.candidate.digest else {
+        guard let package = ManagedPackage(rawValue: name), candidate == package.candidate?.digest else {
             reply(nil, "Unsupported package or changed candidate."); return
         }
         guard installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
@@ -199,7 +199,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 let result: String = try await withCheckedThrowingContinuation { continuation in
-                    installation.perform(package == .jq ? "jq-install" : "install") { result, failure in
+                    installation.perform("install") { result, failure in
                         if let result { continuation.resume(returning: result) }
                         else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
                     }

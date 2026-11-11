@@ -25,7 +25,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         reviewing = true; defer { reviewing = false }
         let alert = NSAlert()
         alert.messageText = "Install \(review.requested)?"
-        alert.informativeText = "Requested by bru. Installs \(review.packages.count) protected package generations from Homebrew core into /opt/bru. Installation grants no credential access."
+        alert.informativeText = "Installs \(review.packages.count) protected package generations from Homebrew core into /opt/bru. Installation grants no credential access."
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 260))
         text.isEditable = false; text.isSelectable = true
         text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -50,12 +50,13 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
     }
     static func confirm(_ package: ManagedPackage) throws {
+        guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
         defer { reviewing = false }
         let alert = NSAlert()
-        alert.messageText = "Install \(package.name) \(package.candidate.version)?"
-        alert.informativeText = "Requested by bru.\nSource: \(package.source)\nDestination: \(package.command)\n" + (package == .jq ? "Includes the reviewed oniguruma runtime.\n" : "Includes the credential-aware gh integration.\n") + "Installation grants no credential access.\n\nCandidate: \(package.candidate.digest)"
+        alert.messageText = "Install \(package.name) \(candidate.version)?"
+        alert.informativeText = "Requested by bru.\nSource: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware gh integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install \(package.name)")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()

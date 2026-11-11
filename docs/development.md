@@ -116,7 +116,8 @@ Initial publication supports jq, gh and supported general bottles; unsupported m
 the standalone manager. The original setuid binary and worker are not shipped.
 The target layout and remaining work are in ADR 0028. System etc/var relocation
 is enabled for the integrated preparation library, not retroactively applied to
-existing packages or the old pinned build-time jq preparation.
+existing packages. jq now uses this general preparation and publication path;
+its old bundled artifact and publisher are removed (ADR 0032).
 Run `scripts/test-package-ipc.sh` with the current helper running to check the
 CLI's restricted service and rejection paths.
 
@@ -150,7 +151,7 @@ be installed at their standard location.
 `bru install zstd` prepares the complete closure without installation authority,
 then presents one concrete review in IrnBru. Canceling publishes no command links.
 Approving uses the existing per-Mac authentication setting. `bru list` includes
-general installed generations alongside the existing jq and gh publishers.
+general installed generations (including jq) alongside the existing gh publisher.
 Supplied configuration and data remain protected under `/opt/bru/etc` and
 `/opt/bru/var`, linked to their package generations. Copy them to `/etc` or `/var`
 yourself if a tool needs them there; installation never populates those system
