@@ -13,6 +13,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let metadata_digest: String
         let dependencies: [Dependency]
         let preparation_digest: String?
+        let preparation_notices: [String]?
     }
     public struct Entry: Codable, Sendable {
         let path: String
@@ -33,10 +34,15 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
-        if identity.recipe == "full-bottle-v4" {
+        let notices = identity.preparation_notices ?? []
+        guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
+              notices.isEmpty || identity.recipe == "full-bottle-v5" else { throw invalid() }
+        if identity.recipe == "full-bottle-v5" {
+            guard identity.preparation_digest == nil else { throw invalid() }
+        } else if identity.recipe == "full-bottle-v4" {
             guard ["node", "openssl@4"].contains(identity.name), identity.preparation_digest == nil else { throw invalid() }
         } else if identity.recipe == "full-bottle-v3" {
             guard ["ca-certificates", "openssl@4", "node", "uvwasi"].contains(identity.name) else { throw invalid() }

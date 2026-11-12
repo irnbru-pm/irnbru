@@ -1,0 +1,1 @@
+[{"command":{"base":"libexec","path":"ensure-container-stopped.sh"},"type":"run","args":["-a"]}]

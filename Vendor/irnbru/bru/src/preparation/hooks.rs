@@ -1,4 +1,4 @@
-//! Reviewed adaptations, not a general hook interpreter. Never call run_steps.
+//! Isolated declarative preparation and reviewed adaptations. Never call the unrestricted run_steps.
 use super::{Result, hash};
 use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::Path};
 
@@ -11,14 +11,84 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<()> {
         )),
         "openssl@4" => Some(include_str!("../../fixtures/preparation/openssl@4.json")),
         "node" => Some(include_str!("../../fixtures/preparation/node.json")),
+        "container" => Some(include_str!("../../fixtures/preparation/container.json")),
         _ => None,
     };
     if let Some(fixture) = fixture {
         if *steps != serde_json::from_str::<serde_json::Value>(fixture)? {
             return Err(format!("{name}: installation recipe changed; review required").into());
         }
-    } else if *steps != empty {
-        return Err(format!("{name}: installation hooks are not integrated").into());
+    } else {
+        let steps: Vec<zb_core::PostInstallStep> = serde_json::from_value(steps.clone())?;
+        zb_io::installer::post_install::validate_isolated_steps(
+            &context(name, "1", Path::new("/unpublished/keg")),
+            &steps,
+        )
+        .map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
+fn context(
+    name: &str,
+    version: &str,
+    root: &Path,
+) -> zb_io::installer::post_install::PostInstallContext {
+    zb_io::installer::post_install::PostInstallContext {
+        prefix: root.into(),
+        cellar: root.into(),
+        keg: root.into(),
+        temp: root.join(".scratch"),
+        cache: root.join(".cache"),
+        name: name.into(),
+        version: version.split('_').next().unwrap().into(),
+    }
+}
+
+pub(super) fn notices(name: &str, metadata: &serde_json::Value) -> Result<Vec<String>> {
+    if name == "container" {
+        return Ok(vec!["Manual lifecycle step: stop existing container services before installing or upgrading, then restart them afterward. IrnBru does not run Homebrew's service-shutdown script. If no container service is running, no action is needed. For a user-managed service, use `container system stop`; services in other users' or system launchd domains must be stopped by their owner. Install the kernel separately with `container system kernel set --recommended` before running containers.".into()]);
+    }
+    let steps: Vec<zb_core::PostInstallStep> = serde_json::from_value(
+        metadata
+            .get("post_install_steps")
+            .cloned()
+            .unwrap_or(serde_json::json!([])),
+    )?;
+    let notices: Vec<String> = steps
+        .into_iter()
+        .filter_map(|s| {
+            if let zb_core::StepAction::Warn { message } = s.action {
+                Some(message.split_whitespace().collect::<Vec<_>>().join(" "))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if notices.len() > 32 || notices.iter().any(|n| n.is_empty() || n.len() > 2048 || n.chars().any(|c| c.is_control())) {
+        return Err("preparation notices exceed review limits".into());
+    }
+    Ok(notices)
+}
+
+pub(super) fn prepare_files(
+    name: &str,
+    version: &str,
+    root: &Path,
+    steps: &[zb_core::PostInstallStep],
+) -> Result<()> {
+    if name == "container" {
+        let script = root.join("libexec/ensure-container-stopped.sh");
+        if script.canonicalize()? != script
+            || !fs::symlink_metadata(&script)?.is_file()
+            || hash(&fs::read(script)?)
+                != "fc8c536390e0fc376b17aeb58b802cbcd7a7bbc91556748dc01566f36b4b6b89"
+        {
+            return Err("container lifecycle script changed; review required".into());
+        }
+    } else if !["node", "openssl@4", "ca-certificates"].contains(&name) {
+        zb_io::installer::post_install::run_isolated_steps(&context(name, version, root), steps)
+            .map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }
@@ -186,6 +256,21 @@ mod tests {
     }
 
     #[test]
+    fn generic_file_steps_are_not_formula_allowlisted_and_run_stays_blocked() {
+        let files=serde_json::json!({"post_install_steps":[{"type":"mkdir_p","path":{"base":"var","path":"data"}}]});
+        for name in ["example", "another-formula"] { assert!(validate(name,&files).is_ok()); }
+        let run=serde_json::json!({"post_install_steps":[{"type":"run","command":{"path":"/bin/true"}}]});
+        assert!(validate("example",&run).unwrap_err().to_string().contains("step 1"));
+        let fixture: serde_json::Value=serde_json::from_str(include_str!("../../fixtures/preparation/container.json")).unwrap();
+        assert!(validate("container",&serde_json::json!({"post_install_steps":fixture})).is_ok());
+        assert!(validate("container",&run).is_err());
+        let root=tempfile::tempdir().unwrap(); fs::create_dir(root.path().join("libexec")).unwrap();
+        fs::write(root.path().join("libexec/ensure-container-stopped.sh"),"changed").unwrap();
+        assert!(prepare_files("container","1",root.path(),&[]).is_err());
+        assert!(notices("container",&serde_json::json!({})).unwrap()[0].contains("Manual lifecycle"));
+    }
+
+    #[test]
     fn unknown_ca_script_is_never_executed() {
         let job = tempfile::tempdir().unwrap();
         let root = job.path().canonicalize().unwrap().join("ca");
@@ -226,7 +311,10 @@ mod tests {
             fs::read_to_string(root.join("runtime/cert.pem")).unwrap(),
             "trusted certs"
         );
-        assert_eq!(fs::read(root.join("runtime/bin/../lib/library.dylib")).unwrap(), b"library");
+        assert_eq!(
+            fs::read(root.join("runtime/bin/../lib/library.dylib")).unwrap(),
+            b"library"
+        );
         let launcher = fs::read_to_string(root.join("bin/openssl")).unwrap();
         assert!(launcher.contains("/opt/bru/pkg/openssl@4/ssl/runtime/cert.pem"));
         assert!(launcher.contains("${SSL_CERT_FILE+x}"));

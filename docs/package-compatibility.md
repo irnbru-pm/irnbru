@@ -2,8 +2,9 @@
 
 IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
-arbitrary post-install hooks, or start services. Reviewed Node dependency steps
-are adapted inside the isolated preparation worker. Taps, casks, removal and generation cleanup
+arbitrary post-install scripts, or start services. Declarative file operations
+run inside the unpublished keg; reviewed Node dependency steps have native
+adaptations. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -95,3 +96,19 @@ The package store protects against modification by ordinary user processes.
 It does not contain a root/kernel compromise or make installed code trustworthy.
 After a supported Target receives a credential, it controls that credential in
 its memory. See the shared [security model](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md).
+
+## Installation steps and services
+
+Declarative mkdir, touch, copy/move/remove, write and text-replacement steps are
+supported without package-name allowlisting. Existence and platform guards are
+supported. Globs, symlink operands, permission commands, arbitrary execution and
+cross-package/system paths remain unsupported. Supplied configuration stays in
+keg-local example directories.
+
+`container` carries an explicit manual lifecycle notice: stop any existing
+container services before approving installation or upgrade, then restart them.
+IrnBru does not execute Homebrew's service-shutdown script. No shutdown is needed
+when nothing is running. Kernel installation is separate:
+`container system kernel set --recommended`.
+
+See [ADR 0041](adr/0041-isolated-declarative-installation-steps.md) for the boundary.

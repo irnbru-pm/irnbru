@@ -459,3 +459,22 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         try BottlePlan(requested: "example", manifests: [manifest(["share/Parent", "share/parent/child"])])
     }
 }
+
+@Test func preparationNoticesAreReviewedAndBoundToGeneration() throws {
+    func candidate(_ notice: String, recipe: String = "full-bottle-v5") throws -> Data {
+        var manifest = try #require(JSONSerialization.jsonObject(with: bottle()) as? [String: Any])
+        let raw = try #require(manifest["identity"] as? String)
+        var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        identity["recipe"] = recipe; identity["preparation_notices"] = [notice]
+        manifest["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
+        return try JSONSerialization.data(withJSONObject: manifest)
+    }
+    let plan = try BottlePlan(requested: "example", manifests: [candidate("Stop the service first.")])
+    let job = UUID(), review = try plan.review(job: job, state: "state")
+    #expect(review.preparationNotices == ["example: Stop the service first."])
+    let changed = try BottlePlan(requested: "example", manifests: [candidate("Different lifecycle step.")])
+    #expect(review.digest != (try changed.review(job: job, state: "state")).digest)
+    for data in [try candidate("Hidden\u{1B}notice"), try candidate(String(repeating: "a", count: 2049)), try candidate("Notice", recipe: "full-bottle-v2")] {
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [data]) }
+    }
+}

@@ -13,6 +13,7 @@ public struct BottleReview: Codable, Sendable {
     public let job: UUID
     public let requested: String
     public let packages: [Package]
+    public let preparationNotices: [String]?
     public let removedDestinations: [String]
     public let destinations: [String]
     public let state: String
@@ -40,7 +41,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -104,7 +105,7 @@ public struct BottlePlan: Sendable {
         let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
         return BottleReview(current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
-                            removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
+                            preparationNotices: generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

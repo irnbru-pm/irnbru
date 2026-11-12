@@ -34,6 +34,8 @@ pub struct Identity {
     pub dependencies: Vec<Dependency>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preparation_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preparation_notices: Vec<String>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -136,8 +138,10 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 && package.formula.name != "uvwasi"
             {
                 RECIPE
-            } else {
+            } else if ["ca-certificates", "uvwasi"].contains(&package.formula.name.as_str()) {
                 "full-bottle-v3"
+            } else {
+                "full-bottle-v5"
             }
             .into(),
             name: package.formula.name.clone(),
@@ -147,6 +151,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             bottle_tag: bottle.tag,
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
+            preparation_notices: hooks::notices(&package.formula.name, &package.metadata)?,
             preparation_digest: if package.formula.name == "ca-certificates" {
                 ca_digest.clone()
             } else {
@@ -192,8 +197,27 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         }
         // Reject special files/hard links before invoking relocation tools.
         let _ = manifest(&destination, &serialized[name])?;
+        hooks::prepare_files(
+            name,
+            &identity.version,
+            &destination,
+            &package.formula.post_install_steps,
+        )?;
         normalize_examples(&destination)?;
-        let mut mappings = Vec::new();
+        let mut mappings = vec![
+            (
+                destination.join("etc").to_string_lossy().into_owned(),
+                "/etc".into(),
+            ),
+            (
+                destination.join("var").to_string_lossy().into_owned(),
+                "/var".into(),
+            ),
+            (
+                destination.to_string_lossy().into_owned(),
+                format!("/opt/bru/pkg/{name}/{generation}"),
+            ),
+        ];
         let mut closure = BTreeSet::new();
         let mut pending = vec![name.clone()];
         while let Some(dependency) = pending.pop() {

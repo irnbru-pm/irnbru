@@ -33,6 +33,9 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         if !changedDependencies.isEmpty {
             alert.informativeText += " This also updates \(changedDependencies.count) installed dependencies listed below."
         }
+        if let notices = review.preparationNotices, !notices.isEmpty {
+            alert.informativeText += "\n\n" + notices.joined(separator: "\n\n")
+        }
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 260))
         text.isEditable = false; text.isSelectable = true
         text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
