@@ -52,14 +52,14 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 (allow file-write* (subpath "{path}") (literal "/dev/null"))
 (deny file-write-setugid)
 (allow process-fork)
-(allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool") (literal "/usr/bin/security"))
+(allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool") (literal "/usr/bin/security") {script_executables})
 (allow network-outbound (remote ip "*:443"))
 (allow network-outbound (remote udp "*:53"))
 (allow network-outbound (literal "/private/var/run/mDNSResponder"))
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo")
     (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent")
     (global-name "com.apple.SecurityServer") (global-name "com.apple.networkd"))
-"#
+"#, script_executables = crate::preparation::script_exemptions::executable_rules()
     ))
     .map_err(|_| fail())?;
     unsafe extern "C" {

@@ -17,6 +17,8 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod relocation;
+pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
     pub name: String,
@@ -55,6 +57,8 @@ pub struct Manifest {
     pub format: u32,
     pub identity: String,
     pub entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relocations: Vec<String>,
 }
 pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -80,42 +84,12 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
-    // System trust is a preparation input: seal its resulting bytes into the
-    // CA generation identity before assigning dependent generations.
-    let mut ca_source = None;
-    let mut ca_digest = None;
-    if let Some(package) = packages
-        .iter()
-        .find(|p| p.formula.name == "ca-certificates")
-    {
-        let bottle = policy::core_bottle(&package.formula)?;
-        let extracted = zb_io::network::download::StreamingDownloader::default()
-            .with_bottle_limits()
-            .extract(
-                &bottle.url,
-                &bottle.sha256,
-                "ca-certificates",
-                Arc::new(|_| {}),
-                &output,
-            )
-            .await?;
-        let source = extracted
-            .path()
-            .join("ca-certificates")
-            .join(package.formula.effective_version());
-        if source.canonicalize()? != source {
-            return Err("redirected CA source".into());
-        }
-        let _ = manifest(&source, "{}")?;
-        let staged = output.join("ca-source");
-        fs::rename(source, &staged)?;
-        ca_digest = Some(hooks::prepare_ca(&staged, &output)?);
-        ca_source = Some(staged);
-    }
     let mut identities = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut generations: BTreeMap<String, String> = BTreeMap::new();
+    let mut prepared_bytes = 0u64;
     for package in &packages {
+        crate::cancel::check()?;
         let bottle = policy::core_bottle(&package.formula)?;
         let dependencies = package
             .formula
@@ -131,19 +105,57 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        let extracted = zb_io::network::download::StreamingDownloader::default()
+            .with_bottle_limits()
+            .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
+            .extract(
+                &bottle.url,
+                &bottle.sha256,
+                &package.formula.name,
+                Arc::new(|_| {}),
+                &output,
+            )
+            .await?;
+        let source = extracted
+            .path()
+            .join(&package.formula.name)
+            .join(package.formula.effective_version());
+        if source.canonicalize()? != source || !source.is_dir() {
+            return Err("unexpected extracted package root".into());
+        }
+        let staged = output.join(format!("prepare-{}", package.formula.name));
+        fs::rename(source, &staged)?;
+        let _ = manifest(&staged, "{}")?;
+        stage_defaults(&staged)?;
+        hooks::dependency_inputs(
+            &package.formula.name,
+            &package.formula.effective_version(),
+            &staged,
+            &package.formula.post_install_steps,
+            &dependencies
+                .iter()
+                .map(|d| output.join(format!("prepare-{}", d.name)))
+                .collect::<Vec<_>>(),
+        )?;
+        hooks::prepare_files(
+            &package.formula.name,
+            &package.formula.effective_version(),
+            &staged,
+            &package.formula.post_install_steps,
+        )?;
+        normalize_examples(&staged)?;
+        let prepared = manifest(&staged, "{}")?;
+        prepared_bytes += prepared
+            .entries
+            .iter()
+            .map(|e| e.size.unwrap_or(0))
+            .sum::<u64>();
+        if prepared_bytes > 4 * 1024 * 1024 * 1024 {
+            return Err("preparation job exceeds storage budget".into());
+        }
+        let preparation_digest = Some(hooks::digest(&staged)?);
         let identity = Identity {
-            recipe: if ["node", "openssl@4"].contains(&package.formula.name.as_str()) {
-                "full-bottle-v4"
-            } else if package.formula.post_install_steps.is_empty()
-                && package.formula.name != "uvwasi"
-            {
-                RECIPE
-            } else if ["ca-certificates", "uvwasi"].contains(&package.formula.name.as_str()) {
-                "full-bottle-v3"
-            } else {
-                "full-bottle-v5"
-            }
-            .into(),
+            recipe: "full-bottle-v6".into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url,
@@ -152,11 +164,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
             preparation_notices: hooks::notices(&package.formula.name, &package.metadata)?,
-            preparation_digest: if package.formula.name == "ca-certificates" {
-                ca_digest.clone()
-            } else {
-                None
-            },
+            preparation_digest,
         };
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
@@ -164,11 +172,9 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         }
         generations.insert(identity.name.clone(), hash(bytes.as_bytes()));
         serialized.insert(identity.name.clone(), bytes);
+        println!("Staged {} {}", identity.name, identity.version);
         identities.insert(identity.name.clone(), identity);
     }
-    let mut downloader =
-        zb_io::network::download::StreamingDownloader::default().with_bottle_limits();
-    downloader.set_cancellation(crate::cancel::requested);
     let mut prepared_bytes = 0u64;
     for package in packages {
         crate::cancel::check()?;
@@ -178,33 +184,15 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         let bottle = policy::core_bottle(&package.formula)?;
         let destination = output.join("pkg").join(name).join(generation);
         fs::create_dir_all(destination.parent().unwrap())?;
-        if name == "ca-certificates" {
-            fs::rename(
-                ca_source.take().ok_or("missing prepared CA source")?,
-                &destination,
-            )?;
-        } else {
-            let extracted = downloader
-                .clone()
-                .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
-                .extract(&bottle.url, &bottle.sha256, name, Arc::new(|_| {}), &output)
-                .await?;
-            let source = extracted.path().join(name).join(&identity.version);
-            if source.canonicalize()? != source || !source.is_dir() {
-                return Err("unexpected extracted package root".into());
-            }
-            fs::rename(source, &destination)?;
-        }
-        // Reject special files/hard links before invoking relocation tools.
-        let _ = manifest(&destination, &serialized[name])?;
-        hooks::prepare_files(
-            name,
-            &identity.version,
-            &destination,
-            &package.formula.post_install_steps,
-        )?;
-        normalize_examples(&destination)?;
+        fs::rename(output.join(format!("prepare-{name}")), &destination)?;
         let mut mappings = vec![
+            (
+                output
+                    .join(format!("prepare-{name}"))
+                    .to_string_lossy()
+                    .into_owned(),
+                format!("/opt/bru/pkg/{name}/{generation}"),
+            ),
             (
                 destination.join("etc").to_string_lossy().into_owned(),
                 "/etc".into(),
@@ -233,26 +221,6 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         for dependency in &closure {
             let record = &identities[dependency];
             let target = format!("/opt/bru/pkg/{dependency}/{}", generations[dependency]);
-            if dependency == "openssl@4" {
-                // This fixed-size OpenSSL default cannot hold a generation path.
-                // Disable the default; public launchers set the pinned module path.
-                for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
-                    mappings.push((
-                        format!(
-                            "{prefix}/Cellar/openssl@4/{}/lib/ossl-modules",
-                            record.version
-                        ),
-                        "/dev/null/irnbru-modules".into(),
-                    ));
-                }
-                mappings.push((
-                    format!(
-                        "@@HOMEBREW_CELLAR@@/openssl@4/{}/lib/ossl-modules",
-                        record.version
-                    ),
-                    "/dev/null/irnbru-modules".into(),
-                ));
-            }
             for prefix in [bottle.build_prefix(), "/opt/bru", "@@HOMEBREW_PREFIX@@"] {
                 mappings.push((format!("{prefix}/opt/{dependency}"), target.clone()));
                 mappings.push((
@@ -269,6 +237,14 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 target,
             ));
         }
+        let relocations = relocation::mappings(
+            &destination,
+            &output,
+            &closure,
+            &generations,
+            bottle.build_prefix(),
+            &mut mappings,
+        )?;
         zb_io::extraction::patch::macos::relocate_keg_pinned(
             &destination,
             name,
@@ -276,11 +252,11 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             bottle.build_prefix(),
             mappings.clone(),
         )?;
-        hooks::adapt(name, &destination, &output, &generations)?;
         // Long non-load-command strings cannot always be expanded. Do not publish
         // a generation that still points at a mutable opt link or an old keg.
         reject_unpinned_paths(&destination, &mappings, bottle.build_prefix())?;
-        let prepared = manifest(&destination, &serialized[name])?;
+        let mut prepared = manifest(&destination, &serialized[name])?;
+        prepared.relocations = relocations;
         prepared_bytes += prepared
             .entries
             .iter()
@@ -306,6 +282,47 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
 }
 
 // Supplied defaults are keg-local examples, never writable runtime state.
+fn stage_defaults(root: &Path) -> Result<()> {
+    fn merge(source: &Path, target: &Path) -> Result<()> {
+        if !fs::symlink_metadata(source)?.is_dir() {
+            return Err("redirected supplied defaults".into());
+        }
+        match fs::symlink_metadata(target) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::rename(source, target)?;
+                return Ok(());
+            }
+            Ok(m) if m.is_dir() => {}
+            _ => return Err("conflicting supplied defaults".into()),
+        }
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            let dest = target.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                merge(&entry.path(), &dest)?;
+            } else {
+                if fs::symlink_metadata(&dest).is_ok() {
+                    return Err("conflicting supplied default file".into());
+                }
+                fs::rename(entry.path(), dest)?;
+            }
+        }
+        fs::remove_dir(source)?;
+        Ok(())
+    }
+    let bottle = root.join(".bottle");
+    if fs::symlink_metadata(&bottle).is_ok_and(|m| !m.is_dir()) {
+        return Err("redirected bottle defaults".into());
+    }
+    for name in ["etc", "var"] {
+        let source = bottle.join(name);
+        if fs::symlink_metadata(&source).is_ok() {
+            merge(&source, &root.join(name))?;
+        }
+    }
+    Ok(())
+}
+
 fn normalize_examples(root: &Path) -> Result<()> {
     let bottle = root.join(".bottle");
     if let Ok(info) = fs::symlink_metadata(&bottle) {
@@ -425,6 +442,7 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
         format: 1,
         identity: identity.into(),
         entries,
+        relocations: Vec::new(),
     })
 }
 
@@ -476,17 +494,6 @@ fn reject_unpinned_paths(
             continue;
         };
         let macho = bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]);
-        let bytes = if macho
-            && root
-                .parent()
-                .and_then(Path::file_name)
-                .is_some_and(|n| n == "node")
-            && entry.file_name() == "libnode.147.dylib"
-        {
-            without_node_build_metadata(&bytes)?
-        } else {
-            bytes
-        };
         let mut normalized = Vec::with_capacity(bytes.len());
         for string in bytes.split_inclusive(|byte| *byte == 0) {
             if macho
@@ -519,90 +526,8 @@ fn reject_unpinned_paths(
 // Node 26's V8 snapshot serializes process.config build metadata as length-prefixed
 // strings. Only these exact header/prefix strings may be omitted from the runtime
 // path audit; load commands and ordinary C strings must still pass it.
-fn without_node_build_metadata(bytes: &[u8]) -> Result<Vec<u8>> {
-    let pattern = regex::bytes::Regex::new(
-        r"(?:-L)?/opt/bru/(?:/+opt/[a-z0-9@_-]+/(?:include|lib)|pkg/+node/[0-9._]+)",
-    )?;
-    let mut result = bytes.to_vec();
-    for found in pattern.find_iter(bytes) {
-        let start = found.start();
-        if start < 12 {
-            continue;
-        }
-        let header = &bytes[start - 12..start];
-        let length = u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize;
-        if header[0] == 1
-            && header[2] == 0x4f
-            && header[4..8] == [3, 0, 0, 0]
-            && length == found.len()
-        {
-            result[found.range()].fill(0);
-        }
-    }
-    let assertion = regex::bytes::Regex::new(r"^/opt/bru/+opt/nbytes/include/nbytes\.h:[0-9]+$")?;
-    let mut offset = 0;
-    for string in bytes.split_inclusive(|b| *b == 0) {
-        let content = string.strip_suffix(&[0]).unwrap_or(string);
-        if assertion.is_match(content) {
-            result[offset..offset + content.len()].fill(0);
-        } else if content.starts_with(b"{\n  \"variables\":") {
-            let mut config: serde_json::Value = serde_json::from_slice(content)?;
-            let prefix = config["variables"]
-                .as_object_mut()
-                .ok_or("invalid Node build configuration")?
-                .remove("node_prefix");
-            let includes = config["target_defaults"]
-                .as_object_mut()
-                .ok_or("invalid Node build configuration")?
-                .remove("include_dirs");
-            let libraries = config["target_defaults"]
-                .as_object_mut()
-                .unwrap()
-                .remove("libraries");
-            if prefix.is_none()
-                || includes.is_none()
-                || libraries.is_none()
-                || serde_json::to_string(&config)?.contains("/opt/bru")
-            {
-                return Err("unreviewed path in Node build configuration".into());
-            }
-            for found in pattern.find_iter(content) {
-                result[offset + found.start()..offset + found.end()].fill(0);
-            }
-        }
-        offset += string.len();
-    }
-    Ok(result)
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn node_metadata_exception_requires_the_snapshot_header() {
-        let path = b"/opt/bru//////opt/abseil/include";
-        assert_eq!(without_node_build_metadata(path).unwrap(), path);
-        let mut bytes = vec![1, 0x18, 0x4f, 0x64, 3, 0, 0, 0];
-        bytes.extend_from_slice(&(path.len() as u32).to_le_bytes());
-        bytes.extend_from_slice(path);
-        assert!(
-            without_node_build_metadata(&bytes).unwrap()[12..]
-                .iter()
-                .all(|b| *b == 0)
-        );
-        bytes[8] += 1;
-        assert_eq!(without_node_build_metadata(&bytes).unwrap(), bytes);
-    }
-    #[test]
-    fn node_json_exception_rejects_unreviewed_fields() {
-        let config = b"{\n  \"variables\": {\"node_prefix\": \"/opt/bru/pkg/node/26.13.0_2\"}, \"target_defaults\": {\"include_dirs\": [], \"libraries\": []}}\0";
-        let audited = without_node_build_metadata(config).unwrap();
-        assert!(!audited.windows(8).any(|s| s == b"/opt/bru"));
-        let unreviewed = String::from_utf8(config.to_vec()).unwrap().replace(
-            "\"node_prefix\":",
-            "\"runtime\": \"/opt/bru/opt/evil\", \"node_prefix\":",
-        );
-        assert!(without_node_build_metadata(unreviewed.as_bytes()).is_err());
-    }
     #[test]
     fn bottle_defaults_become_keg_local_examples() {
         let root = tempfile::tempdir().unwrap();

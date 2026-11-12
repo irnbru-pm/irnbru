@@ -1,0 +1,214 @@
+//! Every entry is reviewed code, invocation and subprocess authority, not a package-wide bypass.
+use super::{Result, hash};
+use std::io::{Read, Seek, SeekFrom};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+use zb_core::PostInstallStep;
+
+pub(crate) struct Exemption {
+    package: &'static str,
+    recipe: &'static str,
+    script: &'static str,
+    contents: &'static str,
+    arguments: &'static [&'static str],
+    executables: &'static [&'static str],
+}
+const EXEMPTIONS: &[Exemption] = &[Exemption {
+    package: "ca-certificates",
+    recipe: include_str!("../../fixtures/preparation/ca-certificates.json"),
+    script: "libexec/post-install",
+    contents: include_str!("../../fixtures/script-exemptions/ca-certificates.sh"),
+    arguments: &[
+        "share/ca-certificates/cacert.pem",
+        "etc/ca-certificates/cert.pem",
+    ],
+    executables: &[
+        "/bin/bash",
+        "/bin/mkdir",
+        "/usr/bin/mktemp",
+        "/bin/rm",
+        "/usr/bin/awk",
+        "/usr/bin/grep",
+        "/bin/cat",
+        "/usr/bin/uname",
+        "/usr/bin/openssl",
+        "/usr/bin/security",
+        "/bin/chmod",
+        "/bin/mv",
+    ],
+}];
+
+pub(crate) fn executable_rules() -> String {
+    let mut paths = std::collections::BTreeSet::from(["/usr/bin/sandbox-exec"]);
+    for exemption in EXEMPTIONS {
+        paths.extend(exemption.executables.iter().copied());
+    }
+    paths
+        .into_iter()
+        .map(|p| format!("(literal \"{p}\")"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub(super) fn find(name: &str, step: &PostInstallStep) -> Result<&'static Exemption> {
+    for exemption in EXEMPTIONS.iter().filter(|e| e.package == name) {
+        let recipe: Vec<PostInstallStep> = serde_json::from_str(exemption.recipe)?;
+        if recipe.as_slice() == std::slice::from_ref(step) {
+            return Ok(exemption);
+        }
+    }
+    Err(format!("{name}: unsupported run step; an exact script and invocation exemption must be reviewed before installation").into())
+}
+
+impl Exemption {
+    pub(super) fn verify(&self, root: &Path) -> Result<()> {
+        let script = root.join(self.script);
+        if script.canonicalize()? != script
+            || !fs::symlink_metadata(&script)?.is_file()
+            || fs::read(&script)? != self.contents.as_bytes()
+        {
+            return Err(format!(
+                "{}: exempted script changed; review required (expected SHA-256 {})",
+                self.package,
+                hash(self.contents.as_bytes())
+            )
+            .into());
+        }
+        for argument in self.arguments {
+            let mut path = root.to_path_buf();
+            for part in Path::new(argument).components() {
+                path.push(part);
+                if fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink()) {
+                    return Err("redirected script argument".into());
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn run(&self, root: &Path) -> Result<()> {
+        self.verify(root)?;
+        let root_string = root.to_str().ok_or("non-UTF8 preparation path")?;
+        if root_string.contains(['"', '\\']) || root_string.chars().any(char::is_control) {
+            return Err("invalid sandbox path".into());
+        }
+        let executables = self
+            .executables
+            .iter()
+            .map(|p| format!("(literal \"{p}\")"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let profile = format!(
+            r#"(version 1)
+(deny default)
+(allow sysctl-read file-read-metadata)
+(allow file-read* file-map-executable (literal "/") (subpath "{root_string}") (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/private/var/db/dyld") (subpath "/private/var/select") (subpath "/Library/Apple") (subpath "/private/etc") (literal "/Library/Keychains/System.keychain") (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom"))
+(allow file-write* (subpath "{root_string}") (literal "/dev/null"))
+(deny file-write-setugid)
+(allow process-fork)
+(allow process-exec {executables})
+(allow mach-lookup (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent") (global-name "com.apple.SecurityServer") (global-name "com.apple.system.opendirectoryd.libinfo"))
+"#
+        );
+        let log_file = tempfile::NamedTempFile::new_in(root)?;
+        let mut log = log_file.reopen()?;
+        let mut command = Command::new("/usr/bin/sandbox-exec");
+        command
+            .args(["-p", &profile, "/bin/bash", "--noprofile", "--norc"])
+            .arg(root.join(self.script))
+            .args(self.arguments.iter().map(|a| root.join(a)))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("LC_ALL", "C")
+            .env("HOME", root)
+            .env("TMPDIR", root)
+            .current_dir(root)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log.try_clone()?);
+        let mut child = command.spawn()?;
+        let started = Instant::now();
+        let mut exit = None;
+        let result = loop {
+            if let Some(status) = child.try_wait()? {
+                exit = Some(status);
+                break status.success();
+            }
+            if started.elapsed() > Duration::from_secs(120)
+                || crate::cancel::requested()
+                || log.metadata()?.len() > 1024 * 1024
+            {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        // Keep descendants in the daemon-owned worker process group for cancellation.
+        if !result {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+        if !result {
+            let len = log.metadata()?.len();
+            log.seek(SeekFrom::Start(len.saturating_sub(8192)))?;
+            let mut tail = String::new();
+            log.take(8192).read_to_string(&mut tail)?;
+            return Err(format!(
+                "{}: exempted script failed ({exit:?}), timed out or was canceled: {}",
+                self.package,
+                tail.trim()
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn reviewed_script_can_write_only_its_keg_and_cannot_execute_unlisted_tools() {
+        let temp = tempfile::tempdir().unwrap();
+        let outer = temp.path().canonicalize().unwrap();
+        let root = outer.join("keg");
+        fs::create_dir(&root).unwrap();
+        fs::write(outer.join("outside"), "untouched").unwrap();
+        let contents = "printf allowed > allowed\nif printf bad > ../outside; then exit 1; fi\nif /usr/bin/true; then exit 1; fi\nexit 0\n";
+        let exemption = Exemption {
+            package: "fixture",
+            recipe: "[]",
+            script: "script",
+            contents,
+            arguments: &[],
+            executables: &["/bin/bash"],
+        };
+        fs::write(root.join("script"), contents).unwrap();
+        exemption.run(&root).unwrap();
+        assert_eq!(
+            fs::read_to_string(outer.join("outside")).unwrap(),
+            "untouched"
+        );
+        assert_eq!(fs::read_to_string(root.join("allowed")).unwrap(), "allowed");
+    }
+    #[test]
+    fn exact_bytes_and_invocation_are_required() {
+        let steps: Vec<PostInstallStep> = serde_json::from_str(EXEMPTIONS[0].recipe).unwrap();
+        assert!(find("another-package", &steps[0]).is_err());
+        let mut changed = steps[0].clone();
+        if let zb_core::StepAction::Run { args, .. } = &mut changed.action {
+            args.push("extra".into());
+        }
+        assert!(find("ca-certificates", &changed).is_err());
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("libexec")).unwrap();
+        fs::write(root.join(EXEMPTIONS[0].script), EXEMPTIONS[0].contents).unwrap();
+        EXEMPTIONS[0].verify(&root).unwrap();
+        fs::write(root.join(EXEMPTIONS[0].script), "#!/bin/bash\ntrue\n").unwrap();
+        assert!(EXEMPTIONS[0].verify(&root).is_err());
+    }
+}

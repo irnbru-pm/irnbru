@@ -478,3 +478,50 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [data]) }
     }
 }
+
+@Test func relocationAliasesAreBoundProtectedAndRetainedAcrossUpgrades() throws {
+    try fixture { root, store, source, _ in
+        func candidate(_ version: String, upgrading: Bool) throws -> BottlePlan {
+            var object = try #require(JSONSerialization.jsonObject(with: bottle()) as? [String: Any])
+            let raw = try #require(object["identity"] as? String)
+            var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            identity["recipe"] = "full-bottle-v6"; identity["version"] = version
+            identity["preparation_digest"] = String(repeating: "c", count: 64)
+            let encoded = try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys])
+            object["identity"] = String(decoding: encoded, as: UTF8.self)
+            let generation = TreeManifest.hash(encoded)
+            object["relocations"] = ["/opt/bru/pkg/example/\(generation)/bin/example"]
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let plan = try BottlePlan(requested: "example", manifests: [data], upgrading: upgrading)
+            let bin = source.appendingPathComponent("pkg/example/\(generation)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: bin.appendingPathComponent("example"))
+            for target in ["/etc/passwd", "/opt/bru/pkg/example/\(generation)/missing", "/opt/bru/pkg/example/\(generation)/bin/../bin/example"] {
+                object["relocations"] = [target]
+                #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: object)]) }
+            }
+            return plan
+        }
+        let first = try candidate("1", upgrading: false)
+        let alias = try #require(first.aliases.first)
+        let aliasURL = root.appendingPathComponent("store/" + alias.key)
+        #expect(!FileManager.default.fileExists(atPath: aliasURL.path))
+        let state = try store.bottleState(for: first)
+        try FileManager.default.createDirectory(at: aliasURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
+        #expect(throws: (any Error).self) { try store.bottleState(for: first) }
+        try FileManager.default.removeItem(at: aliasURL)
+        #expect(throws: (any Error).self) { try store.publishBottle(first, source: source, expectedState: state) { false } }
+        #expect(!FileManager.default.fileExists(atPath: aliasURL.path))
+        _ = try store.publishBottle(first, source: source, expectedState: state) { true }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        let second = try candidate("2", upgrading: true)
+        _ = try store.publishBottle(second, source: source, expectedState: store.bottleState(for: second)) { true }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        try FileManager.default.removeItem(at: aliasURL)
+        try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
+        #expect(throws: (any Error).self) { try store.bottleState(for: first) }
+    }
+}

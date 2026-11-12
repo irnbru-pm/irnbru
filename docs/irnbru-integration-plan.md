@@ -126,3 +126,17 @@ Unknown hooks remain rejected. Delivered and live-tested on November 11, 2026:
 Node installation and reviewed generation upgrade, npm/npx local-package smoke,
 registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
 See ADR 0038 for the exact validation scope and remaining native-addon coverage.
+
+## Generic preparation and relocation
+
+Replace package-name adaptations with the typed formula-JSON runner and generic
+path/dependency relocation (ADR 0042). Unsupported steps abort. Script execution
+requires a reviewed exact-content and exact-invocation exemption; initially only
+the CA bundle script. Remove container's manual-success exception and Node,
+OpenSSL and uvwasi hook/runtime adapters. Keep legacy receipt decoding for
+installed generations.
+
+Follow-up: add a daily runner for packages with script exemptions. Check upstream
+formula metadata and bottle script contents against the committed review inputs;
+produce a diff/review request on change. Never update exemptions or authorize new
+script contents automatically. The daily runner is planned, not implemented here.

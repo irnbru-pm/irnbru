@@ -1,5 +1,5 @@
 //! Declarative file preparation confined to one unpublished keg. Never executes commands.
-use super::{PostInstallContext, StepError, StepFailure, guard_holds, steps, template};
+use super::{PostInstallContext, StepError, StepFailure, guard_holds, paths, steps, template};
 use std::{
     collections::HashMap,
     fs,
@@ -15,6 +15,14 @@ fn unsupported() -> StepError {
 
 // Resolve only formula-owned paths. etc/var are supplied examples, not live host state.
 fn path(ctx: &PostInstallContext, spec: &mut PathSpec) -> Result<(), StepError> {
+    normalize_path(ctx, spec, false)
+}
+
+fn normalize_path(
+    ctx: &PostInstallContext,
+    spec: &mut PathSpec,
+    glob: bool,
+) -> Result<(), StepError> {
     if spec.formula.is_some() {
         return Err(unsupported());
     }
@@ -38,7 +46,10 @@ fn path(ctx: &PostInstallContext, spec: &mut PathSpec) -> Result<(), StepError> 
         _ => return Err(unsupported()),
     };
     let expanded = template::expand(ctx, &spec.path)?;
-    if expanded.contains(['*', '?', '[', '{', '\0']) {
+    if expanded.contains('\0')
+        || (!glob && expanded.contains(['*', '?', '[', '{']))
+        || expanded.contains("{{")
+    {
         return Err(unsupported());
     }
     let resolved = base.join(expanded);
@@ -97,6 +108,16 @@ fn normalize(
                 path(ctx, p)?;
             }
         }
+        StepAction::Symlink {
+            source,
+            target,
+            source_glob,
+            sudo: Sudo::Never,
+            ..
+        } => {
+            normalize_path(ctx, source, *source_glob)?;
+            path(ctx, target)?;
+        }
         StepAction::Warn { .. } => {}
         _ => return Err(unsupported()),
     }
@@ -127,7 +148,7 @@ pub fn validate_isolated_steps(
 
 // Reject redirected operands, including nested links in recursive copy/move operations.
 // Existing unrelated keg symlinks are untouched. The isolated worker has exclusive access.
-fn check(root: &Path, value: &Path) -> Result<(), StepError> {
+fn check_path(root: &Path, value: &Path) -> Result<(), StepError> {
     let relative = value.strip_prefix(root).map_err(|_| unsupported())?;
     let mut p = root.to_path_buf();
     for component in relative.components() {
@@ -139,6 +160,11 @@ fn check(root: &Path, value: &Path) -> Result<(), StepError> {
             Err(e) => return Err(StepError::io("inspecting preparation path")(e)),
         }
     }
+    Ok(())
+}
+
+fn check(root: &Path, value: &Path) -> Result<(), StepError> {
+    check_path(root, value)?;
     if value.is_dir() {
         for e in walkdir::WalkDir::new(value).follow_links(false) {
             let e = e.map_err(|e| StepError::Failed(e.to_string()))?;
@@ -181,6 +207,17 @@ pub fn run_isolated_steps(
         if !applies {
             continue;
         }
+        if let StepAction::Symlink {
+            source,
+            target,
+            force,
+            source_glob,
+            ..
+        } = &step.action
+        {
+            link(ctx, source, target, *force, *source_glob).map_err(fail)?;
+            continue;
+        }
         let mut operands = Vec::new();
         match &step.action {
             StepAction::Mkdir { path }
@@ -199,6 +236,32 @@ pub fn run_isolated_steps(
             _ => return Err(fail(unsupported())),
         }
         for p in operands {
+            if let StepAction::Copy {
+                source,
+                recursive: true,
+                ..
+            } = &step.action
+            {
+                if p == source {
+                    check_path(&ctx.keg, Path::new(&p.path)).map_err(fail)?;
+                    let tree = Path::new(&p.path);
+                    for entry in walkdir::WalkDir::new(tree).follow_links(false) {
+                        let entry = entry.map_err(|e| fail(StepError::Failed(e.to_string())))?;
+                        if entry.file_type().is_symlink() {
+                            let target = fs::read_link(entry.path())
+                                .map_err(|e| fail(StepError::io("reading copied link")(e)))?;
+                            let resolved = entry
+                                .path()
+                                .canonicalize()
+                                .map_err(|e| fail(StepError::io("resolving copied link")(e)))?;
+                            if target.is_absolute() || !resolved.starts_with(tree) {
+                                return Err(fail(unsupported()));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
             check(&ctx.keg, Path::new(&p.path)).map_err(fail)?;
         }
         if let Some(notice) = steps::run_step(ctx, &step.action).map_err(fail)? {
@@ -206,6 +269,98 @@ pub fn run_isolated_steps(
         }
     }
     Ok(notices)
+}
+
+/// Non-glob link inputs can be supplied by a dependency's immutable configuration examples.
+pub fn isolated_link_sources(
+    ctx: &PostInstallContext,
+    input: &[PostInstallStep],
+) -> Result<Vec<PathBuf>, StepError> {
+    input
+        .iter()
+        .filter_map(|step| match normalize(ctx, step) {
+            Ok(PostInstallStep {
+                action:
+                    StepAction::Symlink {
+                        source,
+                        source_glob: false,
+                        ..
+                    },
+                ..
+            }) => Some(Ok(PathBuf::from(source.path))),
+            Ok(_) => None,
+            Err(e) => Some(Err(e)),
+        })
+        .collect()
+}
+
+fn link(
+    ctx: &PostInstallContext,
+    source: &PathSpec,
+    target: &PathSpec,
+    force: bool,
+    glob: bool,
+) -> Result<(), StepError> {
+    // Check the literal ancestor before glob expansion; never walk a redirected root.
+    let source_path = Path::new(&source.path);
+    let mut ancestor = PathBuf::new();
+    for component in source_path.components() {
+        if component
+            .as_os_str()
+            .to_string_lossy()
+            .contains(['*', '?', '[', '{'])
+        {
+            break;
+        }
+        ancestor.push(component);
+    }
+    check_path(&ctx.keg, &ancestor)?;
+    let sources = if glob {
+        paths::expand_glob(ctx, source)?
+    } else {
+        vec![source_path.to_path_buf()]
+    };
+    if sources.len() > 32000 {
+        return Err(unsupported());
+    }
+    let target = Path::new(&target.path);
+    check_path(&ctx.keg, target.parent().ok_or_else(unsupported)?)?;
+    if target.is_symlink() && (glob || !force) {
+        return Err(unsupported());
+    }
+    let directory = glob && (sources.len() > 1 || target.is_dir());
+    if directory {
+        fs::create_dir_all(target).map_err(StepError::io("creating link directory"))?;
+    }
+    for source in sources {
+        check(&ctx.keg, &source)?;
+        let destination = if directory {
+            target.join(source.file_name().ok_or_else(unsupported)?)
+        } else {
+            target.to_path_buf()
+        };
+        let parent = destination.parent().ok_or_else(unsupported)?;
+        check_path(&ctx.keg, parent)?;
+        fs::create_dir_all(parent).map_err(StepError::io("creating link parent"))?;
+        if force && fs::symlink_metadata(&destination).is_ok_and(|m| m.is_file() || m.is_symlink())
+        {
+            fs::remove_file(&destination).map_err(StepError::io("replacing link"))?;
+        }
+        // Relative targets survive moving the prepared tree into its final generation.
+        let from: Vec<_> = parent.components().collect();
+        let to: Vec<_> = source.components().collect();
+        let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+        let mut relative = PathBuf::new();
+        for _ in common..from.len() {
+            relative.push("..");
+        }
+        for part in &to[common..] {
+            relative.push(part.as_os_str());
+        }
+        std::os::unix::fs::symlink(relative, destination)
+            .map_err(StepError::io("creating link"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -224,6 +379,35 @@ mod tests {
     }
     fn steps(value: serde_json::Value) -> Vec<PostInstallStep> {
         serde_json::from_value(value).unwrap()
+    }
+    #[test]
+    fn links_and_globs_are_confined_and_survive_moving_the_keg() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let ctx = context(&root);
+        fs::create_dir_all(root.join("share/man/man1")).unwrap();
+        fs::create_dir_all(root.join("libexec/man")).unwrap();
+        fs::write(root.join("libexec/man/npm.1"), "manual").unwrap();
+        fs::write(root.join("libexec/man/npx.1"), "manual").unwrap();
+        let recipe = steps(
+            serde_json::json!([{"type":"symlink","source":{"base":"libexec","path":"man/{npm,npx}*"},"target":{"base":"share","path":"man/man1"},"source_glob":true,"force":true}]),
+        );
+        run_isolated_steps(&ctx, &recipe).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("share/man/man1/npm.1")).unwrap(),
+            "manual"
+        );
+        assert!(
+            !fs::read_link(root.join("share/man/man1/npm.1"))
+                .unwrap()
+                .is_absolute()
+        );
+        run_isolated_steps(&ctx, &recipe).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::remove_dir_all(root.join("share/man")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("share/man")).unwrap();
+        assert!(run_isolated_steps(&ctx, &recipe).is_err());
+        assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
     }
     #[test]
     fn reusable_file_steps_and_cached_guards() {

@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 public struct BottleReview: Codable, Sendable {
     public struct Package: Codable, Sendable {
@@ -27,6 +28,7 @@ public struct BottlePlan: Sendable {
     let requested: String
     let generations: [Generation]
     let links: [String: String]
+    let aliases: [String: String]
     public static func validName(_ name: String) -> Bool {
         name.utf8.first.map({ (97...122).contains($0) || (48...57).contains($0) }) == true && name.utf8.count <= 128 && name.utf8.allSatisfy {
             (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
@@ -41,7 +43,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -62,6 +64,26 @@ public struct BottlePlan: Sendable {
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
         self.links = try Self.publicLinks(ordered)
+        var aliases: [String: String] = [:]
+        for item in ordered {
+            var allowed: Set<String> = [item.identity.name]
+            var pending = item.identity.dependencies.map(\.name)
+            while let name = pending.popLast() {
+                if allowed.insert(name).inserted { pending += values[name]!.identity.dependencies.map(\.name) }
+            }
+            for target in item.manifest.relocations ?? [] {
+                let parts = target.components(separatedBy: "/")
+                guard parts.count >= 6, Array(parts.prefix(4)) == ["", "opt", "bru", "pkg"],
+                      allowed.contains(parts[4]), let owner = values[parts[4]], owner.manifest.generation == parts[5],
+                      parts.count == 6 || owner.manifest.entries.contains(where: { $0.path == parts.dropFirst(6).joined(separator: "/") }) else { throw Self.invalid() }
+                let token = Data(SHA256.hash(data: Data(target.utf8)).prefix(8)).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+                let path = "pkg/." + token
+                let relative = parts.dropFirst(4).joined(separator: "/")
+                guard aliases[path] == nil || aliases[path] == relative else { throw Self.invalid() }
+                aliases[path] = relative
+            }
+        }
+        self.aliases = aliases
     }
     static let maximumPublicPaths = 16_384
     static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
@@ -97,7 +119,7 @@ public struct BottlePlan: Sendable {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
-        let destinations = links.keys.sorted().map { "/opt/bru/" + $0 }
+        let destinations = (Array(links.keys) + Array(aliases.keys)).sorted().map { "/opt/bru/" + $0 }
         // Hash exact prepared manifests as well as identities, state and public links.
         struct Binding: Encodable {
             let upgrading: Bool; let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String

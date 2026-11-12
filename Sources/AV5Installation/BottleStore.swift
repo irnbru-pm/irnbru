@@ -78,7 +78,7 @@ extension InstallationStore {
                 defer { close(fd) }
                 let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard manifest.generation == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe) else {
+                guard manifest.generation == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
                 try verifyPreparedGeneration(fd, data: data, manifest: manifest)
@@ -96,6 +96,11 @@ extension InstallationStore {
                     throw InstallError.message("Installation conflicts with /opt/bru/\(path). Use bru upgrade for installed packages.")
                 }
             }
+            snapshot[path] = existing ?? "absent"
+        }
+        for (path, target) in plan.aliases {
+            let existing = try publicLink(path)
+            guard existing == nil || existing == target else { throw InstallError.message("Immutable relocation alias collision: /opt/bru/\(path)") }
             snapshot[path] = existing ?? "absent"
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
@@ -152,7 +157,7 @@ extension InstallationStore {
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard (plan.upgrading || identity.name != plan.requested), plan.generations.contains(where: { $0.identity.name == identity.name }),
-                  ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe) else { throw BottlePlan.invalid() }
+                  ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", identity.name, manifest.generation, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
             try verifyPreparedGeneration(fd, data: data, manifest: manifest)
@@ -160,6 +165,15 @@ extension InstallationStore {
         }
         let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
+        // Relocation aliases are immutable and retained with their generations, never upgraded in place.
+        for (path, target) in plan.aliases.sorted(by: { $0.key < $1.key }) {
+            let existing = try publicLink(path)
+            guard existing == nil || existing == target else { throw BottlePlan.invalid() }
+            if existing != nil { continue }
+            let parts = path.components(separatedBy: "/")
+            let parent = try treeParent(parts, root: root, create: true, protected: true); defer { close(parent) }
+            guard symlinkat(target, parent, parts.last!) == 0, fsync(parent) == 0 else { throw Self.failure() }
+        }
         let paths = Set(plan.links.keys).union(oldLinks.keys).sorted()
         // Recovery accepts only the approved old target or the exact committed new one.
         for path in paths {

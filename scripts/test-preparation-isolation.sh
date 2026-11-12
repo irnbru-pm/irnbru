@@ -13,5 +13,5 @@ chmod 666 "$stage/sentinel"
 sudo mkdir "$stage/job"
 sudo chown _irnbru_prepare:_irnbru_prepare "$stage/job"
 sudo chmod 700 "$stage/job"
-sudo -u _irnbru_prepare /usr/bin/env -i PATH=/usr/bin:/bin HOME=/var/empty "$stage/probe" "$stage/job" "$stage/sentinel"
+sudo -u _irnbru_prepare /usr/bin/env -i PATH=/usr/bin:/bin HOME=/var/empty "$stage/probe" "$stage/job" "$stage/sentinel" "${@}"
 test "$(cat "$stage/sentinel")" = 'isolation sentinel'

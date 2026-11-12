@@ -26,23 +26,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("PASS: job writes allowed; unrelated reads/writes and arbitrary execution denied.");
     if args.get(3).is_some_and(|value| value == "--ca") {
-        let context = zb_io::installer::post_install::PostInstallContext {
-            prefix: job.into(),
-            cellar: job.into(),
-            name: "ca-certificates".into(),
-            version: String::new(),
-            keg: job.join("ca"),
-            temp: job.into(),
-            cache: job.into(),
-        };
-        let bytes = zb_io::installer::post_install::build_reviewed_ca_bundle(&context)
-            .map_err(|error| error.to_string())?;
-        assert_eq!(
-            bytes,
-            std::fs::read(job.join("ca/runtime/cert.pem"))?,
-            "isolated account produced a different trust snapshot"
-        );
-        println!("PASS: isolated system trust snapshot matches the unprivileged preparation.");
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(bru::preparation::prepare(
+                &["ca-certificates".into()],
+                &job.join("output"),
+            ))?;
+        let manifests: Vec<_> = std::fs::read_dir(job.join("output/pkg/ca-certificates"))?
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        assert_eq!(manifests.len(), 1);
+        let bundle = manifests[0]
+            .with_extension("")
+            .join("etc.example/ca-certificates/cert.pem");
+        assert!(std::fs::read_to_string(bundle)?.contains("BEGIN CERTIFICATE"));
+        println!("PASS: reviewed CA script ran under both sandboxes as the isolated account.");
     }
     Ok(())
 }

@@ -244,7 +244,7 @@ fn replace_prefix_in_place(contents: &mut [u8], old: &[u8], new: &[u8]) -> Vec<R
     while let Some(found) = finder.find(&contents[from..]) {
         let start = from + found;
         let end = start + old.len();
-        let boundary = matches!(contents.get(end), None | Some(0) | Some(b'/') | Some(b':') | Some(b'"'));
+        let boundary = matches!(contents.get(end), None | Some(0..=31) | Some(b'/') | Some(b':') | Some(b'"'));
         if boundary {
             contents[start..start + new.len()].copy_from_slice(new);
             contents[start + new.len()..end].fill(b'/');
@@ -854,6 +854,16 @@ mod tests {
         assert_eq!(metadata.modified().unwrap(), before);
     }
 
+    #[test]
+    fn fixed_length_strings_can_end_at_a_serialization_marker() {
+        let mut bytes = b"/old/path\x01/old/pathname\0".to_vec();
+        let before = bytes.len();
+        let changed = replace_prefix_in_place(&mut bytes, b"/old/path", b"///new/p");
+        assert_eq!(changed.len(), 1);
+        assert_eq!(bytes.len(), before);
+        assert_eq!(bytes[9], 1);
+        assert!(bytes.ends_with(b"/old/pathname\0"));
+    }
     #[test]
     fn replace_prefix_in_place_only_matches_whole_path_components() {
         let mut data =

@@ -2,9 +2,8 @@
 
 IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
-arbitrary post-install scripts, or start services. Declarative file operations
-run inside the unpublished keg; reviewed Node dependency steps have native
-adaptations. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
+unreviewed post-install scripts, or start services. Declarative file operations
+run inside the unpublished keg; reviewed script exemptions run in a nested sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -56,23 +55,19 @@ but need manual configuration or a compatibility fix. Report the formula,
 version, command and error, with credentials removed. Do not make the protected
 keg writable as a workaround.
 
-## Node and npm
+## Hooks and runtime configuration
 
-`bru install node` includes keg-local npm and npx. The reviewed preparation builds
-an immutable CA trust snapshot from system and Mozilla certificates. Node and
-OpenSSL launchers select their generation's bundle and OpenSSL modules through
-`SSL_CERT_FILE` and `OPENSSL_MODULES`, preserving explicit caller overrides.
-This required runtime data stays inside the keg, not in system `/etc`.
+Preparation uses formula JSON through a generic confined file-operation runner.
+Unsupported steps abort before publication. Script execution requires a reviewed
+exact-content and exact-invocation exemption; the CA bundle script is the first.
+It runs in a nested sandbox without network or user-keychain access. Generated
+configuration is supplied under `etc.example`; there are no package-specific TLS
+launchers. Review and install needed live configuration yourself.
 
-Use the public commands in `/opt/bru/bin`; directly invoking `runtime/bin` skips
-that default TLS setup. Existing installations do not change when system trust
-changes; a reviewed package upgrade prepares a new snapshot.
-
-Project-local npm installations are supported. Global npm writes and npm
-self-updates cannot modify the protected prefix. There are no npm execution or
-installation gates in this increment. Native-addon build compatibility remains
-a separate validation target, particularly tools that consume Node's embedded
-build configuration instead of relocated headers/configuration files.
+Relocation pins paths to protected dependency generations. Fixed-size compiled
+paths can use protected, immutable aliases under `pkg/.<token>`. Ambiguous ownership,
+paths that cannot fit, and unsupported runtime layouts fail rather than falling
+back to mutable search paths. These aliases remain with retained generations.
 
 ## When something fails
 
@@ -99,16 +94,13 @@ its memory. See the shared [security model](https://github.com/automic-vault/aut
 
 ## Installation steps and services
 
-Declarative mkdir, touch, copy/move/remove, write and text-replacement steps are
-supported without package-name allowlisting. Existence and platform guards are
-supported. Globs, symlink operands, permission commands, arbitrary execution and
-cross-package/system paths remain unsupported. Supplied configuration stays in
-keg-local example directories.
+Declarative mkdir, touch, copy/move/remove, write, text replacement, and confined
+symlink creation (including source globs) are supported without package-name
+allowlisting. Existence and platform guards are supported. General permission
+changes, arbitrary execution, service management and writes outside the keg are
+not supported. Unknown scripts abort; they are not silently skipped.
 
-`container` carries an explicit manual lifecycle notice: stop any existing
-container services before approving installation or upgrade, then restart them.
-IrnBru does not execute Homebrew's service-shutdown script. No shutdown is needed
-when nothing is running. Kernel installation is separate:
-`container system kernel set --recommended`.
+Container's former manual lifecycle exception has been removed: its shutdown
+script has no execution exemption, so that recipe is currently rejected.
 
-See [ADR 0041](adr/0041-isolated-declarative-installation-steps.md) for the boundary.
+See [ADR 0042](adr/0042-generic-preparation-and-reviewed-script-exemptions.md).

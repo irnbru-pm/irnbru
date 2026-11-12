@@ -26,6 +26,7 @@ public struct PreparedGeneration: Codable, Sendable {
     let format: Int
     let identity: String
     let entries: [Entry]
+    var relocations: [String]? = nil
     var generation: String { TreeManifest.hash(Data(identity.utf8)) }
 
     public static func decode(_ data: Data) throws -> Self {
@@ -34,13 +35,16 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
-              notices.isEmpty || identity.recipe == "full-bottle-v5" else { throw invalid() }
-        if identity.recipe == "full-bottle-v5" {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else { throw invalid() }
+        if identity.recipe == "full-bottle-v6" {
+            guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
+        } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
         } else if identity.recipe == "full-bottle-v4" {
             guard ["node", "openssl@4"].contains(identity.name), identity.preparation_digest == nil else { throw invalid() }
