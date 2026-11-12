@@ -106,8 +106,8 @@ support is enabled yet.
 ## Deferred
 
 Remote Mac/iPhone approvals; general execution-control expansion; npm protections;
-services, casks, source builds and incompatible hooks; package removal and
-generation cleanup. No system `/etc` or `/var` publication is planned.
+services, casks, source builds and incompatible hooks; physical generation
+deletion and cleanup. No system `/etc` or `/var` publication is planned.
 Automatic Homebrew update policy, same-version rebuild discovery, and bulk
 upgrade selection are not implied by manual named-package upgrades.
 
@@ -148,3 +148,16 @@ Follow-up: add a daily runner for packages with script exemptions. Check upstrea
 formula metadata and bottle script contents against the committed review inputs;
 produce a diff/review request on change. Never update exemptions or authorize new
 script contents automatically. The daily runner is planned, not implemented here.
+
+## Next proposed increment: uninstall
+
+Implement reviewed `bru uninstall FORMULA...` / `bru un` following
+[ADR 0043](adr/0043-reviewed-package-uninstall.md). Start with Homebrew bottles,
+then cover gh/AWS through their existing receipt formats. Remove verified public
+links and active inventory entries; retain protected generations and relocation
+aliases. Refuse active dependents outside the requested set. Keep credentials,
+policies and user configuration. This is not disk cleanup or credential revocation.
+
+Deliver the local transactional store first, then signed IPC/Approval and CLI/UI,
+then live removal/reinstall checks. Keep uninstall disabled until those boundaries
+are tested. The ADR is proposed; current runtime behavior remains unchanged.
