@@ -47,5 +47,16 @@ require a new review. Older generations remain readable and retained.
 
 ## Validation
 
-Validation is in progress. No general arbitrary-script executor or automatic
-service management is introduced.
+November 12, 2026: three focused confinement tests, 54 Rust integration-library
+tests and 65 Swift installation tests passed. Tests cover unsupported recipes
+before mutation, outside paths, recursive symlink operands, formula-independent
+file operations, changed lifecycle scripts and notice/approval identity binding.
+The real container 1.7.1_1 bottle prepared and sealed through Swift validation.
+
+Installed container through the real isolated account, signed XPC services and
+user-approved review. The public command reports version 1.7.1 and displays help;
+the generation and executable are not user-writable. Its protected receipt
+contains the reviewed lifecycle notice. No container service was started or
+stopped and no kernel was downloaded. Plugin dispatch requests running system
+services, so full container execution remains untested. No general
+arbitrary-script executor or automatic service management is introduced.
