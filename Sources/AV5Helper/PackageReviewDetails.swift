@@ -1,0 +1,91 @@
+import AppKit
+import AV5Installation
+
+/// Fixed-height, reusable rows keep large installation manifests out of text layout.
+@MainActor final class PackageReviewDetails: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    let table = NSTableView()
+    let tabs: NSSegmentedControl
+    private let sections: [[String]]
+    private var rows: [String] { sections[tabs.selectedSegment] }
+
+    init(review: BottleReview) {
+        let previous = Dictionary(review.previous.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        sections = [
+            review.packages.map { package in
+                "\(package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)"
+            },
+            review.destinations + review.removedDestinations.map { "Remove link: \($0)" },
+            ["Approval: \(review.digest)"] + review.packages.flatMap { package in
+                ["\(package.name) · Bottle SHA-256: \(package.bottleDigest)",
+                 "\(package.name) · Generation: \(package.generation)",
+                 "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
+            }
+        ]
+        tabs = NSSegmentedControl(labels: ["Packages (\(review.packages.count))", "Paths (\(review.destinations.count + review.removedDestinations.count))", "Verification"], trackingMode: .selectOne, target: nil, action: nil)
+        let notices = review.preparationNotices ?? []
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: notices.isEmpty ? 260 : 410))
+        if !notices.isEmpty {
+            let heading = NSTextField(labelWithString: "Installation notes")
+            heading.font = .boldSystemFont(ofSize: 13)
+            heading.frame = NSRect(x: 0, y: 386, width: 600, height: 20)
+            addSubview(heading)
+            let noticeScroll = NSTextView.scrollableTextView()
+            noticeScroll.frame = NSRect(x: 0, y: 274, width: 600, height: 106)
+            let text = noticeScroll.documentView as! NSTextView
+            text.isEditable = false
+            text.font = .systemFont(ofSize: 13)
+            text.textContainerInset = NSSize(width: 8, height: 8)
+            text.string = notices.joined(separator: "\n\n")
+            text.setAccessibilityLabel("Manual installation steps")
+            addSubview(noticeScroll)
+        }
+        tabs.selectedSegment = 0
+        tabs.target = self; tabs.action = #selector(changeSection)
+        tabs.frame = NSRect(x: 0, y: 228, width: 600, height: 28)
+        addSubview(tabs)
+        let column = NSTableColumn(identifier: .init("detail"))
+        column.width = 600
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = 25
+        table.intercellSpacing = NSSize(width: 12, height: 0)
+        table.usesAlternatingRowBackgroundColors = true
+        table.allowsMultipleSelection = true
+        table.dataSource = self; table.delegate = self
+        table.setAccessibilityLabel("Installation packages")
+        let menu = NSMenu()
+        let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
+        copy.target = self
+        table.menu = menu
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 218))
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
+        scroll.documentView = table
+        addSubview(scroll)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let identifier = NSUserInterfaceItemIdentifier("detail")
+        let label = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField ?? NSTextField(labelWithString: "")
+        label.identifier = identifier
+        label.font = tabs.selectedSegment == 0 ? .systemFont(ofSize: 13) : .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.lineBreakMode = .byClipping
+        label.stringValue = rows[row]
+        label.toolTip = rows[row]
+        return label
+    }
+    @objc private func changeSection() {
+        table.deselectAll(nil)
+        table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification"][tabs.selectedSegment])
+        table.tableColumns.first?.width = max(600, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
+        table.reloadData()
+        table.scrollRowToVisible(0)
+    }
+    @objc private func copyRows() {
+        let selection = table.selectedRowIndexes
+        guard !selection.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(selection.map { rows[$0] }.joined(separator: "\n"), forType: .string)
+    }
+}

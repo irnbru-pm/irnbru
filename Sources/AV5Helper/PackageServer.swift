@@ -26,25 +26,16 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let alert = NSAlert()
         let action = review.upgrading ? "Upgrade" : "Install"
         alert.messageText = "\(action) \(review.requested)?"
-        alert.informativeText = "Reviews \(review.packages.count) protected package generations from Homebrew core in /opt/bru. Replaced generations are retained. This does not grant credential access."
+        alert.icon = NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "Package installation")
+        alert.informativeText = "Homebrew core → /opt/bru\nProtected installation. No credential access is granted. Replaced versions are retained."
         let changedDependencies = review.previous.filter { old in
             old.name != review.requested && review.packages.contains { $0.name == old.name && $0.generation != old.generation }
         }
         if !changedDependencies.isEmpty {
             alert.informativeText += " This also updates \(changedDependencies.count) installed dependencies listed below."
         }
-        if let notices = review.preparationNotices, !notices.isEmpty {
-            alert.informativeText += "\n\n" + notices.joined(separator: "\n\n")
-        }
-        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 260))
-        text.isEditable = false; text.isSelectable = true
-        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        text.string = review.packages.map { package in
-            let old = review.previous.first { $0.name == package.name }
-            return "\(package.name) \(old.map { $0.version + " → " } ?? "")\(package.version)\nPrevious generation: \(old?.generation ?? "not installed")\nBottle SHA-256: \(package.bottleDigest)\nGeneration: \(package.generation)" }.joined(separator: "\n\n") + "\n\nPublic paths:\n" + review.destinations.joined(separator: "\n") + "\n\nRetired public links (payloads retained):\n" + review.removedDestinations.joined(separator: "\n") + "\n\nApproval: \(review.digest)"
-        let scroll = NSScrollView(frame: text.frame); scroll.hasVerticalScroller = true; scroll.documentView = text
-        text.isVerticallyResizable = true; text.textContainer?.widthTracksTextView = true
-        alert.accessoryView = scroll
+        let details = PackageReviewDetails(review: review)
+        alert.accessoryView = details
         alert.addButton(withTitle: "\(action) \(review.requested)")
         alert.addButton(withTitle: "Cancel")
         // A modal run loop cannot rely on the caller's cooperative Task monitor.
