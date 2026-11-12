@@ -6,6 +6,12 @@ use std::{
     path::Path,
 };
 
+static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn active() -> bool {
+    ACTIVE.load(std::sync::atomic::Ordering::Acquire)
+}
+
 pub fn enter(job: &Path) -> std::io::Result<()> {
     let fail = || std::io::Error::other("invalid isolated preparation identity or job");
     let canonical = job.canonicalize()?;
@@ -84,5 +90,6 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
             return Err(std::io::Error::other(message));
         }
     }
+    ACTIVE.store(true, std::sync::atomic::Ordering::Release);
     Ok(())
 }

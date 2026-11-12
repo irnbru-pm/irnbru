@@ -43,7 +43,7 @@ const EXEMPTIONS: &[Exemption] = &[Exemption {
 }];
 
 pub(crate) fn executable_rules() -> String {
-    let mut paths = std::collections::BTreeSet::from(["/usr/bin/sandbox-exec"]);
+    let mut paths = std::collections::BTreeSet::new();
     for exemption in EXEMPTIONS {
         paths.extend(exemption.executables.iter().copied());
     }
@@ -115,9 +115,17 @@ impl Exemption {
         );
         let log_file = tempfile::NamedTempFile::new_in(root)?;
         let mut log = log_file.reopen()?;
-        let mut command = Command::new("/usr/bin/sandbox-exec");
+        // Seatbelt rejects a different second profile; production children inherit
+        // the job sandbox. Standalone development tests still require confinement.
+        let mut command = if crate::preparation_sandbox::active() {
+            Command::new("/bin/bash")
+        } else {
+            let mut command = Command::new("/usr/bin/sandbox-exec");
+            command.args(["-p", &profile, "/bin/bash"]);
+            command
+        };
         command
-            .args(["-p", &profile, "/bin/bash", "--noprofile", "--norc"])
+            .args(["--noprofile", "--norc"])
             .arg(root.join(self.script))
             .args(self.arguments.iter().map(|a| root.join(a)))
             .env_clear()
@@ -193,6 +201,31 @@ mod tests {
             "untouched"
         );
         assert_eq!(fs::read_to_string(root.join("allowed")).unwrap(), "allowed");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        fs::write(
+            root.join("url"),
+            format!(
+                "http://127.0.0.1:{}/\n",
+                listener.local_addr().unwrap().port()
+            ),
+        )
+        .unwrap();
+        let contents = "read url < url\nif /usr/bin/curl --silent --max-time 2 \"$url\"; then exit 1; fi\nexit 0\n";
+        let network = Exemption {
+            package: "fixture",
+            recipe: "[]",
+            script: "script",
+            contents,
+            arguments: &[],
+            executables: &["/bin/bash", "/usr/bin/curl"],
+        };
+        fs::write(root.join("script"), contents).unwrap();
+        network.run(&root).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
     #[test]
     fn exact_bytes_and_invocation_are_required() {

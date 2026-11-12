@@ -35,11 +35,16 @@ The initial exemption is the ca-certificates script whose SHA-256 is
 The complete reviewed source is stored under bru/fixtures/script-exemptions.
 The original script runs instead of the native CA reimplementation. Its macOS
 branch reads system trust and the supplied Mozilla bundle and writes the merged
-bundle beside its destination. It has no user-keychain or network authority.
+bundle beside its destination. It does not access user Keychains or make network requests.
 
 Scripts run as the isolated preparation account, never root or the requesting
-user. A nested deny-default sandbox limits writes to that keg, denies network,
-and permits only reviewed system executables and required system reads/services.
+user. They inherit the existing deny-default preparation sandbox: writes stay within
+that installation job, reads exclude user Keychains, and executable paths are
+allowlisted. This is job-wide confinement, not per-keg isolation. Scripts inherit
+the worker's download network permissions and can affect other staged kegs;
+review must account for that authority. Exact code matching is essential.
+macOS rejects applying a different second Seatbelt profile; we do not grant an
+unsandboxed launch exception to work around it.
 The environment is cleared, PATH fixed, startup-file loading disabled, execution
 bounded, and descendants remain in the installer's worker process group. The
 outer worker sandbox remains in force. No script may publish or approve files.

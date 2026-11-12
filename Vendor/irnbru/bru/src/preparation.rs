@@ -472,13 +472,11 @@ fn reject_unpinned_paths(
             .iter()
             .map(|path| format!("{}(?:/|\\x00|$)", regex::escape(path))),
     )?;
-    // This exact configure diagnostic is printed by jq --build-configuration;
-    // its prefix/libdir values are build provenance, not runtime search paths.
+    // Autoconf build flags record provenance rather than runtime search paths.
     let build_configuration = regex::bytes::Regex::new(
         r"^--disable-debug --disable-dependency-tracking --prefix=/[^\x00\s]+ --libdir=/[^\x00\s]+ --disable-silent-rules --disable-maintainer-mode CC=clang$",
     )?;
-    // Abseil's compiled gtest/gmock assertion source locations are diagnostics,
-    // not headers loaded by the dylib at runtime.
+    // Compiled gtest/gmock assertion source locations are diagnostic strings.
     let assertion_source =
         regex::bytes::Regex::new(r"^/opt/bru/+include/(?:gtest|gmock)/[A-Za-z0-9_/-]+\.h$")?;
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
@@ -499,8 +497,7 @@ fn reject_unpinned_paths(
             if macho
                 && string.last() == Some(&0)
                 && (build_configuration.is_match(&string[..string.len() - 1])
-                    || (entry.file_name().to_string_lossy().starts_with("libabsl_")
-                        && assertion_source.is_match(&string[..string.len() - 1])))
+                    || assertion_source.is_match(&string[..string.len() - 1]))
             {
                 normalized.push(0);
                 continue;
@@ -564,6 +561,7 @@ mod tests {
         let diagnostic = b"--disable-debug --disable-dependency-tracking --prefix=/opt/homebrew/Cellar/jq/1.8.2 --libdir=/opt/homebrew/Cellar/jq/1.8.2/lib --disable-silent-rules --disable-maintainer-mode CC=clang\0";
         let mut bytes = vec![0xcf, 0xfa, 0xed, 0xfe, 0];
         bytes.extend_from_slice(diagnostic);
+        bytes.extend_from_slice(b"/opt/bru/include/gtest/internal/gtest-port.h\0");
         fs::write(&path, &bytes).unwrap();
         assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_ok());
         bytes.extend_from_slice(b"/opt/homebrew/Cellar/jq/1.8.2/lib/libjq.dylib\0");

@@ -3,7 +3,7 @@
 IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
 unreviewed post-install scripts, or start services. Declarative file operations
-run inside the unpublished keg; reviewed script exemptions run in a nested sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
+run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -60,7 +60,7 @@ keg writable as a workaround.
 Preparation uses formula JSON through a generic confined file-operation runner.
 Unsupported steps abort before publication. Script execution requires a reviewed
 exact-content and exact-invocation exemption; the CA bundle script is the first.
-It runs in a nested sandbox without network or user-keychain access. Generated
+It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
 configuration is supplied under `etc.example`; there are no package-specific TLS
 launchers. Review and install needed live configuration yourself.
 

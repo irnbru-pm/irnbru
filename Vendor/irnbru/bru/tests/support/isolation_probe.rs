@@ -24,6 +24,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_err(),
         "sandbox allowed arbitrary execution"
     );
+    let child = std::process::Command::new("/bin/bash")
+        .args(["--noprofile", "--norc", "-c",
+            "if printf bad > \"$1\"; then exit 1; fi; if /usr/bin/true; then exit 1; fi; printf child > \"$2\""])
+        .arg("probe").arg(sentinel).arg(job.join("child-allowed"))
+        .current_dir(job)
+        .status()?;
+    assert!(
+        child.success(),
+        "script child escaped or lost its job confinement"
+    );
     println!("PASS: job writes allowed; unrelated reads/writes and arbitrary execution denied.");
     if args.get(3).is_some_and(|value| value == "--ca") {
         tokio::runtime::Builder::new_current_thread()
@@ -43,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_extension("")
             .join("etc.example/ca-certificates/cert.pem");
         assert!(std::fs::read_to_string(bundle)?.contains("BEGIN CERTIFICATE"));
-        println!("PASS: reviewed CA script ran under both sandboxes as the isolated account.");
+        println!("PASS: reviewed CA script ran under the job sandbox as the isolated account.");
     }
     Ok(())
 }

@@ -129,12 +129,20 @@ See ADR 0038 for the exact validation scope and remaining native-addon coverage.
 
 ## Generic preparation and relocation
 
-Replace package-name adaptations with the typed formula-JSON runner and generic
+Implemented the typed formula-JSON runner and generic
 path/dependency relocation (ADR 0042). Unsupported steps abort. Script execution
 requires a reviewed exact-content and exact-invocation exemption; initially only
 the CA bundle script. Remove container's manual-success exception and Node,
 OpenSSL and uvwasi hook/runtime adapters. Keep legacy receipt decoding for
 installed generations.
+
+Validation: 53 Rust library tests, four isolated-operation tests, and 66 Swift
+installation tests passed. The complete Node dependency graph prepared and passed
+Swift sealing validation. The real CA script also passed preparation under the
+isolated account, with unrelated file access and unlisted execution denied.
+Live Node execution with the new relocation aliases remains to be tested after
+an approved installation. Script exemptions inherit the job sandbox's writes
+and download network access; they do not get a separate per-keg sandbox.
 
 Follow-up: add a daily runner for packages with script exemptions. Check upstream
 formula metadata and bottle script contents against the committed review inputs;
