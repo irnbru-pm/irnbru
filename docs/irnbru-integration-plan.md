@@ -159,6 +159,6 @@ aliases. Refuse active dependents outside the requested set. Keep credentials,
 policies and user configuration. This is not disk cleanup or credential revocation.
 
 The transactional store, signed IPC/Approval, CLI and Packages toolbar are wired.
-70 Swift installation tests and 53 Rust library tests pass. Live signed CLI/UI
+71 Swift installation tests and 53 Rust library tests pass. Live signed CLI/UI
 validation remains separate from temporary-store verification. Uninstall performs
 no service teardown or lifecycle scripts; the review states that limitation.

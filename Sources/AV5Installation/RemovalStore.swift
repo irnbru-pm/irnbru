@@ -72,7 +72,7 @@ extension InstallationStore {
             receiptBytes += data.count
             guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard identity.name == name, manifest.generation == parts[3], identity.recipe != "full-bottle-v1" else { throw BottlePlan.invalid() }
+            guard identity.name == name, manifest.generation == parts[3] else { throw BottlePlan.invalid() }
             if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
                 throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
             }

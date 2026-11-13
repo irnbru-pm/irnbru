@@ -598,3 +598,23 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(try store.removalPlan(["example", "consumer"]).items.isEmpty)
     }
 }
+
+@Test func uninstallAcceptsVerifiedLegacyReceiptsWithoutBlockingAbsentRequests() throws {
+    try fixture { root, store, source, original in
+        var object = try JSONSerialization.jsonObject(with: original.generations[0].data) as! [String: Any]
+        object["identity"] = (object["identity"] as! String).replacingOccurrences(of: "full-bottle-v2", with: "full-bottle-v1")
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(original.generations[0].manifest.generation)"), manifest: data)
+        let links = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
+        for (path, target) in links {
+            let url = root.appendingPathComponent("store/" + path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: target)
+        }
+        #expect(try store.removalPlan(["absent"]).items.isEmpty)
+        _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
+        #expect(try store.removalPlan(["example"]).items.isEmpty)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(manifest.generation)/bin/example")) == Data("hello".utf8))
+    }
+}

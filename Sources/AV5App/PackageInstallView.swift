@@ -18,7 +18,7 @@ import AV5Installation
         installer.target = self; installer.action = #selector(configureInstaller)
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         let coverage = NSTextField(wrappingLabelWithString: package == .jq ? "Protected installation from Homebrew core. No execution or credential gate for jq." : "Protected installation from the Automic Vault Isotope. Credential permissions are configured below.")
-        let note = NSTextField(wrappingLabelWithString: "Command: \(package.command)\n" + (package == .jq ? "Updates, removal, and cleanup are disabled for this first integration." : "Updates retain old generations. Removal and cleanup remain disabled."))
+        let note = NSTextField(wrappingLabelWithString: "Command: \(package.command)\n" + "Updates retain old generations. Uninstall from Packages removes public links and retains protected files.")
         note.textColor = .secondaryLabelColor
         status.stringValue = "Checking \(package.name) installation…"
         install.title = "Install \(package.name)…"

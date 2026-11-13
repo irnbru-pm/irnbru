@@ -87,7 +87,7 @@ Actual disk reclamation needs a separate design for safe generation deletion.
 
 ## Validation
 
-70 Swift installation tests pass, including Homebrew uninstall/reinstall,
+71 Swift installation tests pass, including Homebrew uninstall/reinstall,
 connection cancellation, running-tool deferral, changed links, dependency batch
 checks, recovery after each unlink, foreign-link refusal, retained relocation
 aliases, and gh/AWS uninstall/reinstall. The AWS test uses the signed installed
@@ -95,3 +95,7 @@ launcher and a small verified vendor fixture. 53 Rust library tests pass, includ
 existing `un` alias parsing. Existing one-use job/digest/connection approval tests
 apply to removal through the same approval primitive. No persistent History is
 introduced; the protected journal records only an unfinished committed mutation.
+
+Legacy v1 bottle receipts are supported for link removal through the same receipt
+and complete payload verification. Their upgrade restrictions remain unchanged.
+A regression test covers legacy removal and unrelated absent-package requests.

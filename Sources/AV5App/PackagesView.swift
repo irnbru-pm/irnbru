@@ -78,7 +78,7 @@ import AV5Installation
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Select a Homebrew package and choose Upgrade, or use bru upgrade <name>. Every upgrade requires review. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
+        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Select a Homebrew package and choose Upgrade, or use bru upgrade <name>. Uninstall removes public links and retains protected files. Changes require review. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
         note.textColor = .secondaryLabelColor
         for item in [installer, status, scroll, note] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
