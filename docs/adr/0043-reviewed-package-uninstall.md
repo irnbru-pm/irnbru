@@ -99,3 +99,15 @@ introduced; the protected journal records only an unfinished committed mutation.
 Legacy v1 bottle receipts are supported for link removal through the same receipt
 and complete payload verification. Their upgrade restrictions remain unchanged.
 A regression test covers legacy removal and unrelated absent-package requests.
+
+Signed live validation (November 13): installed the app and protected CLI,
+re-enabled the installer, verified the Packages Uninstall toolbar action, absent
+package exit zero, and refusal to remove oniguruma while jq depends on it. The
+user approved the jq review during the intended cancellation check; uninstall
+completed and its payload remained. The old v1 oniguruma receipt then blocked
+normal reinstall under the existing migration rule. An explicitly authenticated
+operator repair verified jq's retained receipt, file hashes and expected dependency
+link, restored only its public links, and confirmed jq 1.8.2 execution and inventory.
+Live cancellation was not verified; cancellation and recovery remain covered by
+temporary-store tests. Legacy v1 dependency migration is still required for normal
+install/upgrade transitions; accepting those transitions is not part of uninstall.

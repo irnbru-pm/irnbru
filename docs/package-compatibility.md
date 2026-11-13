@@ -116,3 +116,7 @@ must be included explicitly in the same batch; bru itself cannot be removed here
 
 Observed running tools defer removal. Uninstall does not stop services or run
 lifecycle scripts. Reinstall uses the ordinary reviewed installation path.
+
+Legacy v1 dependency installations may require explicit migration before a normal
+reinstall can proceed. Uninstall supports their verified link removal, but does
+not relax the separate install/upgrade migration checks.
