@@ -199,7 +199,7 @@ public final class InstallationStore {
     }
 
     public func remove(digest: String) throws -> String {
-        throw InstallError.message("Removal and generation cleanup are disabled; retained generations may still be running.")
+        throw InstallError.message("This legacy removal operation is disabled; use reviewed link removal. Published generations are never deleted.")
     }
 
     private func validateGeneration(_ fd: Int32, catalog: Catalog) throws {

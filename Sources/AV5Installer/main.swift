@@ -117,7 +117,7 @@ actor Installer {
     }
     func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "") throws -> String {
         guard operation != "remove" else {
-            throw InstallError.message("Removal and generation cleanup remain disabled.")
+            throw InstallError.message("This legacy removal endpoint is disabled. Use the reviewed uninstall flow; generation cleanup remains disabled.")
         }
         if operation == "install" || operation == "update" {
             guard let data else { throw InstallError.message("Missing artifact.") }
