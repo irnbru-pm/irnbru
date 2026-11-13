@@ -33,3 +33,14 @@ generations remain. Removal and garbage collection are still disabled.
 Legacy full-bottle-v1 activation is not upgraded implicitly. It requires explicit
 migration. Unsupported hooks, services and runtime-derived path exceptions remain
 outside this increment. No package installation or upgrade grants Secret Use.
+
+## Packages actions (November 13, 2026)
+
+Right-clicking a package targets that row. Its context menu offers Uninstall and,
+only for a known available update, Upgrade. Unknown, failed, current or newer
+Homebrew results do not qualify as outdated. The toolbar Upgrade action processes
+all known available updates independent of selection, including gh/AWS reviewed
+catalog changes. Each operation uses the existing helper path and approval rules;
+UI discovery results grant no new publication authority. Requests run sequentially,
+stop on cancellation/failure, preserve completed upgrades, and refresh discovery
+when finished. This is not an atomic multi-package transaction or automatic updates.

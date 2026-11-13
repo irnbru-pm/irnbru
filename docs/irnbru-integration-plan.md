@@ -46,7 +46,9 @@ Implemented `bru upgrade FORMULA...` and Upgrade on a selected Homebrew package.
 The same isolated preparation and approval path resolves a fresh candidate and
 its dependency closure. Review old/new versions and generations, changed
 public paths, and retired links. All upgrades require explicit review; automatic
-Homebrew updates and an Upgrade All action are separate work.
+Homebrew updates remain separate work. Toolbar Upgrade processes all known
+available updates sequentially, including gh/AWS catalog updates. The context
+menu provides per-package Upgrade only when outdated, and Uninstall.
 
 Only links owned by verified active receipts may be replaced. Recheck the exact
 state before committing, defer observed running tools, durably record the
@@ -108,8 +110,8 @@ support is enabled yet.
 Remote Mac/iPhone approvals; general execution-control expansion; npm protections;
 services, casks, source builds and incompatible hooks; physical generation
 deletion and cleanup. No system `/etc` or `/var` publication is planned.
-Automatic Homebrew update policy, same-version rebuild discovery, and bulk
-upgrade selection are not implied by manual named-package upgrades.
+Automatic Homebrew update policy and same-version rebuild discovery remain
+deferred. Bulk toolbar upgrades keep the existing per-operation review boundaries.
 
 The original first milestone—install jq from Homebrew and gh from its Isotope
 through one protected package manager—is delivered. Expand package compatibility

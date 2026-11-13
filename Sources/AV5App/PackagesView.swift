@@ -2,13 +2,18 @@ import AppKit
 import AV5Core
 import AV5Installation
 
-@MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSStackView()
-    private struct Row {
+    enum Upgrade: Sendable, Equatable {
+        case bottle(String)
+        case tool(String, candidate: String, replacing: String)
+    }
+    struct Row {
         let name: String
         let version: String
         let source: String
         var updates: String
+        var upgrade: Upgrade? = nil
     }
     private struct Inventory: Decodable {
         struct Package: Decodable { let name: String; let version: String }
@@ -30,38 +35,43 @@ import AV5Installation
     private struct Updates: Decodable { let packages: [UpdateResult] }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
-    let uninstallItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUninstall"))
-    private let uninstallButton = NSButton(title: "Uninstall", target: nil, action: nil)
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem, uninstallItem] }
+    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var updateFailure: String?
     private var checking = false
     private var checkRequest = UUID()
-    private let table = NSTableView()
+    let table = PackageTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
     private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
-    private var rows: [Row] = []
+    var rows: [Row] = []
+    private var operationResult: String?
+    private let performUpgrade: (Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
     private var failures: [String] = []
 
-    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void) {
+    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
+        self.performUpgrade = performUpgrade ?? { target, reply in
+            guard let service = peer() else { reply(nil, "Helper disconnected."); return }
+            switch target {
+            case .bottle(let name): service.upgradeBottle(name, reply: reply)
+            case .tool(let name, let candidate, let replacing):
+                service.publishTool(name, candidate: candidate, replacing: replacing, reply: reply)
+            }
+        }
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 14
         refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages and check for updates"
         refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")
         refreshItem.target = self; refreshItem.action = #selector(checkForUpdates); refreshItem.autovalidates = false
-        upgradeButton.target = self; upgradeButton.action = #selector(upgradeSelected)
+        upgradeButton.target = self; upgradeButton.action = #selector(upgradeAll)
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
-        upgradeItem.label = "Upgrade Selected Package"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
-        uninstallButton.target = self; uninstallButton.action = #selector(uninstallSelected)
-        uninstallButton.bezelStyle = .texturedRounded; uninstallButton.isEnabled = false
-        uninstallItem.label = "Uninstall Selected Package"; uninstallItem.view = uninstallButton; uninstallItem.autovalidates = false
+        upgradeItem.label = "Upgrade All Outdated Packages"; upgradeItem.toolTip = "Upgrade all packages with available updates"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
         installer.isHidden = true
         for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
@@ -73,12 +83,13 @@ import AV5Installation
         table.rowSizeStyle = .default; table.rowHeight = 34
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.dataSource = self; table.delegate = self
+        let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false; table.menu = menu
         table.setAccessibilityLabel("Installed packages")
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Select a Homebrew package and choose Upgrade, or use bru upgrade <name>. Uninstall removes public links and retains protected files. Changes require review. GitHub CLI and AWS CLI update checks use this app’s reviewed catalog; manage their updates in the corresponding tool page.")
+        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Upgrade updates all outdated packages. Right-click a package to upgrade it individually or uninstall it. Uninstall removes public links and retains protected files. Changes require review. GitHub CLI and AWS CLI updates use this app’s reviewed catalog.")
         note.textColor = .secondaryLabelColor
         for item in [installer, status, scroll, note] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -101,7 +112,14 @@ import AV5Installation
                 guard let self, self.request == id else { return }
                 if let data, data.count <= 2 * 1024 * 1024,
                    let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
-                    self.rows += inventory.packages.map { Row(name: $0.name, version: $0.version, source: "Homebrew core", updates: self.cachedStatus(name: $0.name, version: $0.version) ?? (self.updateFailure == nil ? "Not checked" : "Check failed — try again")) }
+                    self.rows += inventory.packages.map { package in
+                        let update = self.checked[package.name]
+                        let outdated = update?.installed == package.version && update?.status == "available"
+                        return Row(name: package.name, version: package.version, source: "Homebrew core",
+                            updates: self.cachedStatus(name: package.name, version: package.version)
+                                ?? (self.updateFailure == nil ? "Not checked" : "Check failed — try again"),
+                            upgrade: outdated ? .bottle(package.name) : nil)
+                    }
                 } else { self.failures.append(failure ?? "Package inventory unavailable.") }
                 self.finishReply()
             }
@@ -118,7 +136,7 @@ import AV5Installation
                                 ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
                                 : "Up to date in reviewed catalog"
                             self.rows.append(Row(name: tool == "aws" ? "aws-cli" : "gh", version: installed.version,
-                                                 source: tool == "aws" ? "AWS + IrnBru" : "Automic Vault Isotope", updates: update))
+                                                 source: tool == "aws" ? "AWS + IrnBru" : "Automic Vault Isotope", updates: update, upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil))
                         }
                     } else { self.failures.append(failure ?? "\(tool) update state unavailable.") }
                     self.finishReply()
@@ -131,7 +149,13 @@ import AV5Installation
         return result.text
     }
     @objc private func checkForUpdates() {
-        guard !checking, !upgrading, pending == 0, let peer = peer() else { return }
+        guard canChangePackages else { return }
+        operationResult = nil
+        beginUpdateCheck()
+    }
+    private func beginUpdateCheck() {
+        guard !checking, !upgrading, pending == 0 else { return }
+        guard let peer = peer() else { invalidate(); return }
         checking = true; updateUpgradeButton(); let id = UUID(); checkRequest = id
         refreshItem.isEnabled = false
         status.stringValue = "Checking Homebrew for updates…"
@@ -160,54 +184,76 @@ import AV5Installation
         refreshItem.isEnabled = true
         installer.isHidden = failures.isEmpty
         let messages = failures + [updateFailure].compactMap { $0 }
-        status.stringValue = messages.isEmpty
+        status.stringValue = (operationResult.map { $0 + " " } ?? "") + (messages.isEmpty
             ? (rows.isEmpty ? "No packages installed." : "\(rows.count) installed packages")
-            : "Some package information is unavailable. " + Array(Set(messages)).sorted().joined(separator: " ")
+            : "Some package information is unavailable. " + Array(Set(messages)).sorted().joined(separator: " "))
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
-    private func updateUpgradeButton() {
-        let selected = table.selectedRow
-        uninstallButton.isEnabled = !upgrading && !checking && pending == 0 && rows.indices.contains(selected) && rows[selected].name != "bru"
-        upgradeButton.isEnabled = !upgrading && !checking && pending == 0 && rows.indices.contains(selected) && rows[selected].source == "Homebrew core"
+    private var canChangePackages: Bool { !upgrading && !checking && pending == 0 }
+    func updateUpgradeButton() {
+        upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }
     }
-    @objc private func uninstallSelected() {
-        let selected = table.selectedRow
-        guard !upgrading, !checking, pending == 0, rows.indices.contains(selected), let peer = peer() else { return }
-        let name = rows[selected].name, id = request
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard rows.indices.contains(table.selectedRow) else { return }
+        let row = rows[table.selectedRow]
+        if row.upgrade != nil {
+            let item = menu.addItem(withTitle: "Upgrade", action: #selector(upgradePackage(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
+            menu.addItem(.separator())
+        }
+        if row.name != "bru" {
+            let item = menu.addItem(withTitle: "Uninstall…", action: #selector(uninstallPackage(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
+        }
+    }
+    @objc private func uninstallPackage(_ item: NSMenuItem) {
+        guard canChangePackages, let name = item.representedObject as? String,
+              rows.contains(where: { $0.name == name }), let peer = peer() else { return }
+        let id = request
         upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
         status.stringValue = "Preparing \(name) for uninstall review…"
         peer.uninstallPackages(name) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.upgrading = false
-                if result != nil { self.checked = [:]; self.refresh() }
-                else {
-                    self.status.stringValue = failure ?? "Uninstall failed."
-                    self.refreshItem.isEnabled = true; self.updateUpgradeButton()
-                }
+                self.operationResult = result ?? failure ?? "Uninstall failed."
+                self.refresh()
             }
         }
     }
-    @objc private func upgradeSelected() {
-        let selected = table.selectedRow
-        guard !upgrading, !checking, pending == 0, rows.indices.contains(selected),
-              rows[selected].source == "Homebrew core", let peer = peer() else { return }
-        let name = rows[selected].name, id = request
-        upgrading = true; updateUpgradeButton()
-        refreshItem.isEnabled = false
-        status.stringValue = "Preparing \(name) and its dependencies for upgrade review…"
-        peer.upgradeBottle(name) { [weak self] result, failure in
-            Task { @MainActor in
-                guard let self, self.request == id else { return }
-                self.upgrading = false
-                if result != nil {
-                    self.checked = [:]; self.refresh()
-                } else {
-                    self.status.stringValue = failure ?? "Upgrade failed."
-                    self.refreshItem.isEnabled = true
-                    self.updateUpgradeButton()
+    @objc func upgradeAll() { upgradePackages(rows) }
+    @objc private func upgradePackage(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String, let row = rows.first(where: { $0.name == name }) else { return }
+        upgradePackages([row])
+    }
+    private func upgradePackages(_ selection: [Row]) {
+        let queue = selection.compactMap { row in row.upgrade.map { (row.name, $0) } }
+        guard canChangePackages, !queue.isEmpty else { return }
+        let id = request
+        upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
+        Task { @MainActor in
+            var completed = 0
+            for (name, target) in queue {
+                guard self.request == id else { return }
+                self.status.stringValue = "Upgrading \(name) (\(completed + 1) of \(queue.count))…"
+                do {
+                    let _: String = try await withCheckedThrowingContinuation { continuation in
+                        self.performUpgrade(target) { result, failure in
+                            if let result, failure == nil { continuation.resume(returning: result) }
+                            else { continuation.resume(throwing: InstallError.message(failure ?? "Upgrade failed.")) }
+                        }
+                    }
+                    completed += 1
+                } catch {
+                    guard self.request == id else { return }
+                    self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
+                    break
                 }
             }
+            guard self.request == id else { return }
+            if self.operationResult == nil { self.operationResult = "\(completed) upgrades completed." }
+            self.upgrading = false; self.checked = [:]; self.beginUpdateCheck()
         }
     }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
@@ -225,5 +271,15 @@ import AV5Installation
         cell.lineBreakMode = .byTruncatingTail; cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
         if column.identifier.rawValue == "Package" { cell.font = .systemFont(ofSize: 13, weight: .medium) }
         return cell
+    }
+}
+
+// Context actions target the row under the pointer, not an unrelated selection.
+@MainActor final class PackageTableView: NSTableView {
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return nil }
+        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        return super.menu(for: event)
     }
 }

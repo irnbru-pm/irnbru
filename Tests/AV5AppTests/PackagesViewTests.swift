@@ -1,0 +1,51 @@
+import AppKit
+import Testing
+@testable import AV5App
+
+@MainActor private func row(_ name: String, upgrade: PackagesView.Upgrade? = nil) -> PackagesView.Row {
+    .init(name: name, version: "1", source: "test", updates: "test", upgrade: upgrade)
+}
+
+@Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
+    _ = NSApplication.shared
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    view.rows = [row("current"), row("outdated", upgrade: .bottle("outdated"))]
+    view.table.reloadData()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    let menu = NSMenu()
+    view.menuNeedsUpdate(menu)
+    #expect(menu.items.map(\.title) == ["Uninstall…"])
+    #expect(menu.items[0].representedObject as? String == "current")
+    view.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    view.menuNeedsUpdate(menu)
+    #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
+    #expect(menu.items.first?.representedObject as? String == "outdated")
+    #expect(menu.items.last?.representedObject as? String == "outdated")
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesRefresh", "PackagesUpgrade"])
+    // An unrelated current selection cannot disable the Upgrade All toolbar action.
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    view.updateUpgradeButton()
+    #expect((view.upgradeItem.view as? NSButton)?.isEnabled == true)
+}
+
+@Test(arguments: [false, true]) @MainActor
+func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws {
+    _ = NSApplication.shared
+    var calls: [PackagesView.Upgrade] = []
+    let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
+    let aws = PackagesView.Upgrade.tool("aws", candidate: "new", replacing: "old")
+    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+        calls.append(target)
+        if fail && target == gh { reply(nil, "Canceled") }
+        else { reply("Updated", nil) }
+    })
+    view.rows = [row("current"), row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
+    view.table.reloadData()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    view.upgradeAll()
+    for _ in 0..<100 {
+        if calls.count == (fail ? 2 : 3) { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
+}

@@ -28,6 +28,7 @@ let package = Package(
         .testTarget(name: "AV5InstallationTests", dependencies: ["AV5Installation"]),
         .executableTarget(name: "AV5App", dependencies: ["AV5Core", "AV5Authorization", "AV5UI", "AV5Installation"]),
         .executableTarget(name: "AV5Helper", dependencies: ["AV5Core", "AV5Installation", "AV5Authorization", "CProcessInfo", "AV5UI"]),
+        .testTarget(name: "AV5AppTests", dependencies: ["AV5App"]),
         .testTarget(name: "AV5HelperTests", dependencies: ["AV5Helper"]),
         .testTarget(name: "AV5CoreTests", dependencies: ["AV5Core"]),
     ]
