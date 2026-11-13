@@ -305,7 +305,7 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     }
 }
 
-@Test func retainedExecutableLazyLoadsOldDependencyAfterCommittedUpgrade() throws {
+@Test(arguments: [false, true]) func retainedExecutableLazyLoadsOldDependencyAfterCommittedUpgrade(removing: Bool) throws {
     try fixture { root, store, source, _ in
         func compile(_ code: String, output: URL, library: Bool) throws -> Data {
             let input = output.appendingPathExtension("c")
@@ -364,13 +364,17 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         try process.run()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
         _ = try store.bottleInventory() // Rolls the committed upgrade forward.
+        if removing {
+            // Model a launch racing the last running-tool check; retained files are the safety boundary.
+            _ = try store.uninstall(store.removalPlan(["example", "dependency"]), connected: { true }, isRunning: { _ in false })
+        }
         try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
         try input.fileHandleForWriting.close()
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "1")
         let current = Process(), currentOutput = Pipe()
-        current.executableURL = root.appendingPathComponent("store/bin/example")
+        current.executableURL = root.appendingPathComponent(removing ? "store/pkg/example/\(newer.generations.last!.manifest.generation)/bin/example" : "store/bin/example")
         current.standardInput = FileHandle.nullDevice; current.standardOutput = currentOutput
         try current.run(); current.waitUntilExit()
         #expect(current.terminationStatus == 0)

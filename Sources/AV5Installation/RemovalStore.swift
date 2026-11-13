@@ -60,6 +60,7 @@ extension InstallationStore {
         let opt = try directory("opt", at: root); defer { close(opt) }
         let entries = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path).sorted()
         guard entries.count <= 2048 else { throw BottlePlan.invalid() }
+        let activeSelection = Set(entries).intersection(names)
         var all: [RemovalPlan.Item] = []
         var receiptBytes = 0
         for name in entries {
@@ -72,7 +73,7 @@ extension InstallationStore {
             guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard identity.name == name, manifest.generation == parts[3], identity.recipe != "full-bottle-v1" else { throw BottlePlan.invalid() }
-            if !names.contains(name), identity.dependencies.contains(where: { names.contains($0.name) }) {
+            if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
                 throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
             }
             all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: data))
