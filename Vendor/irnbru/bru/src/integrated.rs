@@ -80,7 +80,6 @@ pub fn run() -> Result<()> {
                 policy::core_name(name)?;
             }
             for name in names {
-                println!("Review {name} installation in IrnBru…");
                 let reply = request(if name == "gh" { "install" } else { "bottle-install" }, name)?;
                 println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
             }
@@ -89,7 +88,6 @@ pub fn run() -> Result<()> {
             if names.len() > 32 { return Err("select at most 32 packages".into()); }
             for name in names { policy::core_name(name)?; }
             if names.iter().any(|n| n == "bru") { return Err("removing bru itself is not supported".into()); }
-            println!("Review package removal in IrnBru…");
             let reply = request("uninstall", &names.join("\n"))?;
             println!("{}", reply["result"].as_str().ok_or("invalid uninstall response")?);
         }
@@ -101,7 +99,6 @@ pub fn run() -> Result<()> {
                 }
             }
             for name in names {
-                println!("Review {name} upgrade in IrnBru…");
                 let reply = request("bottle-upgrade", name)?;
                 println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
             }

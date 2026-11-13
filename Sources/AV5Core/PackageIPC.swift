@@ -15,3 +15,8 @@ public enum PackageIdentity {
     func packageInstallationState(_ package: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func installPackage(_ package: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
 }
+
+// Informational only: the CLI cannot turn progress into approval authority.
+@objc public protocol PackageProgress {
+    func humanApprovalRequired()
+}

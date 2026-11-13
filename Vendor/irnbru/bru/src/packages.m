@@ -1,6 +1,20 @@
 #import <Foundation/Foundation.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+
+@protocol PackageProgress
+- (void)humanApprovalRequired;
+@end
+
+@interface ApprovalProgress : NSObject <PackageProgress>
+@end
+@implementation ApprovalProgress
+- (void)humanApprovalRequired {
+    fputs("irnbru: human approval required\n", stderr);
+    fflush(stderr);
+}
+@end
 
 @protocol PackageService
 - (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
@@ -17,6 +31,8 @@ char *bru_package_request(const char *operation, const char *name) {
         NSXPCConnection *connection = [[NSXPCConnection alloc] initWithMachServiceName:@"dev.mxcl.irnbru.packages" options:0];
         [connection setCodeSigningRequirement:@"anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"];
         connection.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:@protocol(PackageService)];
+        connection.exportedInterface = [NSXPCInterface interfaceWithProtocol:@protocol(PackageProgress)];
+        connection.exportedObject = [ApprovalProgress new];
         [connection resume];
         __block NSString *failure;
         __block NSDictionary *state;

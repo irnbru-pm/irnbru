@@ -10,7 +10,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(PackageIdentity.requirement)
         connection.exportedInterface = NSXPCInterface(with: PackageService.self)
-        let session = Session(engine: server.engine, installation: server.installation, approvals: server.approvals, awsApprovals: server.awsApprovals, updates: server.updates, ssh: server.ssh, gpg: server.gpg, reviewPackageInstall: true)
+        connection.remoteObjectInterface = NSXPCInterface(with: PackageProgress.self)
+        let peer = Peer(connection: connection)
+        let session = Session(engine: server.engine, installation: server.installation, approvals: server.approvals, awsApprovals: server.awsApprovals, updates: server.updates, ssh: server.ssh, gpg: server.gpg, reviewPackageInstall: true, packageApprovalNotice: {
+            (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.humanApprovalRequired()
+        })
         connection.exportedObject = session
         connection.invalidationHandler = { session.connected.withLock { $0 = false } }
         connection.activate()
@@ -20,7 +24,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 
 @MainActor enum PackageReview {
     private static var reviewing = false
-    static func confirmBottle(_ review: BottleReview, isCurrent: @escaping @MainActor () -> Bool) throws {
+    static func confirmBottle(_ review: BottleReview, willPresent: () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let alert = NSAlert()
@@ -50,11 +54,13 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); alert.window.orderOut(nil) }
         NSApp.activate()
-        guard isCurrent(), alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
+        guard isCurrent() else { throw InstallError.message("Installation requester disconnected.") }
+        willPresent()
+        guard alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
             throw InstallError.message("Installation canceled or requester disconnected.")
         }
     }
-    static func confirm(_ package: ManagedPackage) throws {
+    static func confirm(_ package: ManagedPackage, willPresent: () -> Void = {}) throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
@@ -65,6 +71,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.addButton(withTitle: "Install \(package.name)")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()
+        willPresent()
         guard alert.runModal() == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
     }
 }

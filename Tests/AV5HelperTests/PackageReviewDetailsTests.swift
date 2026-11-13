@@ -54,3 +54,16 @@ import Testing
     }
     window.orderOut(nil)
 }
+
+@Test @MainActor func disconnectedPackageReviewDoesNotAnnounceApproval() throws {
+    let review = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
+        "current": false, "upgrading": false, "previous": [], "job": UUID().uuidString,
+        "requested": "example", "packages": [], "removedDestinations": [],
+        "destinations": [], "state": "state", "digest": "digest"
+    ]))
+    var notices = 0
+    #expect(throws: (any Error).self) {
+        try PackageReview.confirmBottle(review, willPresent: { notices += 1 }, isCurrent: { false })
+    }
+    #expect(notices == 0)
+}

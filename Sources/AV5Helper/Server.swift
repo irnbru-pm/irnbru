@@ -5,6 +5,7 @@ import Synchronization
 
 final class Session: NSObject, EngineService, PackageService, Sendable {
     let connected = Mutex(true)
+    private let packageApprovalNotice: @Sendable () -> Void
     private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
     private let checkingBottleUpdates = Mutex(false)
@@ -15,8 +16,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}) { self.gpg = gpg;
         self.reviewPackageInstall = reviewPackageInstall
+        self.packageApprovalNotice = packageApprovalNotice
         self.ssh = ssh
         self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
@@ -192,7 +194,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if review.current {
                     reply(removing ? "Already uninstalled." : "\(name) and its dependencies are already current.", nil); return
                 }
-                try PackageReview.confirmBottle(review) {
+                try PackageReview.confirmBottle(review, willPresent: packageApprovalNotice) {
                     let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     if !current { client.close() }
                     return current
@@ -222,7 +224,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
                 guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
-                if reviewPackageInstall { try PackageReview.confirm(package) }
+                if reviewPackageInstall { try PackageReview.confirm(package, willPresent: packageApprovalNotice) }
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
@@ -265,7 +267,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
 
 // NSXPCConnection supports concurrent sends and invalidation. The registry itself
 // is locked; this wrapper carries only that Foundation thread-safe reference.
-private struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
+struct Peer: @unchecked Sendable { let connection: NSXPCConnection }
 
 final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
