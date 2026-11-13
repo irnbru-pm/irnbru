@@ -8,6 +8,7 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public var removing: Bool? = nil
     public let current: Bool
     public let upgrading: Bool
     public let previous: [Package]

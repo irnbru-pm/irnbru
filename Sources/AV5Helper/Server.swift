@@ -160,8 +160,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard (upgrading || reviewPackageInstall || name == "jq"), BottlePlan.validName(name), name != "gh",
+    func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(names, upgrading: false, removing: true, reply: reply)
+    }
+    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
+        let names = name.components(separatedBy: "\n")
+        guard name.utf8.count <= 8192, names.count <= 32,
+              (removing || upgrading || reviewPackageInstall || name == "jq"),
+              names.allSatisfy(BottlePlan.validName), (removing || name != "gh"),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Invalid bottle request or installation already in progress."); return
         }
@@ -179,12 +185,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             defer { monitor.cancel(); client.close() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
-                let review = try await client.prepare(name, upgrading: upgrading)
+                let review = try await client.prepare(name, upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 if review.current {
-                    reply("\(name) and its dependencies are already current.", nil); return
+                    reply(removing ? "Already uninstalled." : "\(name) and its dependencies are already current.", nil); return
                 }
                 try PackageReview.confirmBottle(review) {
                     let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision

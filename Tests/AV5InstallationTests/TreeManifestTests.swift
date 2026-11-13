@@ -69,6 +69,13 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(try store.awsState().installed?.digest == generation)
     #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/bin/aws")) == launcher)
     let installed = base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/vendor/data/model.json")
+    let removal = try store.removalPlan(["aws", "aws-cli"])
+    #expect(removal.items.count == 1)
+    _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+    #expect(try store.awsState().installed == nil)
+    #expect(try Data(contentsOf: installed) == resource)
+    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
+    #expect(try store.awsState().installed?.digest == generation)
     let mode = try FileManager.default.attributesOfItem(atPath: installed.path)[.posixPermissions] as? NSNumber
     #expect(mode?.intValue == 0o444)
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installed.path)

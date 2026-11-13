@@ -520,8 +520,77 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         _ = try store.publishBottle(second, source: source, expectedState: store.bottleState(for: second)) { true }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
         #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
         try FileManager.default.removeItem(at: aliasURL)
         try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
         #expect(throws: (any Error).self) { try store.bottleState(for: first) }
+    }
+}
+
+@Test func uninstallRetainsPayloadAndCanReinstall() throws {
+    try fixture { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let removal = try store.removalPlan(["example", "example", "absent"])
+        let review = try removal.review(job: UUID())
+        #expect(review.removing == true && review.packages.count == 1)
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { false }, isRunning: { _ in false }) }
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in true }) }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(plan.generations[0].manifest.generation)/bin/example")) == Data("hello".utf8))
+        #expect(try store.removalPlan(["example"]).review(job: UUID()).current)
+        #expect(throws: (any Error).self) { try store.removalPlan(["bru"]) }
+        #expect(throws: (any Error).self) { try store.removalPlan(["../example"]) }
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+    }
+}
+
+@Test func uninstallRecoversAfterEveryUnlinkAndRejectsReplacement() throws {
+    for interrupt in 1...2 {
+        try fixture { root, store, source, plan in
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            let removal = try store.removalPlan(["example"])
+            var count = 0
+            #expect(throws: (any Error).self) {
+                try store.uninstall(removal, connected: { true }, isRunning: { _ in false }, afterUnlink: {
+                    count += 1
+                    if count == interrupt { throw InstallError.message("simulated crash") }
+                })
+            }
+            let link = root.appendingPathComponent("store/bin/example")
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "../unrelated")
+            #expect(throws: (any Error).self) { try store.bottleInventory() }
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "../unrelated")
+            try FileManager.default.removeItem(at: link)
+            let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: [[String: String]]]
+            #expect(inventory["packages"]!.isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall.json").path))
+        }
+    }
+}
+
+@Test func uninstallRejectsChangedLinksAndActiveDependents() throws {
+    try fixture { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let removal = try store.removalPlan(["example"])
+        let link = root.appendingPathComponent("store/bin/example")
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "../unrelated")
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in false }) }
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: removal.links["bin/example"]!)
+        let dep = try bottle("consumer", dependency: ("example", plan.generations[0].manifest.generation))
+        let consumer = try BottlePlan(requested: "consumer", manifests: [dep, plan.generations[0].data])
+        let bin = source.appendingPathComponent("pkg/consumer/\(consumer.generations.last!.manifest.generation)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("consumer"))
+        _ = try store.publishBottle(consumer, source: source, expectedState: store.bottleState(for: consumer)) { true }
+        #expect(throws: (any Error).self) { try store.removalPlan(["example"]) }
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in false }) }
+        _ = try store.uninstall(store.removalPlan(["example", "consumer"]), connected: { true }, isRunning: { _ in false })
+        #expect(try store.removalPlan(["example", "consumer"]).items.isEmpty)
     }
 }

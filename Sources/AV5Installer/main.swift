@@ -18,10 +18,15 @@ actor Installer {
         var approval: BottleApproval
     }
     private var pending: [UUID: Pending] = [:]
+    private struct PendingRemoval {
+        let plan: RemovalPlan
+        var approval: BottleApproval
+    }
+    private var removals: [UUID: PendingRemoval] = [:]
     private var preparing = false
-    func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id) }
+    func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id) }
     func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
-        guard BottlePlan.validName(name), !preparing, pending.isEmpty, connection.connected else {
+        guard BottlePlan.validName(name), !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         preparing = true; defer { preparing = false }
@@ -42,7 +47,24 @@ actor Installer {
             approval: BottleApproval(review: review, connection: connection.id))
         return try JSONEncoder().encode(review)
     }
+    func prepareUninstall(_ names: String, connection: InstallerConnection) throws -> Data {
+        guard names.utf8.count <= 8192, !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
+            throw InstallError.message("Installer is busy or uninstall request is invalid.")
+        }
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        let plan = try store!.removalPlan(names.components(separatedBy: "\n"))
+        let review = try plan.review(job: UUID())
+        if !review.current {
+            removals[connection.id] = PendingRemoval(plan: plan, approval: BottleApproval(review: review, connection: connection.id))
+        }
+        return try JSONEncoder().encode(review)
+    }
     func approveBottle(_ job: String, digest: String, connection: InstallerConnection) throws -> String {
+        if var removal = removals.removeValue(forKey: connection.id) {
+            try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
+            guard let store else { throw InstallError.message("Installer unavailable.") }
+            return try store.uninstall(removal.plan) { connection.connected }
+        }
         guard var value = pending.removeValue(forKey: connection.id) else {
             throw InstallError.message("No prepared installation belongs to this connection.")
         }
@@ -125,6 +147,10 @@ final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
     let connection = InstallerConnection()
     init(_ installer: Installer) { self.installer = installer }
+    func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareUninstall(names, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }

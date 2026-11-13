@@ -3,6 +3,7 @@
 #include <string.h>
 
 @protocol PackageService
+- (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)upgradeBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
@@ -30,6 +31,11 @@ char *bru_package_request(const char *operation, const char *name) {
                 id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
                 if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid inventory."; return; }
                 state = decoded;
+            }];
+        } else if (strcmp(operation, "uninstall") == 0) {
+            [peer uninstallPackages:package reply:^(NSString *message, NSString *error) {
+                if (error || !message) { failure = error ?: @"Uninstall failed."; return; }
+                state = @{@"result": message};
             }];
         } else if (strcmp(operation, "bottle-upgrade") == 0) {
             [peer upgradeBottle:package reply:^(NSString *message, NSString *error) {

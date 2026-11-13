@@ -1,0 +1,169 @@
+import Foundation
+import Darwin
+import CProcessInfo
+
+// Derived from protected receipts by the publisher, never accepted from the CLI.
+public struct RemovalPlan: Codable, Sendable {
+    struct Item: Codable, Sendable {
+        let name: String
+        let generation: String
+        let version: String
+        let receipt: Data?
+    }
+    let format: Int
+    let names: [String]
+    let items: [Item]
+    let state: String
+    var links: [String: String] {
+        get throws {
+            var links: [String: String] = [:]
+            for item in items {
+                let next: [String: String]
+                if let data = item.receipt {
+                    let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+                    guard identity.name == item.name, manifest.generation == item.generation, identity.version == item.version else { throw BottlePlan.invalid() }
+                    next = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
+                } else if item.name == "gh" {
+                    next = ["bin/gh": "../pkg/gh/\(item.generation)/gh"]
+                } else if item.name == "aws-cli" {
+                    next = ["bin/aws": "../pkg/aws-cli/\(item.generation)/bin/aws"]
+                } else { throw BottlePlan.invalid() }
+                for (path, target) in next {
+                    guard links.updateValue(target, forKey: path) == nil else { throw BottlePlan.invalid() }
+                }
+            }
+            guard links.count <= BottlePlan.maximumPublicPaths else { throw BottlePlan.invalid() }
+            return links
+        }
+    }
+    public func review(job: UUID) throws -> BottleReview {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        struct Binding: Encodable { let operation = "uninstall"; let job: UUID; let plan: RemovalPlan }
+        return BottleReview(removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
+            requested: names.joined(separator: ", "), packages: items.map {
+                .init(name: $0.name, version: $0.version, generation: $0.generation, bottleDigest: $0.generation)
+            }, preparationNotices: ["Only public links are removed. Protected files and dependency generations remain on disk and can still run by absolute path. Credentials, policies and configuration are unchanged. Services are not stopped and lifecycle scripts are not run."],
+            removedDestinations: try links.keys.sorted().map { "/opt/bru/" + $0 }, destinations: [], state: state,
+            digest: TreeManifest.hash(try encoder.encode(Binding(job: job, plan: self))))
+    }
+}
+
+extension InstallationStore {
+    public func removalPlan(_ requested: [String]) throws -> RemovalPlan {
+        try locked { try removalSnapshot(requested) }
+    }
+    private func removalSnapshot(_ requested: [String]) throws -> RemovalPlan {
+        guard !requested.isEmpty, requested.count <= 32, requested.allSatisfy(BottlePlan.validName), !requested.contains("bru") else {
+            throw InstallError.message("Select up to 32 packages. Removing bru itself is not supported.")
+        }
+        let names = Array(Set(requested.map { ["aws", "awscli"].contains($0) ? "aws-cli" : $0 })).sorted()
+        let opt = try directory("opt", at: root); defer { close(opt) }
+        let entries = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path).sorted()
+        guard entries.count <= 2048 else { throw BottlePlan.invalid() }
+        var all: [RemovalPlan.Item] = []
+        var receiptBytes = 0
+        for name in entries {
+            guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
+            let parts = link.components(separatedBy: "/")
+            guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+            let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(fd) }
+            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+            receiptBytes += data.count
+            guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
+            let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+            guard identity.name == name, manifest.generation == parts[3], identity.recipe != "full-bottle-v1" else { throw BottlePlan.invalid() }
+            if !names.contains(name), identity.dependencies.contains(where: { names.contains($0.name) }) {
+                throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
+            }
+            all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: data))
+        }
+        let bin = try directory("bin", at: root); defer { close(bin) }
+        if names.contains("gh"), let digest = try activeDigest(bin) {
+            let fd = try packageDirectory("gh", create: false); defer { close(fd) }
+            let value = try installedCatalog(digest, at: fd)
+            all.append(.init(name: "gh", generation: digest, version: value.version, receipt: nil))
+        }
+        if names.contains("aws-cli"), let digest = try awsActive(bin) {
+            let fd = try packageDirectory("aws-cli", create: false); defer { close(fd) }
+            let value = try awsManifest(digest, tree: fd)
+            all.append(.init(name: "aws-cli", generation: digest, version: value.version, receipt: nil))
+        }
+        let selected = all.filter { names.contains($0.name) }
+        let provisional = RemovalPlan(format: 1, names: names, items: selected, state: "")
+        for (path, target) in try provisional.links {
+            guard try publicLink(path) == target else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
+        }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        return RemovalPlan(format: 1, names: names, items: selected, state: TreeManifest.hash(try encoder.encode(all)))
+    }
+    public func uninstall(_ plan: RemovalPlan, connected: () -> Bool) throws -> String {
+        try uninstall(plan, connected: connected, isRunning: { name in
+            av_process_running_under(self.base.appendingPathComponent("pkg/" + name).path) != 0
+        })
+    }
+    func uninstall(_ plan: RemovalPlan, connected: () -> Bool, isRunning: (String) throws -> Bool,
+                   afterUnlink: () throws -> Void = {}) throws -> String {
+        try locked {
+            let fresh = try removalSnapshot(plan.names)
+            guard connected(), fresh.state == plan.state, try fresh.links == plan.links else {
+                throw InstallError.message("Uninstall state changed or requester disconnected; review again.")
+            }
+            if fresh.items.isEmpty { return "Already uninstalled." }
+            try verifyRemoval(fresh)
+            for item in fresh.items {
+                guard try !isRunning(item.name) else { throw InstallError.message("\(item.name) is running or cannot be inspected; uninstall deferred.") }
+            }
+            let data = try JSONEncoder().encode(fresh)
+            guard data.count <= 64 * 1024 * 1024, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
+            let temporary = ".uninstall-" + UUID().uuidString
+            try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
+            guard renameat(root, temporary, root, ".uninstall.json") == 0, fsync(root) == 0 else { throw Self.failure() }
+            try recoverRemoval(afterUnlink: afterUnlink)
+            return "Uninstalled \(fresh.items.map(\.name).joined(separator: ", ")). Protected files retained; credentials and policies unchanged."
+        }
+    }
+    private func verifyRemoval(_ plan: RemovalPlan) throws {
+        guard plan.format == 1, !plan.items.isEmpty, plan.items.count <= 32, plan.names.count <= 32,
+              Set(plan.items.map(\.name)).count == plan.items.count,
+              plan.names.allSatisfy(BottlePlan.validName), !plan.names.contains("bru") else { throw BottlePlan.invalid() }
+        for item in plan.items {
+            guard plan.names.contains(item.name), Catalog.validDigest(item.generation) else { throw BottlePlan.invalid() }
+            let fd = try packageDirectory(item.name, create: false); defer { close(fd) }
+            if let data = item.receipt {
+                guard !["bru", "gh", "aws-cli"].contains(item.name) else { throw BottlePlan.invalid() }
+                let manifest = try PreparedGeneration.decode(data)
+                let generation = try treeParent([item.generation, "unused"], root: fd, create: false, protected: true); defer { close(generation) }
+                try verifyPreparedGeneration(generation, data: data, manifest: manifest)
+            } else if item.name == "gh" {
+                guard try installedCatalog(item.generation, at: fd).version == item.version else { throw BottlePlan.invalid() }
+            } else if item.name == "aws-cli" {
+                guard try awsManifest(item.generation, tree: fd).version == item.version else { throw BottlePlan.invalid() }
+            } else { throw BottlePlan.invalid() }
+        }
+        _ = try plan.links
+    }
+    func recoverRemoval(afterUnlink: () throws -> Void = {}) throws {
+        var info = stat()
+        if fstatat(root, ".uninstall.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            guard errno == ENOENT else { throw Self.failure() }; return
+        }
+        let data = try treeRead(".uninstall.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
+        let plan = try JSONDecoder().decode(RemovalPlan.self, from: data)
+        try verifyRemoval(plan)
+        let links = try plan.links
+        for (path, target) in links {
+            let existing = try publicLink(path)
+            guard existing == nil || existing == target else { throw InstallError.message("Uninstall recovery found a replaced link: \(path)") }
+        }
+        // opt entries disappear last; the journal repairs partial removals before inventory reads.
+        let ordered = links.keys.sorted { ($0.hasPrefix("opt/") ? "1" : "0") + $0 < ($1.hasPrefix("opt/") ? "1" : "0") + $1 }
+        for path in ordered {
+            guard try publicLink(path) != nil else { continue }
+            let parts = path.components(separatedBy: "/")
+            let parent = try treeParent(parts, root: root, create: false, protected: true); defer { close(parent) }
+            guard unlinkat(parent, parts.last!, 0) == 0, fsync(parent) == 0 else { throw Self.failure() }
+            try afterUnlink()
+        }
+        guard unlinkat(root, ".uninstall.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
+    }
+}

@@ -16,7 +16,7 @@ import AV5Installation
             },
             review.destinations + review.removedDestinations.map { "Remove link: \($0)" },
             ["Approval: \(review.digest)"] + review.packages.flatMap { package in
-                ["\(package.name) · Bottle SHA-256: \(package.bottleDigest)",
+                ["\(package.name) · \(review.removing == true ? "Retained generation" : "Bottle SHA-256"): \(package.bottleDigest)",
                  "\(package.name) · Generation: \(package.generation)",
                  "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
             }
@@ -25,7 +25,7 @@ import AV5Installation
         let notices = review.preparationNotices ?? []
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: notices.isEmpty ? 260 : 410))
         if !notices.isEmpty {
-            let heading = NSTextField(labelWithString: "Installation notes")
+            let heading = NSTextField(labelWithString: review.removing == true ? "Uninstall notes" : "Installation notes")
             heading.font = .boldSystemFont(ofSize: 13)
             heading.frame = NSRect(x: 0, y: 386, width: 600, height: 20)
             addSubview(heading)

@@ -82,7 +82,7 @@ extension InstallationStore {
             return "Installed · \(manifest.version)"
         }
     }
-    private func awsActive(_ bin: Int32) throws -> String? {
+    func awsActive(_ bin: Int32) throws -> String? {
         var info = stat()
         if fstatat(bin, "aws", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return nil
@@ -96,7 +96,7 @@ extension InstallationStore {
         guard Catalog.validDigest(digest), target == "../pkg/aws-cli/\(digest)/bin/aws" else { throw InstallError.message("Unmanaged AWS command link.") }
         return digest
     }
-    private func awsManifest(_ digest: String, tree: Int32) throws -> TreeManifest {
+    func awsManifest(_ digest: String, tree: Int32) throws -> TreeManifest {
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid AWS generation.") }
         let generation = openat(tree, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard generation >= 0 else { throw Self.failure() }; defer { close(generation) }

@@ -85,6 +85,14 @@ pub fn run() -> Result<()> {
                 println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
             }
         }
+        [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
+            if names.len() > 32 { return Err("select at most 32 packages".into()); }
+            for name in names { policy::core_name(name)?; }
+            if names.iter().any(|n| n == "bru") { return Err("removing bru itself is not supported".into()); }
+            println!("Review package removal in IrnBru…");
+            let reply = request("uninstall", &names.join("\n"))?;
+            println!("{}", reply["result"].as_str().ok_or("invalid uninstall response")?);
+        }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             for name in names {
                 policy::core_name(name)?;
@@ -127,7 +135,7 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  upgrade FORMULA...    Review upgrades and their dependency generations\n  list [--all]         List installed packages\n  --prefix             Print the installation prefix\n  --version            Print the bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nRequires the IrnBru menu bar helper. Run without sudo.\nSupports compatible Homebrew core bottles; no taps, casks, source builds,\nremoval, exec or services. Supplied defaults stay in each keg as\netc.example and var.example; copy them to /etc or /var yourself if needed."
+        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  upgrade FORMULA...    Review upgrades and their dependency generations\n  uninstall FORMULA...  Remove public links; retain protected files\n  list [--all]         List installed packages\n  --prefix             Print the installation prefix\n  --version            Print the bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nRequires the IrnBru menu bar helper. Run without sudo.\nSupports compatible Homebrew core bottles; no taps, casks, source builds,\nexec or services. Supplied defaults stay in each keg as\netc.example and var.example; copy them to /etc or /var yourself if needed."
     );
 }
 

@@ -144,7 +144,7 @@ extension InstallationStore {
             try verifyPreparedGeneration(fd, data: item.data, manifest: item.manifest)
         }
     }
-    private func recoverBottles() throws {
+    func recoverBottles() throws {
         var info = stat()
         guard fstatat(root, ".bottle-activation.json", &info, AT_SYMLINK_NOFOLLOW) == 0 else {
             guard errno == ENOENT else { throw Self.failure() }; return
@@ -198,7 +198,7 @@ extension InstallationStore {
         }
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }
-    private func publicLink(_ path: String) throws -> String? {
+    func publicLink(_ path: String) throws -> String? {
         let parts = path.components(separatedBy: "/")
         var parent = dup(root)
         guard parent >= 0 else { throw Self.failure() }; defer { close(parent) }

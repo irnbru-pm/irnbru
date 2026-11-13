@@ -149,15 +149,16 @@ formula metadata and bottle script contents against the committed review inputs;
 produce a diff/review request on change. Never update exemptions or authorize new
 script contents automatically. The daily runner is planned, not implemented here.
 
-## Next proposed increment: uninstall
+## Delivered increment: uninstall
 
-Implement reviewed `bru uninstall FORMULA...` / `bru un` following
-[ADR 0043](adr/0043-reviewed-package-uninstall.md). Start with Homebrew bottles,
-then cover gh/AWS through their existing receipt formats. Remove verified public
+Implemented reviewed `bru uninstall FORMULA...` / `bru un` following
+[ADR 0043](adr/0043-reviewed-package-uninstall.md). Homebrew bottles and
+gh/AWS use their existing receipt formats. Remove verified public
 links and active inventory entries; retain protected generations and relocation
 aliases. Refuse active dependents outside the requested set. Keep credentials,
 policies and user configuration. This is not disk cleanup or credential revocation.
 
-Deliver the local transactional store first, then signed IPC/Approval and CLI/UI,
-then live removal/reinstall checks. Keep uninstall disabled until those boundaries
-are tested. The ADR is proposed; current runtime behavior remains unchanged.
+The transactional store, signed IPC/Approval, CLI and Packages toolbar are wired.
+70 Swift installation tests and 53 Rust library tests pass. Live signed CLI/UI
+validation remains separate from temporary-store verification. Uninstall performs
+no service teardown or lifecycle scripts; the review states that limitation.

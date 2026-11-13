@@ -3,7 +3,7 @@
 IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
 unreviewed post-install scripts, or start services. Declarative file operations
-run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks, removal and generation cleanup
+run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -104,3 +104,15 @@ Container's former manual lifecycle exception has been removed: its shutdown
 script has no execution exemption, so that recipe is currently rejected.
 
 See [ADR 0042](adr/0042-generic-preparation-and-reviewed-script-exemptions.md).
+
+## Uninstall
+
+Use `bru uninstall FORMULA...` (or `bru un`) or select a package and choose
+Uninstall in Packages. Review removes only public links, including the active
+`opt` link. Protected payloads and relocation aliases remain on disk, so this
+will not reclaim their space or prevent direct execution. Credentials, policies,
+dependency installations and user configuration are preserved. Active dependents
+must be included explicitly in the same batch; bru itself cannot be removed here.
+
+Observed running tools defer removal. Uninstall does not stop services or run
+lifecycle scripts. Reinstall uses the ordinary reviewed installation path.

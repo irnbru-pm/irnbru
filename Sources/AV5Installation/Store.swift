@@ -64,7 +64,7 @@ public final class InstallationStore {
         try store.validateDirectory(gh)
         _ = try store.installedCatalog(digest, at: gh)
     }
-    private func activeDigest(_ bin: Int32) throws -> String? {
+    func activeDigest(_ bin: Int32) throws -> String? {
         var info = stat()
         if fstatat(bin, "gh", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return nil
@@ -78,7 +78,7 @@ public final class InstallationStore {
         guard Catalog.validDigest(digest), target == "../pkg/gh/\(digest)/gh" else { throw InstallError.message("Unexpected managed command target.") }
         return digest
     }
-    private func installedCatalog(_ digest: String, at gh: Int32) throws -> Catalog {
+    func installedCatalog(_ digest: String, at gh: Int32) throws -> Catalog {
         let generation = openat(gh, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard generation >= 0 else { throw Self.failure() }; defer { close(generation) }
         try validateDirectory(generation)
@@ -237,6 +237,8 @@ public final class InstallationStore {
             throw InstallError.message("Installer is busy or its lock is unsafe.")
         }
         defer { _ = flock(fd, LOCK_UN) }
+        try recoverBottles()
+        try recoverRemoval()
         return try action()
     }
     func validateDirectory(_ fd: Int32) throws {

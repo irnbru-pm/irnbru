@@ -24,10 +24,13 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let alert = NSAlert()
-        let action = review.upgrading ? "Upgrade" : "Install"
+        let action = review.removing == true ? "Uninstall" : (review.upgrading ? "Upgrade" : "Install")
         alert.messageText = "\(action) \(review.requested)?"
         alert.icon = NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "Package installation")
         alert.informativeText = "Homebrew core → /opt/bru\nProtected installation. No credential access is granted. Replaced versions are retained."
+        if review.removing == true {
+            alert.informativeText = "Remove public links from /opt/bru. Protected files remain on disk; credentials, policies and configuration are unchanged."
+        }
         let changedDependencies = review.previous.filter { old in
             old.name != review.requested && review.packages.contains { $0.name == old.name && $0.generation != old.generation }
         }

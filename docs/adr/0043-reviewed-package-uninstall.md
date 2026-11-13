@@ -1,16 +1,16 @@
 # Reviewed package uninstall without generation deletion
 
-Status: proposed implementation plan, November 12, 2026. Not shipped.
+Status: implemented November 13, 2026. Signed live CLI verification is recorded
+separately below.
 
-This proposes a narrow revision to ADRs 0014 and 0016: allow removal of an
+This makes a narrow revision to ADRs 0014 and 0016: allow removal of an
 active installation’s public links while retaining every published generation.
 Generation deletion, garbage collection and execution revocation remain disabled.
 
 ## User contract
 
 `bru uninstall FORMULA...` (existing alias `bru un`) requests a reviewed removal.
-The first increment supports Homebrew bottles; the second adds gh and AWS through
-their verified installation receipts. Removing bru itself requires a separate
+Homebrew bottles, gh and AWS use their verified installation receipts. Removing bru itself requires a separate
 product-uninstallation flow and is rejected here. No force, purge, autoremove or
 ignore-dependencies option initially.
 
@@ -58,12 +58,13 @@ publication is recoverable, not an atomic filesystem-wide transaction.
 ## Lifecycle hooks
 
 Do not evaluate upstream Ruby or invent commands from it. Use only trustworthy
-lifecycle information bound to the installed artifact. Show supported generic
-manual caveats, including the exact command only when its invocation is known;
-never silently execute uninstall scripts. Unknown required lifecycle work blocks
-removal with an actionable explanation. Missing metadata must not be interpreted
-as proof that no hooks exist. Establish the installed-receipt metadata contract
-before enabling packages with lifecycle requirements. No container-specific path.
+lifecycle information bound to the installed artifact. Show a generic manual caveat; never invent or silently execute uninstall scripts. The initial unlink-only operation performs no teardown, configuration cleanup,
+or service management. Its review always states that lifecycle scripts are not
+run and services are not stopped. Missing metadata is not evidence of absent
+hooks: no claim of complete upstream teardown is made. This revises the proposed
+requirement to block unknown lifecycle work: keeping every file makes explicit
+link removal possible independently. Future teardown requires artifact-bound
+lifecycle metadata and a separate reviewed operation. No container-specific path.
 
 ## Delivery and checks
 
@@ -83,3 +84,14 @@ Reinstall resolves through the normal installation path, verifying any reusable
 retained generation in full. Upgrade of an inactive package reports not installed.
 Neither uninstall nor reinstall silently reactivates an arbitrary retained version.
 Actual disk reclamation needs a separate design for safe generation deletion.
+
+## Validation
+
+70 Swift installation tests pass, including Homebrew uninstall/reinstall,
+connection cancellation, running-tool deferral, changed links, dependency batch
+checks, recovery after each unlink, foreign-link refusal, retained relocation
+aliases, and gh/AWS uninstall/reinstall. The AWS test uses the signed installed
+launcher and a small verified vendor fixture. 53 Rust library tests pass, including
+existing `un` alias parsing. Existing one-use job/digest/connection approval tests
+apply to removal through the same approval primitive. No persistent History is
+introduced; the protected journal records only an unfinished committed mutation.

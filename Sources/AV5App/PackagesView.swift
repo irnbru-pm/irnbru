@@ -30,9 +30,11 @@ import AV5Installation
     private struct Updates: Decodable { let packages: [UpdateResult] }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
+    let uninstallItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUninstall"))
+    private let uninstallButton = NSButton(title: "Uninstall", target: nil, action: nil)
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem] }
+    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem, uninstallItem] }
     private var checked: [String: UpdateResult] = [:]
     private var updateFailure: String?
     private var checking = false
@@ -57,6 +59,9 @@ import AV5Installation
         upgradeButton.target = self; upgradeButton.action = #selector(upgradeSelected)
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
         upgradeItem.label = "Upgrade Selected Package"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
+        uninstallButton.target = self; uninstallButton.action = #selector(uninstallSelected)
+        uninstallButton.bezelStyle = .texturedRounded; uninstallButton.isEnabled = false
+        uninstallItem.label = "Uninstall Selected Package"; uninstallItem.view = uninstallButton; uninstallItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
         installer.isHidden = true
         for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
@@ -162,7 +167,26 @@ import AV5Installation
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private func updateUpgradeButton() {
         let selected = table.selectedRow
+        uninstallButton.isEnabled = !upgrading && !checking && pending == 0 && rows.indices.contains(selected) && rows[selected].name != "bru"
         upgradeButton.isEnabled = !upgrading && !checking && pending == 0 && rows.indices.contains(selected) && rows[selected].source == "Homebrew core"
+    }
+    @objc private func uninstallSelected() {
+        let selected = table.selectedRow
+        guard !upgrading, !checking, pending == 0, rows.indices.contains(selected), let peer = peer() else { return }
+        let name = rows[selected].name, id = request
+        upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
+        status.stringValue = "Preparing \(name) for uninstall review…"
+        peer.uninstallPackages(name) { [weak self] result, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                self.upgrading = false
+                if result != nil { self.checked = [:]; self.refresh() }
+                else {
+                    self.status.stringValue = failure ?? "Uninstall failed."
+                    self.refreshItem.isEnabled = true; self.updateUpgradeButton()
+                }
+            }
+        }
     }
     @objc private func upgradeSelected() {
         let selected = table.selectedRow
