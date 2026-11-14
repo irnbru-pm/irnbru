@@ -355,6 +355,7 @@ import ServiceManagement
             ])
         }
         cell.textField?.stringValue = text
+        cell.textField?.textColor = column.identifier.rawValue == "Updates" && text.hasPrefix("Up to date") ? .secondaryLabelColor : .labelColor
         cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
         cell.textField?.font = .systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
         return cell
