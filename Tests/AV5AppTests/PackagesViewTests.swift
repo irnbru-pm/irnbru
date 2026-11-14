@@ -118,3 +118,24 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.installerSetupFinished(message: "Registration failed")
     #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
 }
+
+@Test @MainActor func packageHeadersSortBothWaysAndKeepSelectionAcrossRefresh() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    packages.rows = [
+        .init(name: "alpha", version: "2", source: "Z", updates: "Up to date"),
+        .init(name: "beta", version: "10", source: "A", updates: "New version available"),
+    ]
+    packages.table.reloadData()
+    packages.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    for (key, first) in [("Package", "alpha"), ("Installed", "alpha"), ("Source", "beta"), ("Updates", "beta")] {
+        #expect(packages.table.tableColumns.first { $0.identifier.rawValue == key }?.sortDescriptorPrototype != nil)
+        for ascending in [true, false] {
+            packages.table.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
+            #expect(packages.rows.first?.name == (ascending ? first : (first == "alpha" ? "beta" : "alpha")))
+            #expect(packages.rows[packages.table.selectedRow].name == "alpha")
+            packages.apply(PackageSnapshot())
+            #expect(packages.rows.first?.name == (ascending ? first : (first == "alpha" ? "beta" : "alpha")))
+        }
+    }
+}

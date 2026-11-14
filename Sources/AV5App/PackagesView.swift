@@ -91,11 +91,13 @@ import ServiceManagement
         for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = 85
+            column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             table.addTableColumn(column)
         }
         table.style = .inset; table.usesAlternatingRowBackgroundColors = true
         table.rowSizeStyle = .default; table.rowHeight = 34
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.sortDescriptors = [NSSortDescriptor(key: "Package", ascending: true)]
         table.dataSource = self; table.delegate = self
         let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false; table.menu = menu
         table.setAccessibilityLabel("Installed packages")
@@ -245,7 +247,7 @@ import ServiceManagement
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil))
             }
         }
-        next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        next = sortedRows(next)
         if next != rows {
             let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].name : nil
             rows = next; table.reloadData()
@@ -329,6 +331,29 @@ import ServiceManagement
             if self.operationResult == nil { self.operationResult = "\(completed) upgrades completed." }
             self.upgrading = false; self.checked = [:]; self.beginUpdateCheck()
         }
+    }
+    private func sortedRows(_ values: [Row]) -> [Row] {
+        values.sorted { left, right in
+            for descriptor in table.sortDescriptors {
+                let lhs: String, rhs: String
+                switch descriptor.key {
+                case "Installed": lhs = left.version; rhs = right.version
+                case "Source": lhs = left.source; rhs = right.source
+                case "Updates": lhs = left.updates; rhs = right.updates
+                default: lhs = left.name; rhs = right.name
+                }
+                let comparison = lhs.localizedStandardCompare(rhs)
+                if comparison != .orderedSame {
+                    return comparison == (descriptor.ascending ? .orderedAscending : .orderedDescending)
+                }
+            }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+    }
+    func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+        let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].name : nil
+        rows = sortedRows(rows); table.reloadData()
+        if let index = rows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
     }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
