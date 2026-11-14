@@ -17,6 +17,9 @@ const SERVICE_COMMANDS: &[&str] = &[
 ];
 
 fn expand(argument: &mut OsString, commands: &[&str]) -> Result<(), String> {
+    if argument == "ls" {
+        *argument = "list".into();
+    }
     let Some(prefix) = argument.to_str() else {
         return Err("command must be UTF-8".into());
     };
@@ -255,7 +258,7 @@ mod tests {
     #[test]
     fn rejects_aliases_and_ambiguous_prefixes() {
         for program in ["bru", "brew"] {
-            for alias in ["x", "ls", "rm", "abv", "", "installl"] {
+            for alias in ["x", "rm", "abv", "", "installl"] {
                 assert!(
                     invocation(OsStr::new(program), vec![alias.into()])
                         .unwrap_err()
@@ -294,6 +297,24 @@ mod tests {
                     [command, "jq"].map(OsString::from)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn ls_matches_list_in_both_modes_and_services() {
+        for program in ["bru", "brew"] {
+            for tail in [vec![], vec!["--all"], vec!["jq"]] {
+                let args = |command: &str| std::iter::once(command)
+                    .chain(tail.iter().copied()).map(OsString::from).collect();
+                assert_eq!(
+                    invocation(OsStr::new(program), args("ls")),
+                    invocation(OsStr::new(program), args("list")),
+                );
+            }
+            assert_eq!(
+                invocation(OsStr::new(program), vec!["s".into(), "ls".into()]).unwrap().1,
+                ["services", "list"].map(OsString::from),
+            );
         }
     }
 

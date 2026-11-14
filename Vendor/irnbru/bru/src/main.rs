@@ -320,6 +320,7 @@ fn help(brew: bool) {
     println!("\n  Commands accept unique prefixes:");
     println!("    i → install, un → uninstall");
     println!("    up → upgrade, e → exec");
+    println!("  ls also means list.");
     println!("\n  Metadata is always fetched fresh.");
     println!("  Download cleanup is automatic.");
     println!("  Official core bottles in /opt/bru.");
