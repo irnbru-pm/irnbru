@@ -479,6 +479,8 @@ fn reject_unpinned_paths(
     // Compiled gtest/gmock assertion source locations are diagnostic strings.
     let assertion_source =
         regex::bytes::Regex::new(r"^/opt/bru/+include/(?:gtest|gmock)/[A-Za-z0-9_/-]+\.h$")?;
+    let executable_example =
+        regex::bytes::Regex::new(r"(?m)^- `<executable-path>` e\.g\. `/[^\x00`\r\n]+`\r?\n")?;
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
         let entry = entry?;
         let bytes = if entry.file_type().is_file() {
@@ -508,6 +510,12 @@ fn reject_unpinned_paths(
                 }
             }
         }
+        // Markdown CLI help examples describe user-supplied paths, not dependency lookups.
+        let normalized = if macho {
+            executable_example.replace_all(&normalized, &b""[..])
+        } else {
+            std::borrow::Cow::Borrowed(normalized.as_slice())
+        };
         if let Some(index) = patterns.matches(&normalized).iter().next() {
             return Err(format!(
                 "{}: unresolved runtime path {}",
@@ -568,6 +576,22 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
         fs::write(&path, diagnostic).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+    }
+    #[test]
+    fn embedded_executable_help_example_is_not_a_runtime_dependency() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("binary");
+        let example = b"Python selection:\n- `<executable-path>` e.g. `/opt/bru/bin/python3`\n- `<executable-name>` e.g. `mypython3`\n";
+        let mut bytes = vec![0xcf, 0xfa, 0xed, 0xfe, 0];
+        bytes.extend_from_slice(example);
+        fs::write(&path, &bytes).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_ok());
+        // Do not ignore the rest of a compiled string containing a help example.
+        bytes.extend_from_slice(b"/opt/bru/bin/python3\0");
+        fs::write(&path, bytes).unwrap();
+        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+        fs::write(&path, example).unwrap();
         assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
     }
     #[test]

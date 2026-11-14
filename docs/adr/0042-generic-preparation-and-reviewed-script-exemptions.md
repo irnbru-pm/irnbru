@@ -71,3 +71,10 @@ aliases idempotently before publishing command links.
 script output) and dependency identities before relocation. Manifests also bind
 relocation targets. Old recipe formats remain readable solely for existing
 installations and upgrades; new preparation has no package-name recipes.
+
+Compiled Markdown help lines of the form ``- `<executable-path>` e.g. `/path` ``
+are diagnostic examples of user input, not runtime dependency references. The
+residual-path scan excludes only that complete line in Mach-O files, preserving
+checks on other paths in the same compiled string and on all non-binary files.
+This addresses uv's embedded Python-selection help without a package-name bypass
+or permission for arbitrary public-prefix runtime lookups.
