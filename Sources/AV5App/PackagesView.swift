@@ -325,9 +325,22 @@ import AV5Installation
         case "Source": text = item.source
         default: text = item.updates
         }
-        let cell = NSTextField(labelWithString: text)
-        cell.lineBreakMode = .byTruncatingTail; cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
-        if column.identifier.rawValue == "Package" { cell.font = .systemFont(ofSize: 13, weight: .medium) }
+        let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
+        if cell.textField == nil {
+            cell.identifier = column.identifier
+            let label = NSTextField(labelWithString: "")
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.lineBreakMode = .byTruncatingTail
+            cell.addSubview(label); cell.textField = label
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+        }
+        cell.textField?.stringValue = text
+        cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
+        cell.textField?.font = .systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
         return cell
     }
 }

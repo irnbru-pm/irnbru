@@ -65,3 +65,17 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(abs(scroll.frame.minY - oldBottom) < 1)
     #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
 }
+
+@Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    packages.rows = [row("jq")]
+    for column in packages.table.tableColumns {
+        let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+        cell.frame = NSRect(x: 0, y: 0, width: 180, height: 34)
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(cell.textField)
+        #expect(abs(label.frame.midY - cell.bounds.midY) < 0.5)
+        #expect(label.frame.height < cell.bounds.height)
+    }
+}
