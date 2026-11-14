@@ -26,4 +26,4 @@ license option. Original license texts and Homebrew BSD-2-Clause notices remain.
 [UPSTREAM.md](UPSTREAM.md) records the imported revision. [README.upstream.md](README.upstream.md)
 is historical upstream documentation, not IrnBru's supported command surface.
 
-`bru outdated` checks Homebrew packages and prints tab-separated names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.
+`bru outdated` checks Homebrew packages and prints aligned columns of names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.

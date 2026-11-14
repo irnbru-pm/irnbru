@@ -201,18 +201,24 @@ copy them to /etc or /var yourself if needed."
 
 fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()> {
     let mut errors = Vec::new();
+    let mut rows = Vec::new();
     for package in result["packages"].as_array().ok_or("invalid update results")? {
         let name = package["name"].as_str().ok_or("invalid package name")?;
         match package["status"].as_str() {
-            Some("available") => writeln!(output, "{}\t{}\t{}", name,
+            Some("available") => rows.push((name,
                 package["installed"].as_str().ok_or("invalid installed version")?,
-                package["latest"].as_str().ok_or("invalid latest version")?)?,
+                package["latest"].as_str().ok_or("invalid latest version")?)),
             Some("current" | "ahead" | "disabled") => {}
             Some("failed") => errors.push(format!("{name}: {}",
                 package["error"].as_str().unwrap_or("update check failed"))),
             Some("different") => errors.push(format!("{name}: version scheme changed; cannot determine whether an update is available")),
             _ => return Err("invalid update status".into()),
         }
+    }
+    let name_width = rows.iter().map(|(name, _, _)| name.chars().count()).max().unwrap_or(0);
+    let version_width = rows.iter().map(|(_, version, _)| version.chars().count()).max().unwrap_or(0);
+    for (name, installed, latest) in rows {
+        writeln!(output, "{name:<name_width$}  {installed:<version_width$}  {latest}")?;
     }
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
@@ -285,11 +291,23 @@ mod update_tests {
             {"name":"broken","status":"failed","error":"HTTP 503"}
         ]});
         let error = write_outdated(&result, &mut output).unwrap_err();
-        assert_eq!(String::from_utf8(output).unwrap(), "node\t1.0\t2.0\n");
+        assert_eq!(String::from_utf8(output).unwrap(), "node  1.0  2.0\n");
         assert!(error.to_string().contains("broken: HTTP 503"));
         let mut output = Vec::new();
         write_outdated(&serde_json::json!({"packages":[{"name":"jq","status":"current"}]}), &mut output).unwrap();
         assert!(output.is_empty());
+    }
+
+    #[test]
+    fn outdated_columns_align_across_different_lengths() {
+        let result = serde_json::json!({"packages":[
+            {"name":"libffi","installed":"3.8.0","latest":"3.8.1","status":"available"},
+            {"name":"node","installed":"26.13.0_2","latest":"26.13.1","status":"available"}
+        ]});
+        let mut output = Vec::new();
+        write_outdated(&result, &mut output).unwrap();
+        assert_eq!(String::from_utf8(output).unwrap(),
+            "libffi  3.8.0      3.8.1\nnode    26.13.0_2  26.13.1\n");
     }
 
     #[tokio::test]
