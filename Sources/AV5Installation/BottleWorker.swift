@@ -116,9 +116,16 @@ public final class BottleWorker {
             _ = lseek(log, 0, SEEK_SET)
             let bytes = try FileHandle(fileDescriptor: log, closeOnDealloc: false).read(upToCount: 4096) ?? Data()
             let text = String(decoding: bytes, as: UTF8.self)
-            throw InstallError.message("Bottle preparation failed (\(status)): \(text)")
+            throw InstallError.message(Self.failureMessage(status: status, output: text))
         }
         return true
+    }
+    static func failureMessage(status: Int32, output: String) -> String {
+        let message = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !message.contains("\n"), message == "No such formula." || message.hasPrefix("No such formula. Did you mean: ") {
+            return message
+        }
+        return "Bottle preparation failed (\(status)): \(output)"
     }
     public func plan(requested: String, upgrading: Bool = false) throws -> BottlePlan {
         guard process == 0 else { throw BottlePlan.invalid() }

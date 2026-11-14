@@ -1,4 +1,11 @@
-fn main() -> bru::Result<()> {
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> bru::Result<()> {
     let parent = unsafe { libc::getppid() };
     let mut args = std::env::args().skip(1);
     let mut output = args

@@ -647,3 +647,9 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         #expect(throws: (any Error).self) { try store.promoteInstalledBottle("../escape") }
     }
 }
+
+@Test func missingFormulaMessageIsNotWrappedInWorkerDiagnostics() {
+    #expect(BottleWorker.failureMessage(status: 256, output: "No such formula. Did you mean: zopfli\n") == "No such formula. Did you mean: zopfli")
+    #expect(BottleWorker.failureMessage(status: 256, output: "No such formula.\n") == "No such formula.")
+    #expect(BottleWorker.failureMessage(status: 256, output: "HTTP 503").contains("Bottle preparation failed"))
+}

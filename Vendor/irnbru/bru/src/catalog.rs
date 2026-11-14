@@ -18,6 +18,23 @@ pub struct Package {
     pub source: PackageSource,
 }
 
+fn executable_providers(command: &str, index: &str) -> Vec<String> {
+    let mut providers = BTreeSet::new();
+    for line in index.lines() {
+        let Some((formula, executables)) = line.split_once(':') else {
+            continue;
+        };
+        let name = formula.split('(').next().unwrap_or(formula);
+        if name.len() <= 128
+            && policy::core_name(name).is_ok()
+            && executables.split_whitespace().any(|exe| exe == command)
+        {
+            providers.insert(name.to_owned());
+        }
+    }
+    providers.into_iter().take(5).collect()
+}
+
 const CONCURRENCY: usize = 8;
 const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 
@@ -81,10 +98,31 @@ impl Catalog {
     }
 
     pub async fn fetch(&self, name: &str) -> Result<Package, String> {
-        self.find(name)
+        match self
+            .find(name)
             .await
             .map_err(|e| format!("cannot fetch {name}: {e}"))?
-            .ok_or_else(|| format!("cannot fetch {name}: HTTP 404 (formula not found)"))
+        {
+            Some(package) => Ok(package),
+            None => {
+                let url = format!(
+                    "{}/internal/executables.txt",
+                    self.base_url.trim_end_matches("/formula")
+                );
+                let providers = self
+                    .text(&url, 8 * 1024 * 1024)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|index| executable_providers(name, &index))
+                    .unwrap_or_default();
+                Err(if providers.is_empty() {
+                    "No such formula.".into()
+                } else {
+                    format!("No such formula. Did you mean: {}", providers.join(", "))
+                })
+            }
+        }
     }
 
     /// Only a 404 permits discovery fallback; network and policy failures stay errors.
@@ -134,6 +172,12 @@ impl Catalog {
     }
 
     async fn json(&self, url: &str, limit: usize) -> Result<Option<Value>, String> {
+        self.text(url, limit)
+            .await?
+            .map(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+            .transpose()
+    }
+    async fn text(&self, url: &str, limit: usize) -> Result<Option<String>, String> {
         crate::cancel::until(async {
             let mut response = self
                 .client
@@ -157,7 +201,7 @@ impl Catalog {
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            serde_json::from_slice(&bytes)
+            String::from_utf8(bytes)
                 .map(Some)
                 .map_err(|e| e.to_string())
         })
@@ -443,7 +487,7 @@ mod tests {
         let mut untrusted = formula("untrusted", &[]);
         untrusted["tap"] = "third/party".into();
         for (name, response, message) in [
-            ("missing", ResponseTemplate::new(404), "HTTP 404"),
+            ("missing", ResponseTemplate::new(404), "No such formula."),
             (
                 "redirect",
                 ResponseTemplate::new(302)
@@ -468,14 +512,16 @@ mod tests {
                 .await;
             let error = local(&server).fetch(name).await.unwrap_err();
             assert!(error.contains(message), "{error}");
-            assert!(error.contains(name), "{error}");
+            if name != "missing" {
+                assert!(error.contains(name), "{error}");
+            }
         }
         assert!(local(&server).fetch("../escape").await.is_err());
-        assert_eq!(server.received_requests().await.unwrap().len(), 4);
+        assert_eq!(server.received_requests().await.unwrap().len(), 5);
         let mut production = Catalog::new().unwrap();
         production.base_url = server.uri();
         assert!(production.fetch("plaintext").await.is_err());
-        assert_eq!(server.received_requests().await.unwrap().len(), 4);
+        assert_eq!(server.received_requests().await.unwrap().len(), 5);
     }
 }
 
@@ -538,5 +584,43 @@ mod isotope_alias_tests {
         assert_eq!(packages.len(), 1);
         assert_eq!(packages[0].source, PackageSource::Isotope);
         assert_eq!(packages[0].formula.versions.stable, "managed");
+    }
+}
+
+#[cfg(test)]
+mod executable_tests {
+    use super::*;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+    #[test]
+    fn matches_executables_exactly_and_validates_formula_names() {
+        assert_eq!(
+            executable_providers(
+                "zopflipng",
+                "zopfli(1.0):zopfli zopflipng\nzopfli:zopflipng\nother:zopflipng-extra\n../bad:zopflipng\n"
+            ),
+            vec!["zopfli"]
+        );
+        assert!(executable_providers("absent", "zopfli:zopflipng").is_empty());
+    }
+    #[tokio::test]
+    async fn missing_formula_suggests_provider_without_installing_it() {
+        let server = MockServer::start().await;
+        Mock::given(path("/zopflipng.json"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+        Mock::given(path("/internal/executables.txt"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("zopfli:zopfli zopflipng\n"))
+            .mount(&server)
+            .await;
+        let catalog = Catalog::for_update_test(server.uri());
+        assert_eq!(
+            catalog.fetch("zopflipng").await.unwrap_err(),
+            "No such formula. Did you mean: zopfli"
+        );
+        assert_eq!(
+            catalog.fetch("unknown").await.unwrap_err(),
+            "No such formula."
+        );
     }
 }
