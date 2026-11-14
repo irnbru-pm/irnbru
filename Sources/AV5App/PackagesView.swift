@@ -19,6 +19,7 @@ import ServiceManagement
     private struct Inventory: Decodable {
         struct Package: Decodable { let name: String; let version: String }
         let packages: [Package]
+        let dependencies: [String]?
     }
     private struct UpdateResult: Decodable {
         let name: String; let installed: String; let latest: String?; let status: String; let error: String?
@@ -39,11 +40,16 @@ import ServiceManagement
     private var installerBusy = false
     private var installerMessage: String?
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
+    let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
+    private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
+    private var dependencies = Set<String>()
+    private var lastSnapshot: PackageSnapshot?
+    var displayedRows: [Row] { filterButton.state == .on ? rows.filter { !dependencies.contains($0.name) } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [installerItem, installerSpacing, installItem, refreshItem, upgradeItem] }
+    var toolbarItems: [NSToolbarItem] { [installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
@@ -75,6 +81,10 @@ import ServiceManagement
                 self.refresh()
             }
         }
+        filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
+        filterButton.state = .on; filterButton.target = self; filterButton.action = #selector(toggleDependencies)
+        filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide packages required by other installed packages"
+        filterItem.view = filterButton; filterItem.autovalidates = false
         installItem.label = "Install Package"; installItem.toolTip = "Install a package"
         installItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Install Package")
         installItem.target = self; installItem.action = #selector(showInstall); installItem.autovalidates = false
@@ -128,6 +138,10 @@ import ServiceManagement
             footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             status.widthAnchor.constraint(equalTo: footer.widthAnchor, constant: -32),
         ])
+    }
+    @objc func toggleDependencies() {
+        table.deselectAll(nil); table.reloadData()
+        if let lastSnapshot { apply(lastSnapshot) }
     }
     @objc private func showInstall() {
         guard canChangePackages, let window = view.window else { return }
@@ -187,7 +201,7 @@ import ServiceManagement
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
-        request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
+        lastSnapshot = nil; dependencies = []; request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
         refreshItem.isEnabled = false; installItem.isEnabled = false
         status.stringValue = "Reconnect to the helper to view installed packages."
     }
@@ -219,12 +233,15 @@ import ServiceManagement
         }
     }
     func apply(_ snapshot: PackageSnapshot) {
+        lastSnapshot = snapshot
         checking = snapshot.refreshing
         if let data = snapshot.updates, let updates = try? JSONDecoder().decode(Updates.self, from: data) {
             checked = updates.packages.reduce(into: [:]) { $0[$1.name] = $1 }
         }
+        let previousDisplay = displayedRows
         var next = rows
         if let data = snapshot.inventory, let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
+            dependencies = Set(inventory.dependencies ?? [])
             next.removeAll { $0.source == "Homebrew core" }
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
@@ -248,14 +265,14 @@ import ServiceManagement
             }
         }
         next = sortedRows(next)
-        if next != rows {
-            let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].name : nil
+        if next != rows || previousDisplay != displayedRows {
+            let selected = previousDisplay.indices.contains(table.selectedRow) ? previousDisplay[table.selectedRow].name : nil
             rows = next; table.reloadData()
-            if let index = rows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            if let index = displayedRows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
         }
         updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy
         updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
-        var messages = ["\(rows.count) installed packages"]
+        var messages = ["\(rows.count) installed packages" + (displayedRows.count == rows.count ? "" : " · \(rows.count - displayedRows.count) dependencies hidden")]
         if let checkedAt = snapshot.checkedAt { messages.append("Updates checked " + checkedAt.formatted(date: .abbreviated, time: .shortened)) }
         if checking { messages.append("Refreshing…") }
         if !snapshot.errors.isEmpty { messages.append("Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " ")) }
@@ -271,8 +288,8 @@ import ServiceManagement
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard rows.indices.contains(table.selectedRow) else { return }
-        let row = rows[table.selectedRow]
+        guard displayedRows.indices.contains(table.selectedRow) else { return }
+        let row = displayedRows[table.selectedRow]
         if row.upgrade != nil {
             let item = menu.addItem(withTitle: "Upgrade", action: #selector(upgradePackage(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
@@ -351,14 +368,14 @@ import ServiceManagement
         }
     }
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-        let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].name : nil
+        let selected = displayedRows.indices.contains(table.selectedRow) ? displayedRows[table.selectedRow].name : nil
         rows = sortedRows(rows); table.reloadData()
-        if let index = rows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        if let index = displayedRows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
     }
-    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard rows.indices.contains(row), let column = tableColumn else { return nil }
-        let item = rows[row]
+        guard displayedRows.indices.contains(row), let column = tableColumn else { return nil }
+        let item = displayedRows[row]
         let text: String
         switch column.identifier.rawValue {
         case "Package": text = item.name

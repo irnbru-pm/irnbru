@@ -9,6 +9,7 @@ extension InstallationStore {
             let opt = try directory("opt", at: root); defer { close(opt) }
             let paths = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path)
             var packages: [[String: String]] = []
+            var dependencies = Set<String>()
             for name in paths.sorted() {
                 guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
                 let parts = link.components(separatedBy: "/")
@@ -18,9 +19,10 @@ extension InstallationStore {
                 let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
                 guard manifest.generation == parts[3], identity.name == name else { throw BottlePlan.invalid() }
+                dependencies.formUnion(identity.dependencies.map(\.name))
                 packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3]])
             }
-            return try JSONSerialization.data(withJSONObject: ["packages": packages], options: [.sortedKeys])
+            return try JSONSerialization.data(withJSONObject: ["packages": packages, "dependencies": dependencies.sorted()], options: [.sortedKeys])
         }
     }
     private struct Activation: Codable {

@@ -292,6 +292,8 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         }
         let old = try preparePair("1.0", upgrading: false)
         _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
+        #expect(inventory["dependencies"] as? [String] == ["dependency"])
         let newer = try preparePair("2.0", upgrading: true)
         let review = try store.bottleReview(newer, job: UUID())
         #expect(review.previous.count == 2)
@@ -569,8 +571,8 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
             #expect(throws: (any Error).self) { try store.bottleInventory() }
             #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "../unrelated")
             try FileManager.default.removeItem(at: link)
-            let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: [[String: String]]]
-            #expect(inventory["packages"]!.isEmpty)
+            let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
+            #expect((inventory["packages"] as! [[String: String]]).isEmpty)
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall.json").path))
         }
     }

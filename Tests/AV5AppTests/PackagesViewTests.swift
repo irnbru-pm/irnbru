@@ -22,7 +22,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
     // An unrelated current selection cannot disable the Upgrade All toolbar action.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
@@ -138,4 +138,17 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
             #expect(packages.rows.first?.name == (ascending ? first : (first == "alpha" ? "beta" : "alpha")))
         }
     }
+}
+
+@Test @MainActor func dependencyFilterDefaultsOnAndKeepsUpgradeAll() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"unknown","version":"1"}],"dependencies":["libuv"]}"#.utf8)
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = inventory
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["node", "unknown"])
+    #expect(view.rows.count == 3)
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node", "unknown"])
 }
