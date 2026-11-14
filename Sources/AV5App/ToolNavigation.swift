@@ -90,7 +90,7 @@ import AppKit
         packageToolbarItems.first { $0.itemIdentifier == identifier }
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + (pages.indices.contains(table.selectedRow) && pages[table.selectedRow].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : [])
+        [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + (pages.indices.contains(table.selectedRow) && pages[table.selectedRow].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : [])
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + packageToolbarItems.map(\.itemIdentifier)
