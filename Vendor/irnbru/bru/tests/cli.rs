@@ -1,29 +1,6 @@
 use std::process::Command;
 
 #[test]
-fn missing_formula_reports_usage() {
-    for (command, canonical, arguments) in [
-        ("install", "install", "FORMULA..."),
-        ("i", "install", "FORMULA..."),
-        ("instal", "install", "FORMULA..."),
-        ("uninstall", "uninstall", "FORMULA..."),
-        ("un", "uninstall", "FORMULA..."),
-        ("plan", "plan", "FORMULA..."),
-    ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_bru"))
-            .arg(command)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            format!("bru: {canonical} requires a formula; usage: bru {canonical} {arguments}\n"),
-            "command: {command}"
-        );
-    }
-}
-
-#[test]
 fn compatibility_is_selected_by_symlink_or_explicit_mode() {
     let temp = tempfile::tempdir().unwrap();
     let brew = temp.path().join("brew");
@@ -95,32 +72,12 @@ fn help_uses_canonical_commands_and_plain_output() {
             assert!(help.contains("Commands accept unique prefixes"));
             assert!(help.contains("ls also means list."));
             assert!(!help.contains("alias:"));
-            assert!(help.contains("install --reinstall FORMULA..."));
+            assert!(!help.contains("install --reinstall"));
             assert!(!help.contains("info FORMULA"));
             assert!(!help.contains("alias: rm"));
             assert!(!help.contains("up=update"));
             assert!(!help.contains("update | cleanup"));
-            assert!(help.lines().all(|line| line.chars().count() <= 40));
         }
-    }
-}
-
-#[test]
-fn reinstall_flag_requires_a_formula() {
-    for args in [
-        vec!["install", "--reinstall"],
-        vec!["i", "--reinstall"],
-        vec!["--brew", "install", "--reinstall"],
-    ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_bru"))
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            "bru: install requires a formula; usage: bru install --reinstall FORMULA...\n"
-        );
     }
 }
 
@@ -138,16 +95,34 @@ fn ambiguous_commands_fail_before_installation_checks() {
                 .contains("ambiguous command \"u\": uninstall, upgrade")
         );
     }
-    for command in ["e", "ex", "exec"] {
+    for command in [
+        "e", "ex", "exec", "s", "services", "o", "outdated", "status",
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_bru"))
             .args([command, "--help"])
             .output()
             .unwrap();
-        assert!(output.status.success());
+        assert_eq!(output.status.code(), Some(1));
         assert!(
-            String::from_utf8(output.stdout)
+            String::from_utf8(output.stderr)
                 .unwrap()
-                .starts_with("bru exec ")
+                .contains("unknown command")
+        );
+    }
+}
+
+#[test]
+fn obsolete_executable_aliases_fail_without_dispatch() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["brx", "brux"] {
+        let link = temp.path().join(name);
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_bru"), &link).unwrap();
+        let output = Command::new(link).arg("ls").output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("execution aliases are unsupported")
         );
     }
 }

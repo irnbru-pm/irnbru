@@ -165,3 +165,12 @@ The transactional store, signed IPC/Approval, CLI and Packages toolbar are wired
 user-approved jq removal. jq was restored after an authenticated repair because
 its legacy dependency blocked ordinary reinstall; see ADR 0043 for that limit. Uninstall performs
 no service teardown or lifecycle scripts; the review states that limitation.
+
+### Supported Rust CLI surface
+
+Only `plan`, `install`, `upgrade`, `uninstall`, and `list` are supported, with
+unique prefixes and `ls` for `list`. The default Rust build uses the integrated
+XPC client. Standalone publication, execution environments, service management,
+and the old standalone installer/docs were removed (ADR 0044). Homebrew update
+discovery remains available to the app through its internal read-only request;
+there is no public `outdated` command.

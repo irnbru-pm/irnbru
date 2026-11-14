@@ -42,8 +42,9 @@ verified coverage in its tool page:
   cannot modify the managed installation. This does not resist root or kernel
   compromise, establish publisher trust, or confine the running program.
 - **Execution control:** the specifically reviewed execution paths pass through
-  an Authorization Gate. Coverage must name its boundary; a gate on `bru exec`
-  alone does not prevent direct execution.
+  an Authorization Gate. Coverage must name its boundary; a gate on one launch
+  path alone does not prevent direct execution. General execution commands are
+  not implemented (see ADR 0044).
 - **Secrets management:** supported credential operations use the tool's existing
   Authorization Gates and Secret Custody. Installation grants no credential
   authority. A signed interpreter does not authenticate code it loads.

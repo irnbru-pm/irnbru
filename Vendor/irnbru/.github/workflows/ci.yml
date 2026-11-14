@@ -16,5 +16,4 @@ jobs:
       - run: cargo clippy -p bru --all-targets --locked -- -D warnings
       - run: cargo check -p zb_cli --bins --locked
       - run: cargo test -p bru -p zb_core --locked
-      - run: bash -n scripts/install.sh
       - run: cargo build -p bru --release --bins --locked

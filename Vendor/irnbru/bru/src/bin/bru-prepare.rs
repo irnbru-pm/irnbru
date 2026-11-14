@@ -1,4 +1,4 @@
-fn main() -> bru::manager::Result<()> {
+fn main() -> bru::Result<()> {
     let parent = unsafe { libc::getppid() };
     let mut args = std::env::args().skip(1);
     let mut output = args

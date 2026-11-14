@@ -1,9 +1,8 @@
-//! The existing Rust CLI/resolver with publication delegated to IrnBru, never Manager.
+//! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
 use crate::{
+    Result,
     catalog::{Catalog, PackageSource},
-    cli,
-    manager::Result,
-    policy,
+    cli, policy,
 };
 use serde_json::Value;
 use std::ffi::{CStr, CString};
@@ -51,28 +50,42 @@ pub fn run() -> Result<()> {
     match args.as_slice() {
         [] => help(),
         [flag] if flag == "--help" || flag == "-h" => help(),
-        [flag] if flag == "--version" || flag == "-v" => println!("bru {} (IrnBru integration)", env!("CARGO_PKG_VERSION")),
+        [flag] if flag == "--version" || flag == "-v" => {
+            println!("bru {} (IrnBru integration)", env!("CARGO_PKG_VERSION"))
+        }
         [flag] if flag == "--prefix" => println!("{}", crate::PREFIX),
         [command, names @ ..] if command == "plan" && !names.is_empty() => {
             crate::cancel::install()?;
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
             for package in runtime.block_on(Catalog::new()?.resolve(names))? {
                 match package.source {
-                    PackageSource::Isotope => println!("{}\tAutomic Vault Isotope\tversion selected by IrnBru", package.formula.name),
-                    PackageSource::Homebrew => println!("{}\t{}\thomebrew/core", package.formula.name, package.formula.effective_version()),
+                    PackageSource::Isotope => println!(
+                        "{}\tAutomic Vault Isotope\tversion selected by IrnBru",
+                        package.formula.name
+                    ),
+                    PackageSource::Homebrew => println!(
+                        "{}\t{}\thomebrew/core",
+                        package.formula.name,
+                        package.formula.effective_version()
+                    ),
                 }
             }
             println!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
         [command] if command == "--check-homebrew-updates" => {
             let inventory = request("bottles", "")?;
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
             let result = runtime.block_on(async {
-                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
+                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory))
+                    .await
             })??;
             println!("{}", serde_json::to_string(&result)?);
         }
-        [command] if command == "list" || command == "status" => status()?,
+        [command] if command == "list" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
         [command, names @ ..] if command == "install" && !names.is_empty() => {
             // Validate the complete request before any package can be published.
@@ -80,16 +93,37 @@ pub fn run() -> Result<()> {
                 policy::core_name(name)?;
             }
             for name in names {
-                let reply = request(if name == "gh" { "install" } else { "bottle-install" }, name)?;
-                println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
+                let reply = request(
+                    if name == "gh" {
+                        "install"
+                    } else {
+                        "bottle-install"
+                    },
+                    name,
+                )?;
+                println!(
+                    "{}",
+                    reply["result"].as_str().ok_or("invalid install response")?
+                );
             }
         }
         [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
-            if names.len() > 32 { return Err("select at most 32 packages".into()); }
-            for name in names { policy::core_name(name)?; }
-            if names.iter().any(|n| n == "bru") { return Err("removing bru itself is not supported".into()); }
+            if names.len() > 32 {
+                return Err("select at most 32 packages".into());
+            }
+            for name in names {
+                policy::core_name(name)?;
+            }
+            if names.iter().any(|n| n == "bru") {
+                return Err("removing bru itself is not supported".into());
+            }
             let reply = request("uninstall", &names.join("\n"))?;
-            println!("{}", reply["result"].as_str().ok_or("invalid uninstall response")?);
+            println!(
+                "{}",
+                reply["result"]
+                    .as_str()
+                    .ok_or("invalid uninstall response")?
+            );
         }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             for name in names {
@@ -100,7 +134,10 @@ pub fn run() -> Result<()> {
             }
             for name in names {
                 let reply = request("bottle-upgrade", name)?;
-                println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
+                println!(
+                    "{}",
+                    reply["result"].as_str().ok_or("invalid upgrade response")?
+                );
             }
         }
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
@@ -132,7 +169,27 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru — Homebrew bottles with IrnBru\n\n  plan FORMULA...       Resolve core bottles, with the gh Isotope override\n  install FORMULA...    Approve a protected core bottle or reviewed Isotope\n  upgrade FORMULA...    Review upgrades and their dependency generations\n  uninstall FORMULA...  Remove public links; retain protected files\n  list [--all]         List installed packages\n  --prefix             Print the installation prefix\n  --version            Print the bru version\n\nUnique command prefixes and --brew compatibility use the existing bru parser.\nRequires the IrnBru menu bar helper. Run without sudo.\nSupports compatible Homebrew core bottles; no taps, casks, source builds,\nexec or services. Supplied defaults stay in each keg as\netc.example and var.example; copy them to /etc or /var yourself if needed."
+        "bru — Homebrew bottles with IrnBru
+
+  plan FORMULA...       Preview dependencies
+  install FORMULA...    Review installation
+  upgrade FORMULA...    Review upgrades
+  uninstall FORMULA...  Remove public links
+  list [--all]          List installed packages
+  --prefix             Print installation prefix
+  --version, -v        Print version
+  --help, -h           Show this help
+
+Commands accept unique prefixes:
+  i → install, un → uninstall, up → upgrade
+  l → list, p → plan; ls also means list.
+Use --brew for supported brew compatibility.
+
+Requires the IrnBru menu bar helper. Run without sudo.
+Official core bottles: https://formulae.brew.sh
+No taps, casks, source builds, execution or service management.
+Supplied defaults stay in each keg as etc.example and var.example;
+copy them to /etc or /var yourself if needed."
     );
 }
 

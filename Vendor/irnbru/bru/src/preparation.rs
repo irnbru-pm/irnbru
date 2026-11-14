@@ -1,7 +1,7 @@
 //! Unprivileged full-tree preparation. Output is evidence, never publication authority.
 use crate::{
+    Result,
     catalog::{Catalog, PackageSource},
-    manager::Result,
     policy,
 };
 use serde::{Deserialize, Serialize};

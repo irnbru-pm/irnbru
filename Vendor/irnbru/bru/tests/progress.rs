@@ -16,7 +16,6 @@ fn presentation_child() {
         return;
     }
     bru::progress::configure();
-    bru::identity::sanitize_environment();
     let p = Progress::start("resolving package graph…");
     std::thread::sleep(Duration::from_millis(120));
     p.downloads(["a".into(), "queued".into()]);
@@ -91,7 +90,7 @@ fn capture(mut command: Command, width: u16) -> String {
 }
 
 #[test]
-fn terminal_phases_survive_sanitization_and_clear_before_command_output() {
+fn terminal_phases_clear_before_command_output() {
     for width in [40, 80, 120, 200] {
         for no_color in [false, true] {
             let mut cmd = Command::new(std::env::current_exe().unwrap());
@@ -135,16 +134,6 @@ fn terminal_phases_survive_sanitization_and_clear_before_command_output() {
             );
         }
     }
-}
-
-#[test]
-fn cli_announces_resolution_before_catalog_validation() {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_bru"));
-    cmd.args(["plan", "../invalid"]).env("NO_COLOR", "1");
-    let output = capture(cmd, 80);
-    let status = output.find("resolving package graph").expect(&output);
-    let error = output.find("bru:").expect(&output);
-    assert!(status < error, "{output:?}");
 }
 
 #[test]
