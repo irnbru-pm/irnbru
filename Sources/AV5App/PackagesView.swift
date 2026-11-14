@@ -363,6 +363,13 @@ import ServiceManagement
                 } catch {
                     guard self.request == id else { return }
                     self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
+                    if let window = self.view.window {
+                        let alert = NSAlert()
+                        alert.messageText = "Couldn’t upgrade \(name)"
+                        alert.informativeText = error.localizedDescription
+                        alert.addButton(withTitle: "OK")
+                        alert.beginSheetModal(for: window) { _ in }
+                    }
                     break
                 }
             }

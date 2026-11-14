@@ -170,3 +170,27 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     view.menuNeedsUpdate(menu)
     #expect(!menu.items.contains { $0.title == "Keep Listed" })
 }
+
+@Test @MainActor func upgradeFailureIsPresentedInASheet() async throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+        reply(nil, "node is running; upgrade deferred.")
+    })
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = packages.view
+    packages.rows = [row("node", upgrade: .bottle("node"))]
+    packages.upgradeAll()
+    for _ in 0..<100 {
+        if window.attachedSheet != nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let sheet = try #require(window.attachedSheet)
+    func labels(_ view: NSView) -> [String] {
+        (view as? NSTextField).map { [$0.stringValue] } ?? view.subviews.flatMap(labels)
+    }
+    let text = labels(try #require(sheet.contentView))
+    #expect(text.contains("Couldn’t upgrade node"))
+    #expect(text.contains("node is running; upgrade deferred."))
+    window.endSheet(sheet)
+}
