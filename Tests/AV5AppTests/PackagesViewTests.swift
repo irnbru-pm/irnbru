@@ -101,7 +101,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func installerToolbarShowsOneActionAndImmediateProgress() {
-    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper…")
+    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper")
     #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
     #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
     let packages = PackagesView(peer: { nil }, enableInstaller: {})
