@@ -5,8 +5,8 @@ This directory supplies the `bru` CLI, Homebrew metadata resolver, and isolated
 installation, upgrades and removal through signed XPC. The Swift helper reviews
 requests; the privileged Swift installer publishes approved changes.
 
-Supported commands: `plan`, `install`, `upgrade`, `uninstall`, and `list`.
-Commands accept unique prefixes; `ls` is an alias for `list` and `rm` for `uninstall`. `--brew` supports
+Supported commands: `plan`, `install`, `upgrade`, `uninstall`, `list`, and `outdated`.
+Commands accept unique prefixes (including `out` for `outdated`); `od` also means `outdated`; `ls` is an alias for `list` and `rm` for `uninstall`. `--brew` supports
 the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
 The standalone installer, execution environments, service manager, and their
@@ -25,3 +25,5 @@ Based on [zerobrew](https://github.com/zerobrewhq/zerobrew), using its Apache-2.
 license option. Original license texts and Homebrew BSD-2-Clause notices remain.
 [UPSTREAM.md](UPSTREAM.md) records the imported revision. [README.upstream.md](README.upstream.md)
 is historical upstream documentation, not IrnBru's supported command surface.
+
+`bru outdated` checks Homebrew packages and prints tab-separated names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.

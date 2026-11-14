@@ -74,7 +74,7 @@ pub fn run() -> Result<()> {
             }
             println!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
-        [command] if command == "--check-homebrew-updates" => {
+        [command] if command == "--check-homebrew-updates" || command == "outdated" => {
             let inventory = request("bottles", "")?;
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -83,7 +83,11 @@ pub fn run() -> Result<()> {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory))
                     .await
             })??;
-            println!("{}", serde_json::to_string(&result)?);
+            if command == "outdated" {
+                write_outdated(&result, &mut std::io::stdout().lock())?;
+            } else {
+                println!("{}", serde_json::to_string(&result)?);
+            }
         }
         [command] if command == "list" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
@@ -175,6 +179,7 @@ fn help() {
   install FORMULA...    Review installation
   upgrade FORMULA...    Review upgrades
   uninstall FORMULA...  Remove public links
+  outdated             List outdated Homebrew packages
   list [--all]          List installed packages
   --prefix             Print installation prefix
   --version, -v        Print version
@@ -183,6 +188,7 @@ fn help() {
 Commands accept unique prefixes:
   i → install, un → uninstall, up → upgrade
   l → list, p → plan; ls also means list. rm means uninstall.
+  out → outdated; od also means outdated.
 Use --brew for supported brew compatibility.
 
 Requires the IrnBru menu bar helper. Run without sudo.
@@ -191,6 +197,27 @@ No taps, casks, source builds, execution or service management.
 Supplied defaults stay in each keg as etc.example and var.example;
 copy them to /etc or /var yourself if needed."
     );
+}
+
+fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()> {
+    let mut errors = Vec::new();
+    for package in result["packages"].as_array().ok_or("invalid update results")? {
+        let name = package["name"].as_str().ok_or("invalid package name")?;
+        match package["status"].as_str() {
+            Some("available") => writeln!(output, "{}\t{}\t{}", name,
+                package["installed"].as_str().ok_or("invalid installed version")?,
+                package["latest"].as_str().ok_or("invalid latest version")?)?,
+            Some("current" | "ahead" | "disabled") => {}
+            Some("failed") => errors.push(format!("{name}: {}",
+                package["error"].as_str().unwrap_or("update check failed"))),
+            Some("different") => errors.push(format!("{name}: version scheme changed; cannot determine whether an update is available")),
+            _ => return Err("invalid update status".into()),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n").into());
+    }
+    Ok(())
 }
 
 // Read-only catalog information; never passed to the publication backend as authority.
@@ -249,6 +276,22 @@ fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> 
 #[cfg(test)]
 mod update_tests {
     use super::*;
+    #[test]
+    fn outdated_output_lists_updates_and_reports_incomplete_checks() {
+        let mut output = Vec::new();
+        let result = serde_json::json!({"packages":[
+            {"name":"node","installed":"1.0","latest":"2.0","status":"available"},
+            {"name":"jq","status":"current"},
+            {"name":"broken","status":"failed","error":"HTTP 503"}
+        ]});
+        let error = write_outdated(&result, &mut output).unwrap_err();
+        assert_eq!(String::from_utf8(output).unwrap(), "node\t1.0\t2.0\n");
+        assert!(error.to_string().contains("broken: HTTP 503"));
+        let mut output = Vec::new();
+        write_outdated(&serde_json::json!({"packages":[{"name":"jq","status":"current"}]}), &mut output).unwrap();
+        assert!(output.is_empty());
+    }
+
     #[tokio::test]
     async fn failed_formula_does_not_hide_successful_checks() {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};

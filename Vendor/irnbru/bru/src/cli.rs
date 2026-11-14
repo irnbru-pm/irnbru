@@ -2,11 +2,12 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 // New commands must be chosen carefully to preserve established abbreviations.
-const COMMANDS: &[&str] = &["install", "uninstall", "upgrade", "list", "plan"];
+const COMMANDS: &[&str] = &["install", "uninstall", "upgrade", "list", "plan", "outdated"];
 
 fn expand(argument: &mut OsString, commands: &[&str]) -> Result<(), String> {
     match argument.to_str() {
         Some("ls") => *argument = "list".into(),
+        Some("od") => *argument = "outdated".into(),
         Some("rm") => *argument = "uninstall".into(),
         _ => {}
     }
@@ -74,6 +75,7 @@ pub fn invocation(
             | "uninstall"
             | "upgrade"
             | "list"
+            | "outdated"
             | "--help"
             | "-h"
             | "--version"
@@ -130,6 +132,8 @@ mod tests {
                 ("i", "install"),
                 ("un", "uninstall"),
                 ("rm", "uninstall"),
+                ("out", "outdated"),
+                ("od", "outdated"),
                 ("up", "upgrade"),
                 ("l", "list"),
                 ("ls", "list"),
@@ -211,8 +215,6 @@ mod tests {
             "e",
             "services",
             "s",
-            "outdated",
-            "o",
             "status",
             "reinstall",
         ] {

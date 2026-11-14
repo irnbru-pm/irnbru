@@ -69,6 +69,8 @@ fn help_uses_canonical_commands_and_plain_output() {
             let help = String::from_utf8(output.stdout).unwrap();
             assert!(!help.contains('\x1b'));
             assert!(help.contains("install FORMULA..."));
+            assert!(help.contains("outdated             List outdated Homebrew packages"));
+            assert!(help.contains("od also means outdated."));
             assert!(help.contains("Commands accept unique prefixes"));
             assert!(help.contains("ls also means list. rm means uninstall."));
             assert!(!help.contains("alias:"));
@@ -96,7 +98,7 @@ fn ambiguous_commands_fail_before_installation_checks() {
         );
     }
     for command in [
-        "e", "ex", "exec", "s", "services", "o", "outdated", "status",
+        "e", "ex", "exec", "s", "services", "status",
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_bru"))
             .args([command, "--help"])
