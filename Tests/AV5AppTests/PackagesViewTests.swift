@@ -21,7 +21,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesRefresh", "PackagesUpgrade"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
     // An unrelated current selection cannot disable the Upgrade All toolbar action.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
@@ -48,4 +48,20 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
+}
+
+@Test @MainActor func packagesTableFillsResizedPaneAboveFooter() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentView = packages.view
+    packages.view.layoutSubtreeIfNeeded()
+    let scroll = packages.table.enclosingScrollView!
+    let oldHeight = scroll.frame.height
+    let oldBottom = scroll.frame.minY
+    window.setContentSize(NSSize(width: 1000, height: 800))
+    packages.view.layoutSubtreeIfNeeded()
+    #expect(abs(scroll.frame.height - oldHeight - 200) < 1)
+    #expect(abs(scroll.frame.minY - oldBottom) < 1)
+    #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
 }

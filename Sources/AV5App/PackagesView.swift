@@ -3,7 +3,7 @@ import AV5Core
 import AV5Installation
 
 @MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
-    let view = NSStackView()
+    let view = NSView()
     enum Upgrade: Sendable, Equatable {
         case bottle(String)
         case tool(String, candidate: String, replacing: String)
@@ -33,11 +33,12 @@ import AV5Installation
         }
     }
     private struct Updates: Decodable { let packages: [UpdateResult] }
+    let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [refreshItem, upgradeItem] }
+    var toolbarItems: [NSToolbarItem] { [installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var updateFailure: String?
     private var checking = false
@@ -65,7 +66,9 @@ import AV5Installation
             }
         }
         super.init()
-        view.orientation = .vertical; view.alignment = .leading; view.spacing = 14
+        installItem.label = "Install Package"; installItem.toolTip = "Install a package"
+        installItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Install Package")
+        installItem.target = self; installItem.action = #selector(showInstall); installItem.autovalidates = false
         refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages and check for updates"
         refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")
         refreshItem.target = self; refreshItem.action = #selector(checkForUpdates); refreshItem.autovalidates = false
@@ -89,16 +92,70 @@ import AV5Installation
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        let note = NSTextField(wrappingLabelWithString: "Install packages with bru install <name>. Update checks do not install packages. Upgrade updates all outdated packages. Right-click a package to upgrade it individually or uninstall it. Uninstall removes public links and retains protected files. Changes require review. GitHub CLI and AWS CLI updates use this app’s reviewed catalog.")
-        note.textColor = .secondaryLabelColor
-        for item in [installer, status, scroll, note] { view.addArrangedSubview(item) }
-        scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        scroll.heightAnchor.constraint(equalToConstant: 400).isActive = true
+        scroll.borderType = .noBorder
+        status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        status.textColor = .secondaryLabelColor
+        let footer = NSStackView(views: [status, installer])
+        footer.orientation = .vertical; footer.alignment = .leading; footer.spacing = 6
+        footer.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
+        let separator = NSBox(); separator.boxType = .separator
+        for item in [scroll, separator, footer] {
+            item.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(item)
+        }
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: separator.topAnchor),
+            separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            status.widthAnchor.constraint(equalTo: footer.widthAnchor, constant: -32),
+        ])
+    }
+    @objc private func showInstall() {
+        guard canChangePackages, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Install Package"
+        alert.informativeText = "Enter a Homebrew core package name."
+        alert.addButton(withTitle: "Review Installation…")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "Package name, e.g. node"
+        field.setAccessibilityLabel("Package name")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.installPackage(named: field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+    func installPackage(named name: String) {
+        guard canChangePackages else { return }
+        guard BottlePlan.validName(name) else { status.stringValue = "Enter a valid Homebrew core package name."; return }
+        guard let peer = peer() else { invalidate(); return }
+        let id = request
+        upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
+        status.stringValue = "Preparing \(name) for installation review…"
+        let reply: @Sendable (String?, String?) -> Void = { [weak self] result, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                self.upgrading = false
+                self.operationResult = result ?? failure ?? "Installation failed."
+                self.refresh()
+            }
+        }
+        if name == "gh" { peer.installGH(reply: reply) }
+        else { peer.installBottle(name, reply: reply) }
+
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
         request = UUID(); checkRequest = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; updateFailure = nil; table.reloadData(); updateUpgradeButton()
-        refreshItem.isEnabled = false
+        refreshItem.isEnabled = false; installItem.isEnabled = false
         status.stringValue = "Reconnect to the helper to view installed packages."
     }
     @objc func refresh() {
@@ -191,6 +248,7 @@ import AV5Installation
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private var canChangePackages: Bool { !upgrading && !checking && pending == 0 }
     func updateUpgradeButton() {
+        installItem.isEnabled = canChangePackages
         upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }
     }
     func menuNeedsUpdate(_ menu: NSMenu) {

@@ -285,7 +285,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg)
+        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg, reviewPackageInstall: true)
         connection.exportedObject = session
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
