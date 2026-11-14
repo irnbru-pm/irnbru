@@ -59,19 +59,14 @@ pub fn run() -> Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            for package in runtime.block_on(Catalog::new()?.resolve(names))? {
-                match package.source {
-                    PackageSource::Isotope => println!(
-                        "{}\tAutomic Vault Isotope\tversion selected by IrnBru",
-                        package.formula.name
-                    ),
-                    PackageSource::Homebrew => println!(
-                        "{}\t{}\thomebrew/core",
-                        package.formula.name,
-                        package.formula.effective_version()
-                    ),
-                }
-            }
+            let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
+                let (version, source) = match package.source {
+                    PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "Automic Vault Isotope"),
+                    PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
+                };
+                (package.formula.name, version, source.to_owned())
+            }).collect::<Vec<_>>();
+            write_columns(&rows, &mut std::io::stdout().lock())?;
             println!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
         [command] if command == "--check-homebrew-updates" || command == "outdated" => {
@@ -151,24 +146,24 @@ pub fn run() -> Result<()> {
 
 fn status() -> Result<()> {
     let inventory = request("bottles", "")?;
+    let mut rows = Vec::new();
     for package in inventory["packages"]
         .as_array()
         .ok_or("invalid bottle inventory")?
     {
-        println!(
-            "{}\t{}\t{}",
-            package["name"].as_str().ok_or("invalid package name")?,
-            package["version"].as_str().ok_or("invalid version")?,
-            package["path"].as_str().ok_or("invalid package path")?
-        );
+        rows.push((
+            package["name"].as_str().ok_or("invalid package name")?.to_owned(),
+            package["version"].as_str().ok_or("invalid version")?.to_owned(),
+            package["path"].as_str().ok_or("invalid package path")?.to_owned(),
+        ));
     }
     for name in ["gh"] {
         let value = request("state", name)?;
         if let Some(version) = value["installed"]["version"].as_str() {
-            println!("{name}\t{version}\t/opt/bru/bin/{name}");
+            rows.push((name.to_owned(), version.to_owned(), format!("/opt/bru/bin/{name}")));
         }
     }
-    Ok(())
+    write_columns(&rows, &mut std::io::stdout().lock())
 }
 
 fn help() {
@@ -199,15 +194,24 @@ copy them to /etc or /var yourself if needed."
     );
 }
 
+fn write_columns(rows: &[(String, String, String)], output: &mut impl std::io::Write) -> Result<()> {
+    let name_width = rows.iter().map(|(name, _, _)| name.chars().count()).max().unwrap_or(0);
+    let version_width = rows.iter().map(|(_, version, _)| version.chars().count()).max().unwrap_or(0);
+    for (name, installed, latest) in rows {
+        writeln!(output, "{name:<name_width$}  {installed:<version_width$}  {latest}")?;
+    }
+    Ok(())
+}
+
 fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()> {
     let mut errors = Vec::new();
     let mut rows = Vec::new();
     for package in result["packages"].as_array().ok_or("invalid update results")? {
         let name = package["name"].as_str().ok_or("invalid package name")?;
         match package["status"].as_str() {
-            Some("available") => rows.push((name,
-                package["installed"].as_str().ok_or("invalid installed version")?,
-                package["latest"].as_str().ok_or("invalid latest version")?)),
+            Some("available") => rows.push((name.to_owned(),
+                package["installed"].as_str().ok_or("invalid installed version")?.to_owned(),
+                package["latest"].as_str().ok_or("invalid latest version")?.to_owned())),
             Some("current" | "ahead" | "disabled") => {}
             Some("failed") => errors.push(format!("{name}: {}",
                 package["error"].as_str().unwrap_or("update check failed"))),
@@ -215,11 +219,7 @@ fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()
             _ => return Err("invalid update status".into()),
         }
     }
-    let name_width = rows.iter().map(|(name, _, _)| name.chars().count()).max().unwrap_or(0);
-    let version_width = rows.iter().map(|(_, version, _)| version.chars().count()).max().unwrap_or(0);
-    for (name, installed, latest) in rows {
-        writeln!(output, "{name:<name_width$}  {installed:<version_width$}  {latest}")?;
-    }
+    write_columns(&rows, output)?;
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
     }
@@ -282,6 +282,18 @@ fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> 
 #[cfg(test)]
 mod update_tests {
     use super::*;
+    #[test]
+    fn package_tables_align_bottles_and_isotopes_together() {
+        let rows = vec![
+            ("libffi".into(), "3.8.0".into(), "/opt/bru/pkg/libffi".into()),
+            ("gh".into(), "v2.103.3".into(), "/opt/bru/bin/gh".into()),
+        ];
+        let mut output = Vec::new();
+        write_columns(&rows, &mut output).unwrap();
+        assert_eq!(String::from_utf8(output).unwrap(),
+            "libffi  3.8.0     /opt/bru/pkg/libffi\ngh      v2.103.3  /opt/bru/bin/gh\n");
+    }
+
     #[test]
     fn outdated_output_lists_updates_and_reports_incomplete_checks() {
         let mut output = Vec::new();
