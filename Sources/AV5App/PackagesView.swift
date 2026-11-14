@@ -8,7 +8,7 @@ import AV5Installation
         case bottle(String)
         case tool(String, candidate: String, replacing: String)
     }
-    struct Row {
+    struct Row: Equatable {
         let name: String
         let version: String
         let source: String
@@ -40,9 +40,8 @@ import AV5Installation
     private var upgrading = false
     var toolbarItems: [NSToolbarItem] { [installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
-    private var updateFailure: String?
     private var checking = false
-    private var checkRequest = UUID()
+    private var snapshotTimer: Timer?
     let table = PackageTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
     private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
@@ -53,7 +52,6 @@ import AV5Installation
     private let performUpgrade: (Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
-    private var failures: [String] = []
 
     init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
@@ -66,6 +64,12 @@ import AV5Installation
             }
         }
         super.init()
+        snapshotTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.view.window?.isVisible == true else { return }
+                self.refresh()
+            }
+        }
         installItem.label = "Install Package"; installItem.toolTip = "Install a package"
         installItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Install Package")
         installItem.target = self; installItem.action = #selector(showInstall); installItem.autovalidates = false
@@ -154,99 +158,83 @@ import AV5Installation
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
-        request = UUID(); checkRequest = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; updateFailure = nil; table.reloadData(); updateUpgradeButton()
+        request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
         refreshItem.isEnabled = false; installItem.isEnabled = false
         status.stringValue = "Reconnect to the helper to view installed packages."
     }
-    @objc func refresh() {
-        guard let peer = peer() else { invalidate(); return }
-        guard !checking, !upgrading else { return }
-        let id = UUID(); request = id; pending = 3; failures = []; rows = []
-        table.reloadData(); updateUpgradeButton(); refreshItem.isEnabled = false; installer.isHidden = true
-        status.stringValue = "Checking installed packages and reviewed updates…"
-        peer.bottleInventory { [weak self] data, failure in
-            Task { @MainActor in
-                guard let self, self.request == id else { return }
-                if let data, data.count <= 2 * 1024 * 1024,
-                   let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
-                    self.rows += inventory.packages.map { package in
-                        let update = self.checked[package.name]
-                        let outdated = update?.installed == package.version && update?.status == "available"
-                        return Row(name: package.name, version: package.version, source: "Homebrew core",
-                            updates: self.cachedStatus(name: package.name, version: package.version)
-                                ?? (self.updateFailure == nil ? "Not checked" : "Check failed — try again"),
-                            upgrade: outdated ? .bottle(package.name) : nil)
-                    }
-                } else { self.failures.append(failure ?? "Package inventory unavailable.") }
-                self.finishReply()
-            }
-        }
-        for tool in ["gh", "aws"] {
-            peer.toolUpdateState(tool) { [weak self] data, failure in
-                Task { @MainActor in
-                    guard let self, self.request == id else { return }
-                    if let data, data.count <= 16384,
-                       let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) {
-                        let state = snapshot.installation
-                        if let installed = state.installed {
-                            let update = state.updateAvailable
-                                ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
-                                : "Up to date in reviewed catalog"
-                            self.rows.append(Row(name: tool == "aws" ? "aws-cli" : "gh", version: installed.version,
-                                                 source: tool == "aws" ? "AWS + IrnBru" : "Automic Vault Isotope", updates: update, upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil))
-                        }
-                    } else { self.failures.append(failure ?? "\(tool) update state unavailable.") }
-                    self.finishReply()
-                }
-            }
-        }
-    }
-    private func cachedStatus(name: String, version: String) -> String? {
-        guard let result = checked[name], result.installed == version else { return nil }
-        return result.text
-    }
+    @objc func refresh() { loadSnapshot(force: false) }
     @objc private func checkForUpdates() {
         guard canChangePackages else { return }
         operationResult = nil
         beginUpdateCheck()
     }
-    private func beginUpdateCheck() {
-        guard !checking, !upgrading, pending == 0 else { return }
+    private func beginUpdateCheck() { loadSnapshot(force: true) }
+    private func loadSnapshot(force: Bool) {
+        guard !upgrading, pending == 0 else { return }
         guard let peer = peer() else { invalidate(); return }
-        checking = true; updateUpgradeButton(); let id = UUID(); checkRequest = id
-        refreshItem.isEnabled = false
-        status.stringValue = "Checking Homebrew for updates…"
-        peer.checkBottleUpdates { [weak self] data, failure in
+        let id = request
+        pending = 1
+        peer.packageSnapshot(refresh: force) { [weak self] data, failure in
             Task { @MainActor in
-                guard let self, self.checkRequest == id else { return }
-                self.checking = false
-                guard let data, data.count <= 1024 * 1024,
-                      let updates = try? JSONDecoder().decode(Updates.self, from: data) else {
-                    self.checked = [:]
-                    self.updateFailure = failure ?? "Could not check Homebrew. Try again."
-                    self.refresh()
+                guard let self, self.request == id else { return }
+                self.pending = 0
+                guard let data, data.count <= 6 * 1024 * 1024,
+                      let snapshot = try? JSONDecoder().decode(PackageSnapshot.self, from: data) else {
+                    self.status.stringValue = failure ?? "Package information unavailable. Showing the last available results."
+                    self.refreshItem.isEnabled = true
+                    self.updateUpgradeButton()
                     return
                 }
-                self.updateFailure = nil
-                self.checked = updates.packages.reduce(into: [:]) { $0[$1.name] = $1 }
-                self.refresh()
+                self.apply(snapshot)
             }
         }
     }
-    private func finishReply() {
-        pending -= 1
-        rows.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        table.reloadData(); updateUpgradeButton()
-        guard pending == 0 else { return }
-        refreshItem.isEnabled = true
-        installer.isHidden = failures.isEmpty
-        let messages = failures + [updateFailure].compactMap { $0 }
-        status.stringValue = (operationResult.map { $0 + " " } ?? "") + (messages.isEmpty
-            ? (rows.isEmpty ? "No packages installed." : "\(rows.count) installed packages")
-            : "Some package information is unavailable. " + Array(Set(messages)).sorted().joined(separator: " "))
+    func apply(_ snapshot: PackageSnapshot) {
+        checking = snapshot.refreshing
+        if let data = snapshot.updates, let updates = try? JSONDecoder().decode(Updates.self, from: data) {
+            checked = updates.packages.reduce(into: [:]) { $0[$1.name] = $1 }
+        }
+        var next = rows
+        if let data = snapshot.inventory, let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
+            next.removeAll { $0.source == "Homebrew core" }
+            next += inventory.packages.map { package in
+                let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
+                return Row(name: package.name, version: package.version, source: "Homebrew core",
+                    updates: update?.text ?? "Not checked",
+                    upgrade: update?.status == "available" ? .bottle(package.name) : nil)
+            }
+        }
+        for tool in ["gh", "aws"] {
+            guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
+            let state = snapshot.installation
+            let name = tool == "aws" ? "aws-cli" : "gh"
+            next.removeAll { $0.name == name && $0.source != "Homebrew core" }
+            if let installed = state.installed {
+                let update = state.updateAvailable
+                    ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
+                    : "Up to date in reviewed catalog"
+                next.append(Row(name: name, version: installed.version,
+                    source: tool == "aws" ? "AWS + IrnBru" : "Automic Vault Isotope", updates: update,
+                    upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil))
+            }
+        }
+        next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if next != rows {
+            let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].name : nil
+            rows = next; table.reloadData()
+            if let index = rows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        }
+        updateUpgradeButton(); refreshItem.isEnabled = !checking
+        installer.isHidden = snapshot.errors["inventory"] == nil
+        var messages = ["\(rows.count) installed packages"]
+        if let checkedAt = snapshot.checkedAt { messages.append("Updates checked " + checkedAt.formatted(date: .abbreviated, time: .shortened)) }
+        if checking { messages.append("Refreshing…") }
+        if !snapshot.errors.isEmpty { messages.append("Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " ")) }
+        if let operationResult { messages.append(operationResult) }
+        status.stringValue = messages.joined(separator: " · ")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
-    private var canChangePackages: Bool { !upgrading && !checking && pending == 0 }
+    private var canChangePackages: Bool { !upgrading && pending == 0 }
     func updateUpgradeButton() {
         installItem.isEnabled = canChangePackages
         upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }

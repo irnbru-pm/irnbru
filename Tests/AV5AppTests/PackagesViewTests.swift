@@ -1,4 +1,5 @@
 import AppKit
+import AV5Core
 import Testing
 @testable import AV5App
 
@@ -78,4 +79,23 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
         #expect(abs(label.frame.midY - cell.bounds.midY) < 0.5)
         #expect(label.frame.height < cell.bounds.height)
     }
+}
+
+@Test @MainActor func cachedPackagesStayVisibleAndUpdatesMatchInstalledVersion() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = AV5Core.PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.upgrade == .bottle("jq"))
+    snapshot.refreshing = true
+    snapshot.errors["updates"] = "Offline"
+    packages.apply(snapshot)
+    #expect(packages.rows.count == 1)
+    #expect(packages.rows.first?.upgrade == .bottle("jq"))
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"2"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.version == "2")
+    #expect(packages.rows.first?.upgrade == nil)
 }

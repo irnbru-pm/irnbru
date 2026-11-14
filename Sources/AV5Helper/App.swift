@@ -57,6 +57,16 @@ import Security
         }
         server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
+        let updates = server.updates
+        PackageSnapshotCache.shared.start { key in
+            switch key {
+            case "inventory":
+                let client = BottleInstallationClient(); defer { client.close() }
+                return try await client.inventory()
+            case "updates": return try await HomebrewUpdates.check()
+            default: return try await updates.snapshot(tool: key)
+            }
+        }
         listener = NSXPCListener(machServiceName: Identity.service)
         listener.delegate = server
         listener.resume()

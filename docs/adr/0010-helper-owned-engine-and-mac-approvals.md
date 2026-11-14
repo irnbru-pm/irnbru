@@ -230,3 +230,20 @@ originating Mac must reject a late combined save-and-approve submission without
 persisting its settings, even if dismissal has not yet reached the editing device.
 Checking that the request is still pending and accepting the combined action
 must not race another response into a second policy change.
+
+### Package display snapshot
+
+The menu bar helper retains the latest successful inventory, managed-tool state,
+and Homebrew update results in memory across main-window lifetimes. It warms
+this snapshot on startup, checks inventory once per minute and Homebrew metadata
+once per hour, and refreshes after package mutations. Failed update checks retry
+on the next minute tick. Refresh in the window explicitly requests fresh data.
+Concurrent requests share a single fetch; a mutation during a fetch discards
+that fetch's remaining results and schedules another refresh.
+
+The main window reads the snapshot immediately and polls while visible. It keeps
+rows during refresh/failure, shows the last successful update-check time, and only
+applies an update result to its matching installed version. The cache is display
+information, never publication authority: installation and upgrade requests still
+prepare, review, and validate fresh concrete plans. Restarting the helper clears
+the cache; this is neither persistent history nor an authorization cache.

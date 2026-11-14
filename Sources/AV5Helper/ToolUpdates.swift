@@ -49,7 +49,8 @@ import AV5Installation
         return try await publish(replacing: replacing, tool: tool)
     }
     private func publish(replacing: String, tool: String = "gh") async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
+        defer { PackageSnapshotCache.shared.changed() }
+        return try await withCheckedThrowingContinuation { continuation in
             installer.perform(tool == "aws" ? "aws-update" : "update", replacing: replacing) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }

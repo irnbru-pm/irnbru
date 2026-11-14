@@ -140,6 +140,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { do { reply(try JSONEncoder().encode(await installation.state(tool: package.rawValue)), nil) }
                catch { reply(nil, error.localizedDescription) } }
     }
+    func packageSnapshot(refresh: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in
+            let cache = PackageSnapshotCache.shared
+            cache.refresh(force: refresh)
+            do { reply(try JSONEncoder().encode(cache.snapshot), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void) {
         guard checkingBottleUpdates.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "An update check is already running."); return
@@ -184,7 +192,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }
             }
-            defer { monitor.cancel(); client.close() }
+            defer { monitor.cancel(); client.close(); PackageSnapshotCache.shared.changed() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
                 let review = try await client.prepare(name, upgrading: upgrading, removing: removing)
@@ -217,7 +225,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(nil, "Package installation is already in progress."); return
         }
         Task { @MainActor in
-            defer { installingPackage.withLock { $0 = false } }
+            defer { installingPackage.withLock { $0 = false }; PackageSnapshotCache.shared.changed() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected or approval service unavailable.") }
                 let state = try await installation.state(tool: package.rawValue)
