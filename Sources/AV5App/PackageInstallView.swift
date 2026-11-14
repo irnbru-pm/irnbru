@@ -9,7 +9,7 @@ import AV5Installation
     private let install = NSButton(title: "Install jq…", target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
-    private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var busy = false
     private var request = UUID()
     init(package: ManagedPackage, peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void) {
@@ -32,6 +32,7 @@ import AV5Installation
         status.stringValue = "Helper disconnected. Refresh after reconnecting; an approved installation may have completed."
     }
     @objc func refresh() {
+        installer.title = InstallerRegistration.currentActionTitle
         guard !busy else { return }
         request = UUID(); let id = request
         guard let peer = peer() else { status.stringValue = "Connect to the menu helper first."; install.isEnabled = false; return }

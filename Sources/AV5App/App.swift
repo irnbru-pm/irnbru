@@ -17,7 +17,7 @@ import ServiceManagement
     private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
-    private let installerButton = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var ghInstallView: PackageInstallView!
     private var updateView: UpdateView!
@@ -219,14 +219,25 @@ import ServiceManagement
             }
         }
     }
+    private var registeringInstaller = false
     @objc private func enableInstaller() {
+        guard !registeringInstaller else { return }
+        registeringInstaller = true
+        installerButton.isEnabled = false
+        packagesView.installerSetupStarted()
         let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
         packageRequestID = UUID()
         packageBusy = false
         refreshPackageButton.isEnabled = true
         installButton.isEnabled = false
-        packageStatus.stringValue = "Registering installer…"
+        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating installer…" : "Enabling installer…"
         Task { @MainActor in
+        var registrationMessage: String?
+        defer {
+            registeringInstaller = false; installerButton.isEnabled = true
+            installerButton.title = InstallerRegistration.currentActionTitle
+            packagesView.installerSetupFinished(message: registrationMessage)
+        }
         do {
             let replacing = service.status == .enabled
             if replacing { try await service.unregister() }
@@ -244,20 +255,24 @@ import ServiceManagement
             }
             if service.status == .requiresApproval {
                 showInstallerApproval()
+                registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
                 updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
-                packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try Enable Installer again."
+                packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
+                registrationMessage = packageStatus.stringValue
             }
         } catch {
             // register() can create a pending approval record and still throw EPERM.
             if service.status == .requiresApproval {
                 showInstallerApproval()
+                registrationMessage = packageStatus.stringValue
                 return
             }
             let failure = error as NSError
             packageStatus.stringValue = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
+            registrationMessage = packageStatus.stringValue
         }
     }
     }

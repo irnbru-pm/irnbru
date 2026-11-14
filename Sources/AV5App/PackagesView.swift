@@ -1,6 +1,7 @@
 import AppKit
 import AV5Core
 import AV5Installation
+import ServiceManagement
 
 @MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSView()
@@ -33,18 +34,22 @@ import AV5Installation
         }
     }
     private struct Updates: Decodable { let packages: [UpdateResult] }
+    let installerItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstaller"))
+    private let installerSpacing = NSToolbarItem(itemIdentifier: .space)
+    private var installerBusy = false
+    private var installerMessage: String?
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
     private var upgrading = false
-    var toolbarItems: [NSToolbarItem] { [installItem, refreshItem, upgradeItem] }
+    var toolbarItems: [NSToolbarItem] { [installerItem, installerSpacing, installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
     let table = PackageTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
-    private let installer = NSButton(title: "Enable / Update Installer…", target: nil, action: nil)
+    private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
     var rows: [Row] = []
@@ -80,7 +85,9 @@ import AV5Installation
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
         upgradeItem.label = "Upgrade All Outdated Packages"; upgradeItem.toolTip = "Upgrade all packages with available updates"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
-        installer.isHidden = true
+        installer.bezelStyle = .texturedRounded
+        installerItem.view = installer; installerItem.autovalidates = false
+        updateInstallerItem(visible: false)
         for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = 85
@@ -99,7 +106,7 @@ import AV5Installation
         scroll.borderType = .noBorder
         status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         status.textColor = .secondaryLabelColor
-        let footer = NSStackView(views: [status, installer])
+        let footer = NSStackView(views: [status])
         footer.orientation = .vertical; footer.alignment = .leading; footer.spacing = 6
         footer.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
         let separator = NSBox(); separator.boxType = .separator
@@ -156,6 +163,26 @@ import AV5Installation
         else { peer.installBottle(name, reply: reply) }
 
     }
+    private func updateInstallerItem(visible: Bool) {
+        installer.title = InstallerRegistration.currentActionTitle
+        installerItem.label = installer.title; installerItem.toolTip = installer.title
+        installerItem.isHidden = !visible; installerSpacing.isHidden = !visible
+        installer.isEnabled = !installerBusy
+    }
+    func installerSetupStarted() {
+        request = UUID(); pending = 0
+        installerBusy = true
+        installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating installer…" : "Enabling installer…"
+        updateInstallerItem(visible: true); updateUpgradeButton(); refreshItem.isEnabled = false
+        status.stringValue = installerMessage!
+        view.window?.displayIfNeeded()
+    }
+    func installerSetupFinished(message: String?) {
+        installerBusy = false; installerMessage = message
+        updateInstallerItem(visible: message != nil)
+        if let message { status.stringValue = message; updateUpgradeButton(); refreshItem.isEnabled = true }
+        else { beginUpdateCheck() }
+    }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
         request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
@@ -170,7 +197,7 @@ import AV5Installation
     }
     private func beginUpdateCheck() { loadSnapshot(force: true) }
     private func loadSnapshot(force: Bool) {
-        guard !upgrading, pending == 0 else { return }
+        guard !upgrading, !installerBusy, pending == 0 else { return }
         guard let peer = peer() else { invalidate(); return }
         let id = request
         pending = 1
@@ -224,18 +251,19 @@ import AV5Installation
             rows = next; table.reloadData()
             if let index = rows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
         }
-        updateUpgradeButton(); refreshItem.isEnabled = !checking
-        installer.isHidden = snapshot.errors["inventory"] == nil
+        updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy
+        updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
         var messages = ["\(rows.count) installed packages"]
         if let checkedAt = snapshot.checkedAt { messages.append("Updates checked " + checkedAt.formatted(date: .abbreviated, time: .shortened)) }
         if checking { messages.append("Refreshing…") }
         if !snapshot.errors.isEmpty { messages.append("Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " ")) }
         if let operationResult { messages.append(operationResult) }
-        status.stringValue = messages.joined(separator: " · ")
+        status.stringValue = installerMessage ?? messages.joined(separator: " · ")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
-    private var canChangePackages: Bool { !upgrading && pending == 0 }
+    private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
     func updateUpgradeButton() {
+        installer.isEnabled = !installerBusy && !upgrading
         installItem.isEnabled = canChangePackages
         upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }
     }

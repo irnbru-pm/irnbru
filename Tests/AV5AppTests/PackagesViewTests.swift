@@ -22,7 +22,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
     // An unrelated current selection cannot disable the Upgrade All toolbar action.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
@@ -98,4 +98,23 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.apply(snapshot)
     #expect(packages.rows.first?.version == "2")
     #expect(packages.rows.first?.upgrade == nil)
+}
+
+@Test @MainActor func installerToolbarShowsOneActionAndImmediateProgress() {
+    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Installer…")
+    #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Installer…")
+    #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Installer…")
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    #expect(packages.installerItem.isHidden)
+    packages.installerSetupStarted()
+    #expect(!packages.installerItem.isHidden)
+    #expect((packages.installerItem.view as? NSButton)?.isEnabled == false)
+    #expect(!packages.refreshItem.isEnabled)
+    packages.apply(PackageSnapshot())
+    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first
+    let message = footer?.arrangedSubviews.compactMap { $0 as? NSTextField }.first?.stringValue
+    #expect(message == "Enabling installer…" || message == "Updating installer…")
+    #expect(!packages.refreshItem.isEnabled)
+    packages.installerSetupFinished(message: "Registration failed")
+    #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
 }
