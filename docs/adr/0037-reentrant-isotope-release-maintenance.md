@@ -2,7 +2,7 @@
 
 Accepted November 11, 2026.
 
-Adapt av.tap's Blessed Script workflow for IrnBru: daily discovery, preparation
+Adapt av.tap’s release workflow as an Irn Script: daily discovery, preparation
 of the upstream change, an explicit controlling-agent review handoff, and
 continuation to test, build, sign and publish. Start with gh only. No Automic
 Vault repository, automation or release is modified.

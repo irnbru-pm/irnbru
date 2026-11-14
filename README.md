@@ -96,7 +96,7 @@ bru list
 
 - [Package compatibility and troubleshooting](docs/package-compatibility.md)
 - [Filesystem layout](docs/adr/0033-unified-package-store.md) · [Configuration examples](docs/adr/0034-keg-local-supplied-examples.md)
-- [Blessed scripts](docs/blessed-scripts.md)
+- [Irn Scripts](docs/irn-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](docs/isotope-builder.md)
 - [Development](docs/development.md) · [Current plan](docs/irnbru-integration-plan.md) · [Architecture decisions](docs/adr/)
 

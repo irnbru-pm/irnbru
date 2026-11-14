@@ -16,7 +16,7 @@ Homebrew hardening: irnbru manages its own installations, not another package
 manager's installations. The immediate integration is limited to `jq`, its
 required dependencies, and the existing managed `gh` Isotope.
 
-The existing AWS, SSH Agent, GPG Signing, and Blessed Script features remain.
+The existing AWS, SSH Agent, GPG Signing, and Irn Script features remain.
 Remote approvals remain deferred while the single-Mac product is completed.
 Apple Silicon, macOS 27, AppKit, minimal Isotope patches, and continued separate
 AV4 support remain the baseline.

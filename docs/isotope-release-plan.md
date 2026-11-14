@@ -52,7 +52,7 @@ or release secrets from Automic Vault.
 
 ## Ongoing maintenance
 
-Use the [reentrant Blessed Script](isotope-builder.md), adapted from av.tap:
+Use the [reentrant Irn Script](isotope-builder.md), adapted from av.tap:
 daily discovery prepares the upstream merge and stops for controlling-agent
 review. Explicit continuation names the exact reviewed source commit, then
 runs checks, builds, signs and publishes to GitHub Releases.

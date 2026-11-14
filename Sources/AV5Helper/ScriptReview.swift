@@ -43,7 +43,7 @@ import AV5Authorization
             ? "Review before granting durable script authority."
             : "Review every change before replacing the invalidated Blessing.")
         subtitle.textColor = .secondaryLabelColor
-        if confirmTitle == "Revoke Blessing" { subtitle.stringValue = "Remove this script’s durable authority and Launcher Endorsements." }
+        if confirmTitle == "Revoke Irn Script" { subtitle.stringValue = "Remove this script’s durable authority and Launcher Endorsements." }
         else if confirmTitle == "Approve and Run" { subtitle.stringValue = "Review this invocation before running with its declared capabilities." }
         let header = vertical([heading, subtitle], spacing: 6)
         var sections: [NSView] = [header]
@@ -114,7 +114,7 @@ import AV5Authorization
             contents.append(NSAttributedString(string: row + (index == rows.count - 1 ? "" : "\n"), attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: color]))
         }
         text.textStorage?.setAttributedString(contents)
-        text.setAccessibilityLabel(diff ? "Changes from the previously blessed script to the current file" : "Complete current script")
+        text.setAccessibilityLabel(diff ? "Changes from the previously reviewed Irn Script to the current file" : "Complete current script")
         text.sizeToFit()
         let box = NSBox(); box.boxType = .custom; box.cornerRadius = 8; box.borderWidth = 1
         box.borderColor = .separatorColor; box.fillColor = .textBackgroundColor; box.contentViewMargins = .zero

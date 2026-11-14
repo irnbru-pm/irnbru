@@ -1,4 +1,4 @@
-# 0021: Local Blessed Scripts and optional re-exec
+# 0021: Local Irn Scripts and optional re-exec
 
 Accepted for the AV5 local-first implementation.
 
@@ -13,7 +13,7 @@ Declaration, revision, and explicitly requested Launcher Endorsement in its
 private Data Protection Keychain. `--endorse-launcher` binds the nearest eligible
 Verified Launcher's designated requirement and runtime protection to this exact
 Blessing. Reblessing replaces endorsements; changes never inherit them silently.
-`av unbless PATH` and the app's Blessed Scripts page revoke the same record.
+`av unbless PATH` and the app's Irn Scripts page revoke the same record.
 Review and execution approvals use this Mac's existing biometric setting.
 
 AV5 requires a capabilities declaration. An empty declaration forces later gated

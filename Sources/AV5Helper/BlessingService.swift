@@ -72,7 +72,7 @@ private final class ScriptPeer: @unchecked Sendable {
             try validateRequester()
             guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
-        try await review(title: "Revoke Blessing?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, confirm: "Revoke Blessing", validate: check)
+        try await review(title: "Revoke Irn Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, confirm: "Revoke Irn Script", validate: check)
         try await authentication.authenticate(); try check(); try store.delete(account(path))
         ApprovalCounts.shared.record(.manualApproval)
     }
@@ -195,18 +195,18 @@ private final class ScriptPeer: @unchecked Sendable {
             var details = request.endorse ? "Endorse ONLY \(evidence.launchers.first!.name) for this exact Blessing.\n\(evidence.launchers.first!.requirement)\n" : "No Verified Launchers endorsed. Runs that grant authority require Approval.\n"
             if old != nil { details += "Previous endorsements are replaced by the choice above.\n" }
             details += "Sourced files, commands resolved through PATH, and other external inputs are not covered by this Blessing."
-            try await review(title: "Review Script Blessing", details: details, blessing: blessing, previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", validate: check)
+            try await review(title: "Review Irn Script", details: details, blessing: blessing, previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Irn Script", validate: check)
             try await authentication.authenticate(); try check(); try blessing.validateFile()
             try store.write(encoded, account: account(request.path))
             ApprovalCounts.shared.record(.manualApproval)
             return Data()
         }
-        guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Script is not blessed or has changed. Run av bless PATH first.") }
+        guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Irn Script has not been reviewed or has changed. Run av bless PATH first.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         let needsApproval = grantsAuthority && !evidence.launchers.prefix(1).contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
         if needsApproval {
             let details = "Launcher: \(evidence.launchers.first?.name ?? "Unverified Launcher")\nWorking directory: \(evidence.workingDirectory)\nArguments: \(request.arguments.debugDescription)\n\nApprove this invocation under the declared capability ceiling."
-            try await review(title: "Run Blessed Script?", details: details, blessing: old, confirm: "Approve and Run", validate: check)
+            try await review(title: "Run Irn Script?", details: details, blessing: old, confirm: "Approve and Run", validate: check)
             try await authentication.authenticate()
         }
         try check(); try validate(old)

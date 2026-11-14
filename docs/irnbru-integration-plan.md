@@ -31,7 +31,7 @@ remains deferred.
   entry. Refresh checks updates and reloads inventory through one native toolbar action.
 - Homebrew update discovery is read-only, bounded, and reports per-package
   failures. gh/AWS discovery continues to use the app's reviewed catalogs.
-- Local gh, AWS, SSH Agent, GPG Signing, and Blessed Script/reblessing flows are
+- Local gh, AWS, SSH Agent, GPG Signing, and Irn Script/reblessing flows are
   implemented. Existing internal signing and Keychain identifiers are retained.
 - Development builds preserve an unchanged registered installer and request
   administrator access only when its inputs require replacement.

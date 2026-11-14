@@ -189,7 +189,7 @@ the script or requested authority cannot inherit the earlier Approval. Receiving
 clients must present the information necessary for the decision; unsupported
 request types cannot be reduced to an unexplained generic allow action.
 
-Reblessing reviews lead with a diff against the previously blessed script and
+Reblessing reviews lead with a diff against the previously reviewed Irn Script and
 highlight changes to requested capabilities. Make the full proposed script
 available in the same review on Macs and phones. The diff must compare the
 previously blessed contents with the exact proposed contents bound to the request,

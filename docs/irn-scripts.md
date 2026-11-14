@@ -1,4 +1,11 @@
-# Blessed Scripts
+# Irn Scripts
+
+Irn Scripts is IrnBru’s product name for the canonical
+[Blessed Script](../../av/docs/domain-language.md#blessed-script) concept.
+Internal `ScriptBlessing` / `BlessedScript` names, stored records, manifest keys,
+and `av bless` / `av unbless` commands retain their names for compatibility.
+This is a presentation rename; review, capability ceilings, and revocation
+semantics are unchanged. Use **Irn Script** in user-facing copy.
 
 Review a script once, then run its declared tool permissions through AV5:
 
@@ -12,7 +19,7 @@ av unbless ./release.sh
 Use `av bless -e ./release.sh` (or `--endorse-launcher`) to let the invoking Verified Launcher
 run that exact Blessing without a run approval. Rebless after edits; the review
 shows AV4’s unified diff, with context and red/green changes, alongside the complete current script. Endorsement is an explicit choice
-each time. The app's **Blessed Scripts** page lists stored Blessings and revokes them.
+each time. The app's **Irn Scripts** page lists stored Blessings and revokes them.
 
 Ordinary scripts can use AV when available:
 
