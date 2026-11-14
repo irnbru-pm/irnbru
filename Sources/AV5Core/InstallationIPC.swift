@@ -7,6 +7,7 @@ public enum InstallationIdentity {
 }
 
 @objc public protocol InstallationService {
+    func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)

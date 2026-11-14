@@ -12,6 +12,12 @@ import Synchronization
         connection.activate()
     }
     func close() { connection.invalidate() }
+    func keepListed(_ name: String) async throws -> String {
+        let data = try await request { peer, reply in
+            peer.keepPackageListed(name) { result, error in reply(result.map { Data($0.utf8) }, error) }
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
     func inventory() async throws -> Data { try await request { $0.bottleInventory(reply: $1) } }
     func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false) async throws -> BottleReview {
         let data = try await request { peer, reply in
@@ -37,7 +43,7 @@ import Synchronization
                 else { continuation.resume(throwing: InstallError.message(error ?? "Installer disconnected.")) }
             }
             connection.invalidationHandler = { @Sendable in finish(nil, "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.") }
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, "Cannot connect to the IrnBru installer. Open Packages and use the installer toolbar button. " + $0.localizedDescription) }) as? InstallationService else {
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, "Cannot connect to the IrnBru installer. Open Packages and use the Privileged Helper toolbar button. " + $0.localizedDescription) }) as? InstallationService else {
                 finish(nil, "Installer unavailable."); return
             }
             send(peer, finish)

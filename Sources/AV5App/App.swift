@@ -230,7 +230,7 @@ import ServiceManagement
         packageBusy = false
         refreshPackageButton.isEnabled = true
         installButton.isEnabled = false
-        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating installer…" : "Enabling installer…"
+        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
         Task { @MainActor in
         var registrationMessage: String?
         defer {

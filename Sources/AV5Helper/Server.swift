@@ -164,6 +164,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             do { reply(try await client.inventory(), nil) } catch { reply(nil, error.localizedDescription) }
         }
     }
+    func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard BottlePlan.validName(name), connected.withLock({ $0 }) else { reply(nil, "Invalid package request."); return }
+        Task { @MainActor in
+            let client = BottleInstallationClient()
+            defer { client.close(); PackageSnapshotCache.shared.changed() }
+            do { reply(try await client.keepListed(name), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: false, reply: reply)
     }
@@ -200,7 +209,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 if review.current {
-                    reply(removing ? "Already uninstalled." : "\(name) and its dependencies are already current.", nil); return
+                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "\(name) is already installed; keeping it listed.", nil); return
                 }
                 try PackageReview.confirmBottle(review, willPresent: packageApprovalNotice) {
                     let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision

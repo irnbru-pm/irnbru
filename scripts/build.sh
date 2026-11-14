@@ -81,5 +81,5 @@ ln -sfn "$destination/Contents/Library/LoginItems/IrnBru Helper.app/Contents/Mac
 if $run; then open -n "$destination"; fi
 printf '%s\n' "$destination"
 if ! $keep_installer; then
-    echo 'Enable / Update Installer in IrnBru before installing packages into /opt/bru.'
+    echo 'Enable or update the Privileged Helper in IrnBru before installing packages into /opt/bru.'
 fi

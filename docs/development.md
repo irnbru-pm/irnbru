@@ -32,7 +32,7 @@ The source submodule remains pinned to the release commit for audit/development.
 See [Isotopes](../Isotopes/README.md). The build itself does not install gh or
 alter PATH.
 
-Open the app and choose Enable Installer. macOS requires administrator approval
+Open the app and choose Enable Privileged Helper. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
 GitHub CLI. The command is `/opt/bru/bin/gh`; invoke it explicitly. Its existing
 credential gates and retained-generation updates remain available. Homebrew bottles support initial installation and reviewed upgrades. Removal and cleanup remain disabled.
@@ -96,7 +96,7 @@ Signing timestamps alone do not count as code changes; unchanged AWS launcher
 signatures are reused so they do not generate spurious catalog updates.
 
 Changed or unverifiable installer inputs still require sudo to stop the daemon.
-In that case, choose Enable / Update Installer in the installed app afterward.
+In that case, choose Enable or Update Privileged Helper in the installed app afterward.
 This changes only development deployment; package authorization is unchanged.
 Run `python3 scripts/test-installer-unchanged.py` for the restart-decision checks.
 
@@ -119,7 +119,7 @@ the app. It refuses to replace a standalone irnbru command or unrelated PATH fil
 /opt/bru/bin/bru install gh
 ```
 
-Enable / Update Installer in IrnBru first. CLI installations require review in
+Enable or Update Privileged Helper in IrnBru first. CLI installations require review in
 the app and the machine's configured authentication. The CLI runs without sudo.
 Open a new login shell to use `bru` without its full path. Existing PATH ordering
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.

@@ -20,6 +20,7 @@ import ServiceManagement
         struct Package: Decodable { let name: String; let version: String }
         let packages: [Package]
         let dependencies: [String]?
+        let explicit: [String]?
     }
     private struct UpdateResult: Decodable {
         let name: String; let installed: String; let latest: String?; let status: String; let error: String?
@@ -188,7 +189,7 @@ import ServiceManagement
     func installerSetupStarted() {
         request = UUID(); pending = 0
         installerBusy = true
-        installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating installer…" : "Enabling installer…"
+        installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
         updateInstallerItem(visible: true); updateUpgradeButton(); refreshItem.isEnabled = false
         status.stringValue = installerMessage!
         view.window?.displayIfNeeded()
@@ -241,7 +242,7 @@ import ServiceManagement
         let previousDisplay = displayedRows
         var next = rows
         if let data = snapshot.inventory, let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
-            dependencies = Set(inventory.dependencies ?? [])
+            dependencies = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) } ?? Set(inventory.dependencies ?? [])
             next.removeAll { $0.source == "Homebrew core" }
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
@@ -290,6 +291,11 @@ import ServiceManagement
         menu.removeAllItems()
         guard displayedRows.indices.contains(table.selectedRow) else { return }
         let row = displayedRows[table.selectedRow]
+        if dependencies.contains(row.name) {
+            let item = menu.addItem(withTitle: "Keep Listed", action: #selector(keepListed(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
+            menu.addItem(.separator())
+        }
         if row.upgrade != nil {
             let item = menu.addItem(withTitle: "Upgrade", action: #selector(upgradePackage(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
@@ -298,6 +304,22 @@ import ServiceManagement
         if row.name != "bru" {
             let item = menu.addItem(withTitle: "Uninstall…", action: #selector(uninstallPackage(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
+        }
+    }
+    @objc private func keepListed(_ item: NSMenuItem) {
+        guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
+        let id = request
+        upgrading = true; updateUpgradeButton()
+        peer.keepPackageListed(name) { [weak self] result, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                self.upgrading = false
+                self.operationResult = result ?? failure
+                if result != nil, failure == nil {
+                    self.dependencies.remove(name); self.table.reloadData()
+                }
+                self.beginUpdateCheck()
+            }
         }
     }
     @objc private func uninstallPackage(_ item: NSMenuItem) {

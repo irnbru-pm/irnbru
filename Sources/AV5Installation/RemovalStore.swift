@@ -114,6 +114,7 @@ extension InstallationStore {
             for item in fresh.items {
                 guard try !isRunning(item.name) else { throw InstallError.message("\(item.name) is running or cannot be inspected; uninstall deferred.") }
             }
+            _ = try explicitPackages()
             let data = try JSONEncoder().encode(fresh)
             guard data.count <= 64 * 1024 * 1024, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
             let temporary = ".uninstall-" + UUID().uuidString
@@ -151,6 +152,7 @@ extension InstallationStore {
         let data = try treeRead(".uninstall.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
         let plan = try JSONDecoder().decode(RemovalPlan.self, from: data)
         try verifyRemoval(plan)
+        var explicit = try explicitPackages()
         let links = try plan.links
         for (path, target) in links {
             let existing = try publicLink(path)
@@ -165,6 +167,8 @@ extension InstallationStore {
             guard unlinkat(parent, parts.last!, 0) == 0, fsync(parent) == 0 else { throw Self.failure() }
             try afterUnlink()
         }
+        explicit.subtract(plan.names)
+        try saveExplicitPackages(explicit)
         guard unlinkat(root, ".uninstall.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }
 }

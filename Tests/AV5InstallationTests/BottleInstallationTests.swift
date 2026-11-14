@@ -294,6 +294,10 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
         let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
         #expect(inventory["dependencies"] as? [String] == ["dependency"])
+        #expect(inventory["explicit"] as? [String] == ["example"])
+        // Simulate a pre-intent installation; infer roots once, then retain user corrections.
+        try FileManager.default.removeItem(at: root.appendingPathComponent("store/.explicit-packages.json"))
+        #expect(try store.locked { try store.explicitPackages() } == ["example"])
         let newer = try preparePair("2.0", upgrading: true)
         let review = try store.bottleReview(newer, job: UUID())
         #expect(review.previous.count == 2)
@@ -302,6 +306,14 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
             let retained = root.appendingPathComponent("store/pkg/\(item.identity.name)/\(item.manifest.generation)/bin/\(item.identity.name)")
             #expect(try Data(contentsOf: retained) == Data("1.0".utf8))
         }
+        #expect(try store.locked { try store.explicitPackages() } == ["example"])
+        let linksBefore = try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/dependency").path)
+        #expect(try store.promoteInstalledBottle("dependency")?.current == true)
+        #expect(try store.promoteInstalledBottle("absent") == nil)
+        #expect(try store.locked { try store.explicitPackages() } == ["example", "dependency"])
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/dependency").path) == linksBefore)
+        _ = try store.publishBottle(newer, source: source, expectedState: store.bottleState(for: newer)) { true }
+        #expect(try store.locked { try store.explicitPackages() } == ["example", "dependency"])
         #expect(old.generations.last?.identity.dependencies.first?.generation != newer.generations.last?.identity.dependencies.first?.generation)
         #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/dependency")) == Data("2.0".utf8))
     }
@@ -573,6 +585,9 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
             try FileManager.default.removeItem(at: link)
             let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
             #expect((inventory["packages"] as! [[String: String]]).isEmpty)
+            #expect(inventory["explicit"] as? [String] == [])
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            #expect(try store.locked { try store.explicitPackages() } == ["example"])
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall.json").path))
         }
     }
@@ -618,5 +633,17 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
         #expect(try store.removalPlan(["example"]).items.isEmpty)
         #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(manifest.generation)/bin/example")) == Data("hello".utf8))
+    }
+}
+
+@Test func packageIntentRejectsSymlinksAndInvalidNames() throws {
+    try fixture { root, store, _, _ in
+        let path = root.appendingPathComponent("store/.explicit-packages.json")
+        try FileManager.default.createSymbolicLink(atPath: path.path, withDestinationPath: "/tmp/untrusted-intent")
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        try FileManager.default.removeItem(at: path)
+        try store.treeWrite(".explicit-packages.json", parent: store.root, bytes: Data(#"["../escape"]"#.utf8), mode: 0o400)
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        #expect(throws: (any Error).self) { try store.promoteInstalledBottle("../escape") }
     }
 }

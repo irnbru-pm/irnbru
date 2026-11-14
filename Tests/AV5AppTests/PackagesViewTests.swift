@@ -101,9 +101,9 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func installerToolbarShowsOneActionAndImmediateProgress() {
-    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Installer…")
-    #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Installer…")
-    #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Installer…")
+    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper…")
+    #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
+    #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
     let packages = PackagesView(peer: { nil }, enableInstaller: {})
     #expect(packages.installerItem.isHidden)
     packages.installerSetupStarted()
@@ -113,7 +113,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.apply(PackageSnapshot())
     let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first
     let message = footer?.arrangedSubviews.compactMap { $0 as? NSTextField }.first?.stringValue
-    #expect(message == "Enabling installer…" || message == "Updating installer…")
+    #expect(message == "Enabling privileged helper…" || message == "Updating privileged helper…")
     #expect(!packages.refreshItem.isEnabled)
     packages.installerSetupFinished(message: "Registration failed")
     #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
@@ -151,4 +151,22 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let button = try #require(view.filterItem.view as? NSButton)
     button.state = .off
     #expect(view.displayedRows.map(\.name) == ["libuv", "node", "unknown"])
+}
+
+@Test @MainActor func explicitlyInstalledDependenciesStayVisible() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node","libuv"]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    view.toggleDependencies()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    let menu = NSMenu(); view.menuNeedsUpdate(menu)
+    #expect(menu.items.first?.title == "Keep Listed")
+    #expect(menu.items.first?.representedObject as? String == "implicit")
+    view.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    view.menuNeedsUpdate(menu)
+    #expect(!menu.items.contains { $0.title == "Keep Listed" })
 }

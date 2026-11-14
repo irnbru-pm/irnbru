@@ -18,6 +18,7 @@ public enum Identity {
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func packageInstallationState(_ package: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func installPackage(_ package: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)

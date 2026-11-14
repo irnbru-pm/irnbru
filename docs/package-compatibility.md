@@ -74,7 +74,7 @@ back to mutable search paths. These aliases remain with retained generations.
 - **Helper unavailable:** open `/Applications/IrnBru.app`; use Reconnect in
   General if needed.
 - **Installer unavailable or out of date:** open Packages and choose
-  Enable / Update Installer. Approve the background item in System Settings if
+  Enable or Update Privileged Helper. Approve the background item in System Settings if
   requested, then Refresh.
 - **Download/update check failed:** check the connection and Refresh again.
   Discovery alone does not install anything.

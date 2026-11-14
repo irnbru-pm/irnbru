@@ -67,4 +67,4 @@ if [[ -d /opt/bru ]]; then
 fi
 printf '%s\n' 'Reset complete: /opt/bru is absent.' \
     'Run sudo bash scripts/install-cli.sh to recreate the prefix and bru command.' \
-    'Then open IrnBru, Enable / Update Installer, and install packages with bru.'
+    'Then open IrnBru, Enable or Update Privileged Helper, and install packages with bru.'

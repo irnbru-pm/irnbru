@@ -6,25 +6,32 @@ extension InstallationStore {
     public func bottleInventory() throws -> Data {
         try locked {
             try recoverBottles()
-            let opt = try directory("opt", at: root); defer { close(opt) }
-            let paths = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path)
-            var packages: [[String: String]] = []
-            var dependencies = Set<String>()
-            for name in paths.sorted() {
-                guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
-                let parts = link.components(separatedBy: "/")
-                guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
-                      Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
-                let parent = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(parent) }
-                let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
-                let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard manifest.generation == parts[3], identity.name == name else { throw BottlePlan.invalid() }
-                dependencies.formUnion(identity.dependencies.map(\.name))
-                packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3]])
-            }
-            return try JSONSerialization.data(withJSONObject: ["packages": packages, "dependencies": dependencies.sorted()], options: [.sortedKeys])
+            let inventory = try installedBottles()
+            let explicit = try explicitPackages()
+            return try JSONSerialization.data(withJSONObject: ["packages": inventory.packages,
+                "dependencies": inventory.dependencies.sorted(), "explicit": explicit.sorted()], options: [.sortedKeys])
         }
     }
+    func installedBottles() throws -> (packages: [[String: String]], dependencies: Set<String>) {
+        let opt = try directory("opt", at: root); defer { close(opt) }
+        let paths = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path)
+        var packages: [[String: String]] = []
+        var dependencies = Set<String>()
+        for name in paths.sorted() {
+            guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
+            let parts = link.components(separatedBy: "/")
+            guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
+                  Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+            let parent = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(parent) }
+            let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+            let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+            guard manifest.generation == parts[3], identity.name == name else { throw BottlePlan.invalid() }
+            dependencies.formUnion(identity.dependencies.map(\.name))
+            packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3]])
+        }
+        return (packages, dependencies)
+    }
+
     private struct Activation: Codable {
         let format: Int
         let manifests: [Data]
@@ -125,6 +132,7 @@ extension InstallationStore {
                 let running = av_process_running_under(base.appendingPathComponent("pkg/" + item.identity.name).path)
                 guard running == 0 else { throw InstallError.message("\(item.identity.name) is running or its processes cannot be inspected; upgrade deferred.") }
             }
+            _ = try explicitPackages()
             let record = Activation(format: 2, manifests: plan.generations.map(\.data), requested: plan.requested,
                                     links: plan.links, previous: transition.previous.map(\.data), upgrading: plan.upgrading)
             let data = try JSONEncoder().encode(record)
@@ -165,6 +173,7 @@ extension InstallationStore {
             try verifyPreparedGeneration(fd, data: data, manifest: manifest)
             return .init(data: data, manifest: manifest, identity: identity)
         }
+        var explicit = try explicitPackages()
         let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
         // Relocation aliases are immutable and retained with their generations, never upgraded in place.
@@ -198,6 +207,8 @@ extension InstallationStore {
             }
             guard fsync(parent) == 0 else { throw Self.failure() }
         }
+        if !plan.upgrading { explicit.insert(plan.requested) }
+        try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }
     func publicLink(_ path: String) throws -> String? {

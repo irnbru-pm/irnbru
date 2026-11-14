@@ -29,6 +29,10 @@ actor Installer {
         guard BottlePlan.validName(name), !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        if !upgrading, let review = try store!.promoteInstalledBottle(name) {
+            return try JSONEncoder().encode(review)
+        }
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         let worker = try BottleWorker(executable: workerURL, formula: name)
@@ -73,6 +77,12 @@ actor Installer {
         return try store.publishBottle(value.plan, source: value.worker.source, expectedState: value.review.state) { connection.connected }
     }
 
+    func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {
+        guard connection.connected else { throw InstallError.message("Requester disconnected.") }
+        if store == nil { store = try InstallationStore(catalog: .current) }
+        guard try store!.promoteInstalledBottle(name) != nil else { throw InstallError.message("Package is no longer installed.") }
+        return "Keeping \(name) listed."
+    }
     func bottleInventory() throws -> Data {
         if store == nil { store = try InstallationStore(catalog: .current) }
         return try store!.bottleInventory()
@@ -161,6 +171,10 @@ final class Session: NSObject, InstallationService, Sendable {
     }
     func approveBottle(_ job: String, digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.approveBottle(job, digest: digest, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
+    func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.keepPackageListed(name, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
