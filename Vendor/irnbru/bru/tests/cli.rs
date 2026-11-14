@@ -70,7 +70,7 @@ fn help_uses_canonical_commands_and_plain_output() {
             assert!(!help.contains('\x1b'));
             assert!(help.contains("install FORMULA..."));
             assert!(help.contains("Commands accept unique prefixes"));
-            assert!(help.contains("ls also means list."));
+            assert!(help.contains("ls also means list. rm means uninstall."));
             assert!(!help.contains("alias:"));
             assert!(!help.contains("install --reinstall"));
             assert!(!help.contains("info FORMULA"));

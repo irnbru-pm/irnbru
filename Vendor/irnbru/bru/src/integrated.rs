@@ -182,7 +182,7 @@ fn help() {
 
 Commands accept unique prefixes:
   i → install, un → uninstall, up → upgrade
-  l → list, p → plan; ls also means list.
+  l → list, p → plan; ls also means list. rm means uninstall.
 Use --brew for supported brew compatibility.
 
 Requires the IrnBru menu bar helper. Run without sudo.

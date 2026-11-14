@@ -5,8 +5,10 @@ use std::path::Path;
 const COMMANDS: &[&str] = &["install", "uninstall", "upgrade", "list", "plan"];
 
 fn expand(argument: &mut OsString, commands: &[&str]) -> Result<(), String> {
-    if argument == "ls" {
-        *argument = "list".into();
+    match argument.to_str() {
+        Some("ls") => *argument = "list".into(),
+        Some("rm") => *argument = "uninstall".into(),
+        _ => {}
     }
     let Some(prefix) = argument.to_str() else {
         return Err("command must be UTF-8".into());
@@ -127,6 +129,7 @@ mod tests {
             for (alias, command) in [
                 ("i", "install"),
                 ("un", "uninstall"),
+                ("rm", "uninstall"),
                 ("up", "upgrade"),
                 ("l", "list"),
                 ("ls", "list"),
@@ -211,7 +214,6 @@ mod tests {
             "outdated",
             "o",
             "status",
-            "rm",
             "reinstall",
         ] {
             assert!(normalize(OsStr::new("bru"), vec![command.into()]).is_err());

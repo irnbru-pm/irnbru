@@ -6,7 +6,7 @@ installation, upgrades and removal through signed XPC. The Swift helper reviews
 requests; the privileged Swift installer publishes approved changes.
 
 Supported commands: `plan`, `install`, `upgrade`, `uninstall`, and `list`.
-Commands accept unique prefixes; `ls` is an alias for `list`. `--brew` supports
+Commands accept unique prefixes; `ls` is an alias for `list` and `rm` for `uninstall`. `--brew` supports
 the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
 The standalone installer, execution environments, service manager, and their
