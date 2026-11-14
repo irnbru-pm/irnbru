@@ -54,6 +54,7 @@ pub fn run() -> Result<()> {
             println!("bru {} (IrnBru integration)", env!("CARGO_PKG_VERSION"))
         }
         [flag] if flag == "--prefix" => println!("{}", crate::PREFIX),
+        #[cfg(debug_assertions)]
         [command, names @ ..] if command == "plan" && !names.is_empty() => {
             crate::cancel::install()?;
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -170,7 +171,6 @@ fn help() {
     println!(
         "bru — Homebrew bottles with IrnBru
 
-  plan FORMULA...       Preview dependencies
   install FORMULA...    Review installation
   upgrade FORMULA...    Review upgrades
   uninstall FORMULA...  Remove public links
@@ -182,7 +182,7 @@ fn help() {
 
 Commands accept unique prefixes:
   i → install, un → uninstall, up → upgrade
-  l → list, p → plan; ls also means list. rm means uninstall.
+  l → list; ls also means list. rm means uninstall.
   out → outdated; od also means outdated.
 Use --brew for supported brew compatibility.
 
@@ -192,6 +192,9 @@ No taps, casks, source builds, execution or service management.
 Supplied defaults stay in each keg as etc.example and var.example;
 copy them to /etc or /var yourself if needed."
     );
+    #[cfg(debug_assertions)]
+    println!("\nDebug only: plan FORMULA... (p) previews dependency resolution.");
+
 }
 
 fn write_columns(rows: &[(String, String, String)], output: &mut impl std::io::Write) -> Result<()> {

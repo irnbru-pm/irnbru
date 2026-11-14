@@ -11,13 +11,12 @@ are not supported.
 Run as your normal user, without sudo:
 
 ```sh
-bru plan jq
 bru install jq
 bru list
 bru upgrade jq
 ```
 
-A plan is a preview. Installation and upgrade resolve a fresh concrete candidate
+Installation and upgrade resolve a fresh concrete candidate
 and its dependencies, prepare it in an isolated job, and request approval in
 IrnBru before publication. An unsupported bottle or dependency can make the whole
 candidate fail; being listed by Homebrew does not guarantee compatibility.

@@ -201,9 +201,10 @@ no service teardown or lifecycle scripts; the review states that limitation.
 
 ### Supported Rust CLI surface
 
-Only `plan`, `install`, `upgrade`, `uninstall`, and `list` are supported, with
-unique prefixes and `ls` for `list`. The default Rust build uses the integrated
-XPC client. Standalone publication, execution environments, service management,
-and the old standalone installer/docs were removed (ADR 0044). Homebrew update
-discovery remains available to the app through its internal read-only request;
-there is no public `outdated` command.
+Release builds support `install`, `upgrade`, `uninstall`, `list`, and `outdated`,
+with unique prefixes and aliases `ls`, `rm`, and `od`. Debug builds additionally
+expose `plan` (`p`) for inspecting dependency resolution; release builds reject it.
+The default Rust build uses the integrated XPC client. Standalone publication,
+execution environments, service management, and the old standalone installer/docs
+were removed (ADR 0044). Homebrew update discovery serves both the app’s internal
+read-only request and the public `outdated` command.

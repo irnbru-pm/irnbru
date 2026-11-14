@@ -125,7 +125,7 @@ Open a new login shell to use `bru` without its full path. Existing PATH orderin
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
 The app embeds the actual Rust `bru` crate from the pinned vendor tree, built with
 `--features integrated`. It retains bru command normalization and broad core
-resolution (`bru plan FORMULA...`), with an explicit gh Isotope override even in
+resolution (inspectable with `bru plan FORMULA...` in debug builds only), with an explicit gh Isotope override even in
 dependency graphs. `bru list` reads the existing protected publisher's inventory.
 Initial publication supports jq, gh and supported general bottles; unsupported mutations never call
 the standalone manager. The original setuid binary and worker are not shipped.

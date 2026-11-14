@@ -2,7 +2,11 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 // New commands must be chosen carefully to preserve established abbreviations.
-const COMMANDS: &[&str] = &["install", "uninstall", "upgrade", "list", "plan", "outdated"];
+const COMMANDS: &[&str] = &[
+    "install", "uninstall", "upgrade", "list", "outdated",
+    #[cfg(debug_assertions)]
+    "plan",
+];
 
 fn expand(argument: &mut OsString, commands: &[&str]) -> Result<(), String> {
     match argument.to_str() {
@@ -146,10 +150,14 @@ mod tests {
                 );
             }
         }
-        assert_eq!(
-            normalize(OsStr::new("bru"), vec!["p".into(), "jq".into()]).unwrap(),
-            ["plan", "jq"].map(OsString::from)
-        );
+        for command in ["p", "plan"] {
+            let result = normalize(OsStr::new("bru"), vec![command.into(), "jq".into()]);
+            if cfg!(debug_assertions) {
+                assert_eq!(result.unwrap(), ["plan", "jq"].map(OsString::from));
+            } else {
+                assert!(result.unwrap_err().contains("unknown command"));
+            }
+        }
         assert_eq!(
             invocation(OsStr::new("bru"), vec!["--brew".into(), "ls".into()])
                 .unwrap()

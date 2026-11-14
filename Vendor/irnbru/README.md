@@ -5,7 +5,7 @@ This directory supplies the `bru` CLI, Homebrew metadata resolver, and isolated
 installation, upgrades and removal through signed XPC. The Swift helper reviews
 requests; the privileged Swift installer publishes approved changes.
 
-Supported commands: `plan`, `install`, `upgrade`, `uninstall`, `list`, and `outdated`.
+Supported commands: `install`, `upgrade`, `uninstall`, `list`, and `outdated`.
 Commands accept unique prefixes (including `out` for `outdated`); `od` also means `outdated`; `ls` is an alias for `list` and `rm` for `uninstall`. `--brew` supports
 the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
@@ -27,3 +27,5 @@ license option. Original license texts and Homebrew BSD-2-Clause notices remain.
 is historical upstream documentation, not IrnBru's supported command surface.
 
 `bru outdated` checks Homebrew packages and prints aligned columns of names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.
+
+Debug builds additionally provide `bru plan FORMULA...` (`p`) to inspect dependency resolution. Release builds do not expose or accept it.
