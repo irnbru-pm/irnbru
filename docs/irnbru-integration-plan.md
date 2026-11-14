@@ -118,6 +118,39 @@ through one protected package manager—is delivered. Expand package compatibili
 and deeper credential/execution integrations independently, one reviewed tool at
 a time, keeping patches minimal.
 
+## Deferred: package provenance verification
+
+Planned only; do not implement in the current increment.
+
+Today, Homebrew bottle downloads are checked against the SHA-256 declared in
+formula metadata, including dependencies. Prepared files are hashed again during
+privileged publication after relocation. HTTPS, core-only source restrictions,
+isolated preparation and exact approval binding remain in place. Isotopes use
+pinned hashes and their existing signing checks.
+
+The remaining trust gap is authenticating the expected bottle hash: the current
+Homebrew path consumes ordinary formula JSON over HTTPS without verifying its
+JWS signature or bottle build attestations. Recording a metadata digest identifies
+those bytes; it does not authenticate their publisher.
+
+Implement in this order when this work is resumed:
+
+1. Verify Homebrew's signed JWS metadata against trusted signing keys before using
+   its bottle digests. Define key rotation and metadata freshness/rollback policy.
+2. Verify bottle provenance attestations against the downloaded digest and the
+   expected Homebrew build repository/workflow identity, including the applicable
+   Sigstore transparency evidence. A valid signature from an arbitrary builder
+   is insufficient. Define explicit behavior for unavailable or missing evidence;
+   verification failures must not silently downgrade to checksum-only installs.
+3. Record verification evidence in protected receipts, linking the original bottle
+   digest and authenticated provenance to the relocated generation. Preserve the
+   existing prepared-file verification and approval binding.
+
+Use [Homebrew's security and supply-chain documentation](https://docs.brew.sh/Homebrew-Security-and-Supply-Chain)
+as the starting reference. Test tampered metadata/artifacts, wrong signer or build
+identity, mismatched subjects, missing evidence, and key rotation when implementing.
+These checks establish origin and integrity, not that upstream code is harmless.
+
 ## Node compatibility increment
 
 Implement the reviewed preparations in [ADR 0038](adr/0038-reviewed-node-preparation.md):
