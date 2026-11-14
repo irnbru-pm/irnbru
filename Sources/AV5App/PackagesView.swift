@@ -389,6 +389,7 @@ import ServiceManagement
             let label = NSTextField(labelWithString: "")
             label.translatesAutoresizingMaskIntoConstraints = false
             label.lineBreakMode = .byTruncatingTail
+            label.allowsExpansionToolTips = true
             cell.addSubview(label); cell.textField = label
             NSLayoutConstraint.activate([
                 label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
@@ -398,7 +399,6 @@ import ServiceManagement
         }
         cell.textField?.stringValue = text
         cell.textField?.textColor = column.identifier.rawValue == "Updates" && text.hasPrefix("Up to date") ? .secondaryLabelColor : .labelColor
-        cell.toolTip = column.identifier.rawValue == "Updates" ? checked[item.name]?.error ?? text : text
         cell.textField?.font = .systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
         return cell
     }
