@@ -14,6 +14,7 @@ Run as your normal user, without sudo:
 bru install jq
 bru list
 bru upgrade jq
+bru upgrade  # all outdated installed packages
 ```
 
 Installation and upgrade resolve a fresh concrete candidate

@@ -152,6 +152,17 @@ pub fn run() -> Result<()> {
                     .ok_or("invalid uninstall response")?
             );
         }
+        [command] if command == "upgrade" => {
+            eprintln!("irnbru: Checking for outdated packages…");
+            let inventory = request("bottles", "")?;
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let updates = runtime.block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
+            })??;
+            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?];
+            let targets = upgrade_targets(&updates, &managed)?;
+            upgrade_targets_using(&targets, request)?;
+        }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             for name in names {
                 policy::core_name(name)?;
@@ -169,6 +180,39 @@ pub fn run() -> Result<()> {
             }
         }
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
+    }
+    Ok(())
+}
+
+fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String, String)>> {
+    // Do not silently claim a complete upgrade if any discovery check failed.
+    write_outdated(updates, &mut std::io::sink())?;
+    let mut targets = Vec::new();
+    for package in updates["packages"].as_array().ok_or("invalid update results")? {
+        if package["status"] == "available" {
+            let name = package["name"].as_str().ok_or("invalid package name")?;
+            policy::core_name(name)?;
+            targets.push(("bottle-upgrade".into(), name.into()));
+        }
+    }
+    for (tool, snapshot) in ["gh", "aws"].into_iter().zip(managed) {
+        let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
+        let installed = state.get("installed");
+        if let Some(installed) = installed.filter(|value| !value.is_null()) {
+            let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
+            let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
+            if old != new { targets.push(("managed-upgrade".into(), tool.into())); }
+        }
+    }
+    Ok(targets)
+}
+
+fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
+    if targets.is_empty() { println!("All packages are up to date."); }
+    for (index, (operation, name)) in targets.iter().enumerate() {
+        eprintln!("irnbru: Preparing upgrade for {name} ({} of {})…", index + 1, targets.len());
+        let reply = perform(operation, name)?;
+        println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
     }
     Ok(())
 }
@@ -200,7 +244,7 @@ fn help() {
         "bru — Homebrew bottles with IrnBru
 
   install FORMULA...    Review installation
-  upgrade FORMULA...    Review upgrades
+  upgrade [FORMULA...]  Upgrade named packages or all outdated packages
   uninstall FORMULA...  Remove public links
   outdated             List outdated Homebrew packages
   list [--all]          List installed packages
@@ -313,6 +357,22 @@ fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> 
 #[cfg(test)]
 mod update_tests {
     use super::*;
+    #[test]
+    fn upgrade_all_includes_dependencies_and_managed_rebuilds() {
+        let updates = serde_json::json!({"packages":[
+            {"name":"dep","installed":"1","latest":"2","status":"available"},
+            {"name":"current","status":"current"}]});
+        let managed = [serde_json::json!({"installation":{"installed":{"digest":"old"},"candidate":{"digest":"new"}}}), serde_json::json!({"installation":{"installed":null}})];
+        let targets = upgrade_targets(&updates, &managed).unwrap();
+        assert_eq!(targets, vec![("bottle-upgrade".into(), "dep".into()), ("managed-upgrade".into(), "gh".into())]);
+        let mut calls = Vec::new();
+        assert!(upgrade_targets_using(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }).is_err());
+        assert_eq!(calls, ["dep"]);
+        assert!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed).is_err());
+        let current = serde_json::json!({"installation":{"installed":{"digest":"same"},"candidate":{"digest":"same"}}});
+        assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current]).unwrap().is_empty());
+    }
+
     #[test]
     fn helper_setup_is_only_offered_for_foreground_transport_failures() {
         for message in ["Installer unavailable.", "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.", "Cannot connect to the IrnBru installer. XPC error", "Package service unavailable. Open the current IrnBru app."] {

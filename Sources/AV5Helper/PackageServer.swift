@@ -61,6 +61,28 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             throw InstallError.message("Installation canceled or requester disconnected.")
         }
     }
+    static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: () -> Void, isCurrent: @escaping @MainActor () -> Bool) throws {
+        guard !reviewing else { throw InstallError.message("Another package review is open.") }
+        reviewing = true; defer { reviewing = false }
+        let name = tool == "aws" ? "AWS CLI" : "GitHub CLI"
+        let alert = NSAlert()
+        alert.messageText = "Upgrade \(name)?"
+        alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
+        information.show(package: tool == "aws" ? "aws-cli" : tool)
+        alert.accessoryView = information
+        alert.addButton(withTitle: "Upgrade \(name)"); alert.addButton(withTitle: "Cancel")
+        let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated { if !isCurrent() { NSApp.abortModal() } }
+        }
+        RunLoop.main.add(monitor, forMode: .modalPanel)
+        defer { monitor.invalidate(); alert.window.orderOut(nil) }
+        guard isCurrent() else { throw InstallError.message("Installation requester disconnected.") }
+        NSApp.activate(); willPresent()
+        guard alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
+            throw InstallError.message("Installation canceled or requester disconnected.")
+        }
+    }
     static func confirm(_ package: ManagedPackage, willPresent: () -> Void = {}) throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }

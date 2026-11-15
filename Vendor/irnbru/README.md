@@ -29,3 +29,5 @@ is historical upstream documentation, not IrnBru's supported command surface.
 `bru outdated` checks Homebrew packages and prints aligned columns of names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.
 
 Debug builds additionally provide `bru plan FORMULA...` (`p`) to inspect dependency resolution. Release builds do not expose or accept it.
+
+Bare `bru upgrade` checks and upgrades all outdated installed packages, including dependencies and managed GitHub/AWS packages. Each change uses the helper’s review flow. The batch stops on failed discovery, cancellation or upgrade failure.

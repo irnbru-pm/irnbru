@@ -72,3 +72,13 @@ import Testing
     }
     #expect(notices == 0)
 }
+
+@Test @MainActor func disconnectedManagedUpgradeDoesNotAnnounceApproval() throws {
+    let state = InstallationState(installed: Catalog(digest: String(repeating: "a", count: 64), version: "1.0", size: 1),
+                                  candidate: Catalog(digest: String(repeating: "b", count: 64), version: "2.0", size: 1))
+    var notices = 0
+    #expect(throws: (any Error).self) {
+        try PackageReview.confirmManagedUpgrade(tool: "gh", state: state, willPresent: { notices += 1 }, isCurrent: { false })
+    }
+    #expect(notices == 0)
+}

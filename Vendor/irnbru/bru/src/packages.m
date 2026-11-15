@@ -17,6 +17,8 @@
 @end
 
 @protocol PackageService
+- (void)managedPackageState:(NSString *)tool reply:(void (^)(NSData *, NSString *))reply;
+- (void)upgradeManagedPackage:(NSString *)tool reply:(void (^)(NSString *, NSString *))reply;
 - (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)upgradeBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
@@ -41,7 +43,19 @@ char *bru_package_request(const char *operation, const char *name) {
             failure = @"Package service unavailable. Open the current IrnBru app.";
         }];
         NSString *package = [NSString stringWithUTF8String:name];
-        if (strcmp(operation, "bottles") == 0) {
+        if (strcmp(operation, "managed-state") == 0) {
+            [peer managedPackageState:package reply:^(NSData *data, NSString *error) {
+                if (error || !data || data.length > 16384) { failure = error ?: @"Invalid managed package state."; return; }
+                id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid managed package state."; return; }
+                state = decoded;
+            }];
+        } else if (strcmp(operation, "managed-upgrade") == 0) {
+            [peer upgradeManagedPackage:package reply:^(NSString *message, NSString *error) {
+                if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
+                state = @{@"result": message};
+            }];
+        } else if (strcmp(operation, "bottles") == 0) {
             [peer bottleInventoryWithReply:^(NSData *data, NSString *error) {
                 if (error || !data || data.length > 2 * 1024 * 1024) { failure = error ?: @"Invalid inventory."; return; }
                 id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];

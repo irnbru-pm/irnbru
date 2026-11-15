@@ -176,6 +176,35 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: false, reply: reply)
     }
+    func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard ["gh", "aws"].contains(tool) else { reply(nil, "Unknown managed package."); return }
+        toolUpdateState(tool, reply: reply)
+    }
+    func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard ["gh", "aws"].contains(tool),
+              installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
+            reply(nil, "Unknown managed package or installation already in progress."); return
+        }
+        Task { @MainActor in
+            defer { installingPackage.withLock { $0 = false } }
+            do {
+                guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
+                let state = try JSONDecoder().decode(UpdateSnapshot.self, from: await updates.snapshot(tool: tool)).installation
+                guard let installed = state.installed, state.updateAvailable else { reply("\(tool) is already current.", nil); return }
+                let revision = approvals.currentRevision
+                try PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
+                    self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
+                }
+                try await approvals.authenticate()
+                guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                    throw InstallError.message("Approval settings changed or requester disconnected.")
+                }
+                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool)
+                ApprovalCounts.shared.record(.manualApproval)
+                reply(result, nil)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: true, reply: reply)
     }
