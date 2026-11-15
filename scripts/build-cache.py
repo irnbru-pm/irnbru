@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Reuse a signed staged bundle only for identical source and build inputs."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / 'build/build-cache.json'
+
+
+def fingerprint():
+    digest = hashlib.sha256()
+    def add(name, data):
+        digest.update(name.encode() + b'\0' + str(len(data)).encode() + b'\0' + data)
+    paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).split(b'\0')
+    for raw in sorted(set(paths)):
+        if not raw: continue
+        if os.fsdecode(raw) in ('Sources/AV5Installation/GeneratedCatalog.swift', 'Sources/AV5Installation/GeneratedAWSCatalog.swift', 'Sources/AV5Installation/GeneratedAWSLauncher.swift'): continue
+        path = ROOT / os.fsdecode(raw)
+        if path.exists() or path.is_symlink():
+            add(str(path) + ":mode", str(path.lstat().st_mode).encode())
+        if path.is_symlink():
+            add(str(path), os.readlink(path).encode())
+            if path.is_file(): add(str(path) + ":target", path.read_bytes())
+        elif path.is_file():
+            add(str(path), path.read_bytes())
+        elif not path.exists():
+            add(str(path), b'missing')
+        # The gh submodule is not built: prepare-gh consumes its pinned release.
+    for key, value in sorted(os.environ.items()):
+        if key.startswith(('AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('PATH', 'DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
+            add(key, value.encode())
+    profile = Path(os.environ.get('AV5_HELPER_PROFILE', str(Path.home() / 'Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile')))
+    for path in [profile, Path.home() / '.cargo/config', Path.home() / '.cargo/config.toml', ROOT / 'Package.resolved']:
+        add(str(path), path.read_bytes() if path.is_file() else b'missing')
+    for command in [['xcrun', '--find', 'swift'], ['swift', '--version'], ['rustc', '-vV'], ['cargo', '--version'], ['xcodebuild', '-version'], ['xcrun', '--show-sdk-path'], ['xcrun', '--show-sdk-version'], ['security', 'find-identity', '-v', '-p', 'codesigning']]:
+        add(' '.join(command), subprocess.check_output(command, stderr=subprocess.STDOUT))
+    # shortcut: edits inside ignored dependency/build caches require build.sh --force.
+    return digest.hexdigest()
+
+
+def main():
+    if sys.argv[1] == 'fingerprint':
+        print(fingerprint())
+    elif sys.argv[1] == 'read':
+        record = json.loads(CACHE.read_text())
+        app = Path(record['app'])
+        if record['fingerprint'] != fingerprint() or app.is_symlink() or not app.is_dir(): return 1
+        subprocess.run(['codesign', '--verify', '--strict', '--deep', '-R', '=identifier "dev.mxcl.irnbru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"', str(app)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        identity = subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode()
+        if identity != record['identity']: return 1
+        print(app)
+    else:
+        app = Path(sys.argv[2]).resolve()
+        if fingerprint() != sys.argv[3]:
+            print('Build inputs changed during compilation; not caching this build.', file=sys.stderr)
+            return 0
+        record = dict(app=str(app), fingerprint=fingerprint(), identity=subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode())
+        temporary = CACHE.with_suffix('.tmp')
+        temporary.write_text(json.dumps(record))
+        temporary.replace(CACHE)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+        sys.exit(1)

@@ -3,6 +3,10 @@
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 if [[ $# != 0 ]]; then echo 'Usage: scripts/install-cli.sh' >&2; exit 64; fi
+if python3 "$(dirname "$0")/cli-current.py"; then
+    echo 'Installed bru is current.'
+    exit 0
+fi
 if [[ $EUID != 0 ]]; then exec sudo /bin/bash "$0"; fi
 python3 - <<'PY'
 import hashlib, os, pathlib, stat, subprocess, tempfile

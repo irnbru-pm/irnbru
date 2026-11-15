@@ -85,9 +85,13 @@ ordinary build still refuses to overwrite a running or registered installation.
 
 ## IrnBru installation
 
-`./scripts/build.sh --install --run` builds and signs a fresh staged bundle,
-stops the previous user app/helper, installs `/Applications/IrnBru.app`, and
-opens that exact app. Omit `--run` to install without opening; omit both flags
+`./scripts/build.sh --install --run` builds and signs a staged bundle, installs
+`/Applications/IrnBru.app`, refreshes `/opt/bru/bin/bru` when needed, and opens
+that exact app. Identical source, toolchain, signing profile and build environment
+reuse the last staged bundle after signature verification. An identical installed
+app is left running. Use `--force` to bypass the build cache, including after
+editing ignored dependency/build caches. Changed app bundles stop the previous
+user app/helper before replacement. Omit `--run` to install without opening; omit both flags
 to build only. An unchanged installer stays running without administrator
 access: the build compares signed privileged code, launch configuration, resource
 contents, links and permissions. It preserves the running executable's file
@@ -108,10 +112,11 @@ existing identities. No package files or receipts are migrated.
 
 ## Command-line installation
 
-After installing the app, run `./scripts/install-cli.sh` as your normal user.
-It asks for sudo for setup, installs `/opt/bru/bin/bru` as a root-owned signed
-client, and adds `/opt/bru/bin` to `/etc/paths.d/bru`. Re-run it after updating
-the app. It refuses to replace a standalone irnbru command or unrelated PATH file.
+`build.sh --install` also runs `./scripts/install-cli.sh`; you can run the latter
+separately as your normal user. It skips sudo and all writes when the installed
+signed client matches the app’s bytes and its protected paths, permissions and
+PATH entry are correct. Otherwise it asks for sudo, installs `/opt/bru/bin/bru`
+as a root-owned signed client, and adds `/opt/bru/bin` to `/etc/paths.d/bru`. It refuses to replace a standalone irnbru command or unrelated PATH file.
 
 ```sh
 /opt/bru/bin/bru list
@@ -158,7 +163,7 @@ Run `sudo bash scripts/install-cli.sh` to recreate only the prefix and `bru`, th
 open IrnBru and enable/update its installer. The script without `--apply` is a dry run.
 
 Build with `./scripts/build.sh --install --run`, update the installer from the
-app, and refresh the CLI with `./scripts/install-cli.sh`. Run
+app. The CLI is refreshed by the build script. Run
 `./scripts/install-preparation.sh` once to provision the dedicated preparation
 identity; it requires administrator authentication. Apple Command Line Tools must
 be installed at their standard location.

@@ -71,9 +71,9 @@ with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-ins
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
 # Reuse identical signed privileged files so installation can preserve their vnodes.
-for executable in AV5Installer bru-prepare; do
-    candidate="$app/Contents/Library/PrivilegedHelperTools/$executable"
-    installed="/Applications/IrnBru.app/Contents/Library/PrivilegedHelperTools/$executable"
+for executable in Library/PrivilegedHelperTools/AV5Installer Library/PrivilegedHelperTools/bru-prepare MacOS/bru; do
+    candidate="$app/Contents/$executable"
+    installed="/Applications/IrnBru.app/Contents/$executable"
     candidate_identity=$(bash scripts/signed-code-identity.sh "$candidate")
     installed_identity=$(bash scripts/signed-code-identity.sh "$installed") || installed_identity=
     if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
