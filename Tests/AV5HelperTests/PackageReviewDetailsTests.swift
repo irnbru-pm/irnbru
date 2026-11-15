@@ -37,6 +37,11 @@ import Testing
     if ProcessInfo.processInfo.environment["IRNBRU_REVIEW_PREVIEW"] == "1" {
         view.tabs.selectedSegment = 0
         _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
+        view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            RunLoop.main.run(mode: .modalPanel, before: Date().addingTimeInterval(0.05))
+        }
         let alert = NSAlert()
         alert.icon = NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "Package installation")
         alert.messageText = "Install container?"

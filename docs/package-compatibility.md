@@ -119,3 +119,9 @@ lifecycle scripts. Reinstall uses the ordinary reviewed installation path.
 Legacy v1 dependency installations may require explicit migration before a normal
 reinstall can proceed. Uninstall supports their verified link removal, but does
 not relax the separate install/upgrade migration checks.
+
+Package reviews show the selected package’s description and a clickable homepage.
+Homebrew descriptions are fetched from the current public formula metadata, including
+for uninstall reviews of older installations. They are informational, not evidence
+about the installed version or an input to authorization. A failed lookup does not
+block the review; homepages open only when clicked.

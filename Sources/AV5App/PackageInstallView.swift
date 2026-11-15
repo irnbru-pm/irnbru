@@ -1,6 +1,7 @@
 import AppKit
 import AV5Core
 import AV5Installation
+import AV5UI
 
 @MainActor final class PackageInstallView {
     private let package: ManagedPackage
@@ -89,6 +90,9 @@ import AV5Installation
         guard let candidate = package.candidate else { return }
         let alert = NSAlert()
         alert.messageText = "Install \(package.name) \(candidate.version)?"
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
+        information.show(package: package.rawValue)
+        alert.accessoryView = information
         alert.informativeText = "Source: \(package.source)\n" + "Includes the existing credential-aware gh integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install GitHub CLI")
         alert.addButton(withTitle: "Cancel")
