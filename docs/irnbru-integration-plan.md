@@ -208,3 +208,5 @@ The default Rust build uses the integrated XPC client. Standalone publication,
 execution environments, service management, and the old standalone installer/docs
 were removed (ADR 0044). Homebrew update discovery serves both the app’s internal
 read-only request and the public `outdated` command.
+
+Approval ordering now follows [ADR 0048](adr/0048-approve-resolved-bottles-before-preparation.md): resolve the exact graph, approve, then download and prepare. Generated file paths are validated after approval rather than shown before it.

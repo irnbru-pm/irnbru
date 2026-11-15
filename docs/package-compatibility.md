@@ -18,8 +18,8 @@ bru upgrade  # all outdated installed packages
 ```
 
 Installation and upgrade resolve a fresh concrete candidate
-and its dependencies, prepare it in an isolated job, and request approval in
-IrnBru before publication. An unsupported bottle or dependency can make the whole
+and its dependencies and request approval in IrnBru. Only after approval does
+the isolated job download, extract and prepare the reviewed bottles for publication. An unsupported bottle or dependency can make the whole
 candidate fail; being listed by Homebrew does not guarantee compatibility.
 Installing a new package can also update installed dependencies. Those old/new
 generations and link changes appear in the same review; old payloads are retained.

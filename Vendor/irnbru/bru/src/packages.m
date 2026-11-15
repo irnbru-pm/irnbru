@@ -4,12 +4,17 @@
 #include <stdio.h>
 
 @protocol PackageProgress
+- (void)preparationStarted;
 - (void)humanApprovalRequired;
 @end
 
 @interface ApprovalProgress : NSObject <PackageProgress>
 @end
 @implementation ApprovalProgress
+- (void)preparationStarted {
+    fputs("irnbru: Downloading and preparing approved packages…\n", stderr);
+    fflush(stderr);
+}
 - (void)humanApprovalRequired {
     fputs("irnbru: human approval required\n", stderr);
     fflush(stderr);

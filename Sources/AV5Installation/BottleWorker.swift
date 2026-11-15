@@ -12,6 +12,7 @@ public final class BottleWorker {
     private var process: pid_t = 0
     private var log: Int32 = -1
     private var lock: Int32 = -1
+    private var approval: Int32 = -1
     private let store: InstallationStore
     public init(executable: URL, formula: String) throws {
         guard geteuid() == 0, BottlePlan.validName(formula), formula != "gh" else { throw BottlePlan.invalid() }
@@ -29,6 +30,7 @@ public final class BottleWorker {
         var ready = false
         defer {
             if !ready {
+                if approval >= 0 { close(approval); approval = -1 }
                 if log >= 0 { close(log); log = -1 }
                 try? FileManager.default.removeItem(at: workspace)
                 if lock >= 0 { close(lock); lock = -1 }
@@ -71,7 +73,14 @@ public final class BottleWorker {
         try Self.verify(protectedWorker)
         log = openat(job, "worker.log", O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard log >= 0 else { throw InstallationStore.failure() }
-        process = av_spawn_package_worker(protectedWorker.path, workspace.appendingPathComponent("work").path, formula, account, group, log, lock)
+        var channel: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &channel) == 0 else { throw InstallationStore.failure() }
+        defer { close(channel[0]) }
+        approval = channel[1]
+        guard fcntl(channel[0], F_SETFD, FD_CLOEXEC) == 0, fcntl(approval, F_SETFD, FD_CLOEXEC) == 0 else { throw InstallationStore.failure() }
+        var noSignal: Int32 = 1
+        guard setsockopt(approval, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0 else { throw InstallationStore.failure() }
+        process = av_spawn_package_worker(protectedWorker.path, workspace.appendingPathComponent("work").path, formula, account, group, log, lock, channel[0])
         guard process > 0 else { throw InstallError.message("Cannot launch isolated preparation worker.") }
         ready = true
     }
@@ -82,6 +91,7 @@ public final class BottleWorker {
         if lock >= 0 { close(lock) }
     }
     public func stop() {
+        if approval >= 0 { close(approval); approval = -1 }
         if process > 0 {
             _ = kill(-process, SIGKILL); _ = kill(process, SIGKILL)
             var status: Int32 = 0
@@ -126,6 +136,21 @@ public final class BottleWorker {
             return message
         }
         return "Bottle preparation failed (\(status)): \(output)"
+    }
+    public func resolved() throws -> ResolvedBottlePlan? {
+        let work = open(workspace.appendingPathComponent("work").path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard work >= 0 else { throw InstallationStore.failure() }; defer { close(work) }
+        var info = stat()
+        if fstatat(work, "resolved.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            if errno == ENOENT { return nil }; throw InstallationStore.failure()
+        }
+        return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 1024 * 1024))
+    }
+    public func beginPreparation() throws {
+        guard approval >= 0 else { throw BottlePlan.invalid() }
+        var byte: UInt8 = 1
+        guard write(approval, &byte, 1) == 1 else { throw InstallationStore.failure() }
+        close(approval); approval = -1
     }
     public func plan(requested: String, upgrading: Bool = false) throws -> BottlePlan {
         guard process == 0 else { throw BottlePlan.invalid() }

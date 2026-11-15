@@ -5,6 +5,7 @@ import Synchronization
 
 final class Session: NSObject, EngineService, PackageService, Sendable {
     let connected = Mutex(true)
+    private let packagePreparationNotice: @Sendable () -> Void
     private let packageApprovalNotice: @Sendable () -> Void
     private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
@@ -16,8 +17,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}) { self.gpg = gpg;
         self.reviewPackageInstall = reviewPackageInstall
+        self.packagePreparationNotice = packagePreparationNotice
         self.packageApprovalNotice = packageApprovalNotice
         self.ssh = ssh
         self.awsApprovals = awsApprovals
@@ -249,6 +251,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
+                if review.resolved == true { packagePreparationNotice() }
                 let result = try await client.approve(review)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)

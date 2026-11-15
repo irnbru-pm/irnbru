@@ -19,7 +19,7 @@ static void launch_failure(int fd, const char *operation, size_t length) {
 #define REQUIRE(test, label) do { if (!(test)) launch_failure(log_fd, label, sizeof(label) - 1); } while (0)
 
 pid_t av_spawn_package_worker(const char *executable, const char *job, const char *formula,
-                             uid_t uid, gid_t gid, int log_fd, int lock_fd) {
+                             uid_t uid, gid_t gid, int log_fd, int lock_fd, int approval_fd) {
     if (geteuid() != 0 || uid == 0 || gid == 0) return -1;
     // Construct all data before fork; the child uses only async-signal-safe operations.
     char *const args[] = {(char *)executable, "--isolated", (char *)job, (char *)formula, NULL};
@@ -40,7 +40,7 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
     REQUIRE(setrlimit(RLIMIT_NOFILE, &descriptors) == 0, "limit worker descriptors");
     REQUIRE(setrlimit(RLIMIT_CORE, &core) == 0, "disable worker core dumps");
     REQUIRE(chdir(job) == 0, "enter worker directory");
-    int input = open("/dev/null", O_RDONLY);
+    int input = approval_fd;
     REQUIRE(input >= 0 && dup2(input, 0) >= 0 && dup2(log_fd, 1) >= 0 && dup2(log_fd, 2) >= 0, "connect worker output");
     REQUIRE(dup2(lock_fd, 3) >= 0, "inherit worker lock");
     for (int fd = 4; fd < maximum_fd; fd++) close(fd);

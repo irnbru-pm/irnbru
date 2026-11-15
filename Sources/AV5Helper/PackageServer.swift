@@ -15,6 +15,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let peer = Peer(connection: connection)
         let session = Session(engine: server.engine, installation: server.installation, approvals: server.approvals, awsApprovals: server.awsApprovals, updates: server.updates, ssh: server.ssh, gpg: server.gpg, reviewPackageInstall: true, packageApprovalNotice: {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.humanApprovalRequired()
+        }, packagePreparationNotice: {
+            (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.preparationStarted()
         })
         connection.exportedObject = session
         connection.invalidationHandler = { session.connected.withLock { $0 = false } }
@@ -36,8 +38,9 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         if review.removing == true {
             alert.informativeText = "Remove public links from /opt/bru. Protected files remain on disk; credentials, policies and configuration are unchanged."
         }
+        if review.resolved == true { alert.informativeText += " Downloads and preparation begin after approval." }
         let changedDependencies = review.previous.filter { old in
-            old.name != review.requested && review.packages.contains { $0.name == old.name && $0.generation != old.generation }
+            old.name != review.requested && review.packages.contains { $0.name == old.name && (review.resolved == true ? $0.version != old.version : $0.generation != old.generation) }
         }
         if !changedDependencies.isEmpty {
             alert.informativeText += " This also updates \(changedDependencies.count) installed dependencies listed below."

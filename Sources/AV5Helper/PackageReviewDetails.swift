@@ -18,10 +18,10 @@ import AV5UI
             review.packages.map { package in
                 "\(package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)"
             },
-            review.destinations + review.removedDestinations.map { "Remove link: \($0)" },
+            review.resolved == true ? ["Public paths are determined during preparation after approval; publication remains confined to /opt/bru."] : review.destinations + review.removedDestinations.map { "Remove link: \($0)" },
             ["Approval: \(review.digest)"] + review.packages.flatMap { package in
                 ["\(package.name) · \(review.removing == true ? "Retained generation" : "Bottle SHA-256"): \(package.bottleDigest)",
-                 "\(package.name) · Generation: \(package.generation)",
+                 "\(package.name) · Generation: \(review.resolved == true ? "prepared after approval" : package.generation)",
                  "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
             }
         ]
@@ -43,6 +43,7 @@ import AV5UI
             text.setAccessibilityLabel("Manual installation steps")
             addSubview(noticeScroll)
         }
+        if review.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
         tabs.selectedSegment = 0
         tabs.target = self; tabs.action = #selector(changeSection)
         tabs.frame = NSRect(x: 0, y: 328, width: 600, height: 28)

@@ -1,0 +1,44 @@
+import Foundation
+import Testing
+@testable import AV5Installation
+
+private func resolvedFixture() -> [String: Any] {
+    let digest = String(repeating: "a", count: 64)
+    return ["name": "fixture", "version": "1.0", "bottle_url": "https://ghcr.io/v2/homebrew/core/fixture/blobs/sha256:" + digest,
+            "bottle_digest": digest, "bottle_tag": "arm64_tahoe", "metadata_digest": digest, "dependencies": [], "notices": []]
+}
+private func resolvedPlan(_ package: [String: Any]) throws -> ResolvedBottlePlan {
+    try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
+}
+private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottlePlan {
+    var identity = package
+    identity.removeValue(forKey: "notices")
+    identity["recipe"] = "full-bottle-v6"
+    identity["preparation_digest"] = String(repeating: "b", count: 64)
+    let raw = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
+    let manifest = try JSONSerialization.data(withJSONObject: ["format": 1, "identity": raw, "entries": [["path": "bin", "kind": "directory"]]])
+    return try BottlePlan(requested: "fixture", manifests: [manifest], upgrading: true)
+}
+@Test func resolvedApprovalBindsInputsBeforePreparation() throws {
+    let package = resolvedFixture(), plan = try resolvedPlan(package)
+    let inventory = Data(#"{"packages":[]}"#.utf8), job = UUID()
+    let review = try plan.review(requested: "fixture", upgrading: true, job: job, inventory: inventory)
+    #expect(review.resolved == true)
+    #expect(review.destinations.isEmpty)
+    #expect(review.packages.first?.version == "1.0")
+    try plan.validate(preparedResolvedFixture(package))
+    var changed = package; changed["metadata_digest"] = String(repeating: "c", count: 64)
+    #expect(throws: (any Error).self) { try plan.validate(preparedResolvedFixture(changed)) }
+    let next = try resolvedPlan(changed).review(requested: "fixture", upgrading: true, job: job, inventory: inventory)
+    #expect(review.digest != next.digest)
+    var approval = BottleApproval(review: review, connection: job)
+    try approval.consume(job: job.uuidString, digest: review.digest, connection: job, connected: true)
+    #expect(throws: (any Error).self) { try approval.consume(job: job.uuidString, digest: review.digest, connection: job, connected: true) }
+}
+@Test func resolvedApprovalRejectsUnreviewedPackagesAndSources() throws {
+    for (key, value) in [("dependencies", ["missing"] as Any), ("bottle_url", "https://example.com/file"), ("name", "gh"), ("notices", ["spoof\nline"])] {
+        var package = resolvedFixture(); package[key] = value
+        #expect(throws: (any Error).self) { try resolvedPlan(package) }
+    }
+    #expect(throws: (any Error).self) { try resolvedPlan(resolvedFixture()).review(requested: "other", upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)) }
+}

@@ -13,7 +13,7 @@ final class InstallerConnection: Sendable {
 actor Installer {
     private struct Pending {
         let worker: BottleWorker
-        let plan: BottlePlan
+        let plan: ResolvedBottlePlan
         let review: BottleReview
         var approval: BottleApproval
     }
@@ -36,19 +36,23 @@ actor Installer {
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         let worker = try BottleWorker(executable: workerURL, formula: name)
-        defer { worker.stop() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
-        while try !worker.completed() {
-            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
-            try await Task.sleep(for: .milliseconds(100))
+        var retained = false
+        defer { if !retained { worker.stop() } }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        var resolution: ResolvedBottlePlan?
+        while resolution == nil {
+            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Resolution canceled or timed out.") }
+            resolution = try worker.resolved()
+            if resolution == nil {
+                guard try !worker.completed() else { throw InstallError.message("Worker exited before resolving packages.") }
+                try await Task.sleep(for: .milliseconds(100))
+            }
         }
-        guard connection.connected else { throw InstallError.message("Installation requester disconnected.") }
-        let plan = try worker.plan(requested: name, upgrading: upgrading)
-        if store == nil { store = try InstallationStore(catalog: .current) }
-        let review = try store!.bottleReview(plan, job: worker.id)
-        if review.current { return try JSONEncoder().encode(review) }
+        let plan = resolution!
+        let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
+        retained = true
         return try JSONEncoder().encode(review)
     }
     func prepareUninstall(_ names: String, connection: InstallerConnection) throws -> Data {
@@ -63,7 +67,7 @@ actor Installer {
         }
         return try JSONEncoder().encode(review)
     }
-    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) throws -> String {
+    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) async throws -> String {
         if var removal = removals.removeValue(forKey: connection.id) {
             try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
@@ -74,7 +78,20 @@ actor Installer {
         }
         try value.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
         guard let store else { throw InstallError.message("Installer unavailable.") }
-        return try store.publishBottle(value.plan, source: value.worker.source, expectedState: value.review.state) { connection.connected }
+        preparing = true; defer { preparing = false; value.worker.stop() }
+        guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
+        try value.worker.beginPreparation()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        while try !value.worker.completed() {
+            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
+        let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
+        try value.plan.validate(prepared)
+        let finalReview = try store.bottleReview(prepared, job: value.worker.id)
+        if finalReview.current { return "\(value.review.requested) and its dependencies are already current." }
+        return try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
     }
 
     func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {

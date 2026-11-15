@@ -1,0 +1,72 @@
+import Foundation
+
+// The review binds catalog inputs before the worker downloads or executes package content.
+public struct ResolvedBottlePlan: Codable, Sendable {
+    struct Package: Codable, Sendable {
+        let name: String
+        let version: String
+        let bottle_url: String
+        let bottle_digest: String
+        let bottle_tag: String
+        let metadata_digest: String
+        let dependencies: [String]
+        let notices: [String]
+    }
+    let packages: [Package]
+    public init(data: Data) throws {
+        guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
+        packages = try JSONDecoder().decode([Package].self, from: data)
+        guard !packages.isEmpty, packages.count <= 32 else { throw BottlePlan.invalid() }
+        var seen = Set<String>()
+        for package in packages {
+            let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
+            guard BottlePlan.validName(package.name), !["bru", "gh", "aws-cli", "awscli"].contains(package.name),
+                  package.version.utf8.count <= 128, !package.version.isEmpty,
+                  package.version.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }),
+                  Catalog.validDigest(package.bottle_digest), Catalog.validDigest(package.metadata_digest),
+                  BottlePlan.validName(package.bottle_tag), package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
+                  package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }),
+                  Set(package.dependencies).count == package.dependencies.count,
+                  package.dependencies.allSatisfy({ seen.contains($0) }), seen.insert(package.name).inserted,
+                  package.notices.count <= 32, package.notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }) else { throw BottlePlan.invalid() }
+        }
+    }
+    public func review(requested: String, upgrading: Bool, job: UUID, inventory: Data) throws -> BottleReview {
+        let names = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0) })
+        var pending = [requested], closure = Set<String>()
+        while let name = pending.popLast() {
+            guard let package = names[name] else { throw BottlePlan.invalid() }
+            if closure.insert(name).inserted { pending += package.dependencies }
+        }
+        guard closure.count == packages.count else { throw BottlePlan.invalid() }
+        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String }; let packages: [Item] }
+        let installed = try JSONDecoder().decode(Inventory.self, from: inventory).packages
+        let previous = installed.filter { names[$0.name] != nil }.map {
+            BottleReview.Package(name: $0.name, version: $0.version, generation: URL(fileURLWithPath: $0.path).lastPathComponent, bottleDigest: "")
+        }
+        struct Binding: Encodable { let job: UUID; let requested: String; let upgrading: Bool; let packages: [Package]; let state: String }
+        let state = TreeManifest.hash(inventory)
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
+            packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", bottleDigest: $0.bottle_digest) },
+            preparationNotices: packages.flatMap { package in package.notices.map { "\(package.name): \($0)" } },
+            removedDestinations: [], destinations: [], state: state,
+            digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))
+        review.resolved = true
+        return review
+    }
+    public func validate(_ plan: BottlePlan) throws {
+        guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
+        let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
+        for package in packages {
+            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v6",
+                  actual.version == package.version, actual.bottle_url == package.bottle_url,
+                  actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
+                  actual.metadata_digest == package.metadata_digest,
+                  actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
+                  (actual.preparation_notices ?? []) == package.notices else {
+                throw InstallError.message("Prepared packages differ from the approved resolution. Retry for a new review.")
+            }
+        }
+    }
+}

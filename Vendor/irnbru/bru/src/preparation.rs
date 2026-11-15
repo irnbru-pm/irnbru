@@ -67,6 +67,13 @@ pub fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
+fn await_approval(mut input: impl std::io::Read) -> Result<()> {
+    let mut approval = [0u8];
+    input.read_exact(&mut approval)?;
+    if approval != [1] { return Err("preparation was not approved".into()); }
+    Ok(())
+}
+
 pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
@@ -80,6 +87,25 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             );
         }
         hooks::validate(&package.formula.name, &package.metadata)?;
+    }
+    if crate::preparation_sandbox::active() {
+        let selection = packages.iter().map(|package| {
+            let bottle = policy::core_bottle(&package.formula)?;
+            Ok(serde_json::json!({
+                "name": package.formula.name, "version": package.formula.effective_version(),
+                "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
+                "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
+                "dependencies": package.formula.runtime_dependencies(),
+                "notices": hooks::notices(&package.formula.name, &package.metadata)?
+            }))
+        }).collect::<Result<Vec<_>>>()?;
+        let bytes = serde_json::to_vec(&selection)?;
+        if bytes.len() > 1024 * 1024 { return Err("resolved plan exceeds size limit".into()); }
+        let temporary = output.with_file_name("resolved.tmp");
+        fs::write(&temporary, bytes)?;
+        fs::rename(temporary, output.with_file_name("resolved.json"))?;
+        // Only the privileged parent holds the other end; no worker-writable approval file.
+        await_approval(std::io::stdin())?;
     }
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
@@ -533,6 +559,13 @@ fn reject_unpinned_paths(
 // path audit; load commands and ordinary C strings must still pass it.
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preparation_requires_parent_approval_byte() {
+        assert!(super::await_approval(&b""[..]).is_err());
+        assert!(super::await_approval(&b"0"[..]).is_err());
+        assert!(super::await_approval(&[1u8][..]).is_ok());
+    }
+
     #[test]
     fn bottle_defaults_become_keg_local_examples() {
         let root = tempfile::tempdir().unwrap();
