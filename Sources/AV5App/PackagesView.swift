@@ -49,7 +49,12 @@ import ServiceManagement
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
-    private var upgrading = false
+    private var upgrading = false {
+        didSet { if !upgrading { operationProgress = nil } }
+    }
+    private var operationProgress: String? {
+        didSet { if let operationProgress { status.stringValue = operationProgress } }
+    }
     var toolbarItems: [NSToolbarItem] { [installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
@@ -167,7 +172,7 @@ import ServiceManagement
         guard let peer = peer() else { invalidate(); return }
         let id = request
         upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
-        status.stringValue = "Preparing \(name) for installation review…"
+        operationProgress = "Preparing \(name) for installation review…"
         let reply: @Sendable (String?, String?) -> Void = { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -271,18 +276,19 @@ import ServiceManagement
             rows = next; table.reloadData()
             if let index = displayedRows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
         }
-        updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy
+        updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy && !upgrading
         updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
         var messages = ["\(rows.count) installed packages" + (displayedRows.count == rows.count ? "" : " · \(rows.count - displayedRows.count) dependencies hidden")]
         if let checkedAt = snapshot.checkedAt { messages.append("Updates checked " + checkedAt.formatted(date: .abbreviated, time: .shortened)) }
         if checking { messages.append("Refreshing…") }
         if !snapshot.errors.isEmpty { messages.append("Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " ")) }
         if let operationResult { messages.append(operationResult) }
-        status.stringValue = installerMessage ?? messages.joined(separator: " · ")
+        status.stringValue = installerMessage ?? operationProgress ?? messages.joined(separator: " · ")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
     func updateUpgradeButton() {
+        upgradeButton.title = upgrading ? "Working…" : "Upgrade"
         installer.isEnabled = !installerBusy && !upgrading
         installItem.isEnabled = canChangePackages
         upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }
@@ -327,7 +333,7 @@ import ServiceManagement
               rows.contains(where: { $0.name == name }), let peer = peer() else { return }
         let id = request
         upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
-        status.stringValue = "Preparing \(name) for uninstall review…"
+        operationProgress = "Preparing \(name) for uninstall review…"
         peer.uninstallPackages(name) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -347,11 +353,12 @@ import ServiceManagement
         guard canChangePackages, !queue.isEmpty else { return }
         let id = request
         upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
+        operationProgress = "Preparing upgrade for \(queue[0].0) (1 of \(queue.count))…"
         Task { @MainActor in
             var completed = 0
             for (name, target) in queue {
                 guard self.request == id else { return }
-                self.status.stringValue = "Upgrading \(name) (\(completed + 1) of \(queue.count))…"
+                self.operationProgress = "Preparing upgrade for \(name) (\(completed + 1) of \(queue.count))…"
                 do {
                     let _: String = try await withCheckedThrowingContinuation { continuation in
                         self.performUpgrade(target) { result, failure in

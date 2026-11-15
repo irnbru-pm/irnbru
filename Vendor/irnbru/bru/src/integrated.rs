@@ -118,6 +118,7 @@ pub fn run() -> Result<()> {
                 policy::core_name(name)?;
             }
             for name in names {
+                eprintln!("irnbru: Preparing installation of {name}…");
                 let reply = request(
                     if name == "gh" {
                         "install"
@@ -142,6 +143,7 @@ pub fn run() -> Result<()> {
             if names.iter().any(|n| n == "bru") {
                 return Err("removing bru itself is not supported".into());
             }
+            eprintln!("irnbru: Preparing uninstall of {}…", names.join(", "));
             let reply = request("uninstall", &names.join("\n"))?;
             println!(
                 "{}",
@@ -158,6 +160,7 @@ pub fn run() -> Result<()> {
                 }
             }
             for name in names {
+                eprintln!("irnbru: Preparing upgrade for {name}…");
                 let reply = request("bottle-upgrade", name)?;
                 println!(
                     "{}",

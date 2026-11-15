@@ -207,3 +207,28 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
         #expect(alert.informativeText.contains("retry your command"))
     }
 }
+
+@Test @MainActor func upgradeProgressIsImmediateAndSurvivesSnapshots() async throws {
+    var finish: (@Sendable (String?, String?) -> Void)?
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in finish = reply })
+    packages.rows = [row("node", upgrade: .bottle("node"))]
+    packages.upgradeAll()
+    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first!
+    let status = footer.arrangedSubviews.compactMap { $0 as? NSTextField }.first!
+    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Working…")
+    packages.apply(PackageSnapshot())
+    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect(!packages.refreshItem.isEnabled)
+    for _ in 0..<100 {
+        if finish != nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(finish != nil)
+    finish?("Updated", nil)
+    for _ in 0..<100 {
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+}
