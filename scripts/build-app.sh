@@ -63,7 +63,7 @@ for root, identifier, executable, title, agent in [
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL',
             CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
-            **({} if agent else {'CFBundleIconFile': 'AppIcon'})), f)
+            **({} if agent else {'CFBundleIconFile': 'AppIcon', 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',

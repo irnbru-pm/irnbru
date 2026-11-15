@@ -28,6 +28,8 @@ import ServiceManagement
     private var scriptsView: ScriptsView!
     private var sshView: SSHView!
     private var githubView: GitHubView!
+    private var helperSetupRequested = false
+    private var helperSetupPresented = false
     private var packageBusy = false
     private var packageRequestID = UUID()
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
@@ -86,11 +88,33 @@ import ServiceManagement
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         start(recover: false)
+        presentHelperSetupIfNeeded()
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil)
         start(recover: false)
         return true
+    }
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: InstallerRegistration.isSetupRequest) else { return }
+        helperSetupRequested = true
+        presentHelperSetupIfNeeded()
+    }
+    private func presentHelperSetupIfNeeded() {
+        guard helperSetupRequested, let window else { return }
+        helperSetupRequested = false
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        guard !helperSetupPresented, !registeringInstaller else { return }
+        helperSetupPresented = true
+        let status = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
+        let alert = InstallerRegistration.setupAlert(status: status)
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            self.helperSetupPresented = false
+            guard response == .alertFirstButtonReturn else { return }
+            self.enableInstaller()
+        }
     }
     func applicationWillTerminate(_ notification: Notification) {
         deadline?.cancel()

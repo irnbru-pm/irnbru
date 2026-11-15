@@ -14,6 +14,31 @@ unsafe extern "C" {
     ) -> *mut libc::c_char;
 }
 
+#[derive(Debug)]
+struct PackageServiceFailure(String);
+impl std::fmt::Display for PackageServiceFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(formatter) }
+}
+impl std::error::Error for PackageServiceFailure {}
+
+fn helper_setup_needed(message: &str, background: bool) -> bool {
+    !background && (message == "Installer unavailable."
+        || message == "Installer disconnected."
+        || message == "Package service unavailable. Open the current IrnBru app."
+        || message.starts_with("Installer disconnected; installation review canceled.")
+        || message.starts_with("Cannot connect to the IrnBru installer."))
+}
+
+pub fn offer_helper_setup(error: &(dyn std::error::Error + 'static)) -> bool {
+    let Some(error) = error.downcast_ref::<PackageServiceFailure>() else { return false };
+    if !helper_setup_needed(&error.0, std::env::args_os().any(|arg| arg == "--check-homebrew-updates")) { return false; }
+    // The URL requests a setup dialog only; it carries no command or authorization.
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "/Applications/IrnBru.app", "irnbru://setup-helper"])
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .status().is_ok_and(|status| status.success())
+}
+
 fn request(operation: &str, name: &str) -> Result<Value> {
     let operation = CString::new(operation)?;
     let name = CString::new(name)?;
@@ -27,7 +52,7 @@ fn request(operation: &str, name: &str) -> Result<Value> {
     }
     let value: Value = result?;
     if let Some(error) = value["error"].as_str() {
-        return Err(error.to_owned().into());
+        return Err(Box::new(PackageServiceFailure(error.to_owned())));
     }
     Ok(value)
 }
@@ -285,6 +310,17 @@ fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> 
 #[cfg(test)]
 mod update_tests {
     use super::*;
+    #[test]
+    fn helper_setup_is_only_offered_for_foreground_transport_failures() {
+        for message in ["Installer unavailable.", "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.", "Cannot connect to the IrnBru installer. XPC error", "Package service unavailable. Open the current IrnBru app."] {
+            assert!(helper_setup_needed(message, false));
+            assert!(!helper_setup_needed(message, true));
+        }
+        for message in ["Installation canceled.", "node is running", "Bottle preparation failed", "Installation request timed out. Refresh Packages before retrying; publication may have completed."] {
+            assert!(!helper_setup_needed(message, false));
+        }
+    }
+
     #[test]
     fn package_tables_align_bottles_and_isotopes_together() {
         let rows = vec![

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import AV5Core
 import Testing
 @testable import AV5App
@@ -193,4 +194,16 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(text.contains("Couldn’t upgrade node"))
     #expect(text.contains("node is running; upgrade deferred."))
     window.endSheet(sheet)
+}
+
+@Test @MainActor func cliSetupDialogRequiresExplicitActionAndValidURL() {
+    #expect(InstallerRegistration.isSetupRequest(URL(string: "irnbru://setup-helper")!))
+    for value in ["irnbru://setup-helper?install=node", "irnbru://other", "https://setup-helper", "irnbru://setup-helper/path"] {
+        #expect(!InstallerRegistration.isSetupRequest(URL(string: value)!))
+    }
+    for (status, title) in [(SMAppService.Status.enabled, "Update Privileged Helper"), (.notRegistered, "Enable Privileged Helper…"), (.requiresApproval, "Open System Settings…")] {
+        let alert = InstallerRegistration.setupAlert(status: status)
+        #expect(alert.buttons.map(\.title) == [title, "Cancel"])
+        #expect(alert.informativeText.contains("retry your command"))
+    }
 }

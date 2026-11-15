@@ -125,3 +125,10 @@ Homebrew descriptions are fetched from the current public formula metadata, incl
 for uninstall reviews of older installations. They are informational, not evidence
 about the installed version or an input to authorization. A failed lookup does not
 block the review; homepages open only when clicked.
+
+If a foreground `bru` command cannot reach the package service or privileged
+helper, it opens IrnBru with an Enable/Update Privileged Helper dialog. Setup
+requires a separate click and any system approval macOS requires. Retry the CLI
+command after setup; IrnBru does not replay it automatically. Background update
+checks do not open this dialog. The `irnbru://setup-helper` URL only presents setup
+and accepts no command, package, credentials or authorization parameters.
