@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / 'build/build-cache.json'
 
 
-def fingerprint():
+def fingerprint(details=None):
     digest = hashlib.sha256()
     def add(name, data):
+        if details is not None: details[name] = hashlib.sha256(data).hexdigest()
         digest.update(name.encode() + b'\0' + str(len(data)).encode() + b'\0' + data)
     paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).split(b'\0')
     for raw in sorted(set(paths)):
@@ -48,17 +49,30 @@ def main():
     elif sys.argv[1] == 'read':
         record = json.loads(CACHE.read_text())
         app = Path(record['app'])
-        if record['fingerprint'] != fingerprint() or app.is_symlink() or not app.is_dir(): return 1
+        details = {}
+        if record['fingerprint'] != fingerprint(details):
+            old = record.get('inputs', {})
+            changed = sorted(key for key in old.keys() | details.keys() if old.get(key) != details.get(key))
+            if old:
+                print('Build cache miss; changed inputs: ' + ', '.join(changed[:8]) + (' …' if len(changed) > 8 else ''), file=sys.stderr)
+            else:
+                print('Build cache miss; source or build environment changed.', file=sys.stderr)
+            return 1
+        if app.is_symlink() or not app.is_dir():
+            print('Build cache miss; staged app is missing or redirected.', file=sys.stderr)
+            return 1
         subprocess.run(['codesign', '--verify', '--strict', '--deep', '-R', '=identifier "dev.mxcl.irnbru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"', str(app)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         identity = subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode()
         if identity != record['identity']: return 1
         print(app)
     else:
         app = Path(sys.argv[2]).resolve()
-        if fingerprint() != sys.argv[3]:
+        details = {}
+        current = fingerprint(details)
+        if current != sys.argv[3]:
             print('Build inputs changed during compilation; not caching this build.', file=sys.stderr)
             return 0
-        record = dict(app=str(app), fingerprint=fingerprint(), identity=subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode())
+        record = dict(app=str(app), fingerprint=current, inputs=details, identity=subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode())
         temporary = CACHE.with_suffix('.tmp')
         temporary.write_text(json.dumps(record))
         temporary.replace(CACHE)

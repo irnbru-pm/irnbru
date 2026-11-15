@@ -81,12 +81,14 @@ def prepare(root=ROOT):
     verify(artifact, pin)
     artifact.chmod(0o755)
     generated = root / "Sources/AV5Installation/GeneratedCatalog.swift"
-    generated.write_text(
+    content = (
         "// Generated from the reviewed Isotopes/gh-release.json pin.\n"
         "extension Catalog {\n"
         f'    public static let current = Catalog(digest: "{pin["sha256"]}", '
         f'version: "{pin["upstream_tag"]}", size: {pin["size"]})\n'
         "}\n")
+    if not generated.exists() or generated.read_text() != content:
+        generated.write_text(content)
     print(f'Verified gh {pin["release"]}: {pin["sha256"]}')
 
 

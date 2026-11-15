@@ -59,6 +59,10 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertFalse(any(args[0].endswith("curl") for args in calls))
                 catalog = root / "Sources/AV5Installation/GeneratedCatalog.swift"
                 previous = catalog.read_bytes()
+                timestamp = catalog.stat().st_mtime_ns
+                module.prepare(root)
+                self.assertEqual(catalog.read_bytes(), previous)
+                self.assertEqual(catalog.stat().st_mtime_ns, timestamp)
                 self.assertIn(b'version: "v2.103.3"', previous)
                 artifact.write_bytes(b"old cached release")
                 with self.assertRaises(ValueError):
