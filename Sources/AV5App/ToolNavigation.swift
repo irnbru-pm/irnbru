@@ -30,7 +30,7 @@ import AppKit
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Authenticate with keys held by IrnBru.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: [subtitle] + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
