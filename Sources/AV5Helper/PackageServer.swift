@@ -49,39 +49,6 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
     }
 
-    static func confirmBottle(_ review: BottleReview, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
-        guard !reviewing else { throw InstallError.message("Another package review is open.") }
-        reviewing = true; defer { reviewing = false }
-        let alert = NSAlert()
-        let action = review.removing == true ? "Uninstall" : (review.upgrading ? "Upgrade" : "Install")
-        alert.messageText = "\(action) \(review.requested)?"
-        alert.icon = NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "Package installation")
-        alert.informativeText = "Homebrew core → /opt/bru\nProtected installation. No credential access is granted. Replaced versions are retained."
-        if review.removing == true {
-            alert.informativeText = "Remove public links from /opt/bru. Protected files remain on disk; credentials, policies and configuration are unchanged."
-        }
-        if review.resolved == true { alert.informativeText += " Downloads and preparation begin after approval." }
-        let changedDependencies = review.previous.filter { old in
-            old.name != review.requested && review.packages.contains { $0.name == old.name && (review.resolved == true ? $0.version != old.version : $0.generation != old.generation) }
-        }
-        if !changedDependencies.isEmpty {
-            alert.informativeText += " This also updates \(changedDependencies.count) installed dependencies listed below."
-        }
-        let details = PackageReviewDetails(review: review)
-        alert.accessoryView = details
-        alert.addButton(withTitle: "\(action) \(review.requested)")
-        alert.addButton(withTitle: "Cancel")
-        // A modal run loop cannot rely on the caller's cooperative Task monitor.
-        let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                if !isCurrent() { NSApp.abortModal() }
-            }
-        }
-        RunLoop.main.add(monitor, forMode: .modalPanel)
-        defer { monitor.invalidate(); alert.window.orderOut(nil) }
-        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
-        try checkResponse(response, isCurrent: isCurrent())
-    }
     static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }

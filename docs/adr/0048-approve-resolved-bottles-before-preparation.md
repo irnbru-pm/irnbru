@@ -31,3 +31,30 @@ collision checks. Scripts remain exact-content reviewed exemptions. Uninstall
 continues to review its existing protected receipts and concrete public links.
 
 No download cache, generation reuse or parallel download work is included here.
+
+## Preflight and operation presentation (2026-11-17)
+
+The helper opens one operation window before contacting the installer. It shows
+preflight/resolution progress, then the bound review, configured authentication,
+preparation progress and any failure in that same window. Cancel before approval
+closes the connection and stops the request quietly. Once approved, the window
+stays open until completion or failure; it does not promise rollback during
+publication. No progress message grants authority or replaces validation.
+
+The privileged installer checks the requested installed upgrade before starting
+resolution. After resolution, and again before releasing the worker, it checks
+installed members of the entire dependency closure: protected receipts, supported
+layout, existing managed links and running processes. A missing requested upgrade
+fails before resolution. A process inspection failure also fails closed. Checks
+are conservative across the closure because even same-version packages can gain
+a new generation during preparation. These checks do not hash entire installed
+payloads; existing content validation still runs before publication.
+
+A further preflight runs before sealing prepared files. The final locked
+running-process, identity, inventory, public-link and content checks remain: a
+tool can start or installation state can change after early checks. New path
+collisions, downloaded checksums, generated files and relocation results cannot
+all be validated before preparation and remain later failure conditions.
+
+Worker progress is bounded, best-effort display data delivered through the
+existing authenticated installer connection. It has no role in approval binding.

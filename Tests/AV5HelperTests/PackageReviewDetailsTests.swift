@@ -61,19 +61,6 @@ import Testing
         window.orderOut(nil)
     }
 
-    @Test @MainActor func disconnectedPackageReviewDoesNotAnnounceApproval() async throws {
-        let review = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
-            "current": false, "upgrading": false, "previous": [], "job": UUID().uuidString,
-            "requested": "example", "packages": [], "removedDestinations": [],
-            "destinations": [], "state": "state", "digest": "digest"
-        ]))
-        var notices = 0
-        await #expect(throws: (any Error).self) {
-            try await PackageReview.confirmBottle(review, willPresent: { notices += 1 }, isCurrent: { false })
-        }
-        #expect(notices == 0)
-    }
-
     @Test @MainActor func disconnectedManagedUpgradeDoesNotAnnounceApproval() async throws {
         let state = InstallationState(installed: Catalog(digest: String(repeating: "a", count: 64), version: "1.0", size: 1),
                                       candidate: Catalog(digest: String(repeating: "b", count: 64), version: "2.0", size: 1))

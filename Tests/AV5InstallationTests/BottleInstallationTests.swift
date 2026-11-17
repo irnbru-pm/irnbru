@@ -653,3 +653,26 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     #expect(BottleWorker.failureMessage(status: 256, output: "No such formula.\n") == "No such formula.")
     #expect(BottleWorker.failureMessage(status: 256, output: "HTTP 503").contains("Bottle preparation failed"))
 }
+
+@Test func preflightRejectsRunningToolsBeforePreparation() throws {
+    let binary = try Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))
+    try fixture(content: binary) { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("store/bin/example")
+        process.arguments = ["20"]
+        try process.run()
+        defer { process.terminate(); process.waitUntilExit() }
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+    }
+}
+@Test func preflightRejectsMissingUpgradeAndChangedLinks() throws {
+    try fixture { root, store, source, plan in
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+        try store.preflightBottles(["example"])
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        try store.preflightBottles(["example"], requireInstalled: "example")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("store/bin/example"))
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"]) }
+    }
+}

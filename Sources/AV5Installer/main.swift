@@ -6,6 +6,9 @@ import Synchronization
 
 final class InstallerConnection: Sendable {
     let id = UUID()
+    var progress: @Sendable (String) -> Void { report }
+    private let report: @Sendable (String) -> Void
+    init(report: @escaping @Sendable (String) -> Void = { _ in }) { self.report = report }
     let alive = Mutex(true)
     var connected: Bool { alive.withLock { $0 } }
 }
@@ -33,8 +36,11 @@ actor Installer {
         if !upgrading, let review = try store!.promoteInstalledBottle(name) {
             return try JSONEncoder().encode(review)
         }
+        connection.progress("Checking installed packages and running tools…")
+        try store!.preflightBottles([name], requireInstalled: upgrading ? name : nil)
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
+        connection.progress("Resolving packages and checking installation requirements…")
         let worker = try BottleWorker(executable: workerURL, formula: name)
         var retained = false
         defer { if !retained { worker.stop() } }
@@ -49,6 +55,8 @@ actor Installer {
             }
         }
         let plan = resolution!
+        connection.progress("Checking dependency installations and running tools…")
+        try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? name : nil)
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
@@ -80,17 +88,26 @@ actor Installer {
         guard let store else { throw InstallError.message("Installer unavailable.") }
         preparing = true; defer { preparing = false; value.worker.stop() }
         guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
+        connection.progress("Rechecking installation state and running tools…")
+        try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? value.review.requested : nil)
+        connection.progress("Downloading and preparing approved packages…")
         try value.worker.beginPreparation()
         let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        var previousProgress: String?
         while try !value.worker.completed() {
+            if let status = try? value.worker.progress(), status != previousProgress {
+                previousProgress = status; connection.progress(status)
+            }
             guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
             try await Task.sleep(for: .milliseconds(100))
         }
         guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
+        connection.progress("Verifying prepared packages against your approval…")
         let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
         try value.plan.validate(prepared)
         let finalReview = try store.bottleReview(prepared, job: value.worker.id)
         if finalReview.current { return "\(value.review.requested) and its dependencies are already current." }
+        connection.progress("Publishing protected packages and checking activation…")
         return try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
     }
 
@@ -172,8 +189,10 @@ actor Installer {
 
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
-    let connection = InstallerConnection()
-    init(_ installer: Installer) { self.installer = installer }
+    let connection: InstallerConnection
+    init(_ installer: Installer, report: @escaping @Sendable (String) -> Void) {
+        self.installer = installer; connection = InstallerConnection(report: report)
+    }
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.prepareUninstall(names, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
@@ -241,13 +260,20 @@ final class Session: NSObject, InstallationService, Sendable {
     }
 }
 
+// NSXPCConnection supports concurrent proxy sends; configuration is completed before activation.
+private struct ProgressPeer: @unchecked Sendable { let connection: NSXPCConnection }
+
 final class Delegate: NSObject, NSXPCListenerDelegate {
     let installer = Installer()
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier != 0 else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.helper))
         connection.exportedInterface = NSXPCInterface(with: InstallationService.self)
-        let session = Session(installer)
+        connection.remoteObjectInterface = NSXPCInterface(with: InstallationProgress.self)
+        let progressPeer = ProgressPeer(connection: connection)
+        let session = Session(installer) { message in
+            (progressPeer.connection.remoteObjectProxyWithErrorHandler { _ in } as? InstallationProgress)?.installationProgress(message)
+        }
         connection.exportedObject = session
         connection.invalidationHandler = {
             session.connection.alive.withLock { $0 = false }

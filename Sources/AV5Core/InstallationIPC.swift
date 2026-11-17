@@ -24,3 +24,7 @@ public enum InstallationIdentity {
     func installGH(_ payload: Data, digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func removeGH(digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
 }
+
+@objc public protocol InstallationProgress {
+    func installationProgress(_ message: String)
+}

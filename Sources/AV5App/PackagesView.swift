@@ -374,7 +374,7 @@ import ServiceManagement
                         break
                     }
                     self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
-                    if let window = self.view.window {
+                    if case .tool = target, let window = self.view.window {
                         let alert = NSAlert()
                         alert.messageText = "Couldn’t upgrade \(name)"
                         alert.informativeText = error.localizedDescription

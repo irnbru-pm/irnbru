@@ -137,6 +137,15 @@ public final class BottleWorker {
         }
         return "Bottle preparation failed (\(status)): \(output)"
     }
+    // Worker-supplied progress is display-only and never participates in approval.
+    public func progress() throws -> String? {
+        let work = open(workspace.appendingPathComponent("work").path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard work >= 0 else { return nil }; defer { close(work) }
+        let data = try store.treeRead("progress.json", parent: work, size: nil, mode: nil, limit: 512)
+        let message = try JSONDecoder().decode(String.self, from: data)
+        guard message.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }) else { return nil }
+        return message
+    }
     public func resolved() throws -> ResolvedBottlePlan? {
         let work = open(workspace.appendingPathComponent("work").path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard work >= 0 else { throw InstallationStore.failure() }; defer { close(work) }

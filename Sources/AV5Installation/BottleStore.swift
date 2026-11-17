@@ -3,6 +3,37 @@ import Darwin
 import CProcessInfo
 
 extension InstallationStore {
+    public func preflightBottles(_ names: [String], requireInstalled: String? = nil) throws {
+        guard !names.isEmpty, names.count <= 32, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
+        try locked {
+            try recoverBottles()
+            _ = try explicitPackages()
+            for name in names {
+                guard let link = try publicLink("opt/" + name) else {
+                    guard name != requireInstalled else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    continue
+                }
+                let parts = link.components(separatedBy: "/")
+                guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
+                      Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+                let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
+                defer { close(fd) }
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+                guard manifest.generation == parts[3], identity.name == name,
+                      ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else {
+                    throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
+                }
+                for (path, target) in try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)]) {
+                    guard try publicLink(path) == target else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
+                }
+                guard av_process_running_under(base.appendingPathComponent("pkg/" + name).path) == 0 else {
+                    throw InstallError.message("\(name) is running or its processes cannot be inspected; upgrade deferred.")
+                }
+            }
+        }
+    }
+
     public func bottleInventory() throws -> Data {
         try locked {
             try recoverBottles()
@@ -117,6 +148,7 @@ extension InstallationStore {
     }
     public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
+        try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? plan.requested : nil)
         // No links change during sealing. Retained generations are safe if later
         // checks fail; activation checks every dependency receipt again under lock.
         for item in plan.generations {

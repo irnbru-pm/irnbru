@@ -224,38 +224,45 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false } }
             let client = BottleInstallationClient()
+            let operation: PackageOperationWindow
+            do {
+                operation = try PackageOperationWindow(name: names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", cancel: { client.close() })
+            } catch { reply(nil, error.localizedDescription); client.close(); return }
             var approvalRevision: UUID?
             let monitor = Task { @MainActor in
                 while !Task.isCancelled {
                     if !connected.withLock({ $0 }) || !approvals.isAvailable ||
-                        (approvalRevision != nil && approvalRevision != approvals.currentRevision) { client.close(); return }
+                        (approvalRevision != nil && approvalRevision != approvals.currentRevision) { client.close(); operation.fail("Requester disconnected or approval settings changed."); return }
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }
             }
             defer { monitor.cancel(); client.close(); PackageSnapshotCache.shared.changed() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
+                client.onProgress = { [weak operation] in operation?.progress($0) }
                 let review = try await client.prepare(name, upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
+                guard !operation.canceled else { throw InstallError.canceled }
                 if review.current {
+                    operation.complete()
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "\(name) is already installed; keeping it listed.", nil); return
                 }
-                try await PackageReview.confirmBottle(review, willPresent: packageApprovalNotice) {
-                    let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
-                    if !current { client.close() }
-                    return current
-                }
+                try await operation.review(review, willPresent: packageApprovalNotice)
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
                 if review.resolved == true { packagePreparationNotice() }
                 let result = try await client.approve(review)
+                operation.complete()
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
-            } catch { reply(nil, error.localizedDescription) }
+            } catch {
+                if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }
+                else { operation.fail(error.localizedDescription); reply(nil, error.localizedDescription) }
+            }
         }
     }
     func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {

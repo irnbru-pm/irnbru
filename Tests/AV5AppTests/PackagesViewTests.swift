@@ -182,7 +182,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = packages.view
-    packages.rows = [row("node", upgrade: .bottle("node"))]
+    packages.rows = [row("node", upgrade: .tool("gh", candidate: "new", replacing: "old"))]
     packages.upgradeAll()
     for _ in 0..<100 {
         if window.attachedSheet != nil { break }
@@ -235,12 +235,13 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
 }
 
-@Test @MainActor func canceledUpgradeStopsQueueWithoutAnErrorSheet() async throws {
+@Test(arguments: ["Installation canceled.", "node is running; upgrade deferred."])
+@MainActor func bottleUpgradeStopsQueueWithoutADuplicateErrorSheet(_ failure: String) async throws {
     _ = NSApplication.shared
     var attempted = 0
     let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
         attempted += 1
-        reply(nil, InstallError.canceled.localizedDescription)
+        reply(nil, failure)
     })
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false

@@ -74,6 +74,17 @@ fn await_approval(mut input: impl std::io::Read) -> Result<()> {
     Ok(())
 }
 
+fn progress(output: &Path, message: &str) {
+    // Best-effort display only; the privileged parent never trusts this for authorization.
+    if !crate::preparation_sandbox::active() { return; }
+    let temporary = output.with_file_name("progress.tmp");
+    if let Ok(bytes) = serde_json::to_vec(message) {
+        if fs::write(&temporary, bytes).is_ok() {
+            let _ = fs::rename(temporary, output.with_file_name("progress.json"));
+        }
+    }
+}
+
 pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
@@ -131,6 +142,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
         let extracted = zb_io::network::download::StreamingDownloader::default()
             .with_bottle_limits()
             .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
@@ -149,6 +161,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         if source.canonicalize()? != source || !source.is_dir() {
             return Err("unexpected extracted package root".into());
         }
+        progress(&output, &format!("Preparing {}…", package.formula.name));
         let staged = output.join(format!("prepare-{}", package.formula.name));
         fs::rename(source, &staged)?;
         let _ = manifest(&staged, "{}")?;
@@ -263,6 +276,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 target,
             ));
         }
+        progress(&output, &format!("Relocating and verifying {name}…"));
         let relocations = relocation::mappings(
             &destination,
             &output,

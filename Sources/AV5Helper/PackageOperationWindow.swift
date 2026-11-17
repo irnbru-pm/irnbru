@@ -1,0 +1,117 @@
+import AppKit
+import AV5Installation
+
+/// One window follows a bottle request from preflight through its final result.
+@MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
+    private static var active: PackageOperationWindow?
+    let window: NSWindow
+    let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
+    let spinner = NSProgressIndicator()
+    let confirmButton = NSButton(title: "", target: nil, action: nil)
+    let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
+    private let details = NSStackView()
+    private var decision: CheckedContinuation<Void, any Error>?
+    private var cancelOperation: (() -> Void)?
+    private(set) var canceled = false
+    private var finished = false
+    private var approved = false
+
+    init(name: String, action: String, cancel: @escaping () -> Void) throws {
+        guard Self.active == nil else { throw InstallError.message("Another package operation window is open.") }
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 200),
+                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        Self.active = self
+        cancelOperation = cancel
+        window.title = "\(action) \(name)"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        let title = NSTextField(labelWithString: "\(action) \(name)")
+        title.font = .boldSystemFont(ofSize: 20)
+        status.font = .systemFont(ofSize: 13)
+        status.isSelectable = true
+        status.maximumNumberOfLines = 6
+        spinner.style = .spinning; spinner.controlSize = .small
+        let progress = NSStackView(views: [spinner, status])
+        progress.alignment = .centerY; progress.spacing = 10
+        details.orientation = .vertical; details.alignment = .leading; details.isHidden = true
+        confirmButton.title = action; confirmButton.isHidden = true
+        confirmButton.bezelStyle = .rounded; confirmButton.target = self; confirmButton.action = #selector(approve)
+        cancelButton.bezelStyle = .rounded; cancelButton.target = self; cancelButton.action = #selector(Self.cancel)
+        cancelButton.keyEquivalent = "\u{1b}"
+        let buttons = NSStackView(views: [cancelButton, confirmButton]); buttons.spacing = 8
+        let stack = NSStackView(views: [title, progress, details, buttons])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        window.contentView!.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 30),
+            stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -30),
+            stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 24),
+            progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -30)
+        ])
+        spinner.startAnimation(nil)
+        window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate()
+    }
+    func progress(_ message: String) {
+        guard !finished, !canceled, decision == nil else { return }
+        status.stringValue = message
+        spinner.isHidden = false; spinner.startAnimation(nil)
+    }
+    func review(_ review: BottleReview, willPresent: () -> Void) async throws {
+        guard !canceled else { throw InstallError.canceled }
+        guard !finished else { throw InstallError.message("Package operation is no longer active.") }
+        let content = PackageReviewDetails(review: review)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
+                                     content.heightAnchor.constraint(equalToConstant: content.frame.height)])
+        details.addArrangedSubview(content); details.isHidden = false
+        window.setContentSize(NSSize(width: 660, height: content.frame.height + 220))
+        status.stringValue = review.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
+        spinner.stopAnimation(nil); spinner.isHidden = true
+        confirmButton.isHidden = false
+        willPresent()
+        try await withCheckedThrowingContinuation { decision = $0 }
+    }
+    @objc func approve() {
+        guard let decision, !canceled, !finished else { return }
+        self.decision = nil; approved = true
+        confirmButton.isHidden = true; cancelButton.isEnabled = false
+        details.isHidden = true
+        window.setContentSize(NSSize(width: 660, height: 200))
+        progress("Authenticating approval…")
+        decision.resume()
+    }
+    @objc func cancel() {
+        guard !approved || finished else { return }
+        if !finished {
+            canceled = true; cancelOperation?()
+            decision?.resume(throwing: InstallError.canceled); decision = nil
+        }
+        window.close()
+    }
+    func fail(_ message: String) {
+        guard !canceled, !finished else { return }
+        finished = true
+        decision?.resume(throwing: InstallError.message(message)); decision = nil
+        status.stringValue = String(message.prefix(2048))
+        spinner.stopAnimation(nil); spinner.isHidden = true
+        details.isHidden = true; confirmButton.isHidden = true
+        cancelButton.title = "Close"; cancelButton.isEnabled = true
+        window.setContentSize(NSSize(width: 660, height: 260))
+    }
+    func complete() { finished = true; window.close() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if approved && !finished { return false }
+        if !finished {
+            canceled = true; cancelOperation?()
+            decision?.resume(throwing: InstallError.canceled); decision = nil
+        }
+        return true
+    }
+    func windowWillClose(_ notification: Notification) {
+        cancelOperation = nil
+        if Self.active === self { Self.active = nil }
+    }
+}

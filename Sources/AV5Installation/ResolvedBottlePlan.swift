@@ -13,6 +13,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let notices: [String]
     }
     let packages: [Package]
+    public var packageNames: [String] { packages.map(\.name) }
     public init(data: Data) throws {
         guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)

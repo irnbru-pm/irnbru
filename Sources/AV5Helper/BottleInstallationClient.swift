@@ -3,15 +3,23 @@ import AV5Core
 import AV5Installation
 import Synchronization
 
-@MainActor final class BottleInstallationClient {
+@MainActor final class BottleInstallationClient: NSObject, InstallationProgress {
+    var onProgress: (@MainActor (String) -> Void)?
+    nonisolated func installationProgress(_ message: String) {
+        guard message.utf8.count <= 512 else { return }
+        Task { @MainActor in self.onProgress?(message) }
+    }
     private let connection: NSXPCConnection
-    init() {
+    override init() {
         connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
         connection.setCodeSigningRequirement(InstallationIdentity.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
+        super.init()
+        connection.exportedInterface = NSXPCInterface(with: InstallationProgress.self)
+        connection.exportedObject = self
         connection.activate()
     }
-    func close() { connection.invalidate() }
+    func close() { onProgress = nil; connection.invalidate(); connection.exportedObject = nil }
     func keepListed(_ name: String) async throws -> String {
         let data = try await request { peer, reply in
             peer.keepPackageListed(name) { result, error in reply(result.map { Data($0.utf8) }, error) }
