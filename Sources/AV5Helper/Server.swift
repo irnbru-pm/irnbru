@@ -45,7 +45,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { @MainActor in do { try await gpg.change(data); reply(nil) } catch { reply(error.localizedDescription) } }
     }
     func sshState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try ssh.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { @MainActor in do { reply(try await ssh.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func changeSSH(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await ssh.change(data); reply(nil) } catch { reply(error.localizedDescription) } }

@@ -11,6 +11,8 @@ public struct SSHAgentCredential: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public var name: String
     public let publicKey: String
+    public let path: String?
+    public let fileDigest: String?
     public var secretName: String { id == "legacy" ? sshCredentialSecretName : "AV_SSH_CREDENTIAL_" + id }
     public var gateID: String { id == "legacy" ? "ssh-agent" : "ssh-agent/" + id }
     public var publicKeyData: Data? {
@@ -25,9 +27,10 @@ public struct SSHAgentCredential: Codable, Equatable, Identifiable, Sendable {
         publicKeyData.map { "SHA256:" + Data(SHA256.hash(data: $0)).base64EncodedString()
             .replacingOccurrences(of: "=", with: "") } ?? "Invalid public key"
     }
-    public init(id: String = UUID().uuidString, name: String, publicKey: String) {
+    public init(id: String = UUID().uuidString, name: String, publicKey: String, path: String? = nil, fileDigest: String? = nil) {
         self.id = id
         self.name = name
+        self.path = path; self.fileDigest = fileDigest
         self.publicKey = publicKey
     }
 }
@@ -54,7 +57,7 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
         generation = try values.decode(UUID.self, forKey: .generation)
         enabled = try values.decode(Bool.self, forKey: .enabled)
         if values.contains(.version) {
-            guard try values.decode(Int.self, forKey: .version) == 2 else { throw SSHAgentError.invalidConfiguration }
+            guard [2, 3].contains(try values.decode(Int.self, forKey: .version)) else { throw SSHAgentError.invalidConfiguration }
             credentials = try values.decode([SSHAgentCredential].self, forKey: .credentials)
         } else {
             // Never interpret a damaged new catalog as legacy, losing denial or key identity.
@@ -67,7 +70,7 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         guard isValid else { throw SSHAgentError.invalidConfiguration }
         var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(2, forKey: .version)
+        try values.encode(3, forKey: .version)
         try values.encode(generation, forKey: .generation)
         try values.encode(enabled, forKey: .enabled)
         try values.encode(credentials, forKey: .credentials)
@@ -80,6 +83,7 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
                 ($0.id == "legacy" || UUID(uuidString: $0.id)?.uuidString == $0.id)
                     && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && $0.name.utf8.count <= 128 && !$0.name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+                    && (($0.path == nil && $0.fileDigest == nil) || ($0.path?.hasPrefix("/") == true && $0.path!.utf8.count <= 4096 && $0.fileDigest?.count == 64 && $0.fileDigest!.allSatisfy { $0.isHexDigit }))
                     && $0.publicKey.utf8.count <= 4096 && $0.publicKeyData?.isEmpty == false
             }
     }
@@ -91,11 +95,26 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
 
 
 public enum SSHAgentError: Error { case invalidConfiguration }
+public struct SSHKeyRow: Codable, Equatable, Sendable {
+    public let path: String
+    public let publicKey: String
+    public let status: String
+    public let supported: Bool
+    public let credentialID: String?
+    public let passphraseStatus: String
+    public init(path: String, publicKey: String = "", status: String, supported: Bool = false, credentialID: String? = nil, passphraseStatus: String = "Not saved") {
+        self.path = path; self.publicKey = publicKey; self.status = status; self.supported = supported
+        self.credentialID = credentialID; self.passphraseStatus = passphraseStatus
+    }
+}
+
 public struct SSHAgentSnapshot: Codable, Sendable {
     public let configuration: SSHAgentConfiguration
+    public let keys: [SSHKeyRow]
     public let socketPath: String
     public let error: String?
-    public init(configuration: SSHAgentConfiguration, socketPath: String, error: String?) {
+    public init(configuration: SSHAgentConfiguration, socketPath: String, error: String?, keys: [SSHKeyRow] = []) {
+        self.keys = keys
         self.configuration = configuration; self.socketPath = socketPath; self.error = error
     }
 }
@@ -106,7 +125,10 @@ public struct SSHAgentEdit: Codable, Sendable {
     public let id: String?
     public let name: String
     public let credential: String?
-    public init(generation: UUID, action: String, id: String? = nil, name: String = "", credential: String? = nil) {
+    public let path: String?
+    public let publicKey: String?
+    public init(generation: UUID, action: String, id: String? = nil, name: String = "", credential: String? = nil, path: String? = nil, publicKey: String? = nil) {
+        self.path = path; self.publicKey = publicKey
         self.generation = generation; self.action = action; self.id = id; self.name = name; self.credential = credential
     }
 }

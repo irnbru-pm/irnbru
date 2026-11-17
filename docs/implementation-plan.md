@@ -142,6 +142,13 @@ formats, signing semantics, policy defaults, and provenance requirements. Adapt
 the integrations to the helper and shared approval UI; do not expand into general
 SSH/GPG package management.
 
+The SSH agent now enrolls encrypted keys from `~/.ssh`, storing only passphrases,
+with path/fingerprint/file-content binding and a key-status table; see
+[ADR 0049](adr/0049-file-backed-ssh-keys.md). Legacy custody entries are preserved.
+A future opt-in direction is to move a private key into Keychain and replace its
+file with an SSH-compatible public-key reference/stub. That requires explicit
+backup/recovery and compatibility design and is **not implemented initially**.
+
 **Demonstrations:** SSH authentication through the AV agent; Git signing through
 the existing GPG-compatible command path.
 **Checks:** request/credential binding, malformed input, unsupported signing

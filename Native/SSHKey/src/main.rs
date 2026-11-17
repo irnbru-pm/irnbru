@@ -9,6 +9,8 @@ const FAILURE: &[u8] = &[5];
 struct Credential {
     private_key: String,
     passphrase: String,
+    #[serde(default)]
+    require_encrypted: bool,
 }
 impl Drop for Credential {
     fn drop(&mut self) {
@@ -25,6 +27,9 @@ fn decode_credential(value: &str) -> Result<PrivateKey, String> {
         serde_json::from_str(value).map_err(|_| "Invalid SSH credential")?;
     let key = PrivateKey::from_openssh(&credential.private_key)
         .map_err(|_| "Invalid OpenSSH private key")?;
+    if credential.require_encrypted && (!key.is_encrypted() || credential.passphrase.is_empty()) {
+        return Err("Encrypted key and passphrase required".into());
+    }
     if matches!(key.kdf(), ssh_key::Kdf::Bcrypt { rounds, .. } if *rounds > 1024) {
         return Err("SSH key decryption exceeds the supported KDF cost (1024 rounds)".into());
     }
@@ -221,6 +226,7 @@ fn generate() -> Result<Vec<u8>, String> {
             .map_err(|_| "Encoding failed")?
             .to_string(),
         passphrase: String::new(),
+        require_encrypted: false,
     };
     serde_json::to_vec(&credential).map_err(|_| "Encoding failed".into())
 }
@@ -302,6 +308,30 @@ mod tests {
         packet.extend_from_slice(&0u32.to_be_bytes());
         (packet, payload)
     }
+    #[test]
+    fn file_backed_credentials_require_encryption_and_verify_decrypted_identity() {
+        let key = PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap();
+        let encrypted = key.encrypt(&mut rand::rngs::OsRng, "fixture").unwrap();
+        let value = |private: &PrivateKey, passphrase: &str| serde_json::json!({
+            "private_key": private.to_openssh(Default::default()).unwrap().as_str(),
+            "passphrase": passphrase, "require_encrypted": true
+        }).to_string();
+        assert!(decode_credential(&value(&key, "fixture")).is_err());
+        assert!(decode_credential(&value(&encrypted, "")).is_err());
+        assert!(decode_credential(&value(&encrypted, "wrong")).is_err());
+        assert_eq!(decode_credential(&value(&encrypted, "fixture")).unwrap().public_key(), key.public_key());
+        let (packet, payload) = request(&key);
+        let response = respond(&packet, |_, _| Ok([("AV_SSH_CREDENTIAL".into(), value(&encrypted, "fixture"))].into())).unwrap();
+        let mut input = &response[1..];
+        let mut blob = field(&mut input).unwrap();
+        assert_eq!(field(&mut blob).unwrap(), b"ssh-ed25519");
+        let signature = ssh_key::Signature::new(Algorithm::Ed25519, field(&mut blob).unwrap().to_vec()).unwrap();
+        Verifier::verify(key.public_key(), &payload, &signature).unwrap();
+        let other = PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap();
+        let other = other.encrypt(&mut rand::rngs::OsRng, "fixture").unwrap();
+        assert!(respond(&packet, |_, _| Ok([("AV_SSH_CREDENTIAL".into(), value(&other, "fixture"))].into())).is_err());
+    }
+
     #[test]
     fn host_bound_authentication_signs_the_complete_payload() {
         let key = PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap();

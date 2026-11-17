@@ -1,5 +1,9 @@
 # Stage 6a: SSH Agent Gate
 
+Historical validation of the original custody implementation follows.
+Current enrollment uses [file-backed keys](adr/0049-file-backed-ssh-keys.md):
+a table of `~/.ssh` keys and Import Passphrase, with no new private-key custody.
+
 Implemented independently of GPG signing. The signed app exposes enable/disable,
 key generation, OpenSSH key-file import with optional passphrase, public-key copy,
 rename/removal, and independent gate settings for each key. The agent starts off;

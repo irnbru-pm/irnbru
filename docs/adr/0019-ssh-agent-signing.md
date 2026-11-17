@@ -1,5 +1,9 @@
 # SSH Agent Gate in AV5
 
+New key enrollment is superseded by [ADR 0049](0049-file-backed-ssh-keys.md):
+encrypted files stay in `~/.ssh`; only passphrases enter protected custody.
+Existing legacy private-key entries remain supported.
+
 The menu helper owns an optional SSH agent on a separate AV5 Unix socket. It
 starts disabled and does not rewrite SSH configuration or replace AV4's agent.
 Clients select its socket explicitly. Each named credential has an independent
