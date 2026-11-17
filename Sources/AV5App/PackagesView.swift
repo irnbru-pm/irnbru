@@ -369,6 +369,10 @@ import ServiceManagement
                     completed += 1
                 } catch {
                     guard self.request == id else { return }
+                    if error.localizedDescription == InstallError.canceled.localizedDescription {
+                        self.operationResult = completed == 0 ? "Upgrade canceled." : "Upgrade canceled. \(completed) upgrades completed."
+                        break
+                    }
                     self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
                     if let window = self.view.window {
                         let alert = NSAlert()

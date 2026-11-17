@@ -123,3 +123,17 @@ import Testing
     }
 
 }
+
+@Test @MainActor func onlyExplicitPackageCancellationIsQuiet() throws {
+    try PackageReview.checkResponse(.alertFirstButtonReturn, isCurrent: true)
+    do {
+        try PackageReview.checkResponse(.alertSecondButtonReturn, isCurrent: true)
+        Issue.record("Cancel must stop the operation")
+    } catch InstallError.canceled {} catch { Issue.record("Expected cancellation, got \(error)") }
+    for (response, current) in [(NSApplication.ModalResponse.abort, true), (.alertFirstButtonReturn, false), (.alertSecondButtonReturn, false)] {
+        do {
+            try PackageReview.checkResponse(response, isCurrent: current)
+            Issue.record("Invalid review must fail")
+        } catch InstallError.canceled { Issue.record("Invalidation must not be hidden as cancellation") } catch {}
+    }
+}

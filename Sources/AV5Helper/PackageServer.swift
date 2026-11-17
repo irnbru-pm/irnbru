@@ -28,6 +28,12 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 @MainActor enum PackageReview {
     private static var reviewing = false
 
+    static func checkResponse(_ response: NSApplication.ModalResponse, isCurrent: Bool) throws {
+        guard isCurrent else { throw InstallError.message("Installation requester disconnected or approval settings changed.") }
+        if response == .alertSecondButtonReturn { throw InstallError.canceled }
+        guard response == .alertFirstButtonReturn else { throw InstallError.message("Installation review interrupted.") }
+    }
+
     static func present(_ alert: NSAlert, willPresent: @escaping @MainActor () -> Void,
                         isCurrent: @escaping @MainActor () -> Bool = { true }) async -> NSApplication.ModalResponse {
         await withCheckedContinuation { continuation in
@@ -73,9 +79,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); alert.window.orderOut(nil) }
-        guard await present(alert, willPresent: willPresent, isCurrent: isCurrent) == .alertFirstButtonReturn, isCurrent() else {
-            throw InstallError.message("Installation canceled or requester disconnected.")
-        }
+        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
+        try checkResponse(response, isCurrent: isCurrent())
     }
     static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
@@ -93,9 +98,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); alert.window.orderOut(nil) }
-        guard await present(alert, willPresent: willPresent, isCurrent: isCurrent) == .alertFirstButtonReturn, isCurrent() else {
-            throw InstallError.message("Installation canceled or requester disconnected.")
-        }
+        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
+        try checkResponse(response, isCurrent: isCurrent())
     }
     static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}) async throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
@@ -110,6 +114,6 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.informativeText = "Requested by bru.\nSource: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware gh integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install \(package.name)")
         alert.addButton(withTitle: "Cancel")
-        guard await present(alert, willPresent: willPresent) == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
+        try checkResponse(await present(alert, willPresent: willPresent), isCurrent: true)
     }
 }

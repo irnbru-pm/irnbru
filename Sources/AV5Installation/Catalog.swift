@@ -43,5 +43,11 @@ public struct Catalog: Codable, Equatable, Sendable {
 
 public enum InstallError: Error, LocalizedError {
     case message(String)
-    public var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
+    case canceled
+    public var errorDescription: String? {
+        switch self {
+        case .message(let text): return text
+        case .canceled: return "Installation canceled."
+        }
+    }
 }

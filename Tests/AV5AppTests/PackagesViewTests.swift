@@ -1,3 +1,5 @@
+import AV5Installation
+
 import AppKit
 import ServiceManagement
 import AV5Core
@@ -231,4 +233,25 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+}
+
+@Test @MainActor func canceledUpgradeStopsQueueWithoutAnErrorSheet() async throws {
+    _ = NSApplication.shared
+    var attempted = 0
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+        attempted += 1
+        reply(nil, InstallError.canceled.localizedDescription)
+    })
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = packages.view
+    packages.rows = [row("node", upgrade: .bottle("node")), row("other", upgrade: .bottle("other"))]
+    packages.upgradeAll()
+    for _ in 0..<100 {
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(attempted == 1)
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+    #expect(window.attachedSheet == nil)
 }
