@@ -27,4 +27,7 @@ be used as authorization or as permission to delete orphaned packages.
 
 Inventory exposes explicit names. The default filter hides implicit bottles;
 missing intent metadata falls back to the old graph filter for compatibility.
-Upgrade All continues to operate on all packages, including hidden dependencies.
+With no table selection, Upgrade operates on all outdated packages, including
+hidden dependencies. With a selection, it operates only on selected outdated
+packages. The toolbar badge counts that same target set; selecting only current
+packages disables Upgrade. Refresh and sorting preserve selection by package name.

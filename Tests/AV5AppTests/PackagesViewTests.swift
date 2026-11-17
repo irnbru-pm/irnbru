@@ -26,10 +26,10 @@ import Testing
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
     #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
-    // An unrelated current selection cannot disable the Upgrade All toolbar action.
+    // A selection containing only current packages has nothing to upgrade.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
-    #expect((view.upgradeItem.view as? NSButton)?.isEnabled == true)
+    #expect((view.upgradeItem.view as? NSButton)?.isEnabled == false)
 }
 
 @Test(arguments: [false, true]) @MainActor
@@ -45,8 +45,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     })
     view.rows = [row("current"), row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
     view.table.reloadData()
-    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-    view.upgradeAll()
+    view.upgradeSelectedOrAll()
     for _ in 0..<100 {
         if calls.count == (fail ? 2 : 3) { break }
         try await Task.sleep(for: .milliseconds(10))
@@ -183,7 +182,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     window.isReleasedWhenClosed = false
     window.contentView = packages.view
     packages.rows = [row("node", upgrade: .tool("gh", candidate: "new", replacing: "old"))]
-    packages.upgradeAll()
+    packages.upgradeSelectedOrAll()
     for _ in 0..<100 {
         if window.attachedSheet != nil { break }
         try await Task.sleep(for: .milliseconds(10))
@@ -214,7 +213,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     var finish: (@Sendable (String?, String?) -> Void)?
     let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in finish = reply })
     packages.rows = [row("node", upgrade: .bottle("node"))]
-    packages.upgradeAll()
+    packages.upgradeSelectedOrAll()
     let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first!
     let status = footer.arrangedSubviews.compactMap { $0 as? NSTextField }.first!
     #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
@@ -247,7 +246,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     window.isReleasedWhenClosed = false
     window.contentView = packages.view
     packages.rows = [row("node", upgrade: .bottle("node")), row("other", upgrade: .bottle("other"))]
-    packages.upgradeAll()
+    packages.upgradeSelectedOrAll()
     for _ in 0..<100 {
         if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
         try await Task.sleep(for: .milliseconds(10))
@@ -255,4 +254,27 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(attempted == 1)
     #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
     #expect(window.attachedSheet == nil)
+}
+
+@Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
+    _ = NSApplication.shared
+    var calls: [PackagesView.Upgrade] = []
+    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+        calls.append(target); reply("Updated", nil)
+    })
+    view.rows = [row("a", upgrade: .bottle("a")), row("b"), row("c", upgrade: .bottle("c")), row("d", upgrade: .bottle("d"))]
+    view.table.reloadData(); view.updateUpgradeButton()
+    #expect(view.table.allowsMultipleSelection)
+    #expect(view.upgradeItem.badge == .count(3))
+    view.table.selectRowIndexes(IndexSet([0, 1, 2]), byExtendingSelection: false)
+    #expect(view.upgradeItem.badge == .count(2))
+    view.table.sortDescriptors = [NSSortDescriptor(key: "Package", ascending: false)]
+    #expect(Set(view.table.selectedRowIndexes.map { view.displayedRows[$0].name }) == ["a", "b", "c"])
+    #expect(view.upgradeItem.badge == .count(2))
+    view.upgradeSelectedOrAll()
+    for _ in 0..<100 {
+        if calls.count == 2 { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == [.bottle("c"), .bottle("a")])
 }

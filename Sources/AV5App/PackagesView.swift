@@ -97,7 +97,7 @@ import ServiceManagement
         refreshItem.label = "Refresh"; refreshItem.toolTip = "Refresh installed packages and check for updates"
         refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")
         refreshItem.target = self; refreshItem.action = #selector(checkForUpdates); refreshItem.autovalidates = false
-        upgradeButton.target = self; upgradeButton.action = #selector(upgradeAll)
+        upgradeButton.target = self; upgradeButton.action = #selector(upgradeSelectedOrAll)
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
         upgradeItem.label = "Upgrade All Outdated Packages"; upgradeItem.toolTip = "Upgrade all packages with available updates"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
@@ -110,6 +110,7 @@ import ServiceManagement
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             table.addTableColumn(column)
         }
+        table.allowsMultipleSelection = true
         table.style = .inset; table.usesAlternatingRowBackgroundColors = true
         table.rowSizeStyle = .default; table.rowHeight = 34
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -272,9 +273,9 @@ import ServiceManagement
         }
         next = sortedRows(next)
         if next != rows || previousDisplay != displayedRows {
-            let selected = previousDisplay.indices.contains(table.selectedRow) ? previousDisplay[table.selectedRow].name : nil
+            let selected = Set(table.selectedRowIndexes.compactMap { previousDisplay.indices.contains($0) ? previousDisplay[$0].name : nil })
             rows = next; table.reloadData()
-            if let index = displayedRows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            table.selectRowIndexes(IndexSet(displayedRows.indices.filter { selected.contains(displayedRows[$0].name) }), byExtendingSelection: false)
         }
         updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy && !upgrading
         updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
@@ -287,11 +288,21 @@ import ServiceManagement
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
+    private var upgradeSelection: [Row] {
+        guard !table.selectedRowIndexes.isEmpty else { return rows }
+        return table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0] : nil }
+    }
     func updateUpgradeButton() {
+        let count = upgradeSelection.filter { $0.upgrade != nil }.count
+        upgradeItem.badge = count > 0 ? .count(count) : nil
+        let scope = table.selectedRowIndexes.isEmpty ? "all" : "selected"
+        let description = "Upgrade \(count) \(scope) outdated packages"
+        upgradeItem.label = description; upgradeItem.toolTip = description
+        upgradeButton.setAccessibilityLabel(description)
         upgradeButton.title = upgrading ? "Working…" : "Upgrade"
         installer.isEnabled = !installerBusy && !upgrading
         installItem.isEnabled = canChangePackages
-        upgradeButton.isEnabled = canChangePackages && rows.contains { $0.upgrade != nil }
+        upgradeButton.isEnabled = canChangePackages && count > 0
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -343,7 +354,7 @@ import ServiceManagement
             }
         }
     }
-    @objc func upgradeAll() { upgradePackages(rows) }
+    @objc func upgradeSelectedOrAll() { upgradePackages(upgradeSelection) }
     @objc private func upgradePackage(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String, let row = rows.first(where: { $0.name == name }) else { return }
         upgradePackages([row])
@@ -408,9 +419,10 @@ import ServiceManagement
         }
     }
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-        let selected = displayedRows.indices.contains(table.selectedRow) ? displayedRows[table.selectedRow].name : nil
+        let selected = Set(table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0].name : nil })
         rows = sortedRows(rows); table.reloadData()
-        if let index = displayedRows.firstIndex(where: { $0.name == selected }) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        table.selectRowIndexes(IndexSet(displayedRows.indices.filter { selected.contains(displayedRows[$0].name) }), byExtendingSelection: false)
+        updateUpgradeButton()
     }
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
