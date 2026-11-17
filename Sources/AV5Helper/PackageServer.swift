@@ -26,7 +26,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 }
 
 @MainActor enum PackageReview {
-    private static var reviewing = false
+    static var reviewing = false
 
     static func checkResponse(_ response: NSApplication.ModalResponse, isCurrent: Bool) throws {
         guard isCurrent else { throw InstallError.message("Installation requester disconnected or approval settings changed.") }

@@ -3,6 +3,7 @@ import AV5Installation
 import Testing
 @testable import AV5Helper
 
+extension PackageReviewDetailsTests {
 @Suite(.serialized) @MainActor struct PackageOperationWindowTests {
     private func review() throws -> BottleReview {
         try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
@@ -16,6 +17,7 @@ import Testing
         let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
         defer { operation.complete() }
         #expect(operation.window.isVisible)
+        #expect(throws: (any Error).self) { try PackageOperationWindow(name: "other", action: "Install", cancel: {}) }
         #expect(operation.confirmButton.isHidden)
         #expect(!operation.spinner.isHidden)
         operation.progress("Downloading node…")
@@ -65,4 +67,6 @@ import Testing
         #expect(operation.window.isVisible)
         #expect(!operation.cancelButton.isEnabled)
     }
+}
+
 }

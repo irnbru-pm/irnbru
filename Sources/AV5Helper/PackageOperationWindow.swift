@@ -17,11 +17,12 @@ import AV5Installation
     private var approved = false
 
     init(name: String, action: String, cancel: @escaping () -> Void) throws {
-        guard Self.active == nil else { throw InstallError.message("Another package operation window is open.") }
+        guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 200),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         Self.active = self
+        PackageReview.reviewing = true
         cancelOperation = cancel
         window.title = "\(action) \(name)"
         window.isReleasedWhenClosed = false
@@ -112,6 +113,6 @@ import AV5Installation
     }
     func windowWillClose(_ notification: Notification) {
         cancelOperation = nil
-        if Self.active === self { Self.active = nil }
+        if Self.active === self { Self.active = nil; PackageReview.reviewing = false }
     }
 }
