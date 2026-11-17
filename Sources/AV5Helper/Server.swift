@@ -194,7 +194,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let state = try JSONDecoder().decode(UpdateSnapshot.self, from: await updates.snapshot(tool: tool)).installation
                 guard let installed = state.installed, state.updateAvailable else { reply("\(tool) is already current.", nil); return }
                 let revision = approvals.currentRevision
-                try PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
+                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
                     self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                 }
                 try await approvals.authenticate()
@@ -242,7 +242,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if review.current {
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "\(name) is already installed; keeping it listed.", nil); return
                 }
-                try PackageReview.confirmBottle(review, willPresent: packageApprovalNotice) {
+                try await PackageReview.confirmBottle(review, willPresent: packageApprovalNotice) {
                     let current = self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     if !current { client.close() }
                     return current
@@ -273,7 +273,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
                 guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
-                if reviewPackageInstall { try PackageReview.confirm(package, willPresent: packageApprovalNotice) }
+                if reviewPackageInstall { try await PackageReview.confirm(package, willPresent: packageApprovalNotice) }
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }

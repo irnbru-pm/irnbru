@@ -27,7 +27,23 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 
 @MainActor enum PackageReview {
     private static var reviewing = false
-    static func confirmBottle(_ review: BottleReview, willPresent: () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) throws {
+
+    static func present(_ alert: NSAlert, willPresent: @escaping @MainActor () -> Void,
+                        isCurrent: @escaping @MainActor () -> Bool = { true }) async -> NSApplication.ModalResponse {
+        await withCheckedContinuation { continuation in
+            // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated {
+                    guard isCurrent() else { continuation.resume(returning: .abort); return }
+                    NSApp.activate()
+                    willPresent()
+                    continuation.resume(returning: alert.runModal())
+                }
+            }
+        }
+    }
+
+    static func confirmBottle(_ review: BottleReview, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let alert = NSAlert()
@@ -57,14 +73,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); alert.window.orderOut(nil) }
-        NSApp.activate()
-        guard isCurrent() else { throw InstallError.message("Installation requester disconnected.") }
-        willPresent()
-        guard alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
+        guard await present(alert, willPresent: willPresent, isCurrent: isCurrent) == .alertFirstButtonReturn, isCurrent() else {
             throw InstallError.message("Installation canceled or requester disconnected.")
         }
     }
-    static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: () -> Void, isCurrent: @escaping @MainActor () -> Bool) throws {
+    static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let name = tool == "aws" ? "AWS CLI" : "GitHub CLI"
@@ -80,13 +93,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); alert.window.orderOut(nil) }
-        guard isCurrent() else { throw InstallError.message("Installation requester disconnected.") }
-        NSApp.activate(); willPresent()
-        guard alert.runModal() == .alertFirstButtonReturn, isCurrent() else {
+        guard await present(alert, willPresent: willPresent, isCurrent: isCurrent) == .alertFirstButtonReturn, isCurrent() else {
             throw InstallError.message("Installation canceled or requester disconnected.")
         }
     }
-    static func confirm(_ package: ManagedPackage, willPresent: () -> Void = {}) throws {
+    static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}) async throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
@@ -99,8 +110,6 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.informativeText = "Requested by bru.\nSource: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware gh integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install \(package.name)")
         alert.addButton(withTitle: "Cancel")
-        NSApp.activate()
-        willPresent()
-        guard alert.runModal() == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
+        guard await present(alert, willPresent: willPresent) == .alertFirstButtonReturn else { throw InstallError.message("Installation canceled.") }
     }
 }
