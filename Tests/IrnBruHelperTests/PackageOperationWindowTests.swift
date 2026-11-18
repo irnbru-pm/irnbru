@@ -12,6 +12,32 @@ extension PackageReviewDetailsTests {
             "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
         ]))
     }
+    @Test func cliShowsOnlyApproval() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        #expect(!operation.window.isVisible)
+        operation.progress("Resolving node…")
+        #expect(!operation.window.isVisible)
+        let request = Task { try await operation.review(review(), willPresent: {}) }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        #expect(operation.window.isVisible)
+        operation.approve()
+        try await request.value
+        #expect(!operation.window.isVisible)
+        operation.progress("Downloading node…")
+        operation.fail("Download failed")
+        #expect(!operation.window.isVisible)
+        #expect(!PackageReview.reviewing)
+    }
+    @Test func cliPreflightFailureStaysHidden() throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        operation.fail("Cannot resolve node")
+        #expect(!operation.window.isVisible)
+        #expect(!PackageReview.reviewing)
+    }
     @Test func immediatelyVisibleAndProgressFailureShareWindow() throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})

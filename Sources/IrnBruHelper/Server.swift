@@ -8,6 +8,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let connected = Mutex(true)
     private let packagePreparationNotice: @Sendable () -> Void
     private let packageApprovalNotice: @Sendable () -> Void
+    private let packageProgress: @Sendable (String) -> Void
     private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
     private let checkingBottleUpdates = Mutex(false)
@@ -18,7 +19,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}, packageProgress: @escaping @Sendable (String) -> Void = { _ in }) { self.gpg = gpg;
+        self.packageProgress = packageProgress
         self.reviewPackageInstall = reviewPackageInstall
         self.packagePreparationNotice = packagePreparationNotice
         self.packageApprovalNotice = packageApprovalNotice
@@ -225,7 +227,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
-                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool)
+                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, foreground: !reviewPackageInstall, progress: packageProgress)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
@@ -250,7 +252,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
-                operation = try PackageOperationWindow(name: names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", cancel: { client.close() })
+                operation = try PackageOperationWindow(name: names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var approvalRevision: UUID?
             let monitor = Task { @MainActor in
@@ -263,7 +265,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             defer { monitor.cancel(); client.close(); PackageSnapshotCache.shared.changed() }
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
-                client.onProgress = { [weak operation] in operation?.progress($0) }
+                packageProgress("Checking installed packages…")
+                client.onProgress = { [weak operation, packageProgress] message in
+                    operation?.progress(message)
+                    packageProgress(message)
+                }
                 let review = try await client.prepare(name, upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
@@ -309,7 +315,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 let result: String = try await withCheckedThrowingContinuation { continuation in
-                    installation.perform("install") { result, failure in
+                    installation.perform("install", foreground: !reviewPackageInstall, progress: packageProgress) { result, failure in
                         if let result { continuation.resume(returning: result) }
                         else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
                     }

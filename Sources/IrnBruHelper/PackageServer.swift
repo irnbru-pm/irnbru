@@ -17,6 +17,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.humanApprovalRequired()
         }, packagePreparationNotice: {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.preparationStarted()
+        }, packageProgress: { message in
+            (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.installationProgress(message)
         })
         connection.exportedObject = session
         connection.invalidationHandler = { session.connected.withLock { $0 = false } }

@@ -10,6 +10,11 @@ static dispatch_semaphore_t delivered;
 @interface ProbeProgress : ApprovalProgress
 @end
 @implementation ProbeProgress
+- (void)installationProgress:(NSString *)message {
+    assert([message isEqualToString:@"Downloading node…"]);
+    [super installationProgress:message];
+    dispatch_semaphore_signal(delivered);
+}
 - (void)humanApprovalRequired {
     [super humanApprovalRequired];
     atomic_fetch_add(&notices, 1);
@@ -23,7 +28,9 @@ static dispatch_semaphore_t delivered;
 - (void)run:(BOOL)prompt reply:(void (^)(BOOL))reply {
     if (!prompt) { reply(YES); return; }
     [(id<PackageProgress>)self.connection.remoteObjectProxy humanApprovalRequired];
-    reply(dispatch_semaphore_wait(delivered, dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC)) == 0);
+    BOOL approved = dispatch_semaphore_wait(delivered, dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC)) == 0;
+    [(id<PackageProgress>)self.connection.remoteObjectProxy installationProgress:@"Downloading node…"];
+    reply(approved && dispatch_semaphore_wait(delivered, dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC)) == 0);
 }
 @end
 @interface ProbeListener : NSObject <NSXPCListenerDelegate>

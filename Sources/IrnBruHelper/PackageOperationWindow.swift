@@ -1,7 +1,7 @@
 import AppKit
 import IrnBruInstallation
 
-/// One window follows a bottle request from preflight through its final result.
+/// CLI requests show only approval; GUI requests keep progress in the same window.
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
     private static var active: PackageOperationWindow?
     let window: NSWindow
@@ -15,9 +15,11 @@ import IrnBruInstallation
     private(set) var canceled = false
     private var finished = false
     private var approved = false
+    private let approvalOnly: Bool
 
-    init(name: String, action: String, cancel: @escaping () -> Void) throws {
+    init(name: String, action: String, approvalOnly: Bool = false, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
+        self.approvalOnly = approvalOnly
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 200),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
@@ -53,7 +55,8 @@ import IrnBruInstallation
             status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -30)
         ])
         spinner.startAnimation(nil)
-        window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate()
+        window.center()
+        if !approvalOnly { window.makeKeyAndOrderFront(nil); NSApp.activate() }
     }
     func beginApprovedOperation() {
         approved = true
@@ -76,6 +79,7 @@ import IrnBruInstallation
         status.stringValue = review.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         spinner.stopAnimation(nil); spinner.isHidden = true
         confirmButton.isHidden = false
+        window.makeKeyAndOrderFront(nil); NSApp.activate()
         willPresent()
         try await withCheckedThrowingContinuation { decision = $0 }
     }
@@ -85,6 +89,7 @@ import IrnBruInstallation
         confirmButton.isHidden = true; cancelButton.isEnabled = false
         details.isHidden = true
         window.setContentSize(NSSize(width: 660, height: 200))
+        if approvalOnly { window.orderOut(nil) }
         progress("Authenticating approval…")
         decision.resume()
     }
@@ -100,6 +105,7 @@ import IrnBruInstallation
         guard !canceled, !finished else { return }
         finished = true
         decision?.resume(throwing: InstallError.message(message)); decision = nil
+        if approvalOnly { window.close(); return }
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
         details.isHidden = true; confirmButton.isHidden = true

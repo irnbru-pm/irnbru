@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 @protocol PackageProgress
+- (void)installationProgress:(NSString *)message;
 - (void)preparationStarted;
 - (void)humanApprovalRequired;
 @end
@@ -11,6 +12,10 @@
 @interface ApprovalProgress : NSObject <PackageProgress>
 @end
 @implementation ApprovalProgress
+- (void)installationProgress:(NSString *)message {
+    fprintf(stderr, "irnbru: %s\n", message.UTF8String);
+    fflush(stderr);
+}
 - (void)preparationStarted {
     fputs("irnbru: Downloading and preparing approved packages…\n", stderr);
     fflush(stderr);

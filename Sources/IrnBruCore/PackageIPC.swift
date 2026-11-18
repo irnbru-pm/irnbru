@@ -20,6 +20,7 @@ public enum PackageIdentity {
 
 // Informational only: the CLI cannot turn progress into approval authority.
 @objc public protocol PackageProgress {
+    func installationProgress(_ message: String)
     func preparationStarted()
     func humanApprovalRequired()
 }

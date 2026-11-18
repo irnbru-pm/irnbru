@@ -8,7 +8,7 @@ private struct InstallerPeer: @unchecked Sendable { let connection: NSXPCConnect
 
 final class InstallationClient: Sendable {
 
-    func perform(_ operation: String, replacing: String = "", foreground: Bool = true, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func perform(_ operation: String, replacing: String = "", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             var window: PackageOperationWindow?
             do {
@@ -24,9 +24,11 @@ final class InstallationClient: Sendable {
                 if ["install", "update", "aws-install", "aws-update"].contains(operation) {
                     let aws = operation.hasPrefix("aws-")
                     payload = try await ToolDownload.shared.fetch(aws: aws) { message in
+                        progress(message)
                         Task { @MainActor in progressWindow?.progress(message) }
                     }
                 } else { payload = nil }
+                progress("Installing verified package…")
                 await window?.progress("Installing verified package…")
                 connect(operation, payload: payload, replacing: replacing) { result, failure in
                     Task { @MainActor in
