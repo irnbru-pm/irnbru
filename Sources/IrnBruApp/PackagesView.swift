@@ -304,7 +304,7 @@ import ServiceManagement
             }
         }
     }
-    func apply(_ snapshot: PackageSnapshot) {
+    func apply(_ snapshot: PackageSnapshot, installerStatus: SMAppService.Status = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status) {
         lastSnapshot = snapshot
         checking = snapshot.refreshing
         if let data = snapshot.updates, let updates = try? JSONDecoder().decode(Updates.self, from: data) {
@@ -347,7 +347,9 @@ import ServiceManagement
         updateBadges(snapshot)
         showToast(nil, key: "status")
         showToast(checking ? "Refreshing…" : nil, key: "refreshing")
-        showToast(snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
+        let awaitingSetup = (installerStatus == .notRegistered || installerStatus == .notFound)
+            && snapshot.inventory == nil && snapshot.tools.isEmpty
+        showToast(awaitingSetup || snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }

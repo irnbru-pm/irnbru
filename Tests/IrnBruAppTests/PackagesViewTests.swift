@@ -334,3 +334,26 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.invalidate()
     #expect(packages.summaryLabels.isEmpty)
 }
+
+
+@Test @MainActor func freshPackagesDoNotReportMissingInstallerAsFailure() {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.errors = ["inventory": "Cannot connect to installer", "updates": "Update check failed", "gh": "Helper unavailable"]
+    for status in [SMAppService.Status.notRegistered, .notFound] {
+        view.apply(snapshot, installerStatus: status)
+        #expect(view.toastMessages.isEmpty)
+        #expect(!view.installerItem.isHidden)
+    }
+    for status in [SMAppService.Status.enabled, .requiresApproval] {
+        view.apply(snapshot, installerStatus: status)
+        #expect(view.toastMessages.contains { $0.contains("Cannot connect to installer") })
+    }
+    view.apply(snapshot, installerStatus: .notRegistered)
+    #expect(view.toastMessages.isEmpty)
+    view.installerSetupFinished(message: "Registration failed")
+    #expect(view.toastMessages.contains("Registration failed"))
+    snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
+    view.apply(snapshot, installerStatus: .notRegistered)
+    #expect(view.toastMessages.contains { $0.contains("Cannot connect to installer") })
+}
