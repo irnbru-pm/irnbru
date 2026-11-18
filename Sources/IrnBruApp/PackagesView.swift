@@ -66,7 +66,7 @@ import ServiceManagement
     private var toastValues: [String: String] = [:]
     private var toastCards: [String: NSView] = [:]
     var toastMessages: [String] { toastCards.keys.compactMap { toastValues[$0] } }
-    var summaryLabels: [String] { badges.arrangedSubviews.compactMap { ($0 as? NSBox)?.contentView?.subviews.first as? NSTextField }.map(\.stringValue) }
+    var summaryLabels: [String] { badges.arrangedSubviews.compactMap { $0 as? NSTextField }.map(\.stringValue) }
     private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
@@ -131,8 +131,13 @@ import ServiceManagement
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.borderType = .noBorder
-        badges.spacing = 6
-        summaryItem.view = badges; summaryItem.label = "Package summary"
+        badges.spacing = 12
+        let title = NSTextField(labelWithString: "Packages")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let heading = NSStackView(views: [title, badges])
+        heading.spacing = 12; heading.alignment = .firstBaseline
+        summaryItem.view = heading; summaryItem.label = "Package summary"
+        summaryItem.isBordered = false; summaryItem.isNavigational = true
         summaryItem.autovalidates = false
         toasts.orientation = .vertical; toasts.alignment = .trailing; toasts.spacing = 8
         for item in [scroll, toasts] {
@@ -162,25 +167,7 @@ import ServiceManagement
             let label = NSTextField(labelWithString: text)
             label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             label.textColor = .secondaryLabelColor
-            let badge = NSBox()
-            badge.boxType = .custom; badge.borderWidth = 0; badge.cornerRadius = 8
-            badge.fillColor = .quaternaryLabelColor
-            badge.contentViewMargins = .zero
-            badge.contentView = NSView()
-            badge.contentView!.translatesAutoresizingMaskIntoConstraints = false
-            label.translatesAutoresizingMaskIntoConstraints = false
-            badge.contentView!.addSubview(label)
-            NSLayoutConstraint.activate([
-                badge.contentView!.leadingAnchor.constraint(equalTo: badge.leadingAnchor, constant: 8),
-                badge.contentView!.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -8),
-                badge.contentView!.topAnchor.constraint(equalTo: badge.topAnchor, constant: 4),
-                badge.contentView!.bottomAnchor.constraint(equalTo: badge.bottomAnchor, constant: -4),
-                label.leadingAnchor.constraint(equalTo: badge.contentView!.leadingAnchor),
-                label.trailingAnchor.constraint(equalTo: badge.contentView!.trailingAnchor),
-                label.topAnchor.constraint(equalTo: badge.contentView!.topAnchor),
-                label.bottomAnchor.constraint(equalTo: badge.contentView!.bottomAnchor),
-            ])
-            badges.addArrangedSubview(badge)
+            badges.addArrangedSubview(label)
         }
         badges.toolTip = snapshot.checkedAt.map { "Updates checked " + $0.formatted(date: .abbreviated, time: .shortened) }
     }

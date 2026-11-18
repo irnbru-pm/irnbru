@@ -303,9 +303,17 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.apply(snapshot)
     #expect(packages.summaryLabels.prefix(2) == ["2 installed", "1 dependencies hidden"])
     #expect(packages.summaryLabels.last?.hasPrefix("Checked ") == true)
-    let badges = try #require(packages.summaryItem.view as? NSStackView)
-    #expect(badges.fittingSize.width > 100)
-    #expect(badges.fittingSize.height >= 20)
+    let heading = try #require(packages.summaryItem.view as? NSStackView)
+    let badges = try #require(heading.arrangedSubviews.last as? NSStackView)
+    #expect(heading.fittingSize.width > 100)
+    #expect(heading.fittingSize.height > 0)
+    #expect(!packages.summaryItem.isBordered)
+    #expect(packages.summaryItem.isNavigational)
+    for view in badges.arrangedSubviews {
+        let label = try #require(view as? NSTextField)
+        #expect(label.textColor == .secondaryLabelColor)
+        #expect(label.font?.pointSize == NSFont.smallSystemFontSize)
+    }
 
     func buttons(_ view: NSView) -> [NSButton] {
         (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)

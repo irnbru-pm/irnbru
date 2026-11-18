@@ -103,6 +103,7 @@ import AppKit
     private func updateWindowTitle() {
         guard pages.indices.contains(table.selectedRow) else { return }
         view.window?.title = pages[table.selectedRow].title
+        view.window?.titleVisibility = pages[table.selectedRow].title == "Packages" ? .hidden : .visible
     }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { pages[row].symbol.isEmpty }
