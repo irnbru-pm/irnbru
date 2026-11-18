@@ -66,6 +66,12 @@ public struct VaultStore: Sendable {
         if status != errSecItemNotFound { try check(status) }
     }
     public func names() throws -> [String] {
+        try itemAttributes().compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
+    }
+    public func secretSummaries() throws -> [SecretSummary] {
+        try itemAttributes().map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
+    }
+    private func itemAttributes() throws -> [[String: Any]] {
         var query = query("")
         query.removeValue(forKey: kSecAttrAccount as String)
         query[kSecReturnAttributes as String] = true
@@ -75,7 +81,7 @@ public struct VaultStore: Sendable {
         if status == errSecItemNotFound { return [] }
         try check(status)
         guard let attributes = result as? [[String: Any]] else { throw AuthorizationFailure("Invalid Keychain attributes.") }
-        return attributes.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
+        return attributes
     }
     private func check(_ status: OSStatus) throws {
         guard status == errSecSuccess else { throw AuthorizationFailure("Keychain operation failed (\(status)).") }

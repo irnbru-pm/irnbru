@@ -24,6 +24,7 @@ import ServiceManagement
     private var updateView: UpdateView!
     private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
+    private var secretsView: SecretsView!
     private var keychainSettings: KeychainSettingsView!
     private var awsCredentialView: AWSCredentialView!
     private var gpgView: GPGView!
@@ -64,6 +65,7 @@ import ServiceManagement
         }
         awsUpdateView = UpdateView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
+        secretsView = SecretsView { [weak self] in self?.managementPeer() }
         keychainSettings = KeychainSettingsView { [weak self] in self?.managementPeer() }
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
@@ -100,6 +102,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
+            ("Secrets", "key.horizontal", [secretsView.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries]), ToolLayout.section("New secrets", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         window.contentViewController = navigation
@@ -283,14 +286,14 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+        secretsView.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
         githubView.invalidate(); awsView.invalidate()
-        keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
+        secretsView.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -359,7 +362,7 @@ import ServiceManagement
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
-                keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+                secretsView.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
                 registrationMessage = packageStatus.stringValue

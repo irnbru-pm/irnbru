@@ -78,6 +78,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             try gate(tool).controlTemporary(id, action: action); reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
+    func secretSummaries(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        do { reply(try JSONEncoder().encode(VaultStore().secretSummaries()), nil) }
+        catch { reply(nil, error.localizedDescription) }
+    }
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try JSONEncoder().encode(KeychainDefaults.load()), nil) } catch { reply(nil, error.localizedDescription) } }
     }

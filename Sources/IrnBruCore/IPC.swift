@@ -36,6 +36,7 @@ public enum Identity {
     func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void)
     func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
     func controlToolTemporary(_ id: String, tool: String, action: String, reply: @escaping @Sendable (String?) -> Void)
+    func secretSummaries(reply: @escaping @Sendable (Data?, String?) -> Void)
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void)
     func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
