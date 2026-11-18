@@ -109,6 +109,10 @@ and [positioning][positioning].
 
 ## Tool integrations
 
+GitHub CLI and AWS CLI download when you install them. The app contains reviewed
+version pins and our AWS launcher; downloaded packages are verified and cached
+for retries. First installation requires internet access.
+
 ### `aws`
 
 **Today:** We ship the vendor-signed AWS CLI with a small signed launcher, not an

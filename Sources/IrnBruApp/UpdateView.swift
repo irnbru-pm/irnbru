@@ -64,7 +64,7 @@ import IrnBruInstallation
         guard !busy, let snapshot, let peer = peer() else { return }
         let id = UUID(); request = id
         busy = true; update.isEnabled = false
-        status.stringValue = "Preparing verified generation…"
+        status.stringValue = "Downloading and verifying \(name)…"
         peer.publishTool(tool, candidate: snapshot.installation.candidate.digest, replacing: snapshot.installation.installed?.digest ?? "") { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }; self.busy = false

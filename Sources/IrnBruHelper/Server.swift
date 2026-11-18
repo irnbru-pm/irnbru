@@ -359,7 +359,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
-    @MainActor init(engine: Engine, appURL: URL, approvals: ToolApprovals, awsApprovals: ToolApprovals, ssh: SSHService, gpg: GPGService) { self.gpg = gpg; self.ssh = ssh; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(appURL: appURL); updates = ToolUpdates(installer: installation) }
+    @MainActor init(engine: Engine, approvals: ToolApprovals, awsApprovals: ToolApprovals, ssh: SSHService, gpg: GPGService) { self.gpg = gpg; self.ssh = ssh; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }

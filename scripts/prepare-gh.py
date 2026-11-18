@@ -84,6 +84,7 @@ def prepare(root=ROOT):
     content = (
         "// Generated from the reviewed Isotopes/gh-release.json pin.\n"
         "extension Catalog {\n"
+        f'    public static let downloadURL = "https://github.com/{pin["repository"]}/releases/download/{pin["release"]}/{pin["artifact"]}"\n'
         f'    public static let current = Catalog(digest: "{pin["sha256"]}", '
         f'version: "{pin["upstream_tag"]}", size: {pin["size"]})\n'
         "}\n")

@@ -133,13 +133,30 @@ actor Installer {
         if store == nil { store = try InstallationStore(catalog: .current) }
         return try JSONEncoder().encode(store!.awsState())
     }
-    func publishAWS(digest: String, replacing: String) throws -> String {
+    func publishAWS(_ payload: Data, digest: String, replacing: String) throws -> String {
         guard digest == AWSCatalog.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
         if store == nil { store = try InstallationStore(catalog: .current) }
+        let state = try store!.awsState()
+        guard state.installed?.digest == (replacing.isEmpty ? nil : replacing) else { throw InstallError.message("AWS installation changed. Refresh before retrying.") }
+        try AWSCatalog.validatePackage(payload)
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("irnbru-aws-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let package = temporary.appendingPathComponent("AWSCLIV2.pkg")
+        try payload.write(to: package)
+        let expanded = temporary.appendingPathComponent("expanded")
+        // The pinned package is authenticated before parsing; no vendor installer scripts run.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/pkgutil")
+        process.arguments = ["--expand-full", package.path, expanded.path]
+        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+        try process.run(); process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw InstallError.message("Cannot extract the verified AWS CLI package. Retry installation.") }
         let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
         let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try resource(resources.appendingPathComponent("IrnBruAWS"), limit: 128 * 1024 * 1024)
-        return try store!.publishAWS(source: resources.appendingPathComponent("aws"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
+        return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
             let running = av_process_running_under("/opt/bru/pkg/aws-cli")
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
             return running > 0
@@ -225,8 +242,8 @@ final class Session: NSObject, InstallationService, Sendable {
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishAWS(digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishAWS(digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    func publishAWS(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {

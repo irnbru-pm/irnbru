@@ -50,8 +50,8 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
-cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
-/usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"
+# Remove payloads left by an earlier build; tools are downloaded on demand.
+rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"
 cp build/catalog/aws-manifest.json build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" <<'PY'
 import plistlib, sys

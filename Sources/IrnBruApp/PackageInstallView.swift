@@ -100,7 +100,7 @@ import IrnBruUI
             guard let self, response == .alertFirstButtonReturn, !self.busy else { return }
             self.busy = true; self.install.isEnabled = false; self.request = UUID()
             let id = self.request
-            self.status.stringValue = "Installing \(self.package.name)…"
+            self.status.stringValue = "Downloading and installing \(self.package.name)…"
             peer.installPackage(self.package.rawValue, candidate: candidate.digest) { [weak self] result, failure in
                 Task { @MainActor in
                     guard let self, self.request == id else { return }

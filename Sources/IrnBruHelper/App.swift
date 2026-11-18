@@ -55,7 +55,7 @@ import Security
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, appURL: appURL, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
+        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
         let updates = server.updates
         PackageSnapshotCache.shared.start { key in

@@ -2,5 +2,6 @@
 import Foundation
 public enum AWSCatalog {
     public static let version = "2.39.3"
+    public static let packageDigest = "f9014f2edc9d4f40cb1f6662f1ec6d0f2d89d60d9d452f830008d9d92ca49f22"
     public static let manifestDigest = "885560d6532d60255783d12a462688e6c7d1628ed8693ef980ca285429f828f3"
 }

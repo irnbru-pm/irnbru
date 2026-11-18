@@ -55,6 +55,10 @@ import IrnBruInstallation
         spinner.startAnimation(nil)
         window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate()
     }
+    func beginApprovedOperation() {
+        approved = true
+        cancelButton.isEnabled = false
+    }
     func progress(_ message: String) {
         guard !finished, !canceled, decision == nil else { return }
         status.stringValue = message

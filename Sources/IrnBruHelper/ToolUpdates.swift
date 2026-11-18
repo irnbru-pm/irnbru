@@ -48,10 +48,10 @@ import IrnBruInstallation
         busy = true; defer { busy = false }
         return try await publish(replacing: replacing, tool: tool)
     }
-    private func publish(replacing: String, tool: String = "gh") async throws -> String {
+    private func publish(replacing: String, tool: String = "gh", foreground: Bool = true) async throws -> String {
         defer { PackageSnapshotCache.shared.changed() }
         return try await withCheckedThrowingContinuation { continuation in
-            installer.perform(tool == "aws" ? "aws-update" : "update", replacing: replacing) { result, failure in
+            installer.perform(tool == "aws" ? "aws-update" : "update", replacing: replacing, foreground: foreground) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }
@@ -68,7 +68,7 @@ import IrnBruInstallation
             guard !busy, preferences.revision == revision, (tool == "aws" ? preferences.awsAutomatic : preferences.ghAutomatic),
                   state.automaticEligible, let installed = state.installed else { return }
             busy = true; defer { busy = false }
-            _ = try await publish(replacing: installed.digest, tool: tool)
+            _ = try await publish(replacing: installed.digest, tool: tool, foreground: false)
         } catch {
             // Running-tool deferral and transient service failures retry quietly.
             // Explicit discovery remains available and reports its own errors.

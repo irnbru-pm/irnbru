@@ -7,21 +7,37 @@ import Synchronization
 private struct InstallerPeer: @unchecked Sendable { let connection: NSXPCConnection }
 
 final class InstallationClient: Sendable {
-    let artifactURL: URL
-    init(appURL: URL) { artifactURL = appURL.appendingPathComponent("Contents/Resources/Isotopes/gh") }
 
-    func perform(_ operation: String, replacing: String = "", reply: @escaping @Sendable (String?, String?) -> Void) {
+    func perform(_ operation: String, replacing: String = "", foreground: Bool = true, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
+            var window: PackageOperationWindow?
             do {
+                if foreground, ["install", "update", "aws-install", "aws-update"].contains(operation) {
+                    window = try await MainActor.run {
+                        let window = try PackageOperationWindow(name: operation.hasPrefix("aws-") ? "AWS CLI" : "GitHub CLI", action: "Install", cancel: {})
+                        window.beginApprovedOperation()
+                        return window
+                    }
+                }
+                let progressWindow = window
                 let payload: Data?
-                if operation == "install" || operation == "update" {
-                    let data = try Data(contentsOf: artifactURL)
-                    try Catalog.current.validate(data, requestedDigest: Catalog.current.digest)
-                    try Catalog.verifySignature(at: artifactURL)
-                    payload = data
+                if ["install", "update", "aws-install", "aws-update"].contains(operation) {
+                    let aws = operation.hasPrefix("aws-")
+                    payload = try await ToolDownload.shared.fetch(aws: aws) { message in
+                        Task { @MainActor in progressWindow?.progress(message) }
+                    }
                 } else { payload = nil }
-                connect(operation, payload: payload, replacing: replacing, reply: reply)
-            } catch { reply(nil, error.localizedDescription) }
+                await window?.progress("Installing verified package…")
+                connect(operation, payload: payload, replacing: replacing) { result, failure in
+                    Task { @MainActor in
+                        if let failure { progressWindow?.fail(failure) } else { progressWindow?.complete() }
+                        reply(result, failure)
+                    }
+                }
+            } catch {
+                await window?.fail(error.localizedDescription)
+                reply(nil, error.localizedDescription)
+            }
         }
     }
 
@@ -68,7 +84,9 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
-        case "aws-install", "aws-update": proxy.publishAWS(digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
+        case "aws-install", "aws-update":
+            guard let payload else { finish(nil, "Missing package."); return }
+            proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
         case "status": proxy.status(reply: finish)
         case "install":
             guard let payload else { finish(nil, "Missing package."); return }
@@ -80,7 +98,7 @@ final class InstallationClient: Sendable {
         default: finish(nil, "Unknown operation.")
         }
         Task {
-            try? await Task.sleep(for: .seconds(30))
+            try? await Task.sleep(for: .seconds(180))
             finish(nil, "Installer timed out. Refresh status before retrying; the operation may have completed.")
         }
     }
