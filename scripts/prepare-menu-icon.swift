@@ -1,7 +1,7 @@
 #!/usr/bin/env swift
 import AppKit
 
-// Normalize the generated alpha mask to the menu bar's 18-point template slot.
+// Leave breathing room around the 16-point mark in the 18-point template slot.
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let source = NSBitmapImageRep(data: try Data(contentsOf: root.appendingPathComponent("Resources/MenuBarSource.png")))!
 var left = source.pixelsWide, top = source.pixelsHigh, right = 0, bottom = 0
@@ -21,7 +21,7 @@ for scale in [1, 2] {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
     NSGraphicsContext.current?.imageInterpolation = .high
-    let factor = CGFloat(pixels) / max(image.size.width, image.size.height)
+    let factor = CGFloat(16 * scale) / max(image.size.width, image.size.height)
     let size = NSSize(width: image.size.width * factor, height: image.size.height * factor)
     image.draw(in: NSRect(x: (CGFloat(pixels)-size.width)/2, y: (CGFloat(pixels)-size.height)/2,
                          width: size.width, height: size.height))
