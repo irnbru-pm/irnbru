@@ -278,3 +278,19 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     }
     #expect(calls == [.bottle("c"), .bottle("a")])
 }
+
+@Test @MainActor func outdatedDependenciesStayVisibleUntilCurrent() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node"]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
+    #expect(view.displayedRows.first?.upgrade == .bottle("libuv"))
+    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"1","status":"current"}]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["node"])
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
+}

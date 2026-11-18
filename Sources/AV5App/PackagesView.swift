@@ -45,7 +45,7 @@ import ServiceManagement
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
-    var displayedRows: [Row] { filterButton.state == .on ? rows.filter { !dependencies.contains($0.name) } : rows }
+    var displayedRows: [Row] { filterButton.state == .on ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
@@ -89,7 +89,7 @@ import ServiceManagement
         }
         filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
         filterButton.state = .on; filterButton.target = self; filterButton.action = #selector(toggleDependencies)
-        filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide packages required by other installed packages"
+        filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide dependencies unless explicitly installed or an update is available"
         filterItem.view = filterButton; filterItem.autovalidates = false
         installItem.label = "Install Package"; installItem.toolTip = "Install a package"
         installItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Install Package")
