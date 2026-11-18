@@ -15,7 +15,7 @@ import IrnBruInstallation
     private var busy = false
     private var request = UUID()
     private let peer: () -> EngineService?
-    init(tool: String = "gh", peer: @escaping () -> EngineService?) {
+    init(tool: String = "gh", compact: Bool = false, peer: @escaping () -> EngineService?) {
         self.tool = tool; name = tool == "gh" ? "GitHub CLI" : "AWS CLI"
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
@@ -27,7 +27,9 @@ import IrnBruInstallation
         toolAuto.setAccessibilityLabel("\(name) automatic updates")
         let note = NSTextField(wrappingLabelWithString: "Major upgrades always need your approval.")
         note.textColor = .secondaryLabelColor
-        for item in [status, NSStackView(views: [check, update]), defaultAuto, NSStackView(views: [NSTextField(labelWithString: "Automatic updates:"), toolAuto]), note] { view.addArrangedSubview(item) }
+        if compact { check.title = "Refresh"; update.title = "Install AWS CLI"; status.stringValue = "Connect to the helper to check installation." }
+        let controls: [NSView] = compact ? [status, NSStackView(views: [update, check])] : [status, NSStackView(views: [check, update]), defaultAuto, NSStackView(views: [NSTextField(labelWithString: "Automatic updates:"), toolAuto]), note]
+        for item in controls { view.addArrangedSubview(item) }
         defaultAuto.isEnabled = false; toolAuto.isEnabled = false
         defaultAuto.isHidden = tool != "gh"
     }

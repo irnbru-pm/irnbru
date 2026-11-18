@@ -8,11 +8,11 @@ struct OnboardingProgress {
         var title: String {
             switch self {
             case .welcome: "Welcome to IrnBru"
-            case .helper: "A little help behind the scenes"
-            case .keychain: "Your secrets, your settings"
-            case .ecosystems: "Choose who manages your tools"
+            case .helper: "Enable the helper"
+            case .keychain: "Your Keychain preferences"
+            case .ecosystems: "Choose your package managers"
             case .homebrew: "Bring your Homebrew packages"
-            case .tools: "Bring your command-line accounts"
+            case .tools: "Bring your accounts"
             case .finish: "Make yourself at home"
             }
         }
@@ -64,7 +64,7 @@ struct OnboardingDiscovery {
 }
 
 @MainActor final class Onboarding: NSObject {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 660), styleMask: [.titled], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
     private let progress: OnboardingProgress
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
@@ -72,7 +72,9 @@ struct OnboardingDiscovery {
     private let reconnect: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
-    private let heading = NSTextField(labelWithString: "")
+    private let heading = NSTextField(wrappingLabelWithString: "")
+    private let scroll = NSScrollView()
+    private let toolTabs = NSSegmentedControl()
     private let counter = NSTextField(labelWithString: "")
     private let back = NSButton(title: "Back", target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
@@ -95,20 +97,20 @@ struct OnboardingDiscovery {
         self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
-        github = PackageInstallView(package: .gh, peer: peer, enableInstaller: enableHelper)
-        aws = UpdateView(tool: "aws", peer: peer)
-        credentials = AWSCredentialView(peer: peer)
+        github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
+        aws = UpdateView(tool: "aws", compact: true, peer: peer)
+        credentials = AWSCredentialView(compact: true, peer: peer)
         super.init()
         window.title = "Set up IrnBru"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
-        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        content.orientation = .vertical; content.alignment = .leading; content.spacing = 18
+        scroll.hasVerticalScroller = true; scroll.drawsBackground = false
+        content.orientation = .vertical; content.alignment = .leading; content.spacing = 14
         let document = OnboardingDocument()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(content)
-        heading.font = .systemFont(ofSize: 27, weight: .semibold)
+        heading.font = .systemFont(ofSize: 24, weight: .semibold)
         counter.font = .systemFont(ofSize: 12, weight: .medium); counter.textColor = .secondaryLabelColor
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
@@ -125,16 +127,21 @@ struct OnboardingDiscovery {
         for view in [counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            counter.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 36), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
+            counter.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
             heading.leadingAnchor.constraint(equalTo: counter.leadingAnchor), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
-            heading.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -36),
-            scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -36),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 24), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -24),
+            heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
+            scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
+            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 18), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -20),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             content.leadingAnchor.constraint(equalTo: document.leadingAnchor), content.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: heading.leadingAnchor), footer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
         ])
+        toolTabs.segmentCount = discovery.tools.count
+        for (index, tool) in discovery.tools.enumerated() { toolTabs.setLabel(tool == "gh" ? "GitHub CLI" : "AWS CLI", forSegment: index) }
+        toolTabs.selectedSegment = 0; toolTabs.trackingMode = .selectOne
+        toolTabs.target = self; toolTabs.action = #selector(changeTool)
+        toolTabs.setAccessibilityLabel("Account to migrate")
         if !steps.contains(progress.step) { progress.step = .finish }
         render()
     }
@@ -154,6 +161,14 @@ struct OnboardingDiscovery {
         let label = NSTextField(wrappingLabelWithString: text); label.textColor = .secondaryLabelColor
         add(label)
     }
+    private func migrationSection(_ title: String, _ views: [NSView]) -> NSStackView {
+        let heading = NSTextField(labelWithString: title)
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        let stack = NSStackView(views: [heading] + views)
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        ToolNavigation.fitContents(stack)
+        return stack
+    }
     private func render() {
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
@@ -164,8 +179,8 @@ struct OnboardingDiscovery {
         switch step {
         case .welcome:
             add(OnboardingArt())
-            note("A comfortable home for your command-line tools. Install packages with care, keep credentials in Keychain, and decide which tools can use them.")
-            note("We’ll walk through a few choices. Changes are saved as you go; you can skip optional migrations and revisit settings later. Quit midway and setup will return here next time.")
+            note("A home for your command-line tools, with protected packages and credentials kept in Keychain.")
+            note("Choose your settings, then bring your packages and accounts. You can skip migrations; quit midway and we’ll save your place.")
         case .helper:
             note("The menu helper handles requests and credential approvals. Enable the privileged installer to install protected packages. macOS may ask you to approve it in System Settings.")
             add(helperStatus)
@@ -187,22 +202,39 @@ struct OnboardingDiscovery {
             if !choices.isEmpty { add(migrate) }
             add(migrationStatus)
         case .tools:
-            note("Install the protected CLI integrations, then bring your accounts. Existing installations and credential files remain unchanged.")
-            if discovery.tools.contains("gh") {
-                add(github.view); github.refresh()
-                note("GitHub: sign in to move account access to IrnBru’s Keychain custody. Run this in Terminal after installation:\n/opt/bru/bin/gh auth login")
-            }
-            if discovery.tools.contains("aws") {
-                add(aws.view); aws.refresh(); add(credentials.view); credentials.refresh()
+            if discovery.tools.count > 1 { add(toolTabs) }
+            let tool = discovery.tools[toolTabs.selectedSegment]
+            if tool == "gh" {
+                note("Install IrnBru’s GitHub CLI, then sign in to store your account in protected Keychain custody.")
+                add(migrationSection("1. Install GitHub CLI", [github.view])); github.refresh()
+                let command = NSTextField(labelWithString: "/opt/bru/bin/gh auth login")
+                command.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
+                command.isSelectable = true
+                let instruction = NSTextField(wrappingLabelWithString: "Run this in Terminal after installation:")
+                instruction.textColor = .secondaryLabelColor
+                add(migrationSection("2. Sign in", [instruction, command]))
+                note("Your existing GitHub CLI installation stays in place.")
+            } else {
+                note("Install IrnBru’s AWS CLI, then choose a profile to copy into protected Keychain custody.")
+                add(migrationSection("1. Install AWS CLI", [aws.view])); aws.refresh()
+                add(migrationSection("2. Import a profile", [credentials.view])); credentials.refresh()
+                note("Source credential files stay unchanged. Remove plaintext keys only after checking the imported account.")
             }
         case .finish:
             add(OnboardingArt())
             note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
-            note("For migrated tools, use /opt/bru/bin or put it before Homebrew in your shell’s PATH. Check your tools before removing any original installations or plaintext credentials. Skipped setup can be revisited from Help → Set Up IrnBru.")
+            note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys. Revisit setup from Help → Set Up IrnBru.")
         }
+        window.contentView?.layoutSubtreeIfNeeded()
+        let chromeHeight = window.contentLayoutRect.height - scroll.frame.height
+        let contentHeight = ceil(content.fittingSize.height)
+        window.setContentSize(NSSize(width: 540, height: min(660, max(300, chromeHeight + contentHeight))))
+        window.contentView?.layoutSubtreeIfNeeded()
+        scroll.contentView.scroll(to: .zero)
         window.recalculateKeyViewLoop()
         window.makeFirstResponder(next)
     }
+    @objc private func changeTool() { render() }
     @objc private func changeEcosystem() { progress.defaults.set(ecosystem.state == .on, forKey: "preferEcosystemPackageManagers") }
     @objc private func enable() { enableHelper() }
     @objc private func refreshHelper() {
@@ -257,35 +289,15 @@ struct OnboardingDiscovery {
     override var isFlipped: Bool { true }
 }
 
-/// Small vector drawings stay crisp in either appearance, without bundled raster assets.
-@MainActor private final class OnboardingArt: NSView {
+@MainActor private final class OnboardingArt: NSImageView {
     init() {
         super.init(frame: .zero)
-        heightAnchor.constraint(equalToConstant: 170).isActive = true
+        image = NSImage(contentsOf: Bundle.module.url(forResource: "Onboarding", withExtension: "png")!)
+        imageScaling = .scaleProportionallyUpOrDown
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        heightAnchor.constraint(equalToConstant: 150).isActive = true
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }
-    override func draw(_ dirtyRect: NSRect) {
-        let origin = NSPoint(x: bounds.midX - 130, y: 18)
-        NSColor.controlAccentColor.withAlphaComponent(0.8).setStroke()
-        let path = NSBezierPath(); path.lineWidth = 2; path.lineCapStyle = .round; path.lineJoinStyle = .round
-        func line(_ points: [(CGFloat, CGFloat)]) {
-            guard let first = points.first else { return }
-            path.move(to: NSPoint(x: origin.x + first.0, y: origin.y + first.1))
-            for point in points.dropFirst() { path.line(to: NSPoint(x: origin.x + point.0, y: origin.y + point.1)) }
-        }
-        // An open parcel, a growing sprig, and a few stars.
-        line([(50, 36), (120, 8), (190, 36), (190, 94), (120, 66), (50, 94), (50, 36)])
-        line([(120, 8), (120, 66), (100, 96), (30, 124), (50, 94)])
-        line([(120, 66), (145, 96), (215, 124), (190, 94)])
-        line([(100, 96), (145, 114), (145, 96)])
-        path.move(to: NSPoint(x: origin.x + 126, y: origin.y + 88))
-        path.curve(to: NSPoint(x: origin.x + 126, y: origin.y + 146), controlPoint1: NSPoint(x: origin.x + 113, y: origin.y + 114), controlPoint2: NSPoint(x: origin.x + 146, y: origin.y + 127))
-        line([(128, 121), (107, 137), (108, 121), (128, 121)])
-        line([(131, 132), (154, 147), (150, 131), (131, 132)])
-        for (x, y) in [(18.0, 65.0), (233.0, 78.0), (77.0, 145.0)] {
-            line([(x - 5, y), (x + 5, y)]); line([(x, y - 5), (x, y + 5)])
-        }
-        path.stroke()
-    }
 }

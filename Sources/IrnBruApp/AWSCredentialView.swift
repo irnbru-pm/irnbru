@@ -13,10 +13,11 @@ import IrnBruAuthorization
     private var request = UUID()
     private var busy = false
     private let peer: () -> EngineService?
-    init(peer: @escaping () -> EngineService?) {
+    init(compact: Bool = false, peer: @escaping () -> EngineService?) {
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
-        for (name, width) in [("Profile", 160.0), ("Type", 180.0), ("Credentials", 300.0)] {
+        let columns = compact ? [("Profile", 110.0), ("Type", 115.0), ("Credentials", 200.0)] : [("Profile", 160.0), ("Type", 180.0), ("Credentials", 300.0)]
+        for (name, width) in columns {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width
             table.addTableColumn(column)
@@ -26,13 +27,14 @@ import IrnBruAuthorization
         table.setAccessibilityLabel("AWS profiles")
         let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: compact ? 140 : 240).isActive = true
         view.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         importButton.target = self; importButton.action = #selector(importProfile)
         addButton.target = self; addButton.action = #selector(add)
         refreshButton.target = self; refreshButton.action = #selector(refresh)
-        view.addArrangedSubview(NSStackView(views: [importButton, addButton, refreshButton]))
+        if compact { importButton.title = "Import Profile…" }
+        view.addArrangedSubview(NSStackView(views: compact ? [importButton, refreshButton] : [importButton, addButton, refreshButton]))
         view.addArrangedSubview(status)
         updateButtons()
     }

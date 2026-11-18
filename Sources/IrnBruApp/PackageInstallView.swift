@@ -13,7 +13,7 @@ import IrnBruUI
     private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var busy = false
     private var request = UUID()
-    init(package: ManagedPackage, peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void) {
+    init(package: ManagedPackage, compact: Bool = false, peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void) {
         self.package = package
         self.peer = peer; self.enableInstaller = enableInstaller
         installer.target = self; installer.action = #selector(configureInstaller)
@@ -25,7 +25,8 @@ import IrnBruUI
         install.title = "Install \(package.name)…"
         install.target = self; install.action = #selector(installPackage); install.isEnabled = false
         let refresh = NSButton(title: "Refresh", target: self, action: #selector(refresh))
-        for item in [coverage, status, installer, NSStackView(views: [install, refresh]), note] { view.addArrangedSubview(item) }
+        let controls: [NSView] = compact ? [status, installer, NSStackView(views: [install, refresh])] : [coverage, status, installer, NSStackView(views: [install, refresh]), note]
+        for item in controls { view.addArrangedSubview(item) }
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {

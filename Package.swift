@@ -26,7 +26,7 @@ let package = Package(
         .target(name: "IrnBruInstallation", dependencies: ["CProcessInfo"]),
         .executableTarget(name: "IrnBruInstaller", dependencies: ["IrnBruCore", "IrnBruInstallation", "CProcessInfo"]),
         .testTarget(name: "IrnBruInstallationTests", dependencies: ["IrnBruInstallation"]),
-        .executableTarget(name: "IrnBruApp", dependencies: ["IrnBruCore", "IrnBruAuthorization", "IrnBruUI", "IrnBruInstallation"]),
+        .executableTarget(name: "IrnBruApp", dependencies: ["IrnBruCore", "IrnBruAuthorization", "IrnBruUI", "IrnBruInstallation"], resources: [.copy("Resources/Onboarding.png")]),
         .executableTarget(name: "IrnBruHelper", dependencies: ["IrnBruCore", "IrnBruInstallation", "IrnBruAuthorization", "CProcessInfo", "IrnBruUI"]),
         .testTarget(name: "IrnBruAppTests", dependencies: ["IrnBruApp"]),
         .testTarget(name: "IrnBruHelperTests", dependencies: ["IrnBruHelper"]),

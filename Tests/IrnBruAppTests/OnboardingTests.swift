@@ -59,8 +59,22 @@ import Testing
         #expect(document.isFlipped)
         #expect(abs(document.visibleRect.minY) < 1)
         #expect(document.frame.width <= scroll.frame.width)
-        #expect(wizard.window.contentView!.frame.width == 740)
+        #expect(wizard.window.contentView!.frame.width == 540)
+        #expect(root.frame.height <= 660)
+        if step != .tools { #expect(scroll.frame.height - document.frame.height < 60) }
         #expect(progress.step == step)
+        if step == .tools {
+            let stack = try #require(document.subviews.first as? NSStackView)
+            let tabs = try #require(stack.arrangedSubviews.first as? NSSegmentedControl)
+            #expect(tabs.segmentCount == 2)
+            tabs.selectedSegment = 1
+            tabs.sendAction(tabs.action, to: tabs.target)
+            root.layoutSubtreeIfNeeded()
+            #expect(root.frame.width == 540)
+            #expect(root.frame.height <= 660)
+            let headings = stack.arrangedSubviews.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? NSTextField }.map(\.stringValue)
+            #expect(headings == ["1. Install AWS CLI", "2. Import a profile"])
+        }
     }
     progress.step = .tools
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
