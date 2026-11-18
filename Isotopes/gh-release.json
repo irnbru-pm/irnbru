@@ -5,11 +5,11 @@
   "upstream_repository": "cli/cli",
   "upstream_tag": "v2.103.3",
   "upstream_commit": "63837fb778d6a39f02be0ce76ff89f2bc8d74bdc",
-  "source_commit": "2517a648507f9dbee2eb7766e25a94f14d227ffe",
-  "release": "v2.103.3-irnbru.2",
-  "revision": 2,
+  "source_commit": "901c70c6f7ac660359476769e36026ffc9bdc1db",
+  "release": "v2.103.3-irnbru.3",
+  "revision": 3,
   "artifact": "gh-darwin-arm64",
-  "sha256": "c770137a63a0010fb89f948db896ecfa752e8f040d5b1030ae96275b235500eb",
+  "sha256": "2ce736830d0cd8bf137754aa1e820430e739bc6702be97ebbb16811914fa04c6",
   "size": 54586448,
   "identifier": "dev.mxcl.irnbru.gh",
   "team": "ZU76A67LGU",
@@ -22,6 +22,6 @@
     "trimpath": true,
     "cgo_enabled": "1",
     "deployment_target": "27.0",
-    "version_ldflag": "github.com/cli/cli/v2/internal/build.Version=v2.103.3-irnbru.2"
+    "version_ldflag": "github.com/cli/cli/v2/internal/build.Version=v2.103.3-irnbru.3"
   }
 }

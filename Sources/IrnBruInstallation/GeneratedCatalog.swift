@@ -1,4 +1,4 @@
 // Generated from the reviewed Isotopes/gh-release.json pin.
 extension Catalog {
-    public static let current = Catalog(digest: "c770137a63a0010fb89f948db896ecfa752e8f040d5b1030ae96275b235500eb", version: "v2.103.3", size: 54586448)
+    public static let current = Catalog(digest: "2ce736830d0cd8bf137754aa1e820430e739bc6702be97ebbb16811914fa04c6", version: "v2.103.3", size: 54586448)
 }

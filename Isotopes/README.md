@@ -28,7 +28,7 @@ catalog keeps the upstream version for major/minor update policy; the reviewed
 digest distinguishes Isotope revisions and same-version integration updates.
 
 The `dev.mxcl.irnbru.approval` endpoint serves managed gh credential
-requests. The management endpoint `.av5.engine` is separate. Only the menu helper
+requests. The management endpoint `dev.mxcl.irnbru.engine` is separate. Only the menu helper
 has private Keychain access; credential values are not part of management
 snapshots.
 
