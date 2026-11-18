@@ -14,7 +14,7 @@ import ServiceManagement
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
-    private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer vendor’d binaries when codesigned", target: nil, action: nil)
+    private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer codesigned vendor’d binaries over Homebrew core when applicable", target: nil, action: nil)
     private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
