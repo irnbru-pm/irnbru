@@ -10,7 +10,7 @@ account="validation-$(uuidgen)"
 mkdir -p "$app/Contents/MacOS"
 trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
 python3 scripts/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/KeychainDefaults.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f:
@@ -23,6 +23,7 @@ if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} =
     "$app/Contents/MacOS/Probe" "$1" "$account"
     exit
 fi
+"$app/Contents/MacOS/Probe" attributes "$account"
 "$app/Contents/MacOS/Probe" write "$account"
 "$app/Contents/MacOS/Probe" read "$account"
 for role in dev.mxcl.irnbru dev.mxcl.irnbru.installer dev.mxcl.irnbru.gh dev.mxcl.irnbru.aws-launcher dev.mxcl.irnbru.ssh-key dev.mxcl.irnbru.gpg dev.mxcl.irnbru.gpg-key; do

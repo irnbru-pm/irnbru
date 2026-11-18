@@ -1,9 +1,37 @@
 import Foundation
+import Security
 
 @main enum KeychainProbe {
     static func main() {
         let mode = CommandLine.arguments[1]
         let account = CommandLine.arguments[2]
+        if mode == "attributes" {
+            let store = VaultStore()
+            do {
+                for (index, defaults) in [KeychainDefaults(), KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false), KeychainDefaults(syncEnabled: false), KeychainDefaults(syncEnabled: false, accessibleAfterFirstUnlock: false)].enumerated() {
+                    let name = account + "-attributes-\(index)"
+                    var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.mxcl.irnbru.credentials", kSecAttrAccount as String: name, kSecAttrAccessGroup as String: VaultStore.accessGroup, kSecUseDataProtectionKeychain as String: true]
+                    var creation = query.merging(defaults.creationAttributes) { _, new in new }
+                    creation[kSecValueData as String] = Data("synthetic".utf8)
+                    guard SecItemAdd(creation as CFDictionary, nil) == errSecSuccess else { throw AuthorizationFailure("Cannot create synthetic attribute fixture.") }
+                    defer { try? store.delete(name) }
+                    try store.write(Data("updated synthetic".utf8), account: name)
+                    guard try store.read(name) == Data("updated synthetic".utf8), try store.names().contains(name) else { throw AuthorizationFailure("Cannot read synthetic attribute fixture.") }
+                    query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+                    query[kSecReturnAttributes as String] = true
+                    var result: CFTypeRef?
+                    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+                          let attrs = result as? [String: Any],
+                          (attrs[kSecAttrSynchronizable as String] as? Bool ?? false) == defaults.syncEnabled,
+                          attrs[kSecAttrAccessible as String] as? String == defaults.creationAttributes[kSecAttrAccessible as String] as? String else { throw AuthorizationFailure("Existing storage attributes changed.") }
+                }
+                let name = account + "-new-secret"
+                defer { try? store.delete(name) }
+                try store.write(Data("synthetic new secret".utf8), account: name)
+                guard try store.read(name) == Data("synthetic new secret".utf8) else { throw AuthorizationFailure("Cannot read newly created secret.") }
+                print("All four Keychain attribute combinations preserve settings on replacement"); return
+            } catch { print(error.localizedDescription); exit(1) }
+        }
         if mode == "seed-aws" || mode == "delete-aws" {
             let store = VaultStore(), key = "AWS_PROFILE_64656661756C74"
             let fixture = "{\"accessKeyID\":\"AV5_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"

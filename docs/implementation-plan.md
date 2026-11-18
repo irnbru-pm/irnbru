@@ -208,3 +208,10 @@ copy its architecture wholesale:
 Implementation choices such as the exact IPC schema, installer registration,
 on-disk generation layout, and notification stack limit are engineering work.
 Escalate only choices that change agreed product behavior or security boundaries.
+
+## Future secret storage visibility
+
+- Show each stored secret's actual iCloud Keychain sync eligibility and Keychain
+  accessibility class. General settings are creation defaults, not a description
+  of existing secrets. Distinguish sync eligibility from confirmed cloud delivery.
+  See [ADR 0053](adr/0053-new-secret-keychain-defaults.md).

@@ -1,5 +1,6 @@
 import Foundation
 import AV5Core
+import AV5Authorization
 import AV5Installation
 import Synchronization
 
@@ -75,6 +76,24 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { @MainActor in do {
             guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
             try gate(tool).controlTemporary(id, action: action); reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
+    func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try JSONEncoder().encode(KeychainDefaults.load()), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard data.count <= 4096 else { throw IPCError.invalidSnapshot }
+            var next = try JSONDecoder().decode(KeychainDefaults.self, from: data)
+            let current = try KeychainDefaults.load()
+            guard next.revision == current.revision else { throw AuthorizationFailure("Keychain defaults changed. Refresh and try again.") }
+            let authenticationRevision = approvals.currentRevision
+            try await approvals.authenticate()
+            guard connected.withLock({ $0 }), approvals.currentRevision == authenticationRevision,
+                  try KeychainDefaults.load() == current else { throw AuthorizationFailure("Keychain defaults or authentication settings changed.") }
+            next.revision = UUID()
+            try KeychainDefaults.store.write(JSONEncoder().encode(next), account: "defaults")
+            reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {

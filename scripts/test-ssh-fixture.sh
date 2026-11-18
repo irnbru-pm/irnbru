@@ -5,7 +5,7 @@ identity='Developer ID Application: Max Howell (ZU76A67LGU)'
 profile="$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"
 app="$PWD/build/ssh-fixture/Helper.app"
 mkdir -p "$app/Contents/MacOS"
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/SSHAgent.swift Tests/Integration/SSHFixture.swift -o "$app/Contents/MacOS/Probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/KeychainDefaults.swift Sources/AV5Authorization/SSHAgent.swift Tests/Integration/SSHFixture.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f: plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)

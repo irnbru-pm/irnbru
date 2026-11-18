@@ -5,6 +5,7 @@ import Security
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
     public static let accessGroup = "ZU76A67LGU.dev.mxcl.irnbru.helper"
+    private var isSecret: Bool { service == "dev.mxcl.irnbru.credentials" }
     private let service: String
     public init(service: String = "dev.mxcl.irnbru.credentials") { self.service = service }
 
@@ -13,31 +14,55 @@ public struct VaultStore: Sendable {
          kSecAttrService as String: service, kSecAttrAccount as String: account,
          kSecAttrAccessGroup as String: Self.accessGroup,
          kSecUseDataProtectionKeychain as String: true,
-         kSecAttrSynchronizable as String: false]
+         kSecAttrSynchronizable as String: isSecret ? kSecAttrSynchronizableAny as Any : false]
     }
     public func read(_ account: String) throws -> Data? {
         var query = query(account)
         query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        query[kSecReturnAttributes as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         try check(status)
-        guard let result = result as? Data else { throw AuthorizationFailure("Invalid Keychain result.") }
+        guard let matches = result as? [[String: Any]], matches.count == 1, let result = matches[0][kSecValueData as String] as? Data else { throw AuthorizationFailure("Invalid Keychain result.") }
         return result
     }
     public func write(_ data: Data, account: String) throws {
         guard data.count <= 1024 * 1024 else { throw AuthorizationFailure("Keychain value exceeds the supported size.") }
+        if let existing = try existingQuery(account) {
+            try check(SecItemUpdate(existing as CFDictionary, Self.valueUpdate(data) as CFDictionary))
+            return
+        }
         var attributes = query(account)
+        let defaults = isSecret ? try KeychainDefaults.load() : KeychainDefaults(syncEnabled: false)
+        attributes.merge(defaults.creationAttributes) { _, new in new }
         attributes[kSecValueData as String] = data
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(attributes as CFDictionary, nil)
-        if status == errSecDuplicateItem {
-            try check(SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary))
+        if status == errSecDuplicateItem, let existing = try existingQuery(account) {
+            try check(SecItemUpdate(existing as CFDictionary, Self.valueUpdate(data) as CFDictionary))
         } else { try check(status) }
     }
+    // Updating a value must never change the item's original sync or lock policy.
+    static func valueUpdate(_ data: Data) -> [String: Any] { [kSecValueData as String: data] }
+    private func existingQuery(_ account: String) throws -> [String: Any]? {
+        var lookup = query(account)
+        lookup[kSecReturnAttributes as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(lookup as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        guard let matches = result as? [[String: Any]], matches.count == 1 else {
+            throw AuthorizationFailure("Ambiguous Keychain item; refusing to change it.")
+        }
+        var exact = query(account)
+        exact[kSecAttrSynchronizable as String] = matches[0][kSecAttrSynchronizable as String] ?? false
+        return exact
+    }
     public func delete(_ account: String) throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
+        guard let exact = try existingQuery(account) else { return }
+        let status = SecItemDelete(exact as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
     public func names() throws -> [String] {
