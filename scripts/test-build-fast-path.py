@@ -20,32 +20,31 @@ cli = load('cli-current')
 
 
 class FastPathTests(unittest.TestCase):
-    def test_cli_requires_exact_bytes_link_and_path_setup(self):
+    def test_cli_requires_bundled_link_signature_and_path_setup(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / 'source'
             source.write_bytes(b'client')
-            digest = cli.hashlib.sha256(b'client').hexdigest()
             prefix = root / 'prefix'
-            generation = prefix / 'pkg/bru' / digest
-            generation.mkdir(parents=True)
-            artifact = generation / 'bru'
-            artifact.write_bytes(b'client')
-            (prefix / 'bin').mkdir()
+            (prefix / 'bin').mkdir(parents=True)
             link = prefix / 'bin/bru'
-            link.symlink_to(f'../pkg/bru/{digest}/bru')
+            link.symlink_to(source)
             path_file = root / 'paths/bru'
             path_file.parent.mkdir()
             path_file.write_bytes(b'/opt/bru/bin\n')
-            with patch.object(cli, 'protected', return_value=True), patch.object(cli.subprocess, 'run'):
+            with patch.object(cli, 'protected', return_value=True), patch.object(cli.subprocess, 'run') as verify:
                 self.assertTrue(cli.current(source, prefix, path_file))
-                artifact.write_bytes(b'old client')
-                self.assertFalse(cli.current(source, prefix, path_file))
-                artifact.write_bytes(b'client')
+                self.assertEqual(verify.call_args.args[0][-1], str(source))
+                source.write_bytes(b'updated client')
+                self.assertTrue(cli.current(source, prefix, path_file))
+                verify.side_effect = subprocess.CalledProcessError(1, 'codesign')
+                with self.assertRaises(subprocess.CalledProcessError):
+                    cli.current(source, prefix, path_file)
+                verify.side_effect = None
                 path_file.write_bytes(b'/other/bin\n')
                 self.assertFalse(cli.current(source, prefix, path_file))
                 path_file.write_bytes(b'/opt/bru/bin\n')
-                link.unlink(); link.symlink_to(str(artifact))
+                link.unlink(); link.symlink_to('../pkg/bru/' + 'a' * 64 + '/bru')
                 self.assertFalse(cli.current(source, prefix, path_file))
             with patch.object(cli, 'protected', return_value=False):
                 self.assertFalse(cli.current(source, prefix, path_file))

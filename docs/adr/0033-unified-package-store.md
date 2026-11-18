@@ -1,5 +1,11 @@
 # One package payload store
 
+Update: CLI setup now symlinks `/opt/bru/bin/bru` directly to
+`/Applications/IrnBru.app/Contents/MacOS/bru`. The bundled signature is checked
+during setup; no new CLI generations are copied. Existing generations remain
+for running processes. Moving or deleting the app breaks the command link.
+
+
 Accepted: all newly published package payloads live under
 `/opt/bru/pkg/<name>/<generation>/`, including the gh Isotope, AWS CLI and
 app-supplied bru client. Full generation hashes remain unchanged in meaning;

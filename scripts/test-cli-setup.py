@@ -27,3 +27,36 @@ with tempfile.TemporaryDirectory() as temporary:
             raise AssertionError(f'Accepted unsafe ancestor: {path}')
 namespace['directory'](pathlib.Path('/private/etc'))
 print('Rejected symlink and user-owned ancestors; accepted protected system ancestor.')
+
+# Exercise migration and refusal using the installer's actual link checks.
+start = source.index("link = prefix/'bin/bru'")
+end = source.index("path_file =", start)
+check_link = compile(source[start:end], '<command-link>', 'exec')
+with tempfile.TemporaryDirectory() as temporary:
+    prefix = pathlib.Path(temporary)
+    (prefix/'bin').mkdir()
+    bundled = prefix/'IrnBru.app/Contents/MacOS/bru'
+    link = prefix/'bin/bru'
+    namespace = {'prefix': prefix, 'source': bundled, 'os': os}
+    exec(check_link, namespace)
+    for target in (str(bundled), '../pkg/bru/' + 'a' * 64 + '/bru', '../cli/' + 'b' * 64 + '/bru'):
+        link.symlink_to(target)
+        exec(check_link, namespace)
+        link.unlink()
+    for target in ('/tmp/bru', '../pkg/bru/invalid/bru'):
+        link.symlink_to(target)
+        try:
+            exec(check_link, namespace)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError(f'Accepted unrelated command link: {target}')
+        link.unlink()
+    link.write_text('unrelated executable')
+    try:
+        exec(check_link, namespace)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError('Accepted unrelated executable')
+print('Accepted bundled and legacy CLI links; rejected unrelated commands.')

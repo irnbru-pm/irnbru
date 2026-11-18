@@ -1,5 +1,11 @@
 # Package CLI and opt-in PATH setup
 
+Update: CLI setup now symlinks `/opt/bru/bin/bru` directly to
+`/Applications/IrnBru.app/Contents/MacOS/bru`. The bundled signature is checked
+during setup; no new CLI generations are copied. Existing generations remain
+for running processes. Moving or deleting the app breaks the command link.
+
+
 Update: [ADR 0028](0028-rust-bru-reconciliation-and-filesystem-layout.md)
 reconciles the Rust CLI and defines the target filesystem layout.
 

@@ -114,9 +114,13 @@ existing identities. No package files or receipts are migrated.
 
 `build.sh --install` also runs `./scripts/install-cli.sh`; you can run the latter
 separately as your normal user. It skips sudo and all writes when the installed
-signed client matches the app’s bytes and its protected paths, permissions and
-PATH entry are correct. Otherwise it asks for sudo, installs `/opt/bru/bin/bru`
-as a root-owned signed client, and adds `/opt/bru/bin` to `/etc/paths.d/bru`. It refuses to replace a standalone irnbru command or unrelated PATH file.
+command links to `/Applications/IrnBru.app/Contents/MacOS/bru`, the bundled client
+passes signature verification, and the protected directories and PATH entry are
+correct. Otherwise it asks for sudo, creates that symlink at `/opt/bru/bin/bru`,
+and adds `/opt/bru/bin` to `/etc/paths.d/bru`. App updates automatically update
+the CLI; moving or deleting the app breaks the link. Setup migrates known old
+CLI generation links without deleting their payloads. It refuses to replace a
+standalone irnbru command or unrelated PATH file.
 
 ```sh
 /opt/bru/bin/bru list
