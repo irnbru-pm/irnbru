@@ -69,6 +69,7 @@ struct OnboardingDiscovery {
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
     private let enableHelper: () -> Void
+    private let reconnect: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
     private let heading = NSTextField(labelWithString: "")
@@ -90,8 +91,8 @@ struct OnboardingDiscovery {
     private let credentials: AWSCredentialView
 
     init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
-         defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
-        self.peer = peer; self.enableHelper = enableHelper; self.finished = finished
+         reconnect: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
+        self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
         github = PackageInstallView(package: .gh, peer: peer, enableInstaller: enableHelper)
@@ -103,7 +104,10 @@ struct OnboardingDiscovery {
         let root = NSView(); window.contentView = root
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         content.orientation = .vertical; content.alignment = .leading; content.spacing = 18
-        scroll.documentView = content
+        let document = OnboardingDocument()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        document.addSubview(content)
         heading.font = .systemFont(ofSize: 27, weight: .semibold)
         counter.font = .systemFont(ofSize: 12, weight: .medium); counter.textColor = .secondaryLabelColor
         back.target = self; back.action = #selector(goBack)
@@ -126,7 +130,9 @@ struct OnboardingDiscovery {
             heading.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -36),
             scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -36),
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 24), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -24),
-            content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            content.leadingAnchor.constraint(equalTo: document.leadingAnchor), content.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: heading.leadingAnchor), footer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
         ])
         if !steps.contains(progress.step) { progress.step = .finish }
@@ -165,7 +171,7 @@ struct OnboardingDiscovery {
             add(helperStatus)
             let button = NSButton(title: InstallerRegistration.currentActionTitle, target: self, action: #selector(enable))
             add(button)
-            let reconnect = NSButton(title: "Refresh Status", target: self, action: #selector(refreshHelper)); add(reconnect)
+            let reconnect = NSButton(title: "Reconnect / Refresh Status", target: self, action: #selector(refreshHelper)); add(reconnect)
         case .keychain:
             note("Choose the defaults for new secrets before importing accounts. Turn off access while locked to require this Mac to be unlocked whenever a secret is used.")
             add(keychain.view); keychain.refresh()
@@ -201,6 +207,7 @@ struct OnboardingDiscovery {
     @objc private func enable() { enableHelper() }
     @objc private func refreshHelper() {
         helperStatus.stringValue = InstallerRegistration.currentActionTitle
+        reconnect()
         connected()
     }
     @objc private func goBack() {
@@ -244,6 +251,10 @@ struct OnboardingDiscovery {
             }
         }
     }
+}
+
+@MainActor private final class OnboardingDocument: NSView {
+    override var isFlipped: Bool { true }
 }
 
 /// Small vector drawings stay crisp in either appearance, without bundled raster assets.

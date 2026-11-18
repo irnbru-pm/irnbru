@@ -53,6 +53,12 @@ import Testing
         let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                                 discovery: .init(tools: ["gh", "aws"], formulae: ["jq"], notes: []), finished: {})
         wizard.window.contentView?.layoutSubtreeIfNeeded()
+        let root = wizard.window.contentView!
+        let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
+        let document = try #require(scroll.documentView)
+        #expect(document.isFlipped)
+        #expect(abs(document.visibleRect.minY) < 1)
+        #expect(document.frame.width <= scroll.frame.width)
         #expect(wizard.window.contentView!.frame.width == 740)
         #expect(progress.step == step)
     }
@@ -61,4 +67,33 @@ import Testing
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     #expect(progress.step == .finish)
     #expect(wizard.window.title == "Set up IrnBru")
+}
+
+@Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-buttons-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    var finished = false
+    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: [], formulae: [], notes: []), finished: { finished = true })
+    let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
+    let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
+    let next = try #require(buttons.first { $0.title == "Continue" })
+    let back = try #require(buttons.first { $0.title == "Back" })
+    next.performClick(nil)
+    #expect(progress.step == .helper)
+    back.performClick(nil)
+    #expect(progress.step == .welcome)
+    for _ in 0..<5 { next.performClick(nil) }
+    #expect(progress.step == .finish)
+    #expect(progress.shouldPresent)
+    next.performClick(nil)
+    #expect(finished)
+    #expect(!progress.shouldPresent)
+    defaults.set(false, forKey: "onboardingDismissed")
+    let dismiss = try #require(buttons.first { $0.title == "Dismiss Setup" })
+    dismiss.performClick(nil)
+    #expect(!progress.shouldPresent)
 }

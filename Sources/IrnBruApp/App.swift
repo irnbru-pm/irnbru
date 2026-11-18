@@ -160,7 +160,7 @@ import ServiceManagement
     }
     private func presentOnboardingIfNeeded() {
         guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
-        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
+        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }, reconnect: { [weak self] in self?.start(recover: true) }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
             self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
@@ -169,6 +169,7 @@ import ServiceManagement
             self.presentHelperSetupIfNeeded()
         }
         onboarding = wizard
+        wizard.updateHelperStatus(status.stringValue)
         window.beginSheet(wizard.window)
     }
     func applicationWillTerminate(_ notification: Notification) {
