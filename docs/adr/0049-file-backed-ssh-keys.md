@@ -2,7 +2,8 @@
 
 IrnBru keeps new SSH private keys in the user's existing `~/.ssh` files and
 stores only their passphrases in its private Data Protection Keychain. It never
-rewrites the key file, SSH configuration, or another agent's state. This replaces
+rewrites the key file or another agent’s state. Enabling/disabling manages
+SSH client routing under [ADR 0050](0050-ssh-agent-client-configuration.md). This replaces
 new private-key import/generation from ADR 0019; its authentication-only protocol,
 Verified Launcher attribution, per-key gates and signature-release checks remain.
 

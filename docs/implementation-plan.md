@@ -144,7 +144,8 @@ SSH/GPG package management.
 
 The SSH agent now enrolls encrypted keys from `~/.ssh`, storing only passphrases,
 with path/fingerprint/file-content binding and a key-status table; see
-[ADR 0049](adr/0049-file-backed-ssh-keys.md). Legacy custody entries are preserved.
+[ADR 0049](adr/0049-file-backed-ssh-keys.md). Legacy custody entries are preserved. Enabling the agent also configures
+`~/.ssh/config`, with reversible routing and backups ([ADR 0050](adr/0050-ssh-agent-client-configuration.md)).
 A future opt-in direction is to move a private key into Keychain and replace its
 file with an SSH-compatible public-key reference/stub. That requires explicit
 backup/recovery and compatibility design and is **not implemented initially**.

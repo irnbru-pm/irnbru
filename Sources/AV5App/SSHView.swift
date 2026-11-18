@@ -43,10 +43,12 @@ import AV5Authorization
         scroll.borderType = .bezelBorder; scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
         publicKey.isSelectable = true; socket.isSelectable = true; message.isSelectable = true
+        let routing = NSTextField(wrappingLabelWithString: "Updates ~/.ssh/config to use IrnBru for all hosts, overriding other configured agents. Disabling removes only IrnBru’s entry. Existing settings are preserved and backed up.")
+        routing.textColor = .secondaryLabelColor
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
         note.textColor = .secondaryLabelColor
         let keySection = ToolLayout.section("Keys", [scroll, NSStackView(views: [importButton, removeButton, copyButton]), ToolLayout.disclosure("Selected key and connection", [publicKey, socket])])
-        for item in [ToolLayout.section("Agent", [enabled, note]), keySection, gateContainer, message] {
+        for item in [ToolLayout.section("Agent", [enabled, routing, note]), keySection, gateContainer, message] {
             view.addArrangedSubview(item); item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         scroll.widthAnchor.constraint(equalTo: keySection.widthAnchor, constant: -36).isActive = true

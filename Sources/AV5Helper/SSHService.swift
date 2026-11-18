@@ -115,7 +115,12 @@ import AV5Authorization
         guard next.isValid else { throw AuthorizationFailure("Invalid SSH key name or configuration.") }
         try validateMutation(edit.generation, authenticationRevision)
         next.generation = UUID()
-        try store.write(JSONEncoder().encode(next), account: "configuration")
+        let encoded = try JSONEncoder().encode(next)
+        if edit.action == "enable" || edit.action == "disable" {
+            try SSHClientConfiguration.update(enabled: next.enabled) {
+                try store.write(encoded, account: "configuration")
+            }
+        } else { try store.write(encoded, account: "configuration") }
         let removed = configuration.credentials.filter { old in !next.credentials.contains { $0.id == old.id } }
         configuration = next; rebuildGates()
         socket?.stop(); socket = nil; failure = nil

@@ -5,8 +5,8 @@ encrypted files stay in `~/.ssh`; only passphrases enter protected custody.
 Existing legacy private-key entries remain supported.
 
 The menu helper owns an optional SSH agent on a separate AV5 Unix socket. It
-starts disabled and does not rewrite SSH configuration or replace AV4's agent.
-Clients select its socket explicitly. Each named credential has an independent
+starts disabled. Enabling now manages SSH client routing as specified in
+[ADR 0050](0050-ssh-agent-client-configuration.md); it does not stop AV4’s agent. Each named credential has an independent
 Authorization Gate, initially Approval Required; Allow Authentication delegates
 remote authentication (including access that permits writes), never Read Only.
 Renaming preserves identity. Removing and adding a key creates fresh identity.
