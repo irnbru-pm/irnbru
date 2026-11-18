@@ -31,7 +31,7 @@ public struct AWSProfileChain: Equatable, Sendable {
     public var selected: AWSProfile { profiles.last! }
     public var region: String { profiles.reversed().compactMap(\.region).first ?? "us-east-1" }
 
-    public static func parse(_ config: String, selectedProfile: String) throws -> Self {
+    private static func sections(_ config: String) throws -> [String: [String: String]] {
         var sections: [String: [String: String]] = [:]
         var section: String?
         for (index, rawLine) in config.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -56,6 +56,21 @@ public struct AWSProfileChain: Equatable, Sendable {
             sections[section]![key] = value
         }
 
+        return sections
+    }
+
+    public static func importDefaultCredentials(_ config: String) throws -> AWSCredentials {
+        let values = try sections(config)["default"] ?? [:]
+        guard values["aws_session_token"] == nil, values["aws_security_token"] == nil,
+              let access = values["aws_access_key_id"], let secret = values["aws_secret_access_key"],
+              !access.hasPrefix("ASIA"), access.utf8.count <= 128, secret.utf8.count <= 4096 else {
+            throw AWSCredentialError.invalidConfig("[default] must contain a long-lived aws_access_key_id and aws_secret_access_key, without a session token")
+        }
+        return AWSCredentials(accessKeyID: access, secretAccessKey: secret)
+    }
+
+    public static func parse(_ config: String, selectedProfile: String) throws -> Self {
+        let sections = try sections(config)
         var chain: [AWSProfile] = []
         var name = selectedProfile
         var seen: Set<String> = []
@@ -67,11 +82,12 @@ public struct AWSProfileChain: Equatable, Sendable {
             let unsupported = [
                 "credential_process", "credential_source", "mfa_process", "sso_session", "sso_start_url",
                 "sso_region", "sso_account_id", "sso_role_name", "web_identity_token_file",
-                "aws_access_key_id", "aws_secret_access_key", "aws_session_token",
+
             ].first { values[$0] != nil }
             if let unsupported {
                 throw AWSCredentialError.unsupportedProfile("\(name) uses \(unsupported)")
             }
+            // Static credentials are deliberately ignored: only protected custody supplies credentials.
             let profile = AWSProfile(
                 name: name,
                 sourceProfile: values["source_profile"],
