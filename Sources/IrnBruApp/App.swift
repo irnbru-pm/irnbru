@@ -54,7 +54,8 @@ import ServiceManagement
         preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
         preferEcosystemPackageManagers.target = self
         preferEcosystemPackageManagers.action = #selector(changePreferEcosystemPackageManagers)
-        let ecosystemNote = NSTextField(wrappingLabelWithString: "Coming soon: use rustup for Rust toolchains, uv for Python versions, and npm for Node ecosystem packages instead of Homebrew where applicable. This setting has no effect yet.")
+        let ecosystemNote = NSTextField(wrappingLabelWithString: "Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages instead of Homebrew where supported. Coming soon; this setting has no effect yet.")
+        ecosystemNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         ecosystemNote.textColor = .secondaryLabelColor
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
         let note = NSTextField(wrappingLabelWithString: "Closing this window or pressing ⌘Q leaves the menu helper running. Use its menu to quit both.")
