@@ -136,7 +136,9 @@ import AV5Authorization
         let alert = NSAlert(); alert.messageText = "Import Passphrase"
         alert.informativeText = "\(key.path)\n\(SSHAgentCredential(name: "key", publicKey: key.publicKey).fingerprint)\n\nOnly the passphrase is saved. The private-key file remains unchanged."
         alert.addButton(withTitle: "Import Passphrase"); alert.addButton(withTitle: "Cancel")
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 28))
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 520, height: 40))
+        field.controlSize = .large
+        field.font = .systemFont(ofSize: NSFont.systemFontSize(for: .large))
         field.placeholderString = "Key passphrase"; field.setAccessibilityLabel("SSH key passphrase")
         alert.accessoryView = field; alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] result in
