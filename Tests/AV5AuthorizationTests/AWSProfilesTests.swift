@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+@testable import AV5Authorization
+
+@Test func awsProfilesMergeFilesAndBindImportsToExactProfile() throws {
+    let profiles = try AWSProfiles(config: """
+    [default]
+    aws_access_key_id=DEFAULT
+    aws_secret_access_key=default-secret
+    [profile work]
+    aws_access_key_id=CONFIG
+    aws_secret_access_key=config-secret
+    [profile production]
+    role_arn=production-role
+    source_profile=work
+    [sso-session login]
+    sso_start_url=https://example.com
+    """, credentials: "[work]\naws_access_key_id=FILE\naws_secret_access_key=file-secret\n")
+    #expect(try profiles.credential("work").accessKeyID == "FILE")
+    #expect(try profiles.credential("default").accessKeyID == "DEFAULT")
+    #expect(try profiles.digest("work") != profiles.digest("default"))
+    let rows = profiles.rows(stored: ["work"])
+    #expect(rows.map(\.name) == ["default", "production", "work"])
+    #expect(rows.first { $0.name == "production" }?.status == "Uses protected work")
+    #expect(rows.first { $0.name == "production" }?.importDigest == nil)
+    #expect(throws: AWSCredentialError.self) { try profiles.credential("production") }
+    let changed = try AWSProfiles(config: "", credentials: "[work]\naws_access_key_id=FILE\naws_secret_access_key=changed\n")
+    #expect(try changed.digest("work") != profiles.digest("work"))
+}
+
+@Test func awsProfileResolutionNeverFallsBackOrConfusesNames() throws {
+    let chain = try AWSProfileChain.parse("[profile production]\nrole_arn=role\nsource_profile=work", selectedProfile: "production", storedProfiles: ["work"])
+    #expect(chain.profiles.map(\.name) == ["work", "production"])
+    #expect(try AWSProfileChain.parse("", selectedProfile: "work", storedProfiles: ["work"]).selected.name == "work")
+    #expect(throws: AWSCredentialError.self) { try AWSProfileChain.parse("[default]", selectedProfile: "work") }
+    #expect(throws: AWSCredentialError.self) { try AWSProfileChain.parse("[profile a]\nrole_arn=a\nsource_profile=b\n[profile b]\nrole_arn=b\nsource_profile=a", selectedProfile: "a") }
+    #expect(throws: AWSCredentialError.self) { try AWSProfileChain.parse("[profile a]\nrole_arn=a\nsource_profile=missing", selectedProfile: "a", storedProfiles: ["default"]) }
+    for name in ["default", "work", "Work", "team.prod", "team-prod", "team_prod"] {
+        #expect(try AWSProfiles.name(forKey: AWSProfiles.key(name)) == name)
+    }
+    #expect(try AWSProfiles.key("work") != AWSProfiles.key("Work"))
+    #expect(AWSProfiles.name(forKey: "AWS_CREDENTIAL") == nil)
+    #expect(throws: AWSCredentialError.self) { try AWSProfiles.key("work\n[default]") }
+}
+
+@Test func awsUnsupportedProvidersCannotBeImported() throws {
+    for field in ["sso_session", "login_session", "credential_process", "web_identity_token_file"] {
+        let profiles = try AWSProfiles(config: "[profile work]\n\(field)=unsupported", credentials: "[work]\naws_access_key_id=KEY\naws_secret_access_key=SECRET")
+        #expect(profiles.rows(stored: []).first?.kind == "Unsupported")
+        #expect(throws: AWSCredentialError.self) { try profiles.credential("work") }
+    }
+}
+
+@Test func awsRequestsBindToTheSourceProfilesKey() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let evidence = ExecutionEvidence(kind: .aws, target: process, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["sts", "get-caller-identity", "--profile", "production"], workingDirectory: "/")
+    let chain = try AWSProfileChain.parse("[profile production]\nrole_arn=role\nsource_profile=work", selectedProfile: "production", storedProfiles: ["work"])
+    let request = try CredentialRequest(operation: .use, key: AWSProfiles.key("work"), credentialRevision: UUID(), evidence: evidence, tool: .aws, awsChain: chain)
+    #expect(request.context.contains("production"))
+    #expect(request.context.contains("work"))
+    #expect(throws: AuthorizationFailure.self) {
+        try CredentialRequest(operation: .use, key: AWSProfiles.key("default"), credentialRevision: UUID(), evidence: evidence, tool: .aws, awsChain: chain)
+    }
+}
+
+@Test func awsPartialCredentialFileDoesNotMixKeyPairsAcrossFiles() throws {
+    let profiles = try AWSProfiles(config: "[profile work]\naws_access_key_id=CONFIG\naws_secret_access_key=CONFIG_SECRET", credentials: "[work]\naws_access_key_id=FILE")
+    #expect(throws: AWSCredentialError.self) { try profiles.credential("work") }
+    #expect(profiles.rows(stored: []).first?.importDigest == nil)
+}

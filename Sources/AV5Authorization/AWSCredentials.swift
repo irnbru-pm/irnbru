@@ -31,7 +31,7 @@ public struct AWSProfileChain: Equatable, Sendable {
     public var selected: AWSProfile { profiles.last! }
     public var region: String { profiles.reversed().compactMap(\.region).first ?? "us-east-1" }
 
-    private static func sections(_ config: String) throws -> [String: [String: String]] {
+    static func sections(_ config: String, credentialsFile: Bool = false) throws -> [String: [String: String]] {
         var sections: [String: [String: String]] = [:]
         var section: String?
         for (index, rawLine) in config.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -39,7 +39,8 @@ public struct AWSProfileChain: Equatable, Sendable {
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
             if line.hasPrefix("[") && line.hasSuffix("]") {
                 let rawName = line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-                section = rawName.hasPrefix("profile ") ? String(rawName.dropFirst(8)) : rawName
+                guard credentialsFile || rawName == "default" || rawName.hasPrefix("profile ") else { section = nil; continue }
+                section = !credentialsFile && rawName.hasPrefix("profile ") ? String(rawName.dropFirst(8)) : rawName
                 guard let section, !section.isEmpty, sections[section] == nil else {
                     throw AWSCredentialError.invalidConfig("duplicate or empty section on line \(index + 1)")
                 }
@@ -49,7 +50,7 @@ public struct AWSProfileChain: Equatable, Sendable {
             guard let section, let separator = line.firstIndex(of: "=") else { continue }
             let key = line[..<separator].trimmingCharacters(in: .whitespaces).lowercased()
             let value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
-            guard !key.isEmpty, !value.isEmpty else { continue }
+            guard !key.isEmpty else { continue }
             if sections[section]![key] != nil {
                 throw AWSCredentialError.invalidConfig("duplicate \(key) in profile \(section)")
             }
@@ -59,17 +60,16 @@ public struct AWSProfileChain: Equatable, Sendable {
         return sections
     }
 
-    public static func importDefaultCredentials(_ config: String) throws -> AWSCredentials {
-        let values = try sections(config)["default"] ?? [:]
+    static func importCredentials(_ values: [String: String]) throws -> AWSCredentials {
         guard values["aws_session_token"] == nil, values["aws_security_token"] == nil,
               let access = values["aws_access_key_id"], let secret = values["aws_secret_access_key"],
-              !access.hasPrefix("ASIA"), access.utf8.count <= 128, secret.utf8.count <= 4096 else {
-            throw AWSCredentialError.invalidConfig("[default] must contain a long-lived aws_access_key_id and aws_secret_access_key, without a session token")
+              !access.isEmpty, !secret.isEmpty, !access.hasPrefix("ASIA"), access.utf8.count <= 128, secret.utf8.count <= 4096 else {
+            throw AWSCredentialError.invalidConfig("profile must contain a long-lived aws_access_key_id and aws_secret_access_key, without a session token")
         }
         return AWSCredentials(accessKeyID: access, secretAccessKey: secret)
     }
 
-    public static func parse(_ config: String, selectedProfile: String) throws -> Self {
+    public static func parse(_ config: String, selectedProfile: String, storedProfiles: Set<String> = []) throws -> Self {
         let sections = try sections(config)
         var chain: [AWSProfile] = []
         var name = selectedProfile
@@ -78,11 +78,14 @@ public struct AWSProfileChain: Equatable, Sendable {
             guard chain.count < 32, seen.insert(name).inserted else {
                 throw AWSCredentialError.invalidConfig("source_profile cycle at \(name)")
             }
+            _ = try AWSProfiles.key(name)
+            guard sections[name] != nil || storedProfiles.contains(name) || (name == "default" && selectedProfile == "default") else {
+                throw AWSCredentialError.unsupportedProfile("missing profile \(name)")
+            }
             let values = sections[name] ?? [:]
             let unsupported = [
-                "credential_process", "credential_source", "mfa_process", "sso_session", "sso_start_url",
+                "login_session", "credential_process", "credential_source", "mfa_process", "sso_session", "sso_start_url",
                 "sso_region", "sso_account_id", "sso_role_name", "web_identity_token_file",
-
             ].first { values[$0] != nil }
             if let unsupported {
                 throw AWSCredentialError.unsupportedProfile("\(name) uses \(unsupported)")
@@ -106,12 +109,6 @@ public struct AWSProfileChain: Equatable, Sendable {
             name = source
         }
         chain.reverse()
-        guard chain.first?.name == "default" else {
-            throw AWSCredentialError.unsupportedProfile("the credential chain must end at default")
-        }
-        guard selectedProfile == "default" || chain.last?.roleARN != nil else {
-            throw AWSCredentialError.unsupportedProfile("named profiles must assume a role from default")
-        }
         return Self(profiles: chain)
     }
 }

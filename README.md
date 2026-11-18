@@ -113,7 +113,12 @@ and [positioning][positioning].
 
 **Today:** We ship the vendor-signed AWS CLI with a small signed launcher, not an
 AWS CLI fork. Our credential provider keeps access keys in protected Keychain
-custody, supplies short-lived STS credentials, and supports MFA and chained roles.
+custody per named profile, supplies short-lived STS credentials, and supports MFA
+and chained roles. The Credentials table discovers profiles in `~/.aws/config`
+and `~/.aws/credentials`; import copies selected access keys without modifying
+those files. Use `aws --profile work` or `AWS_PROFILE=work`. Role profiles use
+their protected source profile; missing profiles never fall back to `default`.
+SSO/browser-login and external credential providers are not supported yet.
 Verified Launcher policies distinguish reads, writes, and credential disclosure;
 commands that need the original access keys require **Elevated Secret
 Application**.

@@ -95,7 +95,7 @@ private final class AWSPeer: @unchecked Sendable {
                 let bytes = xpc_dictionary_get_data(message, "config", &count)
                 let data = count == 0 ? Data() : Data(bytes: bytes!, count: count)
                 guard let text = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("AWS config must be UTF-8.") }
-                let chain = try AWSProfileChain.parse(text, selectedProfile: profile)
+                let chain = try AWSProfileChain.parse(text, selectedProfile: profile, storedProfiles: approvals.storedAWSProfiles())
                 guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
                 registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
                 let section = profile == "default" ? "default" : "profile \(profile)"
@@ -110,19 +110,19 @@ private final class AWSPeer: @unchecked Sendable {
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
                 if let cached = authorizations[target], cached.evidence == evidence,
                    cached.revision == approvals.currentRevision, cached.machineRevision == approvals.machineRevision?(),
-                   try cached.credentialRevision == approvals.credentialRevision("AWS_CREDENTIAL") {
+                   try cached.credentialRevision == approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) {
                     issue(cached, registration: registration, peer: peer, finish: finish)
                     return
                 }
                 let script = try BlessingService.shared.context(for: evidence)
-                try approvals.submit(operation: .use, key: "AWS_CREDENTIAL", evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
+                try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
                     guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
                     switch result {
                     case .failure(let error): finish(.failure(error))
                     case .success(let value):
                         guard let value, let data = value.data(using: .utf8) else { finish(.failure(AuthorizationFailure("AWS credentials are unavailable."))); return }
                         do {
-                            guard let credentialRevision = try self.approvals.credentialRevision("AWS_CREDENTIAL") else { throw AuthorizationFailure("AWS credential disappeared.") }
+                            guard let credentialRevision = try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) else { throw AuthorizationFailure("AWS credential disappeared.") }
                             let authorization = Authorization(evidence: evidence, base: try JSONDecoder().decode(AWSCredentials.self, from: data),
                                 revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, validateScript: script.validate)
                             self.issue(authorization, registration: registration, peer: peer, finish: finish)
@@ -144,7 +144,7 @@ private final class AWSPeer: @unchecked Sendable {
                     try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
                     guard self.approvals.machineRevision?() == authorization.machineRevision,
                           self.approvals.currentRevision == authorization.revision,
-                          try self.approvals.credentialRevision("AWS_CREDENTIAL") == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
+                          try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
                 }
                 try validate()
                 let credentials: AWSCredentials

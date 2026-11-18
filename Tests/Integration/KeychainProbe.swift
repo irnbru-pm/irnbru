@@ -5,7 +5,7 @@ import Foundation
         let mode = CommandLine.arguments[1]
         let account = CommandLine.arguments[2]
         if mode == "seed-aws" || mode == "delete-aws" {
-            let store = VaultStore(), key = "AWS_CREDENTIAL"
+            let store = VaultStore(), key = "AWS_PROFILE_64656661756C74"
             let fixture = "{\"accessKeyID\":\"AV5_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"
             do {
                 if mode == "seed-aws" {

@@ -163,9 +163,6 @@ import Security
 
 @main enum HelperMain {
     static func main() {
-        if CommandLine.arguments == [CommandLine.arguments[0], AV4AWSImport.receiverArgument] {
-            exit(AV4AWSImport.receive())
-        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let delegate = HelperDelegate()

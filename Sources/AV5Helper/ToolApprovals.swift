@@ -27,32 +27,39 @@ import AV5UI
     var requiresTouchID: Bool { policy.requireTouchID }
     var currentRevision: UUID { policy.revision }
     func credentialRevision(_ key: String) throws -> UUID? { try load(key)?.revision }
-    private var importingAWS = false
-    func importAV4AWS() async throws {
-        guard !importingAWS, !stopped, tool == .aws else { throw AuthorizationFailure("AWS import is unavailable or already in progress.") }
-        if let startupError { throw startupError }
-        importingAWS = true
-        defer { importingAWS = false }
-        let revision = try credentialRevision("AWS_CREDENTIAL")
-        let authenticationRevision = machineRevision?()
-        let value = try await Task.detached { try AV4AWSImport.load() }.value
-        guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision("AWS_CREDENTIAL") == revision else {
-            throw AuthorizationFailure("AWS credential or authentication settings changed during import.")
-        }
-        try await storeAWS(value)
+    func storedAWSProfiles() throws -> Set<String> {
+        Set(try credentials.names().compactMap { AWSProfiles.name(forKey: $0) })
     }
-    func storeAWS(_ value: String) async throws {
+    func awsProfiles() async throws -> Data {
+        let profiles = try await Task.detached { try AWSProfiles.load() }.value
+        return try JSONEncoder().encode(profiles.rows(stored: storedAWSProfiles()))
+    }
+    func importAWS(profile: String, digest: String) async throws {
+        let key = try AWSProfiles.key(profile)
+        let revision = try credentialRevision(key)
+        let profiles = try await Task.detached { try AWSProfiles.load() }.value
+        guard try profiles.digest(profile) == digest, try credentialRevision(key) == revision else {
+            throw AuthorizationFailure("AWS profile changed. Refresh and review the import again.")
+        }
+        try await storeAWS(String(decoding: JSONEncoder().encode(profiles.credential(profile)), as: UTF8.self), profile: profile)
+    }
+    func storeAWS(_ value: String, profile: String) async throws {
+        let key = try AWSProfiles.key(profile)
         if let startupError { throw startupError }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         guard tool == .aws, let data = value.data(using: .utf8) else { throw AuthorizationFailure("Invalid AWS credential.") }
-        let parsed = try JSONDecoder().decode(AWSCredentials.self, from: data)
-        guard !parsed.accessKeyID.isEmpty, !parsed.secretAccessKey.isEmpty, parsed.sessionToken == nil,
-              parsed.expiration == nil, data.count <= 16384 else { throw AuthorizationFailure("Expected a long-lived AWS access key pair.") }
-        let revision = try credentialRevision("AWS_CREDENTIAL")
+        let revision = try credentialRevision(key)
         let authenticationRevision = machineRevision?()
+        let profiles = try await Task.detached { try AWSProfiles.load() }.value
+        guard let row = profiles.rows(stored: [profile]).first(where: { $0.name == profile }), row.canStore else {
+            throw AuthorizationFailure("This profile uses a role or unsupported provider. Store access keys in its source profile instead.")
+        }
+        let parsed = try JSONDecoder().decode(AWSCredentials.self, from: data)
+        guard !parsed.accessKeyID.isEmpty, !parsed.accessKeyID.hasPrefix("ASIA"), !parsed.secretAccessKey.isEmpty, parsed.sessionToken == nil,
+              parsed.expiration == nil, data.count <= 16384 else { throw AuthorizationFailure("Expected a long-lived AWS access key pair.") }
         try await authenticate()
-        guard authenticationRevision == machineRevision?(), try credentialRevision("AWS_CREDENTIAL") == revision else { throw AuthorizationFailure("AWS credential or authentication settings changed.") }
-        try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: "AWS_CREDENTIAL")
+        guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision(key) == revision else { throw AuthorizationFailure("AWS credential or authentication settings changed.") }
+        try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: key)
     }
     private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
     private var provenance = RetainedProvenance()
@@ -132,7 +139,7 @@ import AV5UI
     }
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
-        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? $0 == "AWS_CREDENTIAL" : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains($0) : $0 == credentialKey }
+        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains($0) : $0 == credentialKey }
         var presented = policy
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)

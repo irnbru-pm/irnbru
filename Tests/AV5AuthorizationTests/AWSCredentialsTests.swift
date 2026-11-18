@@ -22,9 +22,6 @@ import Testing
         try AWSProfileChain.parse("[default]\ncredential_process = steal\n", selectedProfile: "default")
     }
     #expect(throws: AWSCredentialError.self) {
-        try AWSProfileChain.parse("[profile dev]\nregion=us-east-1\n", selectedProfile: "dev")
-    }
-    #expect(throws: AWSCredentialError.self) {
         try AWSProfileChain.parse("[default]\nmfa_process = unsafe\n", selectedProfile: "default")
     }
 }

@@ -18,11 +18,17 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let proposedValue: String?
 
     public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, sshContext: String? = nil) throws {
-        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? key == "AWS_CREDENTIAL" : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains(key) : (key == "AV_SSH_CREDENTIAL" || key.hasPrefix("AV_SSH_CREDENTIAL_"))), key.count <= 512,
+        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains(key) : (key == "AV_SSH_CREDENTIAL" || key.hasPrefix("AV_SSH_CREDENTIAL_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
             throw AuthorizationFailure("Invalid GitHub credential request.")
+        }
+        if tool == .aws {
+            guard let chain = awsChain, operation == .use,
+                  key == (try AWSProfiles.key(chain.profiles[0].name)) else {
+                throw AuthorizationFailure("AWS credential does not match its source profile.")
+            }
         }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }

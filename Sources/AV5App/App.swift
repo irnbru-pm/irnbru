@@ -82,7 +82,7 @@ import ServiceManagement
         let awsPage = CredentialToolPage(
             title: "AWS CLI", homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
-            credentials: [awsView.credentials, awsCredentialView.view], execution: awsView.view,
+            credentials: [awsCredentialView.view], execution: awsView.view,
             installation: [awsUpdateView.view])
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
@@ -273,14 +273,14 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+        awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
         githubView.invalidate(); awsView.invalidate()
-        updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
+        awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -349,7 +349,7 @@ import ServiceManagement
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
-                updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+                awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
                 registrationMessage = packageStatus.stringValue
