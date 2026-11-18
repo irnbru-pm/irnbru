@@ -14,6 +14,7 @@ import ServiceManagement
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
+    private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer vendor’d binaries when codesigned", target: nil, action: nil)
     private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
     private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
@@ -44,6 +45,10 @@ import ServiceManagement
         login.target = self
         login.action = #selector(changeLogin)
         login.isEnabled = false
+        UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true])
+        preferVendoredBinaries.state = UserDefaults.standard.bool(forKey: "preferVendoredBinariesWhenCodesigned") ? .on : .off
+        preferVendoredBinaries.target = self
+        preferVendoredBinaries.action = #selector(changePreferVendoredBinaries)
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
         let note = NSTextField(wrappingLabelWithString: "Closing this window or pressing ⌘Q leaves the menu helper running. Use its menu to quit both.")
         note.textColor = .secondaryLabelColor
@@ -95,7 +100,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID]), ToolLayout.section("New secrets", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries]), ToolLayout.section("New secrets", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         window.contentViewController = navigation
         navigation.packageToolbarItems = packagesView.toolbarItems
@@ -203,6 +208,9 @@ import ServiceManagement
     @objc private func reportIssue() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru/issues")!) }
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
+    @objc private func changePreferVendoredBinaries() {
+        UserDefaults.standard.set(preferVendoredBinaries.state == .on, forKey: "preferVendoredBinariesWhenCodesigned")
+    }
     @objc private func recover() { start(recover: true) }
 
     private func start(recover: Bool) {
