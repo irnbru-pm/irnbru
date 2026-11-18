@@ -3,6 +3,7 @@ import CryptoKit
 import Security
 @preconcurrency import XPC
 import IrnBruAuthorization
+import IrnBruInstallation
 import CProcessInfo
 
 private final class ScriptPeer: @unchecked Sendable {
@@ -33,7 +34,7 @@ private final class ScriptPeer: @unchecked Sendable {
         let cancellation: RequestCancellation
     }
     private var executions: [ProcessExecution: Execution] = [:]
-    private let runnerRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.cli\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+    private let runnerRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
 
     func start(authentication: ToolApprovals) throws {
         self.authentication = authentication; stopped = false
@@ -84,7 +85,9 @@ private final class ScriptPeer: @unchecked Sendable {
     func context(for evidence: ExecutionEvidence) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool) {
         let chain = [evidence.target] + evidence.ancestors
         var requirement: SecRequirement?
-        guard SecRequirementCreateWithString(runnerRequirement as CFString, [], &requirement) == errSecSuccess, let requirement else { throw AuthorizationFailure("Invalid runner requirement.") }
+        // Retired runners still require approval; they cannot regain ordinary policy after an update.
+        let ancestryRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and (identifier \"dev.mxcl.irnbru.bru\" or identifier \"dev.mxcl.irnbru.cli\") and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
+        guard SecRequirementCreateWithString(ancestryRequirement as CFString, [], &requirement) == errSecSuccess, let requirement else { throw AuthorizationFailure("Invalid runner requirement.") }
         let runners = chain.filter { liveProcessSigningInformation(pid: $0.pid, requirement: requirement)?.matchesRequirement == true }
         // A known controller that changes identity must fail validation, not disappear into ordinary policy.
         let active = executions.values.filter { execution in
@@ -136,8 +139,10 @@ private final class ScriptPeer: @unchecked Sendable {
                   let value = xpc_dictionary_get_value(message, "request"), xpc_get_type(value) == XPC_TYPE_DATA,
                   xpc_data_get_length(value) <= 256 * 1024, let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid or excessive script request.") }
             let request = try JSONDecoder().decode(ScriptWireRequest.self, from: Data(bytes: bytes, count: xpc_data_get_length(value)))
-            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/IrnBruCLI").path
-            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: expected, kind: .scriptRunner)
+            let bundled = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("MacOS/bru").path
+            if peer.execution.path != bundled { try InstallationStore.validateCLIExecutable(peer.execution.path) }
+            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .scriptRunner)
             guard evidence.target == peer.execution else { throw AuthorizationFailure("Runner changed.") }
             peer.busy = true
             Task { @MainActor in

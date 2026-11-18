@@ -64,6 +64,34 @@ public final class InstallationStore {
         try store.validateDirectory(gh)
         _ = try store.installedCatalog(digest, at: gh)
     }
+    public static func validateCLIExecutable(_ path: String) throws {
+        let prefix = "/opt/bru/pkg/bru/", suffix = "/bru"
+        guard path.hasPrefix(prefix), path.hasSuffix(suffix) else { throw InstallError.message("Not an installed bru runner.") }
+        let digest = String(path.dropFirst(prefix.count).dropLast(suffix.count))
+        guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid bru generation path.") }
+        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
+            catalog: .current, verify: Catalog.verifySignature, create: false)
+        try store.validateCLIExecutable(digest: digest)
+    }
+    // Live signature and execution identity are checked separately by the helper.
+    func validateCLIExecutable(digest: String) throws {
+        guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid bru generation digest.") }
+        let parent = try packageDirectory("bru", create: false)
+        defer { close(parent) }
+        let generation = openat(parent, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard generation >= 0 else { throw Self.failure() }
+        defer { close(generation) }
+        try validateDirectory(generation)
+        let file = openat(generation, "bru", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard file >= 0 else { throw Self.failure() }
+        defer { close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, info.st_uid == owner, info.st_mode & S_IFMT == S_IFREG,
+              info.st_mode & 0o777 == 0o555, info.st_nlink == 1, info.st_size > 0,
+              info.st_size <= 64 * 1024 * 1024, Self.hasNoACL(file) else { throw InstallError.message("Unsafe bru executable.") }
+        let data = try FileHandle(fileDescriptor: file, closeOnDealloc: false).read(upToCount: 64 * 1024 * 1024 + 1) ?? Data()
+        guard data.count == info.st_size, TreeManifest.hash(data) == digest else { throw InstallError.message("bru generation bytes changed.") }
+    }
     func activeDigest(_ bin: Int32) throws -> String? {
         var info = stat()
         if fstatat(bin, "gh", &info, AT_SYMLINK_NOFOLLOW) != 0 {

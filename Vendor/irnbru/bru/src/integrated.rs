@@ -6,9 +6,10 @@ use crate::{
 };
 use serde_json::Value;
 use std::ffi::{CStr, CString};
-use std::os::unix::process::CommandExt;
+use std::os::unix::ffi::OsStrExt;
 
 unsafe extern "C" {
+    fn bru_script_run(count: i32, arguments: *const *const libc::c_char) -> i32;
     fn bru_package_request(
         operation: *const libc::c_char,
         name: *const libc::c_char,
@@ -70,10 +71,10 @@ pub fn run() -> Result<()> {
     let program = argv.next().unwrap_or_default();
     let (_, args) = cli::invocation(&program, argv.collect())?;
     if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless")) {
-        // exec preserves the original launcher ancestry used by script authorization.
-        return Err(std::process::Command::new(
-            "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruCLI",
-        ).args(&args).exec().into());
+        let arguments = args.iter().map(|arg| CString::new(arg.as_bytes())).collect::<std::result::Result<Vec<_>, _>>()?;
+        let pointers = arguments.iter().map(|arg| arg.as_ptr()).collect::<Vec<_>>();
+        let status = unsafe { bru_script_run(pointers.len().try_into()?, pointers.as_ptr()) };
+        std::process::exit(status);
     }
     let args = args
         .into_iter()

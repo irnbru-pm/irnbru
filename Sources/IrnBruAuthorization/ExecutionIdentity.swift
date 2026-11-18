@@ -42,7 +42,7 @@ public enum ManagedTarget: String, Sendable {
     case github, aws, awsLauncher, sshClient, gpg, scriptRunner
     var requirement: String {
         switch self {
-        case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.cli\""
+        case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\""
         case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gpg\""
         case .sshClient: "anchor apple or anchor apple generic"
         case .github: ghRequirement
@@ -136,7 +136,7 @@ private func verifiedLauncher(_ execution: ProcessExecution) throws -> VerifiedL
     guard runtime.allowsSecretGateAccess,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
           let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
-    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli"].contains(identifier) else { return nil }
+    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli", "dev.mxcl.irnbru.bru"].contains(identifier) else { return nil }
     let designated = value as! SecRequirement
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }

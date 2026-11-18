@@ -4,8 +4,8 @@ import Darwin
 import IrnBruAuthorization
 import CProcessInfo
 
-func main() throws -> Int32 {
-    var args = Array(CommandLine.arguments.dropFirst())
+func runScript(arguments: [String]) throws -> Int32 {
+    var args = arguments
     if let first = args.first, first.hasPrefix("run ") { args = first.split(separator: " ").map(String.init) + args.dropFirst() }
     guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: bru bless [-e | --endorse-launcher] PATH | bru run PATH [ARGS…] | bru unbless PATH") }
     args.removeFirst()
@@ -79,4 +79,16 @@ func main() throws -> Int32 {
     _ = try? request(ScriptWireRequest("finish"))
     return (result & 0x7f) == 0 ? (result >> 8) & 0xff : 128 + (result & 0x7f)
 }
-do { exit(try main()) } catch { fputs("bru: \(error.localizedDescription)\n", stderr); exit(1) }
+@_cdecl("bru_script_run")
+public func bruScriptRun(_ count: Int32, _ arguments: UnsafePointer<UnsafePointer<CChar>?>?) -> Int32 {
+    do {
+        guard count > 0, count < 1028, let arguments else { throw AuthorizationFailure("Invalid script arguments.") }
+        let values = try (0..<Int(count)).map { index -> String in
+            guard let value = arguments[index], let text = String(validatingCString: value) else {
+                throw AuthorizationFailure("Script arguments must be UTF-8.")
+            }
+            return text
+        }
+        return try runScript(arguments: values)
+    } catch { fputs("bru: \(error.localizedDescription)\n", stderr); return 1 }
+}

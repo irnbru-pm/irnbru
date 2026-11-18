@@ -95,7 +95,7 @@ fi
 rm -rf "$staging/previous.app"
 mkdir -p build/bin
 ln -sfn "$destination/Contents/MacOS/bru" build/bin/bru
-ln -sfn "$destination/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruCLI" build/bin/av
+ln -sfn bru build/bin/av
 bash scripts/install-cli.sh
 if $run; then open -n "$destination"; fi
 printf '%s\n' "$destination"

@@ -132,3 +132,16 @@ fn obsolete_executable_aliases_fail_without_dispatch() {
         );
     }
 }
+
+#[test]
+fn script_runner_is_linked_into_bru_and_validates_before_ipc() {
+    for (arguments, message) in [
+        (vec!["bless"], "Missing script path."),
+        (vec!["run", "/nonexistent-irnbru-script-fixture"], "script could not be opened securely"),
+        (vec!["unbless", "/unused", "extra"], "Unexpected arguments."),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_bru")).args(arguments).output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8(output.stderr).unwrap().contains(message));
+    }
+}

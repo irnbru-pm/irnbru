@@ -230,8 +230,11 @@ both exact invocations without relaxing signature or ancestry checks. AWS role
 session names now start with `irnbru-`; external policies or audit filters that
 match `automic-vault-*` need updating before deployment.
 
-Script commands now use `bru` from PATH. It replaces itself with the private
-signed `IrnBruCLI` runner; the bundled `av` path remains a compatibility symlink.
+Script commands run inside `bru` from PATH. Its Cargo build statically links the
+existing Swift snapshot runner through `IrnBruScriptRunner`; no runner executable
+is shipped. The bundled `av` path remains a symlink to the same `bru` binary.
+Integrated Cargo builds therefore require Xcode/Swift and this repository’s Swift
+sources; their separate cache lives in `.build/script-runner`.
 Rebuild and install the app before using the updated release builder, then bless
 its changed contents again. The `av-gpg` command, inherited Isotope manifest filename,
 predecessor cleanup identifiers, AV4 import checks, historical decisions and
