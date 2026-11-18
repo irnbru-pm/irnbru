@@ -37,7 +37,7 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     let source = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_AWS_PAYLOAD"]))
     let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
     defer { free(resolved) }
-    let base = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent("av5-aws-store-" + UUID().uuidString)
+    let base = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent("irnbru-aws-store-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: base, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: base) }
     let inputs = base.appendingPathComponent("source")

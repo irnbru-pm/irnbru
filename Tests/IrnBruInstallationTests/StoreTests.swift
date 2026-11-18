@@ -11,7 +11,7 @@ private var catalog: Catalog {
 private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
     let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
     defer { free(resolved) }
-    let directory = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent("av5-test-" + UUID().uuidString)
+    let directory = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent("irnbru-test-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = try InstallationStore(base: directory.appendingPathComponent("managed"), owner: getuid(), catalog: catalog, verify: { _ in })

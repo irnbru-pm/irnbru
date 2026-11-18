@@ -34,7 +34,7 @@ import Security
         }
         if mode == "seed-aws" || mode == "delete-aws" {
             let store = VaultStore(), key = "AWS_PROFILE_64656661756C74"
-            let fixture = "{\"accessKeyID\":\"IRNBRU_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"
+            let fixture = "{\"accessKeyID\":\"IRNBRU_SYNTHETIC_INVALID\",\"secretAccessKey\":\"irnbru-synthetic-not-a-real-secret\"}"
             do {
                 if mode == "seed-aws" {
                     guard try store.read(key) == nil else { throw AuthorizationFailure("AWS credential exists; refusing replacement.") }
@@ -49,7 +49,7 @@ import Security
         if mode == "seed-gh" || mode == "delete-gh" {
             let store = VaultStore()
             let key = "GH_TOKEN_IRNBRU_INTEGRATION_INVALID_SYNTHETIC"
-            let fixture = "av5-synthetic-integration-token-not-a-real-credential"
+            let fixture = "irnbru-synthetic-integration-token-not-a-real-credential"
             do {
                 if mode == "seed-gh" {
                     guard try store.read(key) == nil else { throw AuthorizationFailure("Fixture already exists; refusing replacement.") }

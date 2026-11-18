@@ -49,7 +49,7 @@ import IrnBruAuthorization
         }
     }
     static func isFixture(_ request: ApprovalSummary) -> Bool {
-        request.credential.hasPrefix("GH_TOKEN_IRNBRU_INTEGRATION_INVALID") && request.details.contains("av5-integration.invalid")
+        request.credential.hasPrefix("GH_TOKEN_IRNBRU_INTEGRATION_INVALID") && request.details.contains("irnbru-integration.invalid")
     }
     static func snapshot(_ peer: EngineService) async throws -> ApprovalSnapshot {
         try await withCheckedThrowingContinuation { continuation in

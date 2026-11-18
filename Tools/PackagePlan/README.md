@@ -1,6 +1,6 @@
 # Read-only package plan
 
-From the AV5 checkout:
+From the IrnBru checkout:
 
 ```sh
 cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq

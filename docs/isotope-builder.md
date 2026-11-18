@@ -4,7 +4,7 @@ The gh-only builder adapts the reentrant workflow from
 av.tap/scripts/build-isotopes.sh. It publishes directly to irnbru-pm/gh-cli
 GitHub Releases, without maintaining a Homebrew tap.
 
-Run from the av5 checkout. First bless the script using IrnBru's script CLI:
+Run from the IrnBru checkout. First bless the script using IrnBru's script CLI:
 
 ```sh
 "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" bless "$PWD/scripts/build-isotopes.sh"

@@ -201,3 +201,36 @@ updates are not implemented.
 
 Run `swift test --filter IrnBruInstallationTests` for upgrade activation, interruption,
 conflict, running-process and lazy dependency-load regression coverage.
+
+## IrnBru name migration
+
+Swift modules, products and source/test directories now use `IrnBru` instead of
+`AV5`; the native key processors use `irnbru-gpg-key` and `irnbru-ssh-key`.
+Bundle executable paths and build/probe scripts follow those names. The existing
+`dev.mxcl.irnbru` signing, IPC and Keychain identities are unchanged.
+
+`IRNBRU_SIGNING_IDENTITY` and `IRNBRU_HELPER_PROFILE` take precedence over the
+legacy `AV5_*` overrides, which remain accepted. Both prefixes affect the build
+cache. Deployment recognizes both generations of process names.
+
+New scripts use `# --- irnbru`; the release builder retains the legacy header
+so it can run through an already-installed helper during this transition. Existing `# --- automic-vault` declarations retain
+the same parsing and authorization rules. Changing a script's header changes its
+bytes and requires reviewing/blessing the changed script again.
+
+The SSH agent now uses `~/.local/share/irnbru/ssh-agent.sock`. When an enabled
+agent starts, the existing SSH configuration writer updates an exact, unedited
+leading IrnBru block containing the old socket path and preserves a backup.
+Edited or moved blocks fail closed; custom `IdentityAgent` settings outside that
+managed block must be updated manually.
+
+New AWS launchers advertise support for `--irnbru-credentials`. The helper
+continues generating `--av5-credentials` for retained launchers, and recognizes
+both exact invocations without relaxing signature or ancestry checks. AWS role
+session names now start with `irnbru-`; external policies or audit filters that
+match `automic-vault-*` need updating before deployment.
+
+The public `av` and `av-gpg` commands, inherited Isotope manifest filename,
+predecessor cleanup identifiers, AV4 import checks, historical decisions and
+upstream attribution remain intentional. This completes the internal naming
+work deferred by ADR 0040; it does not import predecessor credentials or policy.
