@@ -106,3 +106,35 @@ and [positioning][positioning].
 [domain]: https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md
 [architecture]: https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md
 [positioning]: https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md
+
+## Tool integrations
+
+### `aws`
+
+**Today:** We ship the vendor-signed AWS CLI with a small signed launcher, not an
+AWS CLI fork. Our credential provider keeps access keys in protected Keychain
+custody, supplies short-lived STS credentials, and supports MFA and chained roles.
+Verified Launcher policies distinguish reads, writes, and credential disclosure;
+commands that need the original access keys require **Elevated Secret
+Application**.
+
+**Planned:** Support browser-based `aws login`, keeping its refresh token and
+credential cache in protected custody. Refresh automatically within AWS’s session
+lifetime (up to 12 hours), then ask you to sign in again. Refreshing must not bypass
+operation approvals. Retain separately enrolled long-lived keys for exceptional
+operations: browser login cannot recover an original access key, and temporary
+credentials have API-specific limits. Root-user login is supported by AWS, but
+we have not established parity with root access keys for every operation.
+
+### `gh`
+
+**Today:** We ship a signed, patched GitHub CLI—an Isotope. Credential storage and
+retrieval go through IrnBru’s helper and protected Keychain, with approval based
+on the Verified Launcher and command. Reading, writing, and revealing a token
+with `gh auth token` are separate authorization decisions. Releases are pinned
+and verified before installation.
+
+**Planned:** Automate daily upstream checks and reviewed Isotope builds/releases,
+keeping patches minimal. Publishing a release must not silently change the
+accepted package pin or grant credential access. See the
+[release plan](docs/isotope-release-plan.md).
