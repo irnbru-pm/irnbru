@@ -213,8 +213,8 @@ Bundle executable paths and build/probe scripts follow those names. The existing
 legacy `AV5_*` overrides, which remain accepted. Both prefixes affect the build
 cache. Deployment recognizes both generations of process names.
 
-New scripts use `# --- irnbru`; the release builder retains the legacy header
-so it can run through an already-installed helper during this transition. Existing `# --- automic-vault` declarations retain
+New scripts, including the release builder, use `# --- irnbru`. Existing
+`# --- automic-vault` declarations retain
 the same parsing and authorization rules. Changing a script's header changes its
 bytes and requires reviewing/blessing the changed script again.
 
@@ -230,7 +230,10 @@ both exact invocations without relaxing signature or ancestry checks. AWS role
 session names now start with `irnbru-`; external policies or audit filters that
 match `automic-vault-*` need updating before deployment.
 
-The public `av` and `av-gpg` commands, inherited Isotope manifest filename,
+Script commands now use `bru` from PATH. It replaces itself with the private
+signed `IrnBruCLI` runner; the bundled `av` path remains a compatibility symlink.
+Rebuild and install the app before using the updated release builder, then bless
+its changed contents again. The `av-gpg` command, inherited Isotope manifest filename,
 predecessor cleanup identifiers, AV4 import checks, historical decisions and
 upstream attribution remain intentional. This completes the internal naming
 work deferred by ADR 0040; it does not import predecessor credentials or policy.

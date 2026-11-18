@@ -2,26 +2,26 @@
 
 Irn Scripts is IrnBru’s product name for the canonical
 [Blessed Script](../../av/docs/domain-language.md#blessed-script) concept.
-Internal `ScriptBlessing` / `BlessedScript` names, stored records, manifest keys,
-and `av bless` / `av unbless` commands retain their names for compatibility.
-This is a presentation rename; review, capability ceilings, and revocation
+Internal `ScriptBlessing` / `BlessedScript` names, stored records, and manifest
+keys retain their names. Use `bru bless`, `bru run`, and `bru unbless`; the
+bundled `av` path remains a compatibility alias for existing callers. Review, capability ceilings, and revocation
 semantics are unchanged. Use **Irn Script** in user-facing copy.
 
 Review a script once, then run its declared tool permissions through IrnBru:
 
 ```sh
-export PATH="$HOME/src/av5/build/bin:$PATH"   # development build; leaves AV4 installed
-av bless ./release.sh
-av run ./release.sh argument
-av unbless ./release.sh
+export PATH="$HOME/src/irnbru/build/bin:$PATH"   # development build; leaves AV4 installed
+bru bless ./release.sh
+bru run ./release.sh argument
+bru unbless ./release.sh
 ```
 
-Use `av bless -e ./release.sh` (or `--endorse-launcher`) to let the invoking Verified Launcher
+Use `bru bless -e ./release.sh` (or `--endorse-launcher`) to let the invoking Verified Launcher
 run that exact Blessing without a run approval. Rebless after edits; the review
 shows AV4’s unified diff, with context and red/green changes, alongside the complete current script. Endorsement is an explicit choice
 each time. The app's **Irn Scripts** page lists stored Blessings and revokes them.
 
-Ordinary scripts can use AV when available:
+Ordinary scripts can use IrnBru when available:
 
 ```sh
 #!/bin/sh
@@ -33,22 +33,23 @@ Ordinary scripts can use AV when available:
 #   gpg-signing: local-write
 # ---
 
-if [ -z "${AV_RUN:-}" ] && command -v av >/dev/null 2>&1; then
-  exec av run "$0" "$@"
+if [ -z "${AV_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
+  exec bru run "$0" "$@"
 fi
 
 # Your script follows.
 ```
 
-`AV_RUN` prevents recursion; it proves nothing to the helper. Without `av`, the
-script runs normally. If AV denies the run or is unavailable after re-exec, the
-script stops. Use explicit `av run child.sh` for a separately scoped nested script:
+The legacy `AV_RUN`, `AV_SCRIPT_PATH`, and `AV_SCRIPT_DIR` environment names
+remain compatible with existing scripts. `AV_RUN` prevents recursion; it proves nothing to the helper. Without `bru`, the
+script runs normally. If IrnBru denies the run or is unavailable after re-exec, the
+script stops. Use explicit `bru run child.sh` for a separately scoped nested script:
 the inherited marker otherwise skips the optional guard.
 
-For a script that requires AV, use an absolute, space-free CLI path:
+For a script that requires IrnBru, use an absolute, space-free CLI path:
 
 ```sh
-#!/Users/mxcl/src/av5/build/bin/av run -- /bin/sh
+#!/Users/mxcl/src/irnbru/build/bin/bru run -- /bin/sh
 # --- irnbru
 # capabilities:
 #   gh: read-only
@@ -58,7 +59,7 @@ For a script that requires AV, use an absolute, space-free CLI path:
 The first implementation supports `/bin/sh`, `/bin/bash`, and `/bin/zsh`. It runs
 verified bytes through an anonymous pipe. `$0` is `/dev/fd/3`; use
 `${AV_SCRIPT_PATH:-$0}` when code needs its original location, or `AV_SCRIPT_DIR`
-inside AV. The declared interpreter cannot have additional shebang arguments.
+inside IrnBru. The declared interpreter cannot have additional shebang arguments.
 `/bin/sh` uses the system-selected Apple shell. Replacing the interpreter with
 `exec` (including a shell’s tail-call optimization) ends automatic script authority;
 subsequent gated operations require Approval.

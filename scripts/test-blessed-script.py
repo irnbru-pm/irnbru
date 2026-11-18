@@ -6,14 +6,14 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
-cli = root / 'build/bin/av'
+cli = root / 'build/bin/bru'
 env = os.environ | {'PATH': str(cli.parent) + ':/usr/bin:/bin'}
 body = '''
 # --- irnbru
 # capabilities: {}
 # ---
-if [ -z "${AV_RUN:-}" ] && command -v av >/dev/null 2>&1; then
-  exec av run "$0" "$@"
+if [ -z "${AV_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
+  exec bru run "$0" "$@"
 fi
 printf 'AV_RUN=%s\\n' "${AV_RUN:-unset}"
 printf 'arg=<%s>\\n' "$@"
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='irnbru-script-test-') as directory:
     script.write_text(f'#!{cli} run -- /bin/sh\n' + body)
     assert run(cli, 'bless', script).stdout.strip() == 'blessed'
     assert run(script, 'two words', '$(false)').stdout == expected
-    print('Native AV shebang passed. Approve test Blessing revocation.', flush=True)
+    print('Native bru shebang passed. Approve test Blessing revocation.', flush=True)
     assert run(cli, 'unbless', script).stdout.strip() == 'revoked'
     assert 'not blessed' in run(cli, 'run', script, status=1).stderr
     print('Revocation passed; test Blessing removed.', flush=True)

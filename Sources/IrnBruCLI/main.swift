@@ -7,7 +7,7 @@ import CProcessInfo
 func main() throws -> Int32 {
     var args = Array(CommandLine.arguments.dropFirst())
     if let first = args.first, first.hasPrefix("run ") { args = first.split(separator: " ").map(String.init) + args.dropFirst() }
-    guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: av bless [-e | --endorse-launcher] PATH | av run PATH [ARGS…] | av unbless PATH") }
+    guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: bru bless [-e | --endorse-launcher] PATH | bru run PATH [ARGS…] | bru unbless PATH") }
     args.removeFirst()
     var endorse = false
     if operation == "bless", ["-e", "--endorse-launcher"].contains(args.first ?? "") { endorse = true; args.removeFirst() }
@@ -79,4 +79,4 @@ func main() throws -> Int32 {
     _ = try? request(ScriptWireRequest("finish"))
     return (result & 0x7f) == 0 ? (result >> 8) & 0xff : 128 + (result & 0x7f)
 }
-do { exit(try main()) } catch { fputs("av: \(error.localizedDescription)\n", stderr); exit(1) }
+do { exit(try main()) } catch { fputs("bru: \(error.localizedDescription)\n", stderr); exit(1) }

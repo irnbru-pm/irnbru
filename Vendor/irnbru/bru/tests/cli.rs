@@ -72,8 +72,11 @@ fn help_uses_canonical_commands_and_plain_output() {
             assert!(help.contains("outdated             List outdated Homebrew packages"));
             assert_eq!(help.contains("plan FORMULA"), cfg!(debug_assertions));
             assert!(help.contains("od also means outdated."));
-            assert!(help.contains("Commands accept unique prefixes"));
+            assert!(help.contains("Package commands accept unique prefixes"));
             assert!(help.contains("ls also means list. rm means uninstall."));
+            assert!(help.contains("bless [-e] PATH"));
+            assert!(help.contains("run PATH [ARGS...]"));
+            assert!(help.contains("unbless PATH"));
             assert!(!help.contains("alias:"));
             assert!(!help.contains("install --reinstall"));
             assert!(!help.contains("info FORMULA"));

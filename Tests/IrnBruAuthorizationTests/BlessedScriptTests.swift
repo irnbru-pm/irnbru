@@ -6,10 +6,10 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     Data("\(shebang)\n\n# --- irnbru\n\(manifest)\n# ---\nprintf '%s\\n' \"$@\"\n".utf8)
 }
 
-@Test func ordinaryAndAVShebangsHaveIdenticalDeclarations() throws {
+@Test(arguments: ["bru", "av"]) func ordinaryAndRunnerShebangsHaveIdenticalDeclarations(_ command: String) throws {
     let manifest = "# capabilities:\n#   gh: write\n#   aws: read-only\n#   gpg-signing: local-write"
     let plain = try ScriptDeclaration(contents: script(manifest))
-    let direct = try ScriptDeclaration(contents: script(manifest, shebang: "#!/opt/bru/bin/av run -- /bin/sh"))
+    let direct = try ScriptDeclaration(contents: script(manifest, shebang: "#!/opt/bru/bin/\(command) run -- /bin/sh"))
     #expect(plain == direct)
     #expect(plain.allows(gate: "gh", classification: .mutating))
     #expect(!plain.allows(gate: "aws", classification: .mutating))

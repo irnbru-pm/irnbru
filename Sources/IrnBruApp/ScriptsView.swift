@@ -19,8 +19,7 @@ import IrnBruAuthorization
         scripts.setAccessibilityLabel("Irn Script"); scripts.target = self; scripts.action = #selector(selection)
         details.isSelectable = true; details.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         revoke.target = self; revoke.action = #selector(revokeSelected)
-        let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av").path
-        let instructions = NSTextField(wrappingLabelWithString: "Review an Irn Script with av bless PATH. Use -e (or --endorse-launcher) to authorize the invoking Verified Launcher for that exact script. Changes require review again.\n\nScript CLI: \(cli)")
+        let instructions = NSTextField(wrappingLabelWithString: "Review an Irn Script with bru bless PATH. Use -e (or --endorse-launcher) to authorize the invoking Verified Launcher for that exact script. Changes require review again.")
         instructions.isSelectable = true
         for item in [ToolLayout.section("Reviewed scripts", [scripts, details, revoke]), ToolLayout.disclosure("Command-line setup", [instructions]), message] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }

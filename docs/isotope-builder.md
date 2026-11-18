@@ -7,7 +7,7 @@ GitHub Releases, without maintaining a Homebrew tap.
 Run from the IrnBru checkout. First bless the script using IrnBru's script CLI:
 
 ```sh
-"/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" bless "$PWD/scripts/build-isotopes.sh"
+bru bless "$PWD/scripts/build-isotopes.sh"
 ./scripts/build-isotopes.sh --dry-run
 ./scripts/build-isotopes.sh
 ```

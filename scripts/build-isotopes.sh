@@ -1,5 +1,5 @@
 #!/bin/bash
-# --- automic-vault
+# --- irnbru
 # capabilities:
 #   gh: write
 #   gpg-signing: local-write
@@ -20,7 +20,7 @@ HELP
   exit 0
 fi
 if [[ -z "${AV_RUN:-}" ]]; then
-  exec "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av" run "$0" "$@"
+  exec bru run "$0" "$@"
 fi
 # Keep the registered shell alive so descendants retain the verified script chain.
 /usr/bin/python3 - "$@" <<'PY'

@@ -111,6 +111,22 @@ class ReleaseTests(unittest.TestCase):
                 c["verify_binary"](Path("/fixture"))
             config[key] = saved
 
+    def test_builder_reexecutes_bru_from_path_and_preserves_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bru = root / "bru"
+            bru.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 23\n")
+            bru.chmod(0o755)
+            env = dict(os.environ, PATH=str(root))
+            env.pop("AV_RUN", None)
+            command = ["/bin/bash", str(SCRIPT), "--dry-run", "--revision", "3"]
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 23, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), ["run", str(SCRIPT), "--dry-run", "--revision", "3"])
+            bru.unlink()
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 127)
+
     def test_dry_run_and_api_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

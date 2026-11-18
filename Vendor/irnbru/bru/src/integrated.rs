@@ -6,6 +6,7 @@ use crate::{
 };
 use serde_json::Value;
 use std::ffi::{CStr, CString};
+use std::os::unix::process::CommandExt;
 
 unsafe extern "C" {
     fn bru_package_request(
@@ -68,6 +69,12 @@ pub fn run() -> Result<()> {
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
     let (_, args) = cli::invocation(&program, argv.collect())?;
+    if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless")) {
+        // exec preserves the original launcher ancestry used by script authorization.
+        return Err(std::process::Command::new(
+            "/Applications/IrnBru.app/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruCLI",
+        ).args(&args).exec().into());
+    }
     let args = args
         .into_iter()
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
@@ -248,11 +255,14 @@ fn help() {
   uninstall FORMULA...  Remove public links
   outdated             List outdated Homebrew packages
   list [--all]          List installed packages
+  bless [-e] PATH       Review an Irn Script
+  run PATH [ARGS...]    Run a reviewed Irn Script
+  unbless PATH          Revoke an Irn Script
   --prefix             Print installation prefix
   --version, -v        Print version
   --help, -h           Show this help
 
-Commands accept unique prefixes:
+Package commands accept unique prefixes (script verbs require their full names):
   i → install, un → uninstall, up → upgrade
   l → list; ls also means list. rm means uninstall.
   out → outdated; od also means outdated.
@@ -260,7 +270,7 @@ Use --brew for supported brew compatibility.
 
 Requires the IrnBru menu bar helper. Run without sudo.
 Official core bottles: https://formulae.brew.sh
-No taps, casks, source builds, execution or service management.
+No taps, casks, source builds, arbitrary command execution or service management.
 Supplied defaults stay in each keg as etc.example and var.example;
 copy them to /etc or /var yourself if needed."
     );

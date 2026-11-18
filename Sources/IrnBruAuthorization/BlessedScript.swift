@@ -81,7 +81,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         let target: String
         if words.count == 1 { target = words[0] }
         else if words.count == 4, words[0].hasPrefix("/"), words[1] == "run", words[2] == "--" { target = words[3] }
-        else { throw AuthorizationFailure("Use #!/bin/sh or #!/absolute/path/av run -- /bin/sh. Interpreter arguments are not supported.") }
+        else { throw AuthorizationFailure("Use #!/bin/sh or #!/absolute/path/bru run -- /bin/sh. Interpreter arguments are not supported.") }
         guard ["/bin/sh", "/bin/bash", "/bin/zsh"].contains(target) else { throw AuthorizationFailure("This release supports snapshot execution with /bin/sh, /bin/bash, and /bin/zsh.") }
         interpreter = target
         var index = 1
@@ -156,7 +156,7 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
     }
     public var digest: String { SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined() }
     public func validateFile() throws {
-        guard try readBlessedScript(path: path) == contents else { throw AuthorizationFailure("Script changed. Run av bless again to review it.") }
+        guard try readBlessedScript(path: path) == contents else { throw AuthorizationFailure("Script changed. Run bru bless again to review it.") }
     }
 }
 

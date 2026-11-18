@@ -50,8 +50,16 @@ pub fn normalize(program: &OsStr, mut args: Vec<OsString>) -> Result<Vec<OsStrin
     {
         return Err("execution aliases are unsupported; use bru --help".into());
     }
+    // macOS passes the entire shebang suffix as one argument.
+    if args.first().and_then(|arg| arg.to_str()).is_some_and(|arg| arg.starts_with("run ")) {
+        let words = args.remove(0);
+        args.splice(0..0, words.to_str().unwrap().split_whitespace().map(OsString::from));
+    }
     if let Some(first) = args.first_mut() {
-        expand(first, COMMANDS)?;
+        // Script verbs are exact-only so existing package abbreviations (notably un) survive.
+        if !matches!(first.to_str(), Some("bless" | "run" | "unbless")) {
+            expand(first, COMMANDS)?;
+        }
     }
     Ok(args)
 }
@@ -128,6 +136,22 @@ pub fn invocation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn script_commands_preserve_arguments_without_changing_package_shortcuts() {
+        for command in ["bless", "run", "unbless"] {
+            let args: Vec<OsString> = [command, "script with spaces.sh", "two words", "$(false)"].map(Into::into).into();
+            assert_eq!(invocation(OsStr::new("bru"), args.clone()).unwrap().1, args);
+            assert!(invocation(OsStr::new("brew"), args).is_err());
+        }
+        assert_eq!(normalize(OsStr::new("bru"), vec!["run -- /bin/sh".into(), "script.sh".into()]).unwrap(),
+            ["run", "--", "/bin/sh", "script.sh"].map(OsString::from));
+        assert_eq!(normalize(OsStr::new("bru"), vec!["un".into(), "jq".into()]).unwrap(),
+            ["uninstall", "jq"].map(OsString::from));
+        for abbreviation in ["b", "r", "unb"] {
+            assert!(normalize(OsStr::new("bru"), vec![abbreviation.into()]).is_err());
+        }
+    }
 
     #[test]
     fn supported_shortcuts_preserve_arguments() {

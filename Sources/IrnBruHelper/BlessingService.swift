@@ -136,7 +136,7 @@ private final class ScriptPeer: @unchecked Sendable {
                   let value = xpc_dictionary_get_value(message, "request"), xpc_get_type(value) == XPC_TYPE_DATA,
                   xpc_data_get_length(value) <= 256 * 1024, let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid or excessive script request.") }
             let request = try JSONDecoder().decode(ScriptWireRequest.self, from: Data(bytes: bytes, count: xpc_data_get_length(value)))
-            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/av").path
+            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/IrnBruCLI").path
             let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: expected, kind: .scriptRunner)
             guard evidence.target == peer.execution else { throw AuthorizationFailure("Runner changed.") }
             peer.busy = true
@@ -201,7 +201,7 @@ private final class ScriptPeer: @unchecked Sendable {
             ApprovalCounts.shared.record(.manualApproval)
             return Data()
         }
-        guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Irn Script has not been reviewed or has changed. Run av bless PATH first.") }
+        guard let old, old.contents == contents, old.declaration == blessing.declaration else { throw AuthorizationFailure("Irn Script has not been reviewed or has changed. Run bru bless PATH first.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         let needsApproval = grantsAuthority && !evidence.launchers.prefix(1).contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
         if needsApproval {
