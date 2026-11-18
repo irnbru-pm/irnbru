@@ -32,6 +32,7 @@ import ServiceManagement
     private var scriptsView: ScriptsView!
     private var sshView: SSHView!
     private var githubView: GitHubView!
+    private var onboarding: Onboarding?
     private var helperSetupRequested = false
     private var helperSetupPresented = false
     private var packageBusy = false
@@ -122,6 +123,7 @@ import ServiceManagement
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         start(recover: false)
+        presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -135,7 +137,7 @@ import ServiceManagement
         presentHelperSetupIfNeeded()
     }
     private func presentHelperSetupIfNeeded() {
-        guard helperSetupRequested, let window else { return }
+        guard helperSetupRequested, let window, onboarding == nil else { return }
         helperSetupRequested = false
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -149,6 +151,25 @@ import ServiceManagement
             guard response == .alertFirstButtonReturn else { return }
             self.enableInstaller()
         }
+    }
+    @objc private func showOnboarding() {
+        guard onboarding == nil else { return }
+        UserDefaults.standard.set(false, forKey: "onboardingDismissed")
+        UserDefaults.standard.removeObject(forKey: "onboardingStep")
+        presentOnboardingIfNeeded()
+    }
+    private func presentOnboardingIfNeeded() {
+        guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
+        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
+            guard let self else { return }
+            self.onboarding = nil
+            self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
+            self.keychainSettings.refresh()
+            self.packagesView.refresh()
+            self.presentHelperSetupIfNeeded()
+        }
+        onboarding = wizard
+        window.beginSheet(wizard.window)
     }
     func applicationWillTerminate(_ notification: Notification) {
         deadline?.cancel()
@@ -208,6 +229,7 @@ import ServiceManagement
         NSApp.windowsMenu = windows
 
         let help = submenu("Help")
+        help.addItem(withTitle: "Set Up IrnBru…", action: #selector(showOnboarding), keyEquivalent: "").target = self
         help.addItem(withTitle: "IrnBru Help", action: #selector(showHelp), keyEquivalent: "?").target = self
         help.addItem(withTitle: "Report an Issue…", action: #selector(reportIssue), keyEquivalent: "").target = self
         NSApp.helpMenu = help
@@ -293,6 +315,8 @@ import ServiceManagement
             log.info("Launch to first snapshot: \(String(describing: self.launchedAt.duration(to: .now)), privacy: .public)")
         }
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
+        onboarding?.updateHelperStatus(status.stringValue)
+        onboarding?.connected()
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
@@ -302,6 +326,8 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
+        onboarding?.disconnected()
+        onboarding?.updateHelperStatus(message)
         githubView.invalidate(); awsView.invalidate()
         secretsView.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
@@ -351,6 +377,8 @@ import ServiceManagement
             registeringInstaller = false; installerButton.isEnabled = true
             installerButton.title = InstallerRegistration.currentActionTitle
             packagesView.installerSetupFinished(message: registrationMessage)
+            onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.")
+            onboarding?.connected()
         }
         do {
             let replacing = service.status == .enabled
