@@ -87,7 +87,7 @@ pub fn run() -> Result<()> {
                 .build()?;
             let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
                 let (version, source) = match package.source {
-                    PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "Automic Vault Isotope"),
+                    PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
                 };
                 (package.formula.name, version, source.to_owned())

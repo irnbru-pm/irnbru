@@ -9,9 +9,9 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-identity = os.environ.get("AV5_SIGNING_IDENTITY", "Developer ID Application: Max Howell (ZU76A67LGU)")
+identity = os.environ.get("IRNBRU_SIGNING_IDENTITY", os.environ.get("AV5_SIGNING_IDENTITY", "Developer ID Application: Max Howell (ZU76A67LGU)"))
 results = {"os": platform.mac_ver()[0], "kernel": platform.release(), "signing_identity": identity}
-with tempfile.TemporaryDirectory(prefix="av5-exec-barrier-") as directory:
+with tempfile.TemporaryDirectory(prefix="irnbru-exec-barrier-") as directory:
     def fixture(name):
         binary = Path(directory) / name
         subprocess.run(["xcrun", "clang", str(repo / "Tests/ExecutionBarrier/fixture.c"), "-o", str(binary)], check=True)

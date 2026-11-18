@@ -6,7 +6,7 @@ That repository had no configured remote. The snapshot is committed here so a
 clean checkout does not depend on a sibling checkout or an unpublished remote.
 
 Keep its licenses, attribution, `UPSTREAM.md`, and original documentation. The
-upstream documents describe standalone irnbru, not AV5's integration contract.
+upstream documents describe standalone irnbru, not IrnBru's integration contract.
 Do not run its standalone installer or ship its setuid worker. The integrated
 feature builds the actual Rust CLI against IrnBru's bounded package service.
 

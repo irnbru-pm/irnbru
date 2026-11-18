@@ -1,0 +1,29 @@
+import Testing
+@testable import IrnBruAuthorization
+
+@Test func awsSelectionAndClassificationPreserveGateBoundaries() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    #expect(try AWSInvocation.profile(["--profile", "dev", "--profile=prod"], environment: ["AWS_PROFILE": "ignored"]) == "prod")
+    #expect(throws: AWSCredentialError.self) { try AWSInvocation.profile(["--profile"], environment: [:]) }
+    #expect(throws: AWSCredentialError.self) { try AWSInvocation.profile([], environment: ["AWS_PROFILE": "default\ncredential_process=evil"]) }
+    #expect(AWSInvocation.classification(["--region", "us-west-2", "ec2", "describe-instances"], chain: chain) == .readOnly)
+    #expect(AWSInvocation.classification(["s3", "rm", "s3://bucket/key"], chain: chain) == .mutating)
+    #expect(AWSInvocation.classification(["iam", "list-users"], chain: chain) == .secretDump)
+    #expect(AWSInvocation.classification(["--unknown", "ec2", "describe-instances"], chain: chain) == .unknown)
+    #expect(AWSInvocation.classification(["configure", "export-credentials"], chain: chain) == .secretDump)
+    #expect(AWSInvocation.longLived(["iam", "list-users"], chain: chain))
+    #expect(!AWSInvocation.longLived(["sts", "get-caller-identity"], chain: chain))
+    #expect(AWSInvocation.isMetadata(["s3", "ls", "help"]))
+    #expect(!AWSInvocation.isMetadata(["s3", "ls", "help", "--endpoint-url=evil"]))
+}
+
+@Test func credentialFlagsSupportRetainedAWSLaunchers() {
+    #expect(AWSInvocation.credentialFlag(irnbru: true) == "--irnbru-credentials")
+    #expect(AWSInvocation.credentialFlag(irnbru: false) == "--av5-credentials")
+    for flag in ["--irnbru-credentials", "--av5-credentials"] {
+        #expect(AWSInvocation.isCredentialRequest([flag]))
+        #expect(!AWSInvocation.isCredentialRequest([flag, "extra"]))
+    }
+    #expect(!AWSInvocation.isCredentialRequest([]))
+    #expect(!AWSInvocation.isCredentialRequest(["sts", "get-caller-identity"]))
+}

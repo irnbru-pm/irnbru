@@ -5,7 +5,7 @@ identity='Developer ID Application: Max Howell (ZU76A67LGU)'
 profile="$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"
 app="$PWD/build/ssh-fixture/Helper.app"
 mkdir -p "$app/Contents/MacOS"
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Authorization/AuthorizationFailure.swift Sources/AV5Authorization/VaultStore.swift Sources/AV5Authorization/KeychainDefaults.swift Sources/AV5Authorization/SSHAgent.swift Tests/Integration/SSHFixture.swift -o "$app/Contents/MacOS/Probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SSHAgent.swift Tests/Integration/SSHFixture.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f: plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
@@ -15,7 +15,7 @@ codesign --force --sign "$identity" --options runtime --entitlements build/helpe
 if [[ ${1:-} == seed ]]; then
     python3 - "$app/Contents/MacOS/Probe" <<'PY'
 import json,subprocess,sys
-exe='Native/SSHKey/target/release/av5-ssh-key'
+exe='Native/SSHKey/target/release/irnbru-ssh-key'
 def run(request):
     return subprocess.check_output([exe],input=json.dumps(request).encode())
 credential=run({'operation':'generate'}).decode()

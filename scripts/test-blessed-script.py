@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signed-app smoke test. Approve its empty-capability Blessing/revocation reviews in AV5."""
+"""Signed-app smoke test. Approve its empty-capability Blessing/revocation reviews in IrnBru."""
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parent.parent
 cli = root / 'build/bin/av'
 env = os.environ | {'PATH': str(cli.parent) + ':/usr/bin:/bin'}
 body = '''
-# --- automic-vault
+# --- irnbru
 # capabilities: {}
 # ---
 if [ -z "${AV_RUN:-}" ] && command -v av >/dev/null 2>&1; then
@@ -25,7 +25,7 @@ def run(*args, status=0):
     assert result.returncode == status, (args, result.returncode, result.stdout, result.stderr)
     return result
 
-with tempfile.TemporaryDirectory(prefix='av5-script-test-') as directory:
+with tempfile.TemporaryDirectory(prefix='irnbru-script-test-') as directory:
     script = Path(directory) / 'script.sh'
     for flag in ['-e', '--endorse-launcher']:
         assert 'could not be opened securely' in run(cli, 'bless', flag, script, status=1).stderr

@@ -1,0 +1,72 @@
+import AppKit
+import IrnBruInstallation
+import Testing
+@testable import IrnBruHelper
+
+extension PackageReviewDetailsTests {
+@Suite(.serialized) @MainActor struct PackageOperationWindowTests {
+    private func review() throws -> BottleReview {
+        try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
+            "current": false, "upgrading": true, "previous": [], "job": UUID().uuidString,
+            "requested": "node", "packages": [["name": "node", "version": "2", "generation": "", "bottleDigest": "digest"]],
+            "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
+        ]))
+    }
+    @Test func immediatelyVisibleAndProgressFailureShareWindow() throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        #expect(operation.window.isVisible)
+        #expect(throws: (any Error).self) { try PackageOperationWindow(name: "other", action: "Install", cancel: {}) }
+        #expect(operation.confirmButton.isHidden)
+        #expect(!operation.spinner.isHidden)
+        operation.progress("Downloading node…")
+        #expect(operation.status.stringValue == "Downloading node…")
+        operation.fail("node is running")
+        #expect(operation.status.stringValue == "node is running")
+        #expect(operation.spinner.isHidden)
+        #expect(operation.cancelButton.title == "Close")
+        #expect(operation.window.attachedSheet == nil)
+        operation.progress("Stale progress")
+        #expect(operation.status.stringValue == "node is running")
+    }
+    @Test func cancelStopsReviewWithoutApproval() async throws {
+        _ = NSApplication.shared
+        var canceled = false
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: { canceled = true })
+        defer { operation.complete() }
+        let request = Task { try await operation.review(review(), willPresent: {}) }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        operation.cancel()
+        await #expect(throws: (any Error).self) { try await request.value }
+        #expect(canceled)
+        #expect(!operation.window.isVisible)
+    }
+    @Test func approvalAndInvalidationHaveDistinctOutcomes() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        let request = Task { try await operation.review(review(), willPresent: {}) }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        operation.fail("Approval settings changed")
+        await #expect(throws: (any Error).self) { try await request.value }
+        operation.approve()
+        #expect(operation.status.stringValue == "Approval settings changed")
+        #expect(operation.window.isVisible)
+    }
+    @Test func approvalContinuesInSameWindow() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        let request = Task { try await operation.review(review(), willPresent: {}) }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        operation.approve()
+        try await request.value
+        operation.progress("Publishing packages…")
+        #expect(operation.status.stringValue == "Publishing packages…")
+        #expect(operation.window.isVisible)
+        #expect(!operation.cancelButton.isEnabled)
+    }
+}
+
+}

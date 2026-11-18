@@ -9,7 +9,7 @@ import Foundation
         xpc_connection_activate(connection)
         let message = xpc_dictionary_create_empty()
         xpc_dictionary_set_string(message, "op", "gh-delete")
-        xpc_dictionary_set_string(message, "key", "GH_TOKEN_AV5_INTEGRATION_INVALID_SYNTHETIC")
+        xpc_dictionary_set_string(message, "key", "GH_TOKEN_IRNBRU_INTEGRATION_INVALID_SYNTHETIC")
         xpc_connection_send_message_with_reply(connection, message, .main) { reply in
             if xpc_get_type(reply) == XPC_TYPE_ERROR { print("Untrusted gh peer rejected"); exit(0) }
             guard !xpc_dictionary_get_bool(reply, "ok"),

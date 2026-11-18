@@ -1,12 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
+identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
 probe="$PWD/build/InstallerProbe"
 entitlements="$PWD/build/installer-probe-entitlements.plist"
 trap 'rm -f "$probe" "$entitlements"' EXIT
 compile() {
-    xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Core/InstallationIPC.swift Tests/Integration/InstallerProbe.swift -o "$probe"
+    xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruCore/InstallationIPC.swift Tests/Integration/InstallerProbe.swift -o "$probe"
 }
 compile
 "$probe" reject

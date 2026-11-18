@@ -38,5 +38,5 @@ SSH agent and GPG signing are built-in integrations, not additional Isotope clon
 
 `scripts/prepare-aws.py` prepares the pinned vendor package without running its
 installer scripts. The complete resource manifest and every native signature are
-verified before publication. `AV5AWS` is our small signed credential-routing
+verified before publication. `IrnBruAWS` is our small signed credential-routing
 launcher, not a patched AWS CLI. Both are installed under `/opt/bru`.

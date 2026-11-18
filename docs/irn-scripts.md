@@ -7,7 +7,7 @@ and `av bless` / `av unbless` commands retain their names for compatibility.
 This is a presentation rename; review, capability ceilings, and revocation
 semantics are unchanged. Use **Irn Script** in user-facing copy.
 
-Review a script once, then run its declared tool permissions through AV5:
+Review a script once, then run its declared tool permissions through IrnBru:
 
 ```sh
 export PATH="$HOME/src/av5/build/bin:$PATH"   # development build; leaves AV4 installed
@@ -26,7 +26,7 @@ Ordinary scripts can use AV when available:
 ```sh
 #!/bin/sh
 
-# --- automic-vault
+# --- irnbru
 # capabilities:
 #   gh: write
 #   aws: read-only
@@ -49,7 +49,7 @@ For a script that requires AV, use an absolute, space-free CLI path:
 
 ```sh
 #!/Users/mxcl/src/av5/build/bin/av run -- /bin/sh
-# --- automic-vault
+# --- irnbru
 # capabilities:
 #   gh: read-only
 # ---

@@ -19,7 +19,7 @@ def fingerprint(details=None):
     paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).split(b'\0')
     for raw in sorted(set(paths)):
         if not raw: continue
-        if os.fsdecode(raw) in ('Sources/AV5Installation/GeneratedCatalog.swift', 'Sources/AV5Installation/GeneratedAWSCatalog.swift', 'Sources/AV5Installation/GeneratedAWSLauncher.swift'): continue
+        if os.fsdecode(raw) in ('Sources/IrnBruInstallation/GeneratedCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSLauncher.swift'): continue
         path = ROOT / os.fsdecode(raw)
         if path.exists() or path.is_symlink():
             add(str(path) + ":mode", str(path.lstat().st_mode).encode())
@@ -32,9 +32,9 @@ def fingerprint(details=None):
             add(str(path), b'missing')
         # The gh submodule is not built: prepare-gh consumes its pinned release.
     for key, value in sorted(os.environ.items()):
-        if key.startswith(('AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('PATH', 'DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
+        if key.startswith(('IRNBRU_', 'AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('PATH', 'DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
             add(key, value.encode())
-    profile = Path(os.environ.get('AV5_HELPER_PROFILE', str(Path.home() / 'Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile')))
+    profile = Path(os.environ.get('IRNBRU_HELPER_PROFILE', os.environ.get('AV5_HELPER_PROFILE', str(Path.home() / 'Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile'))))
     for path in [profile, Path.home() / '.cargo/config', Path.home() / '.cargo/config.toml', ROOT / 'Package.resolved']:
         add(str(path), path.read_bytes() if path.is_file() else b'missing')
     for command in [['xcrun', '--find', 'swift'], ['swift', '--version'], ['rustc', '-vV'], ['cargo', '--version'], ['xcodebuild', '-version'], ['xcrun', '--show-sdk-path'], ['xcrun', '--show-sdk-version'], ['security', 'find-identity', '-v', '-p', 'codesigning']]:

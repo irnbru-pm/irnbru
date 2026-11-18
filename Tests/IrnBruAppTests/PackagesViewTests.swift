@@ -1,0 +1,296 @@
+import IrnBruInstallation
+
+import AppKit
+import ServiceManagement
+import IrnBruCore
+import Testing
+@testable import IrnBruApp
+
+@MainActor private func row(_ name: String, upgrade: PackagesView.Upgrade? = nil) -> PackagesView.Row {
+    .init(name: name, version: "1", source: "test", updates: "test", upgrade: upgrade)
+}
+
+@Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
+    _ = NSApplication.shared
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    view.rows = [row("current"), row("outdated", upgrade: .bottle("outdated"))]
+    view.table.reloadData()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    let menu = NSMenu()
+    view.menuNeedsUpdate(menu)
+    #expect(menu.items.map(\.title) == ["Uninstall…"])
+    #expect(menu.items[0].representedObject as? String == "current")
+    view.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    view.menuNeedsUpdate(menu)
+    #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
+    #expect(menu.items.first?.representedObject as? String == "outdated")
+    #expect(menu.items.last?.representedObject as? String == "outdated")
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
+    // A selection containing only current packages has nothing to upgrade.
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    view.updateUpgradeButton()
+    #expect((view.upgradeItem.view as? NSButton)?.isEnabled == false)
+}
+
+@Test(arguments: [false, true]) @MainActor
+func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws {
+    _ = NSApplication.shared
+    var calls: [PackagesView.Upgrade] = []
+    let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
+    let aws = PackagesView.Upgrade.tool("aws", candidate: "new", replacing: "old")
+    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+        calls.append(target)
+        if fail && target == gh { reply(nil, "Canceled") }
+        else { reply("Updated", nil) }
+    })
+    view.rows = [row("current"), row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
+    view.table.reloadData()
+    view.upgradeSelectedOrAll()
+    for _ in 0..<100 {
+        if calls.count == (fail ? 2 : 3) { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
+}
+
+@Test @MainActor func packagesTableFillsResizedPaneAboveFooter() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentView = packages.view
+    packages.view.layoutSubtreeIfNeeded()
+    let scroll = packages.table.enclosingScrollView!
+    let oldHeight = scroll.frame.height
+    let oldBottom = scroll.frame.minY
+    window.setContentSize(NSSize(width: 1000, height: 800))
+    packages.view.layoutSubtreeIfNeeded()
+    #expect(abs(scroll.frame.height - oldHeight - 200) < 1)
+    #expect(abs(scroll.frame.minY - oldBottom) < 1)
+    #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
+}
+
+@Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    packages.rows = [row("jq")]
+    for column in packages.table.tableColumns {
+        let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+        cell.frame = NSRect(x: 0, y: 0, width: 180, height: 34)
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(cell.textField)
+        #expect(abs(label.frame.midY - cell.bounds.midY) < 0.5)
+        #expect(label.frame.height < cell.bounds.height)
+    }
+}
+
+@Test @MainActor func cachedPackagesStayVisibleAndUpdatesMatchInstalledVersion() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = IrnBruCore.PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.upgrade == .bottle("jq"))
+    snapshot.refreshing = true
+    snapshot.errors["updates"] = "Offline"
+    packages.apply(snapshot)
+    #expect(packages.rows.count == 1)
+    #expect(packages.rows.first?.upgrade == .bottle("jq"))
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"2"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.version == "2")
+    #expect(packages.rows.first?.upgrade == nil)
+}
+
+@Test @MainActor func installerToolbarShowsOneActionAndImmediateProgress() {
+    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper")
+    #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
+    #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    #expect(packages.installerItem.isHidden)
+    packages.installerSetupStarted()
+    #expect(!packages.installerItem.isHidden)
+    #expect((packages.installerItem.view as? NSButton)?.isEnabled == false)
+    #expect(!packages.refreshItem.isEnabled)
+    packages.apply(PackageSnapshot())
+    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first
+    let message = footer?.arrangedSubviews.compactMap { $0 as? NSTextField }.first?.stringValue
+    #expect(message == "Enabling privileged helper…" || message == "Updating privileged helper…")
+    #expect(!packages.refreshItem.isEnabled)
+    packages.installerSetupFinished(message: "Registration failed")
+    #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
+}
+
+@Test @MainActor func packageHeadersSortBothWaysAndKeepSelectionAcrossRefresh() {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    packages.rows = [
+        .init(name: "alpha", version: "2", source: "Z", updates: "Up to date"),
+        .init(name: "beta", version: "10", source: "A", updates: "New version available"),
+    ]
+    packages.table.reloadData()
+    packages.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    for (key, first) in [("Package", "alpha"), ("Installed", "alpha"), ("Source", "beta"), ("Updates", "beta")] {
+        #expect(packages.table.tableColumns.first { $0.identifier.rawValue == key }?.sortDescriptorPrototype != nil)
+        for ascending in [true, false] {
+            packages.table.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
+            #expect(packages.rows.first?.name == (ascending ? first : (first == "alpha" ? "beta" : "alpha")))
+            #expect(packages.rows[packages.table.selectedRow].name == "alpha")
+            packages.apply(PackageSnapshot())
+            #expect(packages.rows.first?.name == (ascending ? first : (first == "alpha" ? "beta" : "alpha")))
+        }
+    }
+}
+
+@Test @MainActor func dependencyFilterDefaultsOnAndKeepsUpgradeAll() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"unknown","version":"1"}],"dependencies":["libuv"]}"#.utf8)
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = inventory
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["node", "unknown"])
+    #expect(view.rows.count == 3)
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node", "unknown"])
+}
+
+@Test @MainActor func explicitlyInstalledDependenciesStayVisible() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node","libuv"]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    view.toggleDependencies()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    let menu = NSMenu(); view.menuNeedsUpdate(menu)
+    #expect(menu.items.first?.title == "Keep Listed")
+    #expect(menu.items.first?.representedObject as? String == "implicit")
+    view.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    view.menuNeedsUpdate(menu)
+    #expect(!menu.items.contains { $0.title == "Keep Listed" })
+}
+
+@Test @MainActor func upgradeFailureIsPresentedInASheet() async throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+        reply(nil, "node is running; upgrade deferred.")
+    })
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = packages.view
+    packages.rows = [row("node", upgrade: .tool("gh", candidate: "new", replacing: "old"))]
+    packages.upgradeSelectedOrAll()
+    for _ in 0..<100 {
+        if window.attachedSheet != nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let sheet = try #require(window.attachedSheet)
+    func labels(_ view: NSView) -> [String] {
+        (view as? NSTextField).map { [$0.stringValue] } ?? view.subviews.flatMap(labels)
+    }
+    let text = labels(try #require(sheet.contentView))
+    #expect(text.contains("Couldn’t upgrade node"))
+    #expect(text.contains("node is running; upgrade deferred."))
+    window.endSheet(sheet)
+}
+
+@Test @MainActor func cliSetupDialogRequiresExplicitActionAndValidURL() {
+    #expect(InstallerRegistration.isSetupRequest(URL(string: "irnbru://setup-helper")!))
+    for value in ["irnbru://setup-helper?install=node", "irnbru://other", "https://setup-helper", "irnbru://setup-helper/path"] {
+        #expect(!InstallerRegistration.isSetupRequest(URL(string: value)!))
+    }
+    for (status, title) in [(SMAppService.Status.enabled, "Update Privileged Helper"), (.notRegistered, "Enable Privileged Helper…"), (.requiresApproval, "Open System Settings…")] {
+        let alert = InstallerRegistration.setupAlert(status: status)
+        #expect(alert.buttons.map(\.title) == [title, "Cancel"])
+        #expect(alert.informativeText.contains("retry your command"))
+    }
+}
+
+@Test @MainActor func upgradeProgressIsImmediateAndSurvivesSnapshots() async throws {
+    var finish: (@Sendable (String?, String?) -> Void)?
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in finish = reply })
+    packages.rows = [row("node", upgrade: .bottle("node"))]
+    packages.upgradeSelectedOrAll()
+    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first!
+    let status = footer.arrangedSubviews.compactMap { $0 as? NSTextField }.first!
+    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Working…")
+    packages.apply(PackageSnapshot())
+    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect(!packages.refreshItem.isEnabled)
+    for _ in 0..<100 {
+        if finish != nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(finish != nil)
+    finish?("Updated", nil)
+    for _ in 0..<100 {
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+}
+
+@Test(arguments: ["Installation canceled.", "node is running; upgrade deferred."])
+@MainActor func bottleUpgradeStopsQueueWithoutADuplicateErrorSheet(_ failure: String) async throws {
+    _ = NSApplication.shared
+    var attempted = 0
+    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+        attempted += 1
+        reply(nil, failure)
+    })
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = packages.view
+    packages.rows = [row("node", upgrade: .bottle("node")), row("other", upgrade: .bottle("other"))]
+    packages.upgradeSelectedOrAll()
+    for _ in 0..<100 {
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(attempted == 1)
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+    #expect(window.attachedSheet == nil)
+}
+
+@Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
+    _ = NSApplication.shared
+    var calls: [PackagesView.Upgrade] = []
+    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+        calls.append(target); reply("Updated", nil)
+    })
+    view.rows = [row("a", upgrade: .bottle("a")), row("b"), row("c", upgrade: .bottle("c")), row("d", upgrade: .bottle("d"))]
+    view.table.reloadData(); view.updateUpgradeButton()
+    #expect(view.table.allowsMultipleSelection)
+    #expect(view.upgradeItem.badge == .count(3))
+    view.table.selectRowIndexes(IndexSet([0, 1, 2]), byExtendingSelection: false)
+    #expect(view.upgradeItem.badge == .count(2))
+    view.table.sortDescriptors = [NSSortDescriptor(key: "Package", ascending: false)]
+    #expect(Set(view.table.selectedRowIndexes.map { view.displayedRows[$0].name }) == ["a", "b", "c"])
+    #expect(view.upgradeItem.badge == .count(2))
+    view.upgradeSelectedOrAll()
+    for _ in 0..<100 {
+        if calls.count == 2 { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == [.bottle("c"), .bottle("a")])
+}
+
+@Test @MainActor func outdatedDependenciesStayVisibleUntilCurrent() throws {
+    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node"]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
+    #expect(view.displayedRows.first?.upgrade == .bottle("libuv"))
+    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"1","status":"current"}]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.map(\.name) == ["node"])
+    let button = try #require(view.filterItem.view as? NSButton)
+    button.state = .off
+    #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
+}

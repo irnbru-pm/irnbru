@@ -1,0 +1,678 @@
+import Foundation
+import Darwin
+import Testing
+import CProcessInfo
+@testable import IrnBruInstallation
+
+@Test func workerFootprintCanBeInspectedAndFailsClosedForMissingProcess() {
+    #expect(av_package_worker_footprint(getpid()) > 0)
+    #expect(av_package_worker_footprint(-1) == -1)
+}
+
+private func bottle(_ name: String = "example", dependency: (String, String)? = nil,
+                    content: Data = Data("hello".utf8)) throws -> Data {
+    let hash = String(repeating: "a", count: 64)
+    let identity = try JSONSerialization.data(withJSONObject: [
+        "recipe": "full-bottle-v2", "name": name, "version": "1.0", "bottle_tag": "arm64_tahoe",
+        "bottle_digest": hash, "bottle_url": "https://ghcr.io/v2/homebrew/core/\(name)/blobs/sha256:" + hash,
+        "metadata_digest": hash, "dependencies": dependency.map { [["name": $0.0, "generation": $0.1]] } ?? []
+    ], options: [.sortedKeys])
+    return try JSONSerialization.data(withJSONObject: ["format": 1, "identity": String(decoding: identity, as: UTF8.self),
+        "entries": [["path": "bin", "kind": "directory"], ["path": "bin/\(name)", "kind": "file",
+            "size": content.count, "digest": TreeManifest.hash(content), "executable": true]]])
+}
+@Test func approvalBindsContentsStateJobAndConnectionAndIsOneUse() throws {
+    let data = try bottle(), plan = try BottlePlan(requested: "example", manifests: [data])
+    let job = UUID(), connection = UUID()
+    let review = try plan.review(job: job, state: "state")
+    #expect(review.digest != (try plan.review(job: UUID(), state: "state")).digest)
+    #expect(review.digest != (try plan.review(job: job, state: "changed")).digest)
+    let different = try BottlePlan(requested: "example", manifests: [bottle(content: Data("changed".utf8))])
+    #expect(review.digest != (try different.review(job: job, state: "state")).digest)
+    for mismatch in 0..<4 {
+        var permit = BottleApproval(review: review, connection: connection)
+        #expect(throws: (any Error).self) {
+            try permit.consume(job: mismatch == 0 ? UUID().uuidString : job.uuidString,
+                digest: mismatch == 1 ? "wrong" : review.digest, connection: mismatch == 2 ? UUID() : connection,
+                connected: mismatch != 3)
+        }
+        #expect(throws: (any Error).self) {
+            try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
+        }
+    }
+    var permit = BottleApproval(review: review, connection: connection)
+    try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
+    #expect(throws: (any Error).self) { try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true) }
+}
+@Test func planRejectsMissingOrUnrelatedDependenciesAndIsotopes() throws {
+    let dependency = try bottle("dependency")
+    let generation = try PreparedGeneration.decode(dependency).generation
+    let parent = try bottle(dependency: ("dependency", generation))
+    let good = try BottlePlan(requested: "example", manifests: [parent, dependency])
+    #expect(good.generations.map(\.identity.name) == ["dependency", "example"])
+    #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [parent]) }
+    #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [bottle(), dependency]) }
+    for name in ["bru", "gh", "awscli", "aws-cli"] {
+        #expect(throws: (any Error).self) { try BottlePlan(requested: name, manifests: [bottle(name)]) }
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "jq", manifests: [bottle("jq"), bottle(name)]) }
+    }
+}
+private func fixture(content: Data = Data("hello".utf8), _ action: (URL, InstallationStore, URL, BottlePlan) throws -> Void) throws {
+    let pointer = try #require(realpath(FileManager.default.temporaryDirectory.path, nil)); defer { free(pointer) }
+    let root = URL(fileURLWithPath: String(cString: pointer)).appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = try bottle(content: content), plan = try BottlePlan(requested: "example", manifests: [data])
+    let source = root.appendingPathComponent("source")
+    let package = source.appendingPathComponent("pkg/example/\(plan.generations[0].manifest.generation)/bin")
+    try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+    try content.write(to: package.appendingPathComponent("example"))
+    let store = try InstallationStore(base: root.appendingPathComponent("store"), owner: getuid(), catalog: .current, verify: { _ in })
+    try action(root, store, source, plan)
+}
+@Test func publishesCompleteGenerationAndConflictSafeLinks() throws {
+    try fixture { root, store, source, plan in
+        let state = try store.bottleState(for: plan)
+        _ = try store.publishBottle(plan, source: source, expectedState: state) { true }
+        let command = root.appendingPathComponent("store/bin/example")
+        #expect(try Data(contentsOf: command) == Data("hello".utf8))
+        #expect(try store.bottleState(for: plan) != state)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: state) { true } }
+    }
+}
+@Test func cancellationAndChangedStateCannotActivate() throws {
+    try fixture { root, store, source, plan in
+        let state = try store.bottleState(for: plan)
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: state) { false } }
+        let bin = root.appendingPathComponent("store/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("unrelated".utf8).write(to: bin.appendingPathComponent("example"))
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: state) { true } }
+        #expect(try Data(contentsOf: bin.appendingPathComponent("example")) == Data("unrelated".utf8))
+    }
+}
+@Test func durableApprovalRecoveryFinishesOnlyRecordedLinks() throws {
+    try fixture { root, store, source, plan in
+        let entry = plan.generations[0]
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(entry.manifest.generation)"), manifest: entry.data)
+        struct Journal: Encodable { let format = 1; let manifests: [Data]; let requested: String; let links: [String: String] }
+        let data = try JSONEncoder().encode(Journal(manifests: [entry.data], requested: "example", links: plan.links))
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: data, mode: 0o400)
+        _ = try store.bottleState(for: plan)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+@Test func rejectsSourceAncestorSymlinkBeforePublication() throws {
+    try fixture { root, store, source, plan in
+        let state = try store.bottleState(for: plan)
+        let pkg = source.appendingPathComponent("pkg"), moved = root.appendingPathComponent("elsewhere")
+        try FileManager.default.moveItem(at: pkg, to: moved)
+        try FileManager.default.createSymbolicLink(at: pkg, withDestinationURL: moved)
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: state) { true } }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
+    }
+}
+@Test func rejectsReservedCommandPublication() throws {
+    for path in ["bin/bru", "bin/gh", "bin/aws"] {
+        let data = try bottle()
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var entries = try #require(json["entries"] as? [[String: Any]])
+        entries[1]["path"] = path
+        json["entries"] = entries
+        let changed = try JSONSerialization.data(withJSONObject: json)
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [changed]) }
+    }
+}
+
+@Test func keepsSuppliedExamplesInsideKegWithoutPublicLinks() throws {
+    try fixture { root, store, source, original in
+        let generation = original.generations[0]
+        var json = try #require(JSONSerialization.jsonObject(with: generation.data) as? [String: Any])
+        var entries = try #require(json["entries"] as? [[String: Any]])
+        let content = Data("supplied defaults".utf8)
+        let package = source.appendingPathComponent("pkg/example/\(generation.manifest.generation)")
+        for directory in ["etc.example", "var.example", "var.example/example"] {
+            entries.append(["path": directory, "kind": "directory"])
+            try FileManager.default.createDirectory(at: package.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        for path in ["etc.example/example.conf", "var.example/example/seed"] {
+            entries.append(["path": path, "kind": "file", "size": content.count,
+                            "digest": TreeManifest.hash(content), "executable": false])
+            try content.write(to: package.appendingPathComponent(path))
+        }
+        json["entries"] = entries
+        let plan = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: json)])
+        let review = try plan.review(job: UUID(), state: "state")
+        #expect(!review.destinations.contains { $0.contains("/etc") || $0.contains("/var") })
+        #expect(review.destinations.allSatisfy { $0.hasPrefix("/opt/bru/") })
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/etc").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/var").path))
+        for path in ["etc.example/example.conf", "var.example/example/seed"] {
+            let published = root.appendingPathComponent("store/pkg/example/\(generation.manifest.generation)/" + path)
+            #expect(try Data(contentsOf: published) == content)
+            var info = stat()
+            #expect(stat(published.path, &info) == 0)
+            #expect(info.st_mode & 0o777 == 0o444)
+        }
+    }
+}
+
+@Test func jqUsesOrdinaryBottlePlan() throws {
+    let plan = try BottlePlan(requested: "jq", manifests: [bottle("jq")])
+    #expect(plan.links["bin/jq"] == "../pkg/jq/\(plan.generations[0].manifest.generation)/bin/jq")
+}
+
+@Test func legacyRecipeRemainsReadableButCannotAuthorizeNewPublication() throws {
+    let data = try bottle("example")
+    let legacy = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "full-bottle-v2", with: "full-bottle-v1").utf8)
+    _ = try PreparedGeneration.decode(legacy)
+    #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [legacy]) }
+}
+
+private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = "example", version: String = "2.0", removedCommand: Bool = false) throws -> BottlePlan {
+    let content = Data("new contents".utf8)
+    var object = try #require(JSONSerialization.jsonObject(with: bottle(name, content: content)) as? [String: Any])
+    let identityText = try #require(object["identity"] as? String)
+    var identity = try #require(JSONSerialization.jsonObject(with: Data(identityText.utf8)) as? [String: Any])
+    identity["version"] = version
+    object["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
+    if removedCommand {
+        var entries = try #require(object["entries"] as? [[String: Any]])
+        entries[1]["path"] = "bin/new-command"
+        object["entries"] = entries
+    }
+    let data = try JSONSerialization.data(withJSONObject: object)
+    let plan = try BottlePlan(requested: name, manifests: [data], upgrading: true)
+    let directory = source.appendingPathComponent("pkg/\(name)/\(plan.generations[0].manifest.generation)/bin")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try content.write(to: directory.appendingPathComponent(removedCommand ? "new-command" : name))
+    return plan
+}
+
+@Test func upgradeReplacesOnlyOwnedLinksAndRetainsOldGeneration() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let oldCommand = root.appendingPathComponent("store/pkg/example/\(original.generations[0].manifest.generation)/bin/example")
+        let plan = try upgradeFixture(original, source: source, removedCommand: true)
+        let review = try store.bottleReview(plan, job: UUID())
+        #expect(review.upgrading)
+        #expect(review.previous.first?.version == "1.0")
+        #expect(review.removedDestinations == ["/opt/bru/bin/example"])
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        #expect(try Data(contentsOf: oldCommand) == Data("hello".utf8))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/new-command")) == Data("new contents".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
+        #expect(try store.bottleReview(plan, job: UUID()).current)
+    }
+}
+
+@Test func installCannotUpgradeAndUpgradeCannotInstall() throws {
+    try fixture { _, store, source, original in
+        let plan = try upgradeFixture(original, source: source)
+        #expect(throws: (any Error).self) { try store.bottleState(for: plan) }
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let install = try BottlePlan(requested: "example", manifests: plan.generations.map(\.data))
+        #expect(throws: (any Error).self) { try store.bottleState(for: install) }
+        let job = UUID()
+        #expect(try plan.review(job: job, state: "same").digest != install.review(job: job, state: "same").digest)
+    }
+}
+
+@Test func upgradeRejectsUnmanagedConflictsAndStaleApproval() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let plan = try upgradeFixture(original, source: source, removedCommand: true)
+        let review = try store.bottleReview(plan, job: UUID())
+        let conflict = root.appendingPathComponent("store/bin/new-command")
+        try FileManager.default.createSymbolicLink(atPath: conflict.path, withDestinationPath: "../unrelated")
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: review.state) { true } }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: conflict.path) == "../unrelated")
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+    }
+}
+
+@Test func upgradeRecoveryHandlesPartiallySwitchedAndRetiredLinks() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let plan = try upgradeFixture(original, source: source, removedCommand: true)
+        let item = plan.generations[0]
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(item.manifest.generation)"), manifest: item.data)
+        struct Journal: Encodable {
+            let format = 2; let upgrading = true
+            let manifests: [Data]; let requested = "example"; let links: [String: String]; let previous: [Data]
+        }
+        let journal = Journal(manifests: [item.data], links: plan.links, previous: original.generations.map(\.data))
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(journal), mode: 0o400)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("store/bin/example"))
+        _ = try store.bottleInventory()
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/new-command")) == Data("new contents".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+@Test func runningExecutableDefersUpgradeWithoutChangingLinks() throws {
+    try fixture(content: Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))) { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("store/pkg/example/\(original.generations[0].manifest.generation)/bin/example")
+        process.arguments = ["30"]
+        try process.run()
+        defer { if process.isRunning { process.terminate() }; process.waitUntilExit() }
+        let plan = try upgradeFixture(original, source: source)
+        let review = try store.bottleReview(plan, job: UUID())
+        #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: review.state) { true } }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/example").path) == original.links["bin/example"])
+        process.terminate(); process.waitUntilExit()
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+    }
+}
+
+@Test func upgradingDependencyClosureRetainsPreviousDependencies() throws {
+    try fixture { root, store, source, original in
+        func preparePair(_ version: String, upgrading: Bool) throws -> BottlePlan {
+            let content = Data(version.utf8)
+            let dep = try bottle("dependency", content: content)
+            var depJSON = try #require(JSONSerialization.jsonObject(with: dep) as? [String: Any])
+            let descriptor = try #require(depJSON["identity"] as? String)
+            depJSON["identity"] = descriptor.replacingOccurrences(of: "1.0", with: version)
+            let dependency = try JSONSerialization.data(withJSONObject: depJSON)
+            let generation = try PreparedGeneration.decode(dependency).generation
+            let parent = try bottle("example", dependency: ("dependency", generation), content: content)
+            let plan = try BottlePlan(requested: "example", manifests: [parent, dependency], upgrading: upgrading)
+            for item in plan.generations {
+                let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)/bin")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try content.write(to: directory.appendingPathComponent(item.identity.name))
+            }
+            return plan
+        }
+        let old = try preparePair("1.0", upgrading: false)
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
+        #expect(inventory["dependencies"] as? [String] == ["dependency"])
+        #expect(inventory["explicit"] as? [String] == ["example"])
+        // Simulate a pre-intent installation; infer roots once, then retain user corrections.
+        try FileManager.default.removeItem(at: root.appendingPathComponent("store/.explicit-packages.json"))
+        #expect(try store.locked { try store.explicitPackages() } == ["example"])
+        let newer = try preparePair("2.0", upgrading: true)
+        let review = try store.bottleReview(newer, job: UUID())
+        #expect(review.previous.count == 2)
+        _ = try store.publishBottle(newer, source: source, expectedState: review.state) { true }
+        for item in old.generations {
+            let retained = root.appendingPathComponent("store/pkg/\(item.identity.name)/\(item.manifest.generation)/bin/\(item.identity.name)")
+            #expect(try Data(contentsOf: retained) == Data("1.0".utf8))
+        }
+        #expect(try store.locked { try store.explicitPackages() } == ["example"])
+        let linksBefore = try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/dependency").path)
+        #expect(try store.promoteInstalledBottle("dependency")?.current == true)
+        #expect(try store.promoteInstalledBottle("absent") == nil)
+        #expect(try store.locked { try store.explicitPackages() } == ["example", "dependency"])
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/dependency").path) == linksBefore)
+        _ = try store.publishBottle(newer, source: source, expectedState: store.bottleState(for: newer)) { true }
+        #expect(try store.locked { try store.explicitPackages() } == ["example", "dependency"])
+        #expect(old.generations.last?.identity.dependencies.first?.generation != newer.generations.last?.identity.dependencies.first?.generation)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/dependency")) == Data("2.0".utf8))
+    }
+}
+
+@Test(arguments: [false, true]) func retainedExecutableLazyLoadsOldDependencyAfterCommittedUpgrade(removing: Bool) throws {
+    try fixture { root, store, source, _ in
+        func compile(_ code: String, output: URL, library: Bool) throws -> Data {
+            let input = output.appendingPathExtension("c")
+            try code.write(to: input, atomically: true, encoding: .utf8)
+            let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+            compiler.arguments = (library ? ["-dynamiclib"] : []) + [input.path, "-o", output.path]
+            try compiler.run(); compiler.waitUntilExit()
+            #expect(compiler.terminationStatus == 0)
+            return try Data(contentsOf: output)
+        }
+        func pair(_ version: String, upgrading: Bool) throws -> BottlePlan {
+            let library = try compile("int value(void) { return \(version); }", output: root.appendingPathComponent("lib\(version).dylib"), library: true)
+            var object = try #require(JSONSerialization.jsonObject(with: bottle("dependency", content: library)) as? [String: Any])
+            object["identity"] = (object["identity"] as! String).replacingOccurrences(of: "1.0", with: version)
+            let dependency = try JSONSerialization.data(withJSONObject: object)
+            let generation = try PreparedGeneration.decode(dependency).generation
+            let path = root.appendingPathComponent("store/pkg/dependency/\(generation)/bin/dependency").path
+            let program = try compile("""
+                #include <stdio.h>
+                #include <dlfcn.h>
+                int main(void) {
+                    getchar();
+                    void *lib = dlopen("\(path)", RTLD_NOW);
+                    if (!lib) return 2;
+                    int (*value)(void) = dlsym(lib, "value");
+                    if (!value) return 3;
+                    printf("%d", value());
+                    return 0;
+                }
+                """, output: root.appendingPathComponent("program\(version)"), library: false)
+            let parent = try bottle("example", dependency: ("dependency", generation), content: program)
+            let plan = try BottlePlan(requested: "example", manifests: [parent, dependency], upgrading: upgrading)
+            for item in plan.generations {
+                let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)/bin")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try (item.identity.name == "example" ? program : library).write(to: directory.appendingPathComponent(item.identity.name))
+            }
+            return plan
+        }
+        let old = try pair("1", upgrading: false)
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let newer = try pair("2", upgrading: true)
+        for item in newer.generations {
+            _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)"), manifest: item.data)
+        }
+        struct Journal: Encodable {
+            let format = 2; let upgrading = true; let requested = "example"
+            let manifests: [Data]; let previous: [Data]; let links: [String: String]
+        }
+        let journal = Journal(manifests: newer.generations.map(\.data), previous: old.generations.map(\.data), links: newer.links)
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(journal), mode: 0o400)
+        // Model a launch after the running-tool check and durable commit, before activation.
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = root.appendingPathComponent("store/pkg/example/\(old.generations.last!.manifest.generation)/bin/example")
+        process.standardInput = input; process.standardOutput = output
+        try process.run()
+        defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+        _ = try store.bottleInventory() // Rolls the committed upgrade forward.
+        if removing {
+            // Model a launch racing the last running-tool check; retained files are the safety boundary.
+            _ = try store.uninstall(store.removalPlan(["example", "dependency"]), connected: { true }, isRunning: { _ in false })
+        }
+        try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "1")
+        let current = Process(), currentOutput = Pipe()
+        current.executableURL = root.appendingPathComponent(removing ? "store/pkg/example/\(newer.generations.last!.manifest.generation)/bin/example" : "store/bin/example")
+        current.standardInput = FileHandle.nullDevice; current.standardOutput = currentOutput
+        try current.run(); current.waitUntilExit()
+        #expect(current.terminationStatus == 0)
+        #expect(String(decoding: currentOutput.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "2")
+    }
+}
+
+@Test func anotherUpgradeInvalidatesEarlierReview() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let second = try upgradeFixture(original, source: source, version: "2.0")
+        let third = try upgradeFixture(original, source: source, version: "3.0")
+        let earlierReview = try store.bottleReview(second, job: UUID())
+        _ = try store.publishBottle(third, source: source, expectedState: store.bottleState(for: third)) { true }
+        #expect(throws: (any Error).self) { try store.publishBottle(second, source: source, expectedState: earlierReview.state) { true } }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/example").path) == third.links["bin/example"])
+    }
+}
+
+@Test func upgradeRecoveryRefusesUnexpectedTargetsWithoutOverwritingThem() throws {
+    try fixture { root, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let plan = try upgradeFixture(original, source: source)
+        let item = plan.generations[0]
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(item.manifest.generation)"), manifest: item.data)
+        struct Journal: Encodable {
+            let format = 2; let upgrading = true; let requested = "example"
+            let manifests: [Data]; let previous: [Data]; let links: [String: String]
+        }
+        let journal = Journal(manifests: [item.data], previous: original.generations.map(\.data), links: plan.links)
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(journal), mode: 0o400)
+        let command = root.appendingPathComponent("store/bin/example")
+        try FileManager.default.removeItem(at: command)
+        try FileManager.default.createSymbolicLink(atPath: command.path, withDestinationPath: "../unrelated")
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../unrelated")
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+@Test func currentUpgradeRequiresIdenticalProtectedContents() throws {
+    try fixture { _, store, source, original in
+        _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }
+        let current = try BottlePlan(requested: "example", manifests: original.generations.map(\.data), upgrading: true)
+        #expect(try store.bottleReview(current, job: UUID()).current)
+        let substituted = try BottlePlan(requested: "example", manifests: [bottle(content: Data("substituted".utf8))], upgrading: true)
+        #expect(throws: (any Error).self) { try store.bottleReview(substituted, job: UUID()) }
+    }
+}
+
+@Test func newPackageReviewsDependencyReplacementAndRetainsOldGeneration() throws {
+    try fixture { root, store, source, old in
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let replacement = try upgradeFixture(old, source: source, removedCommand: true)
+        let dependency = replacement.generations[0]
+        let client = try bottle("client", dependency: ("example", dependency.manifest.generation))
+        let plan = try BottlePlan(requested: "client", manifests: [client, dependency.data])
+        let clientGeneration = try PreparedGeneration.decode(client).generation
+        let bin = source.appendingPathComponent("pkg/client/\(clientGeneration)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("client"))
+        let review = try store.bottleReview(plan, job: UUID())
+        #expect(!review.upgrading)
+        #expect(review.previous.map(\.name) == ["example"])
+        #expect(review.removedDestinations.contains("/opt/bru/bin/example"))
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example/\(old.generations[0].manifest.generation)/bin/example").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/client")) == Data("hello".utf8))
+    }
+}
+
+@Test func publicPathBudgetAndCanonicalParentCollisions() throws {
+    func manifest(_ paths: [String]) throws -> Data {
+        var value = try JSONSerialization.jsonObject(with: bottle()) as! [String: Any]
+        value["entries"] = [["path": "share", "kind": "directory"]] + paths.map { ["path": $0, "kind": "file", "size": 0,
+            "digest": TreeManifest.hash(Data()), "executable": false] as [String: Any] }
+        return try JSONSerialization.data(withJSONObject: value)
+    }
+    // One additional public path is the package's opt link.
+    let paths = (0..<(BottlePlan.maximumPublicPaths - 1)).map { "share/file-\($0)" }
+    #expect(try BottlePlan(requested: "example", manifests: [manifest(paths)]).links.count == BottlePlan.maximumPublicPaths)
+    #expect(throws: (any Error).self) {
+        try BottlePlan(requested: "example", manifests: [manifest(paths + ["share/overflow"])])
+    }
+    #expect(throws: (any Error).self) {
+        try BottlePlan(requested: "example", manifests: [manifest(["share/Parent", "share/parent/child"])])
+    }
+}
+
+@Test func preparationNoticesAreReviewedAndBoundToGeneration() throws {
+    func candidate(_ notice: String, recipe: String = "full-bottle-v5") throws -> Data {
+        var manifest = try #require(JSONSerialization.jsonObject(with: bottle()) as? [String: Any])
+        let raw = try #require(manifest["identity"] as? String)
+        var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        identity["recipe"] = recipe; identity["preparation_notices"] = [notice]
+        manifest["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
+        return try JSONSerialization.data(withJSONObject: manifest)
+    }
+    let plan = try BottlePlan(requested: "example", manifests: [candidate("Stop the service first.")])
+    let job = UUID(), review = try plan.review(job: job, state: "state")
+    #expect(review.preparationNotices == ["example: Stop the service first."])
+    let changed = try BottlePlan(requested: "example", manifests: [candidate("Different lifecycle step.")])
+    #expect(review.digest != (try changed.review(job: job, state: "state")).digest)
+    for data in [try candidate("Hidden\u{1B}notice"), try candidate(String(repeating: "a", count: 2049)), try candidate("Notice", recipe: "full-bottle-v2")] {
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [data]) }
+    }
+}
+
+@Test func relocationAliasesAreBoundProtectedAndRetainedAcrossUpgrades() throws {
+    try fixture { root, store, source, _ in
+        func candidate(_ version: String, upgrading: Bool) throws -> BottlePlan {
+            var object = try #require(JSONSerialization.jsonObject(with: bottle()) as? [String: Any])
+            let raw = try #require(object["identity"] as? String)
+            var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            identity["recipe"] = "full-bottle-v6"; identity["version"] = version
+            identity["preparation_digest"] = String(repeating: "c", count: 64)
+            let encoded = try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys])
+            object["identity"] = String(decoding: encoded, as: UTF8.self)
+            let generation = TreeManifest.hash(encoded)
+            object["relocations"] = ["/opt/bru/pkg/example/\(generation)/bin/example"]
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let plan = try BottlePlan(requested: "example", manifests: [data], upgrading: upgrading)
+            let bin = source.appendingPathComponent("pkg/example/\(generation)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: bin.appendingPathComponent("example"))
+            for target in ["/etc/passwd", "/opt/bru/pkg/example/\(generation)/missing", "/opt/bru/pkg/example/\(generation)/bin/../bin/example"] {
+                object["relocations"] = [target]
+                #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: object)]) }
+            }
+            return plan
+        }
+        let first = try candidate("1", upgrading: false)
+        let alias = try #require(first.aliases.first)
+        let aliasURL = root.appendingPathComponent("store/" + alias.key)
+        #expect(!FileManager.default.fileExists(atPath: aliasURL.path))
+        let state = try store.bottleState(for: first)
+        try FileManager.default.createDirectory(at: aliasURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
+        #expect(throws: (any Error).self) { try store.bottleState(for: first) }
+        try FileManager.default.removeItem(at: aliasURL)
+        #expect(throws: (any Error).self) { try store.publishBottle(first, source: source, expectedState: state) { false } }
+        #expect(!FileManager.default.fileExists(atPath: aliasURL.path))
+        _ = try store.publishBottle(first, source: source, expectedState: state) { true }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        let second = try candidate("2", upgrading: true)
+        _ = try store.publishBottle(second, source: source, expectedState: store.bottleState(for: second)) { true }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
+        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
+        try FileManager.default.removeItem(at: aliasURL)
+        try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
+        #expect(throws: (any Error).self) { try store.bottleState(for: first) }
+    }
+}
+
+@Test func uninstallRetainsPayloadAndCanReinstall() throws {
+    try fixture { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let removal = try store.removalPlan(["example", "example", "absent"])
+        let review = try removal.review(job: UUID())
+        #expect(review.removing == true && review.packages.count == 1)
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { false }, isRunning: { _ in false }) }
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in true }) }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(plan.generations[0].manifest.generation)/bin/example")) == Data("hello".utf8))
+        #expect(try store.removalPlan(["example"]).review(job: UUID()).current)
+        #expect(throws: (any Error).self) { try store.removalPlan(["bru"]) }
+        #expect(throws: (any Error).self) { try store.removalPlan(["../example"]) }
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
+    }
+}
+
+@Test func uninstallRecoversAfterEveryUnlinkAndRejectsReplacement() throws {
+    for interrupt in 1...2 {
+        try fixture { root, store, source, plan in
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            let removal = try store.removalPlan(["example"])
+            var count = 0
+            #expect(throws: (any Error).self) {
+                try store.uninstall(removal, connected: { true }, isRunning: { _ in false }, afterUnlink: {
+                    count += 1
+                    if count == interrupt { throw InstallError.message("simulated crash") }
+                })
+            }
+            let link = root.appendingPathComponent("store/bin/example")
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "../unrelated")
+            #expect(throws: (any Error).self) { try store.bottleInventory() }
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "../unrelated")
+            try FileManager.default.removeItem(at: link)
+            let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
+            #expect((inventory["packages"] as! [[String: String]]).isEmpty)
+            #expect(inventory["explicit"] as? [String] == [])
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            #expect(try store.locked { try store.explicitPackages() } == ["example"])
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall.json").path))
+        }
+    }
+}
+
+@Test func uninstallRejectsChangedLinksAndActiveDependents() throws {
+    try fixture { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let removal = try store.removalPlan(["example"])
+        let link = root.appendingPathComponent("store/bin/example")
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "../unrelated")
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in false }) }
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: removal.links["bin/example"]!)
+        let dep = try bottle("consumer", dependency: ("example", plan.generations[0].manifest.generation))
+        let consumer = try BottlePlan(requested: "consumer", manifests: [dep, plan.generations[0].data])
+        let bin = source.appendingPathComponent("pkg/consumer/\(consumer.generations.last!.manifest.generation)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("consumer"))
+        _ = try store.publishBottle(consumer, source: source, expectedState: store.bottleState(for: consumer)) { true }
+        #expect(throws: (any Error).self) { try store.removalPlan(["example"]) }
+        #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in false }) }
+        _ = try store.uninstall(store.removalPlan(["example", "consumer"]), connected: { true }, isRunning: { _ in false })
+        #expect(try store.removalPlan(["example", "consumer"]).items.isEmpty)
+    }
+}
+
+@Test func uninstallAcceptsVerifiedLegacyReceiptsWithoutBlockingAbsentRequests() throws {
+    try fixture { root, store, source, original in
+        var object = try JSONSerialization.jsonObject(with: original.generations[0].data) as! [String: Any]
+        object["identity"] = (object["identity"] as! String).replacingOccurrences(of: "full-bottle-v2", with: "full-bottle-v1")
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(original.generations[0].manifest.generation)"), manifest: data)
+        let links = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
+        for (path, target) in links {
+            let url = root.appendingPathComponent("store/" + path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: target)
+        }
+        #expect(try store.removalPlan(["absent"]).items.isEmpty)
+        _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
+        #expect(try store.removalPlan(["example"]).items.isEmpty)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(manifest.generation)/bin/example")) == Data("hello".utf8))
+    }
+}
+
+@Test func packageIntentRejectsSymlinksAndInvalidNames() throws {
+    try fixture { root, store, _, _ in
+        let path = root.appendingPathComponent("store/.explicit-packages.json")
+        try FileManager.default.createSymbolicLink(atPath: path.path, withDestinationPath: "/tmp/untrusted-intent")
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        try FileManager.default.removeItem(at: path)
+        try store.treeWrite(".explicit-packages.json", parent: store.root, bytes: Data(#"["../escape"]"#.utf8), mode: 0o400)
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        #expect(throws: (any Error).self) { try store.promoteInstalledBottle("../escape") }
+    }
+}
+
+@Test func missingFormulaMessageIsNotWrappedInWorkerDiagnostics() {
+    #expect(BottleWorker.failureMessage(status: 256, output: "No such formula. Did you mean: zopfli\n") == "No such formula. Did you mean: zopfli")
+    #expect(BottleWorker.failureMessage(status: 256, output: "No such formula.\n") == "No such formula.")
+    #expect(BottleWorker.failureMessage(status: 256, output: "HTTP 503").contains("Bottle preparation failed"))
+}
+
+@Test func preflightRejectsRunningToolsBeforePreparation() throws {
+    let binary = try Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))
+    try fixture(content: binary) { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("store/bin/example")
+        process.arguments = ["20"]
+        try process.run()
+        defer { process.terminate(); process.waitUntilExit() }
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+    }
+}
+@Test func preflightRejectsMissingUpgradeAndChangedLinks() throws {
+    try fixture { root, store, source, plan in
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+        try store.preflightBottles(["example"])
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        try store.preflightBottles(["example"], requireInstalled: "example")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("store/bin/example"))
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"]) }
+    }
+}

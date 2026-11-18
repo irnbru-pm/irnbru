@@ -4,16 +4,16 @@ cd "$(dirname "$0")/.."
 stage=false
 if [[ ${1:-} == --stage ]]; then stage=true; shift; fi
 if [[ $# != 0 ]]; then echo 'Usage: build-app.sh [--stage]' >&2; exit 1; fi
-if ! $stage && { pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null || pgrep -x AV5Installer >/dev/null; }; then
-    echo 'Quit the AV5 app and helper before replacing their signed bundle.' >&2
+if ! $stage && { pgrep -x '(IrnBru|AV5)' >/dev/null || pgrep -x '(IrnBruHelper|AV5Helper)' >/dev/null || pgrep -x '(IrnBruInstaller|AV5Installer)' >/dev/null; }; then
+    echo 'Quit the IrnBru app and helper before replacing their signed bundle.' >&2
     exit 1
 fi
 if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.irnbru-installer >/dev/null 2>&1 || launchctl print system/com.automicvault.av5.bru-installer >/dev/null 2>&1 || launchctl print system/dev.mxcl.irnbru.bru-installer >/dev/null 2>&1; }; then
-    echo 'Unregister the AV5 installer before replacing its signed bundle.' >&2
+    echo 'Unregister the IrnBru installer before replacing its signed bundle.' >&2
     exit 1
 fi
-identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
-profile=${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}
+identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
+profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}}
 mkdir -p build
 entitlements="$PWD/build/helper-entitlements.plist"
 python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
@@ -34,29 +34,29 @@ mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
-cp "$bin/AV5" "$app/Contents/MacOS/AV5"
+cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
 cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.bru "$app/Contents/MacOS/bru"
-cp "$bin/AV5Helper" "$helper/Contents/MacOS/AV5Helper"
-cp Native/GPGKey/target/release/av5-gpg-key "$helper/Contents/MacOS/AV5GPGKey"
-cp "$bin/AV5CLI" "$helper/Contents/MacOS/av"
+cp "$bin/IrnBruHelper" "$helper/Contents/MacOS/IrnBruHelper"
+cp Native/GPGKey/target/release/irnbru-gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
+cp "$bin/IrnBruCLI" "$helper/Contents/MacOS/av"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.cli "$helper/Contents/MacOS/av"
-cp "$bin/AV5GPG" "$helper/Contents/MacOS/av-gpg"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg-key "$helper/Contents/MacOS/AV5GPGKey"
+cp "$bin/IrnBruGPG" "$helper/Contents/MacOS/av-gpg"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg "$helper/Contents/MacOS/av-gpg"
-cp Native/SSHKey/target/release/av5-ssh-key "$helper/Contents/MacOS/AV5SSHKey"
-codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/AV5SSHKey"
-cp "$bin/AV5Installer" "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
+cp Native/SSHKey/target/release/irnbru-ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
+cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 cp build/catalog/gh "$app/Contents/Resources/Isotopes/gh"
 /usr/bin/ditto build/catalog/aws "$app/Contents/Resources/Isotopes/aws"
-cp build/catalog/aws-manifest.json build/catalog/AV5AWS "$app/Contents/Resources/Isotopes/"
+cp build/catalog/aws-manifest.json build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [
-    (sys.argv[1], 'dev.mxcl.irnbru', 'AV5', 'IrnBru', False),
-    (sys.argv[2], 'dev.mxcl.irnbru.helper', 'AV5Helper', 'IrnBru Helper', True),
+    (sys.argv[1], 'dev.mxcl.irnbru', 'IrnBru', 'IrnBru', False),
+    (sys.argv[2], 'dev.mxcl.irnbru.helper', 'IrnBruHelper', 'IrnBru Helper', True),
 ]:
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
@@ -66,12 +66,12 @@ for root, identifier, executable, title, agent in [
             **({} if agent else {'CFBundleIconFile': 'AppIcon', 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
-        BundleProgram='Contents/Library/PrivilegedHelperTools/AV5Installer',
+        BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',
         MachServices={'dev.mxcl.irnbru.bru-installer': True}, ProcessType='Interactive'), f)
 PY
-codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/AV5Installer"
+codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 # Reuse identical signed privileged files so installation can preserve their vnodes.
-for executable in Library/PrivilegedHelperTools/AV5Installer Library/PrivilegedHelperTools/bru-prepare MacOS/bru; do
+for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru; do
     candidate="$app/Contents/$executable"
     installed="/Applications/IrnBru.app/Contents/$executable"
     candidate_identity=$(bash scripts/signed-code-identity.sh "$candidate")

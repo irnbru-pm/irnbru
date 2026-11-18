@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-identity=${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}
+identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
 mkdir -p build
 probe="$PWD/build/IPCProbe"
 trap 'rm -f "$probe" "$PWD/build/probe-entitlements.plist"' EXIT
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Core/IPC.swift Tests/Integration/Probe.swift -o "$probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruCore/IPC.swift Tests/Integration/Probe.swift -o "$probe"
 # Ad-hoc code must not reach even the read-only model.
 "$probe" reject
 # Same signer, wrong identifier must also fail.
@@ -20,7 +20,7 @@ PLIST
 codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru --entitlements build/probe-entitlements.plist "$probe"
 "$probe" reject
 # Deliberately impersonate our app using its own signing key for the positive test.
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/AV5Core/IPC.swift Tests/Integration/Probe.swift -o "$probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruCore/IPC.swift Tests/Integration/Probe.swift -o "$probe"
 codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru "$probe"
 "$probe"
 "$probe" invalid-version

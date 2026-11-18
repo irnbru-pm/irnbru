@@ -1,0 +1,10 @@
+import Foundation
+
+// Source selection is reviewed code, never inferred from an installed command name.
+public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
+    case jq, gh
+    public var name: String { self == .gh ? "GitHub CLI" : "jq" }
+    public var source: String { self == .gh ? "IrnBru Isotope" : "Homebrew core" }
+    public var candidate: Catalog? { self == .gh ? .current : nil }
+    public var command: String { "/opt/bru/bin/" + rawValue }
+}

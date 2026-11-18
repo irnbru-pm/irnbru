@@ -1,6 +1,6 @@
 import Foundation
-import AV5Core
-import AV5Authorization
+import IrnBruCore
+import IrnBruAuthorization
 
 // Signed as the management role for local integration tests only. Never bundled.
 // Refuses to act on any request outside the synthetic .invalid test fixture.
@@ -49,7 +49,7 @@ import AV5Authorization
         }
     }
     static func isFixture(_ request: ApprovalSummary) -> Bool {
-        request.credential.hasPrefix("GH_TOKEN_AV5_INTEGRATION_INVALID") && request.details.contains("av5-integration.invalid")
+        request.credential.hasPrefix("GH_TOKEN_IRNBRU_INTEGRATION_INVALID") && request.details.contains("av5-integration.invalid")
     }
     static func snapshot(_ peer: EngineService) async throws -> ApprovalSnapshot {
         try await withCheckedThrowingContinuation { continuation in

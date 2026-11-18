@@ -1,5 +1,5 @@
 [package]
-name = "av5-gpg-key"
+name = "irnbru-gpg-key"
 version = "0.1.0"
 edition = "2024"
 publish = false

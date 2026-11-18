@@ -10,7 +10,7 @@ if [[ $# != 1 || $1 != --apply ]]; then
     exit 0
 fi
 if [[ $EUID != 0 ]]; then echo 'Run this reset with sudo.' >&2; exit 1; fi
-if pgrep -x AV5 >/dev/null || pgrep -x AV5Helper >/dev/null; then
+if pgrep -x '(IrnBru|AV5)' >/dev/null || pgrep -x '(IrnBruHelper|AV5Helper)' >/dev/null; then
     echo 'Quit IrnBru using its menu-bar Quit action before resetting.' >&2
     exit 1
 fi
@@ -27,7 +27,7 @@ for service in com.automicvault.av5.bru-installer dev.mxcl.irnbru.bru-installer;
         launchctl bootout "system/$service"
     fi
 done
-if pgrep -x AV5Installer >/dev/null; then
+if pgrep -x '(IrnBruInstaller|AV5Installer)' >/dev/null; then
     echo 'Installer has not stopped; wait and rerun this script.' >&2; exit 1
 fi
 # Refuse nested mounts and active users before moving the prefix.

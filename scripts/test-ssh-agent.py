@@ -5,7 +5,7 @@ import socket
 import struct
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-path = os.path.expanduser('~/.local/share/automic-vault5/ssh-agent.sock')
+path = os.path.expanduser('~/.local/share/irnbru/ssh-agent.sock')
 def field(value): return struct.pack('>I', len(value)) + value
 def take_field(value):
     size = struct.unpack('>I', value[:4])[0]
@@ -24,16 +24,16 @@ def request(packet):
 keys = request(b'\x0b')
 assert keys[:5] == b'\x0c\x00\x00\x00\x01', 'Expected exactly one disposable fixture key'
 key, rest = take_field(keys[5:]); comment, rest = take_field(rest)
-assert comment == b'AV5 disposable integration fixture' and not rest, 'Refusing to use a non-fixture key'
+assert comment == b'IrnBru disposable integration fixture' and not rest, 'Refusing to use a non-fixture key'
 algorithm, rest = take_field(key); public, rest = take_field(rest)
 assert algorithm == b'ssh-ed25519' and not rest
 payload = field(b'\x07'*32) + b'\x32' + field(b'fixture') + field(b'ssh-connection') + field(b'publickey') + b'\x01' + field(algorithm) + field(key)
 packet = b'\x0d' + field(key) + field(payload) + struct.pack('>I',0)
-if os.environ.get('AV5_SSH_CANCEL'):
+if os.environ.get('IRNBRU_SSH_CANCEL'):
     s.sendall(field(packet)); s.close()
     print('Sent authentication request and disconnected before approval'); raise SystemExit
 response = request(packet)
-if os.environ.get('AV5_SSH_EXPECT_DENIAL'):
+if os.environ.get('IRNBRU_SSH_EXPECT_DENIAL'):
     assert response == b'\x05'
     print('PASS: denied authentication returns agent failure and no signature'); raise SystemExit
 assert response[0] == 14, 'Expected an authorized authentication signature'

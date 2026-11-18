@@ -80,7 +80,7 @@ def prepare(root=ROOT):
     # Validate cached bytes too; neither cache presence nor a remote manifest is authority.
     verify(artifact, pin)
     artifact.chmod(0o755)
-    generated = root / "Sources/AV5Installation/GeneratedCatalog.swift"
+    generated = root / "Sources/IrnBruInstallation/GeneratedCatalog.swift"
     content = (
         "// Generated from the reviewed Isotopes/gh-release.json pin.\n"
         "extension Catalog {\n"

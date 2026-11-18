@@ -147,7 +147,7 @@ fn respond(
                 return Err("Duplicate SSH key".into());
             }
             string(&mut response, &blob);
-            string(&mut response, b"Automic Vault");
+            string(&mut response, b"IrnBru");
         }
         return Ok(response);
     }
@@ -489,7 +489,7 @@ mod tests {
             field(&mut input).unwrap(),
             key.public_key().to_bytes().unwrap()
         );
-        assert_eq!(field(&mut input).unwrap(), b"Automic Vault");
+        assert_eq!(field(&mut input).unwrap(), b"IrnBru");
         assert!(input.is_empty());
     }
 
@@ -516,7 +516,7 @@ mod tests {
                 field(&mut input).unwrap(),
                 key.public_key().to_bytes().unwrap()
             );
-            assert_eq!(field(&mut input).unwrap(), b"Automic Vault");
+            assert_eq!(field(&mut input).unwrap(), b"IrnBru");
         }
         assert!(input.is_empty());
         for invalid in [

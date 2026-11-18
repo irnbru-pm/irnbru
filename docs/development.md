@@ -2,7 +2,7 @@
 
 Product identities now use `dev.mxcl.irnbru`; see [ADR 0040](adr/0040-irnbru-product-identities.md).
 The renamed helper needs its own Developer ID provisioning profile and starts
-with a separate Keychain namespace. Existing AV4/AV5 data is preserved, not imported.
+with a separate Keychain namespace. Existing AV4/IrnBru data is preserved, not imported.
 
 Requires Apple Silicon, macOS 27+, Xcode with the macOS 27 SDK, and the AV Developer
 ID signing identity. The app is AppKit-only; the authorization module uses the same GraphQL parser
@@ -17,7 +17,7 @@ swift test
 ```
 
 The build produces a locally signed, not notarized, application. Signing defaults
-to `Developer ID Application: Max Howell (ZU76A67LGU)`; `AV5_SIGNING_IDENTITY` may
+to `Developer ID Application: Max Howell (ZU76A67LGU)`; `IRNBRU_SIGNING_IDENTITY` may
 select another identity from that team. XPC deliberately does not accept ad-hoc
 signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
@@ -49,9 +49,9 @@ inputs change, it requests administrator authentication before replacing it.
 - Startup preference: helper's own UserDefaults domain. Credentials and policies remain in the helper’s existing private Keychain namespaces.
 - Main window close and main-app Command-Q leave the helper running.
 - The helper menu opens the main app or quits both. No KeepAlive restart loop.
-- Reconnect / Recover Helper restarts only AV5's job. A disconnect disables controls.
+- Reconnect / Recover Helper restarts only IrnBru's job. A disconnect disables controls.
 
-Quit AV5 before rebuilding a signed bundle in place. If needed, unload only its
+Quit IrnBru before rebuilding a signed bundle in place. If needed, unload only its
 job with `launchctl bootout gui/$(id -u)/dev.mxcl.irnbru.engine`, then rebuild
 and reopen. Do not unload av4's services. To remove the scaffold's automatic login
 startup, turn off the checkbox before quitting; the launchd job remains usable in
@@ -72,9 +72,9 @@ as its menu item, allowing lifecycle testing without driving a windowless menu.
 
 ## Helper provisioning and safe staged builds
 
-The build requires `IrnBru_Helper_Developer_ID.provisionprofile` under
-`~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `AV5_HELPER_PROFILE`.
-Only the nested helper receives the profile and private AV5 Keychain entitlement.
+The build requires `IRNBRU_Helper_Developer_ID.provisionprofile` under
+`~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `IRNBRU_HELPER_PROFILE`.
+Only the nested helper receives the profile and private IrnBru Keychain entitlement.
 `./scripts/test-keychain.sh` checks custody with synthetic data and removes its
 probe and test value afterward. The profile itself is not committed.
 
@@ -199,5 +199,5 @@ be removed when the new package no longer provides it. gh/AWS use their existing
 tool-specific update controls. `bru upgrade` without names and automatic Homebrew
 updates are not implemented.
 
-Run `swift test --filter AV5InstallationTests` for upgrade activation, interruption,
+Run `swift test --filter IrnBruInstallationTests` for upgrade activation, interruption,
 conflict, running-process and lazy dependency-load regression coverage.

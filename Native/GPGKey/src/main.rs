@@ -22,7 +22,7 @@ fn run() -> Result<String, String> {
         "generate" => gpg::generate_signing_key(&request.name, &request.email),
         "public" => {
             // Check both key structure and passphrase before accepting custody.
-            gpg::sign_openpgp(&request.private_key, &request.passphrase, b"AV5 credential validation")?;
+            gpg::sign_openpgp(&request.private_key, &request.passphrase, b"IrnBru credential validation")?;
             gpg::public_key_from_private(&request.private_key)
         },
         "sign" => {

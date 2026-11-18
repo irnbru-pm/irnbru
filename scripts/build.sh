@@ -57,13 +57,13 @@ if [[ -e "$legacy_login" ]]; then
 fi
 target="gui/$(id -u)/dev.mxcl.irnbru.engine"
 if launchctl print "$target" >/dev/null 2>&1; then launchctl bootout "$target"; fi
-pkill -u "$(id -u)" -x AV5Helper || [[ $? == 1 ]]
-pkill -u "$(id -u)" -x AV5 || [[ $? == 1 ]]
+pkill -u "$(id -u)" -x '(IrnBruHelper|AV5Helper)' || [[ $? == 1 ]]
+pkill -u "$(id -u)" -x '(IrnBru|AV5)' || [[ $? == 1 ]]
 for ((i=0; i<30; i++)); do
-    if ! pgrep -u "$(id -u)" -x AV5 >/dev/null && ! pgrep -u "$(id -u)" -x AV5Helper >/dev/null; then break; fi
+    if ! pgrep -u "$(id -u)" -x '(IrnBru|AV5)' >/dev/null && ! pgrep -u "$(id -u)" -x '(IrnBruHelper|AV5Helper)' >/dev/null; then break; fi
     sleep 1
 done
-if pgrep -u "$(id -u)" -x AV5 >/dev/null || pgrep -u "$(id -u)" -x AV5Helper >/dev/null; then
+if pgrep -u "$(id -u)" -x '(IrnBru|AV5)' >/dev/null || pgrep -u "$(id -u)" -x '(IrnBruHelper|AV5Helper)' >/dev/null; then
     echo 'IrnBru has not quit; quit it and rerun.' >&2; exit 1
 fi
 keep_installer=false

@@ -29,7 +29,7 @@ package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. General Homebrew
 upgrades are manual; there is no Upgrade All or automatic-update policy for them.
 
-GitHub CLI uses the patched Automic Vault Isotope, not Homebrew's gh bottle.
+GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
 app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. Credential integrations currently cover

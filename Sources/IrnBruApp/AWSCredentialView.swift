@@ -1,0 +1,136 @@
+import AppKit
+import IrnBruCore
+import IrnBruAuthorization
+
+@MainActor final class AWSCredentialView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    let view = NSStackView()
+    private let status = NSTextField(wrappingLabelWithString: "")
+    private let table = NSTableView()
+    private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
+    private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
+    private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
+    private var rows: [AWSProfileRow] = []
+    private var request = UUID()
+    private var busy = false
+    private let peer: () -> EngineService?
+    init(peer: @escaping () -> EngineService?) {
+        self.peer = peer; super.init()
+        view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
+        for (name, width) in [("Profile", 160.0), ("Type", 180.0), ("Credentials", 300.0)] {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
+            column.title = name; column.width = width
+            table.addTableColumn(column)
+        }
+        table.delegate = self; table.dataSource = self; table.rowHeight = 30
+        table.usesAlternatingRowBackgroundColors = true
+        table.setAccessibilityLabel("AWS profiles")
+        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        view.addArrangedSubview(scroll)
+        scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        importButton.target = self; importButton.action = #selector(importProfile)
+        addButton.target = self; addButton.action = #selector(add)
+        refreshButton.target = self; refreshButton.action = #selector(refresh)
+        view.addArrangedSubview(NSStackView(views: [importButton, addButton, refreshButton]))
+        view.addArrangedSubview(status)
+        updateButtons()
+    }
+    private var selected: AWSProfileRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let item = rows[row]
+        let id = tableColumn!.identifier
+        let cell = (tableView.makeView(withIdentifier: id, owner: self) as? NSTableCellView) ?? NSTableCellView()
+        cell.identifier = id
+        if cell.textField == nil {
+            let label = NSTextField(labelWithString: "")
+            label.lineBreakMode = .byTruncatingTail; label.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(label); cell.textField = label
+            NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6), label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6), label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+        }
+        cell.textField?.stringValue = id.rawValue == "Profile" ? item.name : id.rawValue == "Type" ? item.kind : item.status
+        return cell
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
+    private func updateButtons() {
+        importButton.isEnabled = !busy && selected?.importDigest != nil
+        addButton.isEnabled = !busy
+        refreshButton.isEnabled = !busy
+    }
+    func invalidate() {
+        request = UUID(); rows = []; busy = false; table.reloadData(); updateButtons()
+        status.stringValue = "Connect to the helper to view AWS profiles."
+    }
+    @objc func refresh() {
+        guard !busy, let peer = peer() else { return }
+        let id = UUID(); request = id
+        let selection = selected?.name
+        busy = true; updateButtons(); status.stringValue = "Loading profiles…"
+        peer.awsProfiles { [weak self] data, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                self.busy = false
+                if let data, data.count <= 512 * 1024, let rows = try? JSONDecoder().decode([AWSProfileRow].self, from: data) {
+                    self.rows = rows; self.table.reloadData()
+                    if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
+                        self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                    }
+                    self.status.stringValue = rows.isEmpty ? "No profiles found in ~/.aws/config or ~/.aws/credentials. Add credentials to create a protected profile." : ""
+                } else {
+                    self.rows = []; self.table.reloadData()
+                    self.status.stringValue = failure ?? "AWS profiles unavailable."
+                }
+                self.updateButtons()
+            }
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, self.request == id, self.busy else { return }
+            self.request = UUID(); self.busy = false; self.rows = []; self.table.reloadData(); self.updateButtons()
+            self.status.stringValue = "AWS profile discovery timed out. Try Refresh."
+        }
+    }
+    @objc private func importProfile() {
+        guard let row = selected, let digest = row.importDigest, let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
+        let alert = NSAlert(); alert.messageText = "Import AWS profile ‘\(row.name)’?"
+        alert.informativeText = "Copy this profile’s access keys into IrnBru’s protected Keychain, replacing any stored keys for this profile. ~/.aws/credentials takes precedence over ~/.aws/config. Source files stay unchanged; plaintext keys remain readable until you remove them."
+        alert.addButton(withTitle: "Import and Replace"); alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] result in
+            guard result == .alertFirstButtonReturn else { return }
+            self?.busy = true; self?.updateButtons(); self?.status.stringValue = "Importing \(row.name)…"
+            peer.importAWSProfile(row.name, digest: digest) { [weak self] error in
+                Task { @MainActor in self?.completed(error) }
+            }
+        }
+    }
+    private func completed(_ error: String?) {
+        busy = false; updateButtons()
+        if let error { status.stringValue = error } else { refresh() }
+    }
+    @objc private func add() {
+        guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
+        let alert = NSAlert(); alert.messageText = "Save AWS profile credentials?"
+        alert.informativeText = "Stores a long-lived access key pair for the named profile. Existing keys for that profile are replaced; source files and authorization policies stay unchanged. Role profiles use their source profile’s credentials."
+        alert.addButton(withTitle: "Save Credentials"); alert.addButton(withTitle: "Cancel")
+        let profile = NSTextField(), access = NSTextField(), secret = NSSecureTextField()
+        profile.stringValue = selected?.canStore == true ? selected!.name : ""
+        profile.placeholderString = "Profile name (e.g. work)"; profile.setAccessibilityLabel("AWS profile name")
+        access.placeholderString = "Access key ID"; access.setAccessibilityLabel("AWS access key ID")
+        secret.placeholderString = "Secret access key"; secret.setAccessibilityLabel("AWS secret access key")
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 100))
+        for (index, field) in [profile, access, secret].enumerated() {
+            field.frame = NSRect(x: 0, y: 72 - index * 36, width: 360, height: 28); fields.addSubview(field)
+        }
+        profile.nextKeyView = access; access.nextKeyView = secret
+        alert.accessoryView = fields; alert.window.initialFirstResponder = profile
+        alert.beginSheetModal(for: window) { [weak self] result in
+            guard result == .alertFirstButtonReturn else { return }
+            guard (try? AWSProfiles.key(profile.stringValue)) != nil, !access.stringValue.isEmpty, !secret.stringValue.isEmpty,
+                  let data = try? JSONEncoder().encode(AWSCredentials(accessKeyID: access.stringValue, secretAccessKey: secret.stringValue)) else { self?.status.stringValue = "A valid profile name and both access key fields are required."; return }
+            access.stringValue = ""; secret.stringValue = ""
+            self?.busy = true; self?.updateButtons()
+            peer.saveAWSCredential(data, profile: profile.stringValue) { [weak self] error in Task { @MainActor in self?.completed(error) } }
+        }
+    }
+}

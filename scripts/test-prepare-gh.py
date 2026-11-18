@@ -36,7 +36,7 @@ class ReleasePinTests(unittest.TestCase):
     def test_cached_release_and_failed_download_preserve_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for directory in ["Isotopes", "build/catalog", "Sources/AV5Installation"]:
+            for directory in ["Isotopes", "build/catalog", "Sources/IrnBruInstallation"]:
                 (root / directory).mkdir(parents=True)
             pin = module.read_pin(module.ROOT / "Isotopes/gh-release.json")
             data = b"signed fixture"
@@ -57,7 +57,7 @@ class ReleasePinTests(unittest.TestCase):
             try:
                 module.prepare(root)
                 self.assertFalse(any(args[0].endswith("curl") for args in calls))
-                catalog = root / "Sources/AV5Installation/GeneratedCatalog.swift"
+                catalog = root / "Sources/IrnBruInstallation/GeneratedCatalog.swift"
                 previous = catalog.read_bytes()
                 timestamp = catalog.stat().st_mtime_ns
                 module.prepare(root)

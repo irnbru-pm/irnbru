@@ -1,5 +1,5 @@
 #!/bin/bash
-# --- automic-vault
+# --- irnbru
 # capabilities:
 #   gh: write
 #   gpg-signing: local-write

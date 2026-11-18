@@ -1,4 +1,4 @@
-# AV5 SSH key processor
+# IrnBru SSH key processor
 
 Extracted from av4's `src/cli/ssh_agent.rs`: OpenSSH key decoding, bounded bcrypt
 work, Ed25519/ECDSA signing, and authentication-only packet validation. The helper

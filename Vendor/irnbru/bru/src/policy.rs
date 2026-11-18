@@ -85,7 +85,7 @@ pub fn authorize(
         return Err("modifications require a macOS administrator");
     }
     if operation.needs_approval() && vault_enabled && !approved {
-        return Err("Automic Vault approval is required; refusing the operation");
+        return Err("IrnBru approval is required; refusing the operation");
     }
     Ok(())
 }

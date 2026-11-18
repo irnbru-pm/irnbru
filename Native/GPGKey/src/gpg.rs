@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn generates_a_github_compatible_signing_key() {
-        let private_key = generate_signing_key("Automic Vault Agent", "agent@example.com").unwrap();
+        let private_key = generate_signing_key("IrnBru Agent", "agent@example.com").unwrap();
         let public_key = public_key_from_private(&private_key).unwrap();
         let payload = b"generated signing key";
 

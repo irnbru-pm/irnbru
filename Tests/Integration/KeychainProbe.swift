@@ -34,7 +34,7 @@ import Security
         }
         if mode == "seed-aws" || mode == "delete-aws" {
             let store = VaultStore(), key = "AWS_PROFILE_64656661756C74"
-            let fixture = "{\"accessKeyID\":\"AV5_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"
+            let fixture = "{\"accessKeyID\":\"IRNBRU_SYNTHETIC_INVALID\",\"secretAccessKey\":\"av5-synthetic-not-a-real-secret\"}"
             do {
                 if mode == "seed-aws" {
                     guard try store.read(key) == nil else { throw AuthorizationFailure("AWS credential exists; refusing replacement.") }
@@ -48,14 +48,14 @@ import Security
         }
         if mode == "seed-gh" || mode == "delete-gh" {
             let store = VaultStore()
-            let key = "GH_TOKEN_AV5_INTEGRATION_INVALID_SYNTHETIC"
+            let key = "GH_TOKEN_IRNBRU_INTEGRATION_INVALID_SYNTHETIC"
             let fixture = "av5-synthetic-integration-token-not-a-real-credential"
             do {
                 if mode == "seed-gh" {
                     guard try store.read(key) == nil else { throw AuthorizationFailure("Fixture already exists; refusing replacement.") }
                     try store.write(JSONEncoder().encode(CredentialValue(value: fixture)), account: key)
                 } else {
-                    for candidate in [key, "GH_TOKEN_AV5_INTEGRATION_INVALID"] {
+                    for candidate in [key, "GH_TOKEN_IRNBRU_INTEGRATION_INVALID"] {
                         if let data = try store.read(candidate) {
                             guard try JSONDecoder().decode(CredentialValue.self, from: data).value == fixture else { throw AuthorizationFailure("Refusing to remove a non-fixture credential.") }
                             try store.delete(candidate)
@@ -66,7 +66,7 @@ import Security
             } catch { print(error.localizedDescription); exit(1) }
         }
         let store = VaultStore(service: "dev.mxcl.irnbru.signing-validation")
-        let sentinel = Data("Synthetic AV5 signing validation value".utf8)
+        let sentinel = Data("Synthetic IrnBru signing validation value".utf8)
         do {
             switch mode {
             case "write": try store.write(sentinel, account: account)

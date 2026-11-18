@@ -68,6 +68,9 @@ class FastPathTests(unittest.TestCase):
                 self.assertEqual(before, cache.fingerprint())
                 with patch.dict(os.environ, {'RUSTFLAGS': '--cfg changed'}):
                     self.assertNotEqual(before, cache.fingerprint())
+                for name in ('IRNBRU_SIGNING_IDENTITY', 'AV5_SIGNING_IDENTITY'):
+                    with patch.dict(os.environ, {name: 'different signer'}):
+                        self.assertNotEqual(before, cache.fingerprint())
                 other = root / 'new.rs'; other.write_text('new')
                 self.assertNotEqual(before, cache.fingerprint())
                 other.unlink(); source.unlink()
