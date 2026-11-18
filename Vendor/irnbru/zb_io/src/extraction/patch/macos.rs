@@ -533,18 +533,18 @@ pub fn relocate_keg(
     relocate_with(keg_path, &relocation)
 }
 
-/// Preparation-only generation pinning. Callers must validate the complete closure.
-pub fn relocate_keg_pinned(
+/// Relocate an isolated prepared keg, including references to its staging directory.
+pub fn relocate_prepared_keg(
     keg_path: &Path,
     pkg_name: &str,
-    generation: &str,
+    version: &str,
     build_prefix: &str,
     mappings: Vec<(String, String)>,
 ) -> Result<(), Error> {
     let mut relocation = Relocation::new(
         Path::new("/opt/bru/pkg"),
         pkg_name,
-        generation,
+        version,
         build_prefix,
     );
     relocation.pinned_paths = mappings;
@@ -1379,6 +1379,30 @@ echo "Hello from $PREFIX"
 #[cfg(all(test, feature = "system-config"))]
 mod system_config_tests {
     use super::*;
+    #[test]
+    fn prepared_bottle_preserves_public_opt_and_versioned_keg_paths() {
+        let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "herdr", "0.9.5", "/opt/homebrew");
+        for (old, new) in [
+            ("/opt/homebrew/bin/herdr", "/opt/bru/bin/herdr"),
+            ("/opt/homebrew/opt/libx/lib/libx.dylib", "/opt/bru/opt/libx/lib/libx.dylib"),
+            ("/opt/homebrew/Cellar/herdr/0.9.5/share/file", "/opt/bru/pkg/herdr/0.9.5/share/file"),
+            ("@@HOMEBREW_CELLAR@@/libx/1.2/lib/libx.dylib", "/opt/bru/pkg/libx/1.2/lib/libx.dylib"),
+        ] {
+            assert_eq!(relocation.load_path(old).as_deref(), Some(new));
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("compiled-paths");
+        let original = b"/opt/homebrew/bin/herdr\0/opt/homebrew/opt/libx/lib/libx.dylib\0/opt/homebrew/Cellar/herdr/0.9.5/share/file\0";
+        fs::write(&file, original).unwrap();
+        relocate_binary(&file, &relocation).unwrap();
+        let bytes = fs::read(file).unwrap();
+        assert_eq!(bytes.len(), original.len());
+        let paths: Vec<_> = bytes.split(|byte| *byte == 0).filter(|s| !s.is_empty()).map(|s| {
+            format!("/{}", std::str::from_utf8(s).unwrap().split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("/"))
+        }).collect();
+        assert_eq!(paths, ["/opt/bru/bin/herdr", "/opt/bru/opt/libx/lib/libx.dylib", "/opt/bru/pkg/herdr/0.9.5/share/file"]);
+    }
+
     #[test]
     fn maps_system_paths_without_rewriting_neighboring_names() {
         let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "test", "1", "/opt/homebrew");

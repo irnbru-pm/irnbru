@@ -1,5 +1,10 @@
 # Homebrew generation upgrades
 
+Homebrew layout and runtime-pinning requirements are superseded by
+[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+retain their existing generation rules.
+
+
 Homebrew upgrades are explicit operations through `bru upgrade FORMULA...` or
 Packages. Metadata checks remain read-only. An upgrade resolves and prepares a
 fresh complete dependency closure in the existing isolated worker; it never

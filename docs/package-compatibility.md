@@ -38,9 +38,16 @@ reviewed capabilities. These are not machine-wide execution controls.
 
 ## Files and supplied defaults
 
-Payloads live under `/opt/bru/pkg/<name>/<generation>`. Public links such as
-`/opt/bru/bin/jq` select the active generation. Dependency references remain
-pinned to their protected generations.
+Homebrew payloads live under `/opt/bru/pkg/<name>/<version_revision>`.
+Public commands and `opt/<name>` links select the active version. Keg-only
+packages expose only their `opt` link; package-private `libexec` stays in the keg.
+The gh/AWS credential integrations and bru bootstrap retain their digest-based stores.
+
+Receipts retain artifact and prepared-content hashes. A different preparation at
+an existing version is refused; same-version rebuild replacement is not yet supported.
+Ordinary dependency references can follow the active version. Updating a dependency
+can affect existing consumers, including running processes. Activation recovers after
+interruption but does not switch the whole public namespace atomically.
 
 Supplied configuration and data remain **inside the keg only**, under
 `etc.example` and `var.example`. IrnBru creates no public links for those
@@ -64,10 +71,10 @@ It runs as the isolated preparation account within the job sandbox, without user
 configuration is supplied under `etc.example`; there are no package-specific TLS
 launchers. Review and install needed live configuration yourself.
 
-Relocation pins paths to protected dependency generations. Fixed-size compiled
-paths can use protected, immutable aliases under `pkg/.<token>`. Ambiguous ownership,
-paths that cannot fit, and unsupported runtime layouts fail rather than falling
-back to mutable search paths. These aliases remain with retained generations.
+Relocation preserves the bottle's path conventions: public prefix references
+remain public, `opt` references select the active formula, and explicit Cellar
+references map to versioned `pkg` paths. Preparation rejects unresolved build-prefix
+and staging paths. It does not create hash aliases or infer ownership of public paths.
 
 ## When something fails
 

@@ -15,13 +15,13 @@ extension InstallationStore {
                 }
                 let parts = link.components(separatedBy: "/")
                 guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
-                      Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+                      PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
                 let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard manifest.generation == parts[3], identity.name == name,
-                      ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else {
+                guard try manifest.directory == parts[3], identity.name == name,
+                      ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
                 for (path, target) in try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)]) {
@@ -52,11 +52,11 @@ extension InstallationStore {
             guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
             let parts = link.components(separatedBy: "/")
             guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
-                  Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+                  PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let parent = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(parent) }
             let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard manifest.generation == parts[3], identity.name == name else { throw BottlePlan.invalid() }
+            guard try manifest.directory == parts[3], identity.name == name else { throw BottlePlan.invalid() }
             dependencies.formUnion(identity.dependencies.map(\.name))
             packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3]])
         }
@@ -113,12 +113,12 @@ extension InstallationStore {
                 }
                 let parts = link.components(separatedBy: "/")
                 guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
-                      Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+                      PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
                 let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard manifest.generation == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else {
+                guard try manifest.directory == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
                 try verifyPreparedGeneration(fd, data: data, manifest: manifest)
@@ -153,7 +153,7 @@ extension InstallationStore {
         // checks fail; activation checks every dependency receipt again under lock.
         for item in plan.generations {
             guard connected() else { throw InstallError.message("Installation requester disconnected.") }
-            _ = try sealPreparedGeneration(source: source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)"), manifest: item.data)
+            _ = try sealPreparedGeneration(source: source.appendingPathComponent("pkg/\(item.identity.name)/\(try item.manifest.directory)"), manifest: item.data)
         }
         return try locked {
             try recoverBottles()
@@ -181,7 +181,7 @@ extension InstallationStore {
     }
     private func verifyBottleGenerations(_ plan: BottlePlan) throws {
         for item in plan.generations {
-            let parts = ["pkg", item.identity.name, item.manifest.generation, "unused"]
+            let parts = ["pkg", item.identity.name, try item.manifest.directory, "unused"]
             let fd = try treeParent(parts, root: root, create: false, protected: true); defer { close(fd) }
             try verifyPreparedGeneration(fd, data: item.data, manifest: item.manifest)
         }
@@ -199,8 +199,8 @@ extension InstallationStore {
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard (plan.upgrading || identity.name != plan.requested), plan.generations.contains(where: { $0.identity.name == identity.name }),
-                  ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else { throw BottlePlan.invalid() }
-            let fd = try treeParent(["pkg", identity.name, manifest.generation, "unused"], root: root, create: false, protected: true)
+                  ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else { throw BottlePlan.invalid() }
+            let fd = try treeParent(["pkg", identity.name, try manifest.directory, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
             try verifyPreparedGeneration(fd, data: data, manifest: manifest)
             return .init(data: data, manifest: manifest, identity: identity)

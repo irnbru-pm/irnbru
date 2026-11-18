@@ -5,7 +5,7 @@ import Testing
 private func resolvedFixture() -> [String: Any] {
     let digest = String(repeating: "a", count: 64)
     return ["name": "fixture", "version": "1.0", "bottle_url": "https://ghcr.io/v2/homebrew/core/fixture/blobs/sha256:" + digest,
-            "bottle_digest": digest, "bottle_tag": "arm64_tahoe", "metadata_digest": digest, "dependencies": [], "notices": []]
+            "bottle_digest": digest, "bottle_tag": "arm64_tahoe", "metadata_digest": digest, "dependencies": [], "notices": [], "keg_only": false]
 }
 private func resolvedPlan(_ package: [String: Any]) throws -> ResolvedBottlePlan {
     try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
@@ -13,7 +13,7 @@ private func resolvedPlan(_ package: [String: Any]) throws -> ResolvedBottlePlan
 private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottlePlan {
     var identity = package
     identity.removeValue(forKey: "notices")
-    identity["recipe"] = "full-bottle-v6"
+    identity["recipe"] = "full-bottle-v7"
     identity["preparation_digest"] = String(repeating: "b", count: 64)
     let raw = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
     let manifest = try JSONSerialization.data(withJSONObject: ["format": 1, "identity": raw, "entries": [["path": "bin", "kind": "directory"]]])
@@ -29,6 +29,8 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     try plan.validate(preparedResolvedFixture(package))
     var changed = package; changed["metadata_digest"] = String(repeating: "c", count: 64)
     #expect(throws: (any Error).self) { try plan.validate(preparedResolvedFixture(changed)) }
+    var relinked = package; relinked["keg_only"] = true
+    #expect(throws: (any Error).self) { try plan.validate(preparedResolvedFixture(relinked)) }
     let next = try resolvedPlan(changed).review(requested: "fixture", upgrading: true, job: job, inventory: inventory)
     #expect(review.digest != next.digest)
     var approval = BottleApproval(review: review, connection: job)

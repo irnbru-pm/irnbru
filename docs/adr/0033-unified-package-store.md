@@ -1,5 +1,10 @@
 # One package payload store
 
+Homebrew layout and runtime-pinning requirements are superseded by
+[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+retain their existing generation rules.
+
+
 Update: CLI setup now symlinks `/opt/bru/bin/bru` directly to
 `/Applications/IrnBru.app/Contents/MacOS/bru`. The bundled signature is checked
 during setup; no new CLI generations are copied. Existing generations remain

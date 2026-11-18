@@ -1,5 +1,10 @@
 # Full bottle preparation and generation sealing
 
+Homebrew layout and runtime-pinning requirements are superseded by
+[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+retain their existing generation rules.
+
+
 Follow-up: [ADR 0030](0030-isolated-bottle-installation-jobs.md) implements the
 isolated job and approved activation requirements below for supported initial
 installs. System config/data publication remains deferred. This record describes

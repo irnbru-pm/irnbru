@@ -9,12 +9,17 @@ extension InstallationStore {
         return try locked {
             let packages = try directory("pkg", at: root); defer { close(packages) }
             let rack = try directory(identity.name, at: packages); defer { close(rack) }
-            let generation = manifest.generation
+            let generation = try manifest.directory
             let result = base.appendingPathComponent("pkg/\(identity.name)/\(generation)", isDirectory: true)
             var info = stat()
             if fstatat(rack, generation, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                 let existing = openat(rack, generation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard existing >= 0 else { throw Self.failure() }; defer { close(existing) }
+                let receipt = try treeRead(".irnbru-receipt.json", parent: existing, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                // shortcut: same-version rebuilds are refused until reviewed replacement is implemented.
+                guard receipt == data else {
+                    throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
+                }
                 try verifyPreparedGeneration(existing, data: data, manifest: manifest)
                 return result
             }

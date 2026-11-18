@@ -1,5 +1,10 @@
 # Reconcile Rust bru with IrnBru's protected installer
 
+Homebrew layout and runtime-pinning requirements are superseded by
+[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+retain their existing generation rules.
+
+
 Accepted: preserve the real Rust package manager and broad Homebrew core bottle
 resolution. Replace the temporary Swift package CLI. Existing standalone irnbru
 package compatibility and migration are not requirements.

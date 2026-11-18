@@ -173,11 +173,11 @@ public final class BottleWorker {
         guard marker.format == 1, marker.requested == [requested], !marker.generations.isEmpty, marker.generations.count <= 32 else { throw BottlePlan.invalid() }
         var manifests: [Data] = []
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
-            guard BottlePlan.validName(name), Catalog.validDigest(generation) else { throw BottlePlan.invalid() }
+            guard BottlePlan.validName(name), PreparedGeneration.component(generation) else { throw BottlePlan.invalid() }
             let parent = try store.treeParent(["pkg", name, "unused"], root: root, create: false, protected: false); defer { close(parent) }
             let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: 8 * 1024 * 1024)
             let manifest = try PreparedGeneration.decode(bytes)
-            guard manifest.generation == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
+            guard try manifest.directory == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
             manifests.append(bytes)
         }
         return try BottlePlan(requested: requested, manifests: manifests, upgrading: upgrading)

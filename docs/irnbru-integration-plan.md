@@ -18,11 +18,12 @@ remains deferred.
 - The menu helper owns approvals and the model; the AppKit app presents it.
   Authenticated IPC separates the app, package CLI, helper and root publisher.
 - A dedicated unprivileged account prepares complete bottles in isolated jobs.
-  The publisher validates provenance, contents and dependency generations;
+  The publisher validates provenance, contents and the dependency closure;
   one-use installation approvals bind the concrete job and requester connection.
-- All package payloads use `/opt/bru/pkg/<name>/<generation>`, including gh,
-  AWS CLI and bru. Public command links select generations; dependency references
-  are pinned. Published generations remain protected and retained.
+- Homebrew payloads use `/opt/bru/pkg/<name>/<version_revision>` and preserve
+  public/opt runtime references. gh, AWS CLI and bru retain digest-based stores.
+  Receipts bind exact contents; published payloads remain protected and retained.
+  See [ADR 0055](adr/0055-versioned-homebrew-kegs.md) for activation tradeoffs.
 - Supplied configuration/data live only in keg-local `etc.example` and
   `var.example`. Runtime references target system `/etc` and `/var`; users copy
   defaults themselves. No system config/data publication or setup hooks.

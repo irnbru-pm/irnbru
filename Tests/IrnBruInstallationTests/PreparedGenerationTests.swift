@@ -111,17 +111,17 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
 func sealsRustPreparedBottleArtifacts() throws {
     let input = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_PREPARED_TEST_ROOT"]))
     try generationFixture { _, store, _, _ in
-        let paths = try #require(FileManager.default.enumerator(at: input.appendingPathComponent("pkg"), includingPropertiesForKeys: nil)?.allObjects as? [URL])
-        let manifests = paths.filter { $0.pathExtension == "json" && Catalog.validDigest($0.deletingPathExtension().lastPathComponent) }
-        #expect(!manifests.isEmpty)
         let metadata = try JSONSerialization.jsonObject(with: Data(contentsOf: input.appendingPathComponent("plan.json"))) as! [String: Any]
+        let directories = try #require(metadata["generations"] as? [String: String])
+        let manifests = directories.map { input.appendingPathComponent("pkg/\($0.key)/\($0.value).json") }
+        #expect(!manifests.isEmpty)
         let requested = try #require((metadata["requested"] as? [String])?.first)
         let plan = try BottlePlan(requested: requested, manifests: manifests.map { try Data(contentsOf: $0) })
         #expect(!(try plan.review(job: UUID(), state: "fixture")).destinations.isEmpty)
         for path in manifests {
             let data = try Data(contentsOf: path)
             let decoded = try PreparedGeneration.decode(data)
-            #expect(decoded.generation == path.deletingPathExtension().lastPathComponent)
+            #expect(try decoded.directory == path.deletingPathExtension().lastPathComponent)
             let result = try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data)
             #expect(try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data) == result)
         }

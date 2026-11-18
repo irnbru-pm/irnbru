@@ -2,7 +2,7 @@ import Foundation
 
 // Structural validation is not provenance or permission to publish this generation.
 public struct PreparedGeneration: Codable, Sendable {
-    public struct Dependency: Codable, Sendable { let name: String; let generation: String }
+    public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
     public struct Identity: Codable, Sendable {
         let recipe: String
         let name: String
@@ -14,6 +14,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let dependencies: [Dependency]
         let preparation_digest: String?
         let preparation_notices: [String]?
+        var keg_only: Bool? = nil
     }
     public struct Entry: Codable, Sendable {
         let path: String
@@ -29,6 +30,13 @@ public struct PreparedGeneration: Codable, Sendable {
     var relocations: [String]? = nil
     var generation: String { TreeManifest.hash(Data(identity.utf8)) }
 
+    var directory: String {
+        get throws {
+            let value = try descriptor()
+            return value.recipe == "full-bottle-v7" ? value.version : generation
+        }
+    }
+
     public static func decode(_ data: Data) throws -> Self {
         guard data.count <= 8 * 1024 * 1024 else { throw invalid() }
         let value = try JSONDecoder().decode(Self.self, from: data)
@@ -36,13 +44,16 @@ public struct PreparedGeneration: Codable, Sendable {
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
+        if identity.recipe == "full-bottle-v7" {
+            guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
+        }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
-              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6"].contains(identity.recipe) else { throw invalid() }
-        if identity.recipe == "full-bottle-v6" {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else { throw invalid() }
+        if ["full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
         } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
@@ -63,7 +74,7 @@ public struct PreparedGeneration: Codable, Sendable {
         guard !repository.isEmpty, repository.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ component(String($0)) }) else { throw invalid() }
         var dependencies = Set<String>()
         for dependency in identity.dependencies {
-            guard component(dependency.name), dependency.name != identity.name, Catalog.validDigest(dependency.generation),
+            guard component(dependency.name), dependency.name != identity.name, (identity.recipe == "full-bottle-v7" ? dependency.generation == nil : dependency.generation.map(Catalog.validDigest) == true),
                   dependencies.insert(dependency.name.lowercased()).inserted else { throw invalid() }
         }
         var paths: [String: Entry] = [:], normalized = Set<String>(), total = 0
@@ -95,7 +106,7 @@ public struct PreparedGeneration: Codable, Sendable {
     func descriptor() throws -> Identity { try JSONDecoder().decode(Identity.self, from: Data(identity.utf8)) }
     private func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
         var pending = path.components(separatedBy: "/"), resolved: [String] = [], links = 0
-        let prefix = "/opt/bru/pkg/\(name)/\(generation)/"
+        let prefix = "/opt/bru/pkg/\(name)/\(try directory)/"
         while !pending.isEmpty {
             let part = pending.removeFirst()
             if part == "." || part.isEmpty { continue }
@@ -117,7 +128,7 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         return resolved.joined(separator: "/")
     }
-    private static func component(_ value: String) -> Bool {
+    static func component(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 255 && !value.hasPrefix(".") && !value.contains("..") &&
         value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "._+-@".utf8.contains($0) }
     }

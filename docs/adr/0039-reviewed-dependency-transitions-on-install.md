@@ -1,5 +1,10 @@
 # Reviewed dependency transitions during installation
 
+Homebrew layout and runtime-pinning requirements are superseded by
+[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+retain their existing generation rules.
+
+
 Installing a new package may require new generations of dependencies that are
 already installed. Previously initial installation rejected every such public
 link change, making common dependency graphs impossible to install without a

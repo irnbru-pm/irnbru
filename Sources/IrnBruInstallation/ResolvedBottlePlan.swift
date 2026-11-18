@@ -11,6 +11,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let metadata_digest: String
         let dependencies: [String]
         let notices: [String]
+        let keg_only: Bool
     }
     let packages: [Package]
     public var packageNames: [String] { packages.map(\.name) }
@@ -60,7 +61,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
-            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v6",
+            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v7", actual.keg_only == package.keg_only,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest,

@@ -45,7 +45,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "aws-cli"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -57,7 +57,8 @@ public struct BottlePlan: Sendable {
             if visited.contains(name) { return }
             active.insert(name)
             for dependency in item.identity.dependencies {
-                guard values[dependency.name]?.manifest.generation == dependency.generation else { throw Self.invalid() }
+                guard let resolved = values[dependency.name],
+                      item.identity.recipe == "full-bottle-v7" || resolved.manifest.generation == dependency.generation else { throw Self.invalid() }
                 try visit(dependency.name)
             }
             active.remove(name); visited.insert(name); ordered.append(item)
@@ -93,11 +94,12 @@ public struct BottlePlan: Sendable {
         // Supplied defaults stay in keg-local etc.example/var.example directories.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
         for item in ordered {
-            let prefix = "pkg/\(item.identity.name)/\(item.manifest.generation)"
+            let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
             links["opt/\(item.identity.name)"] = "../" + prefix
+            if item.identity.keg_only == true { continue }
             for entry in item.manifest.entries {
                 let parts = entry.path.components(separatedBy: "/")
-                guard roots.contains(parts[0]), parts.count > 1, entry.kind != "directory" else { continue }
+                guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"), parts.count > 1, entry.kind != "directory" else { continue }
                 guard !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(parts[0] == "bin" && ["bru", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
                       links[entry.path] == nil,

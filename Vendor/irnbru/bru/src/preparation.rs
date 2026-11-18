@@ -7,7 +7,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     fs,
     io::Read,
     os::unix::fs::{MetadataExt, PermissionsExt},
@@ -17,12 +17,10 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
-mod relocation;
 pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
     pub name: String,
-    pub generation: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Identity {
@@ -38,6 +36,7 @@ pub struct Identity {
     pub preparation_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preparation_notices: Vec<String>,
+    pub keg_only: bool,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -107,6 +106,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
                 "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
                 "dependencies": package.formula.runtime_dependencies(),
+                "keg_only": package.formula.is_keg_only(),
                 "notices": hooks::notices(&package.formula.name, &package.metadata)?
             }))
         }).collect::<Result<Vec<_>>>()?;
@@ -123,7 +123,6 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     let output = output.canonicalize()?;
     let mut identities = BTreeMap::new();
     let mut serialized = BTreeMap::new();
-    let mut generations: BTreeMap<String, String> = BTreeMap::new();
     let mut prepared_bytes = 0u64;
     for package in &packages {
         crate::cancel::check()?;
@@ -133,13 +132,10 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             .runtime_dependencies()
             .into_iter()
             .map(|name| {
-                Ok(Dependency {
-                    generation: generations
-                        .get(&name)
-                        .ok_or("dependency order is incomplete")?
-                        .clone(),
-                    name,
-                })
+                if !identities.contains_key(&name) {
+                    return Err("dependency order is incomplete".into());
+                }
+                Ok(Dependency { name })
             })
             .collect::<Result<Vec<_>>>()?;
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
@@ -194,7 +190,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         }
         let preparation_digest = Some(hooks::digest(&staged)?);
         let identity = Identity {
-            recipe: "full-bottle-v6".into(),
+            recipe: "full-bottle-v7".into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url,
@@ -204,12 +200,12 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             dependencies,
             preparation_notices: hooks::notices(&package.formula.name, &package.metadata)?,
             preparation_digest,
+            keg_only: package.formula.is_keg_only(),
         };
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
             return Err("generation identity exceeds size limit".into());
         }
-        generations.insert(identity.name.clone(), hash(bytes.as_bytes()));
         serialized.insert(identity.name.clone(), bytes);
         println!("Staged {} {}", identity.name, identity.version);
         identities.insert(identity.name.clone(), identity);
@@ -219,18 +215,18 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         crate::cancel::check()?;
         let name = &package.formula.name;
         let identity = &identities[name];
-        let generation = &generations[name];
+        let version = &identity.version;
         let bottle = policy::core_bottle(&package.formula)?;
-        let destination = output.join("pkg").join(name).join(generation);
+        let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        let mut mappings = vec![
+        let mappings = vec![
             (
                 output
                     .join(format!("prepare-{name}"))
                     .to_string_lossy()
                     .into_owned(),
-                format!("/opt/bru/pkg/{name}/{generation}"),
+                format!("/opt/bru/pkg/{name}/{version}"),
             ),
             (
                 destination.join("etc").to_string_lossy().into_owned(),
@@ -242,61 +238,19 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             ),
             (
                 destination.to_string_lossy().into_owned(),
-                format!("/opt/bru/pkg/{name}/{generation}"),
+                format!("/opt/bru/pkg/{name}/{version}"),
             ),
         ];
-        let mut closure = BTreeSet::new();
-        let mut pending = vec![name.clone()];
-        while let Some(dependency) = pending.pop() {
-            if closure.insert(dependency.clone()) {
-                pending.extend(
-                    identities[&dependency]
-                        .dependencies
-                        .iter()
-                        .map(|d| d.name.clone()),
-                );
-            }
-        }
-        for dependency in &closure {
-            let record = &identities[dependency];
-            let target = format!("/opt/bru/pkg/{dependency}/{}", generations[dependency]);
-            for prefix in [bottle.build_prefix(), "/opt/bru", "@@HOMEBREW_PREFIX@@"] {
-                mappings.push((format!("{prefix}/opt/{dependency}"), target.clone()));
-                mappings.push((
-                    format!("{prefix}/Cellar/{dependency}/{}", record.version),
-                    target.clone(),
-                ));
-                mappings.push((
-                    format!("{prefix}/pkg/{dependency}/{}", record.version),
-                    target.clone(),
-                ));
-            }
-            mappings.push((
-                format!("@@HOMEBREW_CELLAR@@/{dependency}/{}", record.version),
-                target,
-            ));
-        }
         progress(&output, &format!("Relocating and verifying {name}…"));
-        let relocations = relocation::mappings(
-            &destination,
-            &output,
-            &closure,
-            &generations,
-            bottle.build_prefix(),
-            &mut mappings,
-        )?;
-        zb_io::extraction::patch::macos::relocate_keg_pinned(
+        zb_io::extraction::patch::macos::relocate_prepared_keg(
             &destination,
             name,
-            generation,
+            version,
             bottle.build_prefix(),
             mappings.clone(),
         )?;
-        // Long non-load-command strings cannot always be expanded. Do not publish
-        // a generation that still points at a mutable opt link or an old keg.
-        reject_unpinned_paths(&destination, &mappings, bottle.build_prefix())?;
-        let mut prepared = manifest(&destination, &serialized[name])?;
-        prepared.relocations = relocations;
+        reject_build_paths(&destination, &mappings, bottle.build_prefix())?;
+        let prepared = manifest(&destination, &serialized[name])?;
         prepared_bytes += prepared
             .entries
             .iter()
@@ -309,13 +263,13 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         if manifest_bytes.len() > 8 * 1024 * 1024 {
             return Err("prepared manifest exceeds size limit".into());
         }
-        fs::write(destination.with_extension("json"), manifest_bytes)?;
-        println!("Prepared {name} {} ({generation})", identity.version);
+        fs::write(destination.with_file_name(format!("{version}.json")), manifest_bytes)?;
+        println!("Prepared {name} {} ({version})", identity.version);
     }
     fs::write(
         output.join("plan.json"),
         serde_json::to_vec(&serde_json::json!({
-            "format": 1, "requested": names, "generations": generations
+            "format": 1, "requested": names, "generations": identities.iter().map(|(name, identity)| (name, &identity.version)).collect::<BTreeMap<_, _>>()
         }))?,
     )?;
     Ok(())
@@ -486,7 +440,7 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
     })
 }
 
-fn reject_unpinned_paths(
+fn reject_build_paths(
     root: &Path,
     mappings: &[(String, String)],
     build_prefix: &str,
@@ -495,13 +449,6 @@ fn reject_unpinned_paths(
         .iter()
         .map(|(old, _)| old.as_str())
         .chain([
-            "/opt/bru/opt",
-            "/opt/bru/bin",
-            "/opt/bru/sbin",
-            "/opt/bru/lib",
-            "/opt/bru/libexec",
-            "/opt/bru/share",
-            "/opt/bru/include",
             build_prefix,
             "@@HOMEBREW_PREFIX@@",
             "@@HOMEBREW_CELLAR@@",
@@ -516,11 +463,6 @@ fn reject_unpinned_paths(
     let build_configuration = regex::bytes::Regex::new(
         r"^--disable-debug --disable-dependency-tracking --prefix=/[^\x00\s]+ --libdir=/[^\x00\s]+ --disable-silent-rules --disable-maintainer-mode CC=clang$",
     )?;
-    // Compiled gtest/gmock assertion source locations are diagnostic strings.
-    let assertion_source =
-        regex::bytes::Regex::new(r"^/opt/bru/+include/(?:gtest|gmock)/[A-Za-z0-9_/-]+\.h$")?;
-    let executable_example =
-        regex::bytes::Regex::new(r"(?m)^- `<executable-path>` e\.g\. `/[^\x00`\r\n]+`\r?\n")?;
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
         let entry = entry?;
         let bytes = if entry.file_type().is_file() {
@@ -538,8 +480,7 @@ fn reject_unpinned_paths(
         for string in bytes.split_inclusive(|byte| *byte == 0) {
             if macho
                 && string.last() == Some(&0)
-                && (build_configuration.is_match(&string[..string.len() - 1])
-                    || assertion_source.is_match(&string[..string.len() - 1]))
+                && build_configuration.is_match(&string[..string.len() - 1])
             {
                 normalized.push(0);
                 continue;
@@ -550,12 +491,6 @@ fn reject_unpinned_paths(
                 }
             }
         }
-        // Markdown CLI help examples describe user-supplied paths, not dependency lookups.
-        let normalized = if macho {
-            executable_example.replace_all(&normalized, &b""[..])
-        } else {
-            std::borrow::Cow::Borrowed(normalized.as_slice())
-        };
         if let Some(index) = patterns.matches(&normalized).iter().next() {
             return Err(format!(
                 "{}: unresolved runtime path {}",
@@ -568,9 +503,6 @@ fn reject_unpinned_paths(
     Ok(())
 }
 
-// Node 26's V8 snapshot serializes process.config build metadata as length-prefixed
-// strings. Only these exact header/prefix strings may be omitted from the runtime
-// path audit; load commands and ordinary C strings must still pass it.
 #[cfg(test)]
 mod tests {
     #[test]
@@ -618,28 +550,12 @@ mod tests {
         bytes.extend_from_slice(diagnostic);
         bytes.extend_from_slice(b"/opt/bru/include/gtest/internal/gtest-port.h\0");
         fs::write(&path, &bytes).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_ok());
+        assert!(reject_build_paths(root.path(), &[], "/opt/homebrew").is_ok());
         bytes.extend_from_slice(b"/opt/homebrew/Cellar/jq/1.8.2/lib/libjq.dylib\0");
         fs::write(&path, bytes).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+        assert!(reject_build_paths(root.path(), &[], "/opt/homebrew").is_err());
         fs::write(&path, diagnostic).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
-    }
-    #[test]
-    fn embedded_executable_help_example_is_not_a_runtime_dependency() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("binary");
-        let example = b"Python selection:\n- `<executable-path>` e.g. `/opt/bru/bin/python3`\n- `<executable-name>` e.g. `mypython3`\n";
-        let mut bytes = vec![0xcf, 0xfa, 0xed, 0xfe, 0];
-        bytes.extend_from_slice(example);
-        fs::write(&path, &bytes).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_ok());
-        // Do not ignore the rest of a compiled string containing a help example.
-        bytes.extend_from_slice(b"/opt/bru/bin/python3\0");
-        fs::write(&path, bytes).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
-        fs::write(&path, example).unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+        assert!(reject_build_paths(root.path(), &[], "/opt/homebrew").is_err());
     }
     #[test]
     fn inventories_the_complete_tree_without_following_links() {
@@ -666,21 +582,17 @@ mod tests {
         assert!(manifest(root.path(), "{}").is_err());
     }
     #[test]
-    fn detects_padded_mutable_dependency_paths() {
+    fn accepts_public_paths_but_rejects_unrelocated_build_paths() {
         let root = tempfile::tempdir().unwrap();
-        fs::write(
-            root.path().join("binary"),
-            b"header\0/opt/bru////opt/libx/x\0",
-        )
-        .unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
-        fs::write(
-            root.path().join("binary"),
-            b"header\0/opt/bru/lib/libx.dylib\0",
-        )
-        .unwrap();
-        assert!(reject_unpinned_paths(root.path(), &[], "/opt/homebrew").is_err());
+        let path = root.path().join("binary");
+        fs::write(&path, b"header\0/opt/bru////opt/libx/x\0/opt/bru/bin/herdr\0").unwrap();
+        assert!(reject_build_paths(root.path(), &[], "/opt/homebrew").is_ok());
+        for old in ["/opt/homebrew////bin/herdr", "@@HOMEBREW_PREFIX@@/bin/herdr", "/private/stage/bin/herdr"] {
+            fs::write(&path, old).unwrap();
+            assert!(reject_build_paths(root.path(), &[("/private/stage".into(), "/opt/bru/pkg/herdr/0.9.5".into())], "/opt/homebrew").is_err());
+        }
     }
+
 }
 
 #[cfg(test)]

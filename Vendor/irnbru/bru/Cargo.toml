@@ -7,7 +7,6 @@ rust-version.workspace = true
 license = "Apache-2.0"
 
 [dependencies]
-base64 = "0.22"
 regex.workspace = true
 reqwest.workspace = true
 futures.workspace = true

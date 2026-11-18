@@ -21,7 +21,7 @@ public struct RemovalPlan: Codable, Sendable {
                 let next: [String: String]
                 if let data = item.receipt {
                     let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                    guard identity.name == item.name, manifest.generation == item.generation, identity.version == item.version else { throw BottlePlan.invalid() }
+                    guard identity.name == item.name, try manifest.directory == item.generation, identity.version == item.version else { throw BottlePlan.invalid() }
                     next = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
                 } else if item.name == "gh" {
                     next = ["bin/gh": "../pkg/gh/\(item.generation)/gh"]
@@ -66,13 +66,13 @@ extension InstallationStore {
         for name in entries {
             guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
             let parts = link.components(separatedBy: "/")
-            guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), Catalog.validDigest(parts[3]) else { throw BottlePlan.invalid() }
+            guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(fd) }
             let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
             receiptBytes += data.count
             guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard identity.name == name, manifest.generation == parts[3] else { throw BottlePlan.invalid() }
+            guard identity.name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
             if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
                 throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
             }
@@ -129,7 +129,7 @@ extension InstallationStore {
               Set(plan.items.map(\.name)).count == plan.items.count,
               plan.names.allSatisfy(BottlePlan.validName), !plan.names.contains("bru") else { throw BottlePlan.invalid() }
         for item in plan.items {
-            guard plan.names.contains(item.name), Catalog.validDigest(item.generation) else { throw BottlePlan.invalid() }
+            guard plan.names.contains(item.name), item.receipt == nil ? Catalog.validDigest(item.generation) : PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
             let fd = try packageDirectory(item.name, create: false); defer { close(fd) }
             if let data = item.receipt {
                 guard !["bru", "gh", "aws-cli"].contains(item.name) else { throw BottlePlan.invalid() }
