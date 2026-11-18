@@ -112,6 +112,9 @@ existing identities. No package files or receipts are migrated.
 
 ## Command-line installation
 
+The privileged helper creates `/opt/bru/bin/bru` on its first request, pointing
+to the signature-verified bundled client.
+
 `build.sh --install` also runs `./scripts/install-cli.sh`; you can run the latter
 separately as your normal user. It skips sudo and all writes when the installed
 command links to `/Applications/IrnBru.app/Contents/MacOS/bru`, the bundled client
@@ -163,8 +166,8 @@ then run `sudo bash scripts/reset-irnbru-prefix.sh --apply`. This stops the root
 installer and moves the old prefix into a root-owned `/opt/.bru-reset.*` backup;
 it leaves `/opt/bru` absent. Credentials, policies, AV4 and the preparation account
 are preserved. Do not launch package commands during this maintenance operation.
-Run `sudo bash scripts/install-cli.sh` to recreate only the prefix and `bru`, then
-open IrnBru and enable/update its installer. The script without `--apply` is a dry run.
+Open IrnBru and enable/update its installer to recreate the prefix and `bru` link.
+The reset script without `--apply` is a dry run.
 
 Build with `./scripts/build.sh --install --run`, update the installer from the
 app. The CLI is refreshed by the build script. The privileged installer creates

@@ -30,3 +30,41 @@ import Darwin
         #expect(throws: (any Error).self) { try InstallationStore.validateCLIExecutable(path) }
     }
 }
+
+@Test func bundledCLISetupVerifiesSourceAndRefusesUnrelatedCommands() throws {
+    let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+    defer { free(resolved) }
+    let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
+    let source = URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/MacOS/bru")
+    let link = root.appendingPathComponent("bin/bru")
+    var verified = 0
+    try store.linkCLI(source: source) { #expect($0 == source); verified += 1 }
+    try store.linkCLI(source: source) { _ in verified += 1 }
+    #expect(verified == 2)
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == source.path)
+    #expect(throws: (any Error).self) {
+        try store.linkCLI(source: source) { _ in throw InstallError.message("Invalid signature") }
+    }
+    for stem in ["../pkg/bru/", "../cli/"] {
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: stem + String(repeating: "a", count: 64) + "/bru")
+        try store.linkCLI(source: source) { _ in }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == source.path)
+    }
+    try FileManager.default.removeItem(at: link)
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/bin/sh")
+    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "/bin/sh")
+    try FileManager.default.removeItem(at: link)
+    try Data("unmanaged".utf8).write(to: link)
+    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
+    #expect(try Data(contentsOf: link) == Data("unmanaged".utf8))
+    try FileManager.default.removeItem(at: root.appendingPathComponent("bin"))
+    let outside = root.appendingPathComponent("outside")
+    try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("bin"), withDestinationURL: outside)
+    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+}

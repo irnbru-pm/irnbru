@@ -32,7 +32,7 @@ actor Installer {
         guard BottlePlan.validName(name), !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         if !upgrading, let review = try store!.promoteInstalledBottle(name) {
             return try JSONEncoder().encode(review)
         }
@@ -68,7 +68,7 @@ actor Installer {
         guard names.utf8.count <= 8192, !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Installer is busy or uninstall request is invalid.")
         }
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         let plan = try store!.removalPlan(names.components(separatedBy: "\n"))
         let review = try plan.review(job: UUID())
         if !review.current {
@@ -114,15 +114,21 @@ actor Installer {
 
     func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {
         guard connection.connected else { throw InstallError.message("Requester disconnected.") }
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         guard try store!.promoteInstalledBottle(name) != nil else { throw InstallError.message("Package is no longer installed.") }
         return "Keeping \(name) listed."
     }
     func bottleInventory() throws -> Data {
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         return try store!.bottleInventory()
     }
     private var store: InstallationStore?
+    private func setupStore() throws {
+        guard store == nil else { return }
+        let candidate = try InstallationStore(catalog: .current)
+        try candidate.installBundledCLI()
+        store = candidate
+    }
     func jqState() throws -> Data {
         throw InstallError.message("Use the general bottle inventory for jq.")
     }
@@ -131,12 +137,12 @@ actor Installer {
     }
 
     func awsState() throws -> Data {
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         return try JSONEncoder().encode(store!.awsState())
     }
     func publishAWS(_ payload: Data, digest: String, replacing: String) throws -> String {
         guard digest == AWSCatalog.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         let state = try store!.awsState()
         guard state.installed?.digest == (replacing.isEmpty ? nil : replacing) else { throw InstallError.message("AWS installation changed. Refresh before retrying.") }
         try AWSCatalog.validatePackage(payload)
@@ -174,7 +180,7 @@ actor Installer {
         return data
     }
     func state() throws -> Data {
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         return try JSONEncoder().encode(store!.state())
     }
     func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "") throws -> String {
@@ -185,7 +191,7 @@ actor Installer {
             guard let data else { throw InstallError.message("Missing artifact.") }
             try Catalog.current.validate(data, requestedDigest: digest)
         }
-        if store == nil { store = try InstallationStore(catalog: .current) }
+        try setupStore()
         guard let store else { throw InstallError.message("Installer unavailable.") }
         switch operation {
         case "status": return try store.status()
