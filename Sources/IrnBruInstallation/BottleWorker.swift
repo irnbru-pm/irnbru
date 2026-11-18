@@ -19,7 +19,7 @@ public final class BottleWorker {
         guard let user = getpwnam("_irnbru_prepare"), user.pointee.pw_uid > 0, user.pointee.pw_uid < 500,
               user.pointee.pw_gid == user.pointee.pw_uid, String(cString: user.pointee.pw_dir) == "/var/empty",
               String(cString: user.pointee.pw_shell) == "/usr/bin/false" else {
-            throw InstallError.message("Install the isolated preparation account with scripts/install-preparation.sh first.")
+            throw InstallError.message("The privileged helper could not validate its preparation account. Try updating the privileged helper.")
         }
         account = user.pointee.pw_uid
         let group = user.pointee.pw_gid

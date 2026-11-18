@@ -167,9 +167,9 @@ Run `sudo bash scripts/install-cli.sh` to recreate only the prefix and `bru`, th
 open IrnBru and enable/update its installer. The script without `--apply` is a dry run.
 
 Build with `./scripts/build.sh --install --run`, update the installer from the
-app. The CLI is refreshed by the build script. Run
-`./scripts/install-preparation.sh` once to provision the dedicated preparation
-identity; it requires administrator authentication. Apple Command Line Tools must
+app. The CLI is refreshed by the build script. The privileged installer creates
+and validates its isolated preparation identity automatically on the first bottle
+request. No preparation-account script is required. Apple Command Line Tools must
 be installed at their standard location.
 
 `bru install zstd` prepares the complete closure without installation authority,
