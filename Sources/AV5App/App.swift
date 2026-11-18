@@ -67,11 +67,28 @@ import ServiceManagement
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
         updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
+        for gate in [githubView!, awsView!] {
+            gate.view.removeArrangedSubview(gate.credentials)
+            gate.credentials.removeFromSuperview()
+        }
+        let githubLogin = NSTextField(wrappingLabelWithString: "Add or replace a GitHub account in Terminal:\n/opt/bru/bin/gh auth login")
+        githubLogin.isSelectable = true
+        githubLogin.textColor = .secondaryLabelColor
+        let githubPage = CredentialToolPage(
+            title: "GitHub CLI", homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
+            protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
+            credentials: [githubView.credentials, githubLogin], execution: githubView.view,
+            installation: [ghInstallView.view, updateView.view])
+        let awsPage = CredentialToolPage(
+            title: "AWS CLI", homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
+            protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
+            credentials: [awsView.credentials, awsCredentialView.view], execution: awsView.view,
+            installation: [awsUpdateView.view])
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("TOOLS", "", []),
-            ("GitHub CLI", "terminal", [ToolLayout.section("Installation", [ghInstallView.view, updateView.view]), githubView.view]),
-            ("AWS CLI", "cloud", [ToolLayout.section("Installation", [awsUpdateView.view]), ToolLayout.section("Credentials", [awsCredentialView.view]), awsView.view]),
+            ("GitHub CLI", "terminal", [githubPage]),
+            ("AWS CLI", "cloud", [awsPage]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),

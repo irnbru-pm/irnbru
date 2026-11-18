@@ -8,7 +8,7 @@ import AV5Authorization
     private let tool: String
     private let toolName: String
     private let requests = NSPopUpButton()
-    private let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
+    let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
     private let details = NSTextView()
     private let approvalScroll = NSScrollView()
     private let approvalActions = NSStackView()
@@ -70,6 +70,7 @@ import AV5Authorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
     func invalidate() {
         fetch = nil; state = nil
+        credentials.stringValue = "Connect to the helper to view credentials."
         touchID.isEnabled = false
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
@@ -107,7 +108,7 @@ import AV5Authorization
         }
         let selected = selectedID
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials. Use Add Credentials… above." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
         credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {

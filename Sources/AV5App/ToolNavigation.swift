@@ -32,7 +32,7 @@ import AppKit
             if page.title == "Packages", let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
-            let stack = NSStackView(views: [subtitle] + page.views)
+            let stack = NSStackView(views: (page.views.first is CredentialToolPage ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
             stack.translatesAutoresizingMaskIntoConstraints = false
             let document = ToolDocument(); document.translatesAutoresizingMaskIntoConstraints = false
