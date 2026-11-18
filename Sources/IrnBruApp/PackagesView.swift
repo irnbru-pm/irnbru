@@ -179,23 +179,24 @@ import ServiceManagement
         guard let message else { return }
         let label = NSTextField(wrappingLabelWithString: message)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
         let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss notification")!, target: self, action: #selector(dismissToast(_:)))
         close.identifier = NSUserInterfaceItemIdentifier(key)
         close.bezelStyle = .inline; close.isBordered = false
         close.setAccessibilityLabel("Dismiss: " + message)
         let content = NSStackView(views: [label, close])
         content.alignment = .top; content.spacing = 12
-        content.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 12)
         let card = NSBox()
         card.boxType = .custom; card.borderWidth = 1; card.borderColor = .separatorColor
         card.cornerRadius = 10; card.fillColor = .controlBackgroundColor
-        card.contentViewMargins = .zero; card.contentView = content
+        card.contentViewMargins = .zero
+        card.addSubview(content)
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            content.topAnchor.constraint(equalTo: card.topAnchor),
-            content.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
         ])
         toasts.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: toasts.widthAnchor).isActive = true
