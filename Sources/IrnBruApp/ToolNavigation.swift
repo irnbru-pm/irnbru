@@ -90,7 +90,12 @@ import AppKit
         packageToolbarItems.first { $0.itemIdentifier == identifier }
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + (pages.indices.contains(table.selectedRow) && pages[table.selectedRow].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : [])
+        let leading: [NSToolbarItem.Identifier] = [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator]
+        guard pages.indices.contains(table.selectedRow), pages[table.selectedRow].title == "Packages" else {
+            return leading + [.flexibleSpace]
+        }
+        return leading + packageToolbarItems.prefix(1).map(\.itemIdentifier)
+            + [.flexibleSpace] + packageToolbarItems.dropFirst().map(\.itemIdentifier)
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + packageToolbarItems.map(\.itemIdentifier)
@@ -146,7 +151,12 @@ import AppKit
             for index in toolbar.items.indices.reversed() where packageToolbarItems.contains(where: { $0.itemIdentifier == toolbar.items[index].itemIdentifier }) {
                 toolbar.removeItem(at: index)
             }
-            for identifier in desired { toolbar.insertItem(withItemIdentifier: identifier, at: toolbar.items.count) }
+            for identifier in desired {
+                let index = identifier.rawValue == "PackagesSummary"
+                    ? (toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }.map { $0 + 1 } ?? 0)
+                    : toolbar.items.count
+                toolbar.insertItem(withItemIdentifier: identifier, at: index)
+            }
         }
         UserDefaults.standard.set(pages[row].title, forKey: "selectedNavigationPage")
         view.window?.recalculateKeyViewLoop()

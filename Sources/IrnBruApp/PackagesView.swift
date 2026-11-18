@@ -53,19 +53,27 @@ import ServiceManagement
         didSet { if !upgrading { operationProgress = nil } }
     }
     private var operationProgress: String? {
-        didSet { if let operationProgress { status.stringValue = operationProgress } }
+        didSet { showToast(operationProgress, key: "progress") }
     }
-    var toolbarItems: [NSToolbarItem] { [installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem] }
+    let summaryItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesSummary"))
+    private let badges = NSStackView()
+    var toolbarItems: [NSToolbarItem] { [summaryItem, installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem] }
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
     let table = PackageTableView()
-    private let status = NSTextField(wrappingLabelWithString: "Loading installed packages…")
+    private let toasts = NSStackView()
+    private var toastValues: [String: String] = [:]
+    private var toastCards: [String: NSView] = [:]
+    var toastMessages: [String] { toastCards.keys.compactMap { toastValues[$0] } }
+    var summaryLabels: [String] { badges.arrangedSubviews.compactMap { ($0 as? NSBox)?.contentView?.subviews.first as? NSTextField }.map(\.stringValue) }
     private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
     var rows: [Row] = []
-    private var operationResult: String?
+    private var operationResult: String? {
+        didSet { showToast(operationResult, key: "result") }
+    }
     private let performUpgrade: (Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
@@ -123,29 +131,96 @@ import ServiceManagement
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.borderType = .noBorder
-        status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        status.textColor = .secondaryLabelColor
-        let footer = NSStackView(views: [status])
-        footer.orientation = .vertical; footer.alignment = .leading; footer.spacing = 6
-        footer.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
-        let separator = NSBox(); separator.boxType = .separator
-        for item in [scroll, separator, footer] {
+        badges.spacing = 6
+        summaryItem.view = badges; summaryItem.label = "Package summary"
+        summaryItem.autovalidates = false
+        toasts.orientation = .vertical; toasts.alignment = .trailing; toasts.spacing = 8
+        for item in [scroll, toasts] {
             item.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(item)
         }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: separator.topAnchor),
-            separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            separator.bottomAnchor.constraint(equalTo: footer.topAnchor),
-            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            status.widthAnchor.constraint(equalTo: footer.widthAnchor, constant: -32),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            toasts.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            toasts.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+            toasts.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
         ])
+        showToast("Loading installed packages…", key: "status")
     }
+    private func updateBadges(_ snapshot: PackageSnapshot?) {
+        for badge in badges.arrangedSubviews { badge.removeFromSuperview() }
+        guard let snapshot else { return }
+        var labels = ["\(rows.count) installed"]
+        let hidden = rows.count - displayedRows.count
+        if hidden > 0 { labels.append("\(hidden) dependencies hidden") }
+        if let checkedAt = snapshot.checkedAt {
+            labels.append("Checked " + checkedAt.formatted(date: .omitted, time: .shortened))
+        }
+        for text in labels {
+            let label = NSTextField(labelWithString: text)
+            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            label.textColor = .secondaryLabelColor
+            let badge = NSBox()
+            badge.boxType = .custom; badge.borderWidth = 0; badge.cornerRadius = 8
+            badge.fillColor = .quaternaryLabelColor
+            badge.contentViewMargins = .zero
+            badge.contentView = NSView()
+            badge.contentView!.translatesAutoresizingMaskIntoConstraints = false
+            label.translatesAutoresizingMaskIntoConstraints = false
+            badge.contentView!.addSubview(label)
+            NSLayoutConstraint.activate([
+                badge.contentView!.leadingAnchor.constraint(equalTo: badge.leadingAnchor, constant: 8),
+                badge.contentView!.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -8),
+                badge.contentView!.topAnchor.constraint(equalTo: badge.topAnchor, constant: 4),
+                badge.contentView!.bottomAnchor.constraint(equalTo: badge.bottomAnchor, constant: -4),
+                label.leadingAnchor.constraint(equalTo: badge.contentView!.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: badge.contentView!.trailingAnchor),
+                label.topAnchor.constraint(equalTo: badge.contentView!.topAnchor),
+                label.bottomAnchor.constraint(equalTo: badge.contentView!.bottomAnchor),
+            ])
+            badges.addArrangedSubview(badge)
+        }
+        badges.toolTip = snapshot.checkedAt.map { "Updates checked " + $0.formatted(date: .abbreviated, time: .shortened) }
+    }
+    private func showToast(_ message: String?, key: String) {
+        // Polling must not bring back a dismissed message until its status changes.
+        guard toastValues[key] != message else { return }
+        toastValues[key] = message
+        toastCards.removeValue(forKey: key)?.removeFromSuperview()
+        guard let message else { return }
+        let label = NSTextField(wrappingLabelWithString: message)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss notification")!, target: self, action: #selector(dismissToast(_:)))
+        close.identifier = NSUserInterfaceItemIdentifier(key)
+        close.bezelStyle = .inline; close.isBordered = false
+        close.setAccessibilityLabel("Dismiss: " + message)
+        let content = NSStackView(views: [label, close])
+        content.alignment = .top; content.spacing = 12
+        content.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 12)
+        let card = NSBox()
+        card.boxType = .custom; card.borderWidth = 1; card.borderColor = .separatorColor
+        card.cornerRadius = 10; card.fillColor = .controlBackgroundColor
+        card.contentViewMargins = .zero; card.contentView = content
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            content.topAnchor.constraint(equalTo: card.topAnchor),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+        ])
+        toasts.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: toasts.widthAnchor).isActive = true
+        let width = card.widthAnchor.constraint(equalToConstant: 360)
+        width.priority = .defaultHigh; width.isActive = true
+        toastCards[key] = card
+    }
+    @objc private func dismissToast(_ sender: NSButton) {
+        guard let key = sender.identifier?.rawValue else { return }
+        toastCards.removeValue(forKey: key)?.removeFromSuperview()
+    }
+
     @objc func toggleDependencies() {
         table.deselectAll(nil); table.reloadData()
         if let lastSnapshot { apply(lastSnapshot) }
@@ -169,10 +244,10 @@ import ServiceManagement
     }
     func installPackage(named name: String) {
         guard canChangePackages else { return }
-        guard BottlePlan.validName(name) else { status.stringValue = "Enter a valid Homebrew core package name."; return }
+        guard BottlePlan.validName(name) else { showToast("Enter a valid Homebrew core package name.", key: "status"); return }
         guard let peer = peer() else { invalidate(); return }
         let id = request
-        upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
+        upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
         operationProgress = "Preparing \(name) for installation review…"
         let reply: @Sendable (String?, String?) -> Void = { [weak self] result, failure in
             Task { @MainActor in
@@ -197,20 +272,23 @@ import ServiceManagement
         installerBusy = true
         installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
         updateInstallerItem(visible: true); updateUpgradeButton(); refreshItem.isEnabled = false
-        status.stringValue = installerMessage!
+        showToast(installerMessage, key: "installer")
         view.window?.displayIfNeeded()
     }
     func installerSetupFinished(message: String?) {
         installerBusy = false; installerMessage = message
         updateInstallerItem(visible: message != nil)
-        if let message { status.stringValue = message; updateUpgradeButton(); refreshItem.isEnabled = true }
+        showToast(message, key: "installer")
+        if message != nil { updateUpgradeButton(); refreshItem.isEnabled = true }
         else { beginUpdateCheck() }
     }
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
         lastSnapshot = nil; dependencies = []; request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
         refreshItem.isEnabled = false; installItem.isEnabled = false
-        status.stringValue = "Reconnect to the helper to view installed packages."
+        updateBadges(nil)
+        showToast(nil, key: "refreshing")
+        showToast("Reconnect to the helper to view installed packages.", key: "status")
     }
     @objc func refresh() { loadSnapshot(force: false) }
     @objc private func checkForUpdates() {
@@ -230,7 +308,7 @@ import ServiceManagement
                 self.pending = 0
                 guard let data, data.count <= 6 * 1024 * 1024,
                       let snapshot = try? JSONDecoder().decode(PackageSnapshot.self, from: data) else {
-                    self.status.stringValue = failure ?? "Package information unavailable. Showing the last available results."
+                    self.showToast(failure ?? "Package information unavailable. Showing the last available results.", key: "status")
                     self.refreshItem.isEnabled = true
                     self.updateUpgradeButton()
                     return
@@ -279,12 +357,10 @@ import ServiceManagement
         }
         updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy && !upgrading
         updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
-        var messages = ["\(rows.count) installed packages" + (displayedRows.count == rows.count ? "" : " · \(rows.count - displayedRows.count) dependencies hidden")]
-        if let checkedAt = snapshot.checkedAt { messages.append("Updates checked " + checkedAt.formatted(date: .abbreviated, time: .shortened)) }
-        if checking { messages.append("Refreshing…") }
-        if !snapshot.errors.isEmpty { messages.append("Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " ")) }
-        if let operationResult { messages.append(operationResult) }
-        status.stringValue = installerMessage ?? operationProgress ?? messages.joined(separator: " · ")
+        updateBadges(snapshot)
+        showToast(nil, key: "status")
+        showToast(checking ? "Refreshing…" : nil, key: "refreshing")
+        showToast(snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
@@ -326,7 +402,7 @@ import ServiceManagement
     @objc private func keepListed(_ item: NSMenuItem) {
         guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
         let id = request
-        upgrading = true; updateUpgradeButton()
+        upgrading = true; operationResult = nil; updateUpgradeButton()
         peer.keepPackageListed(name) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -343,7 +419,7 @@ import ServiceManagement
         guard canChangePackages, let name = item.representedObject as? String,
               rows.contains(where: { $0.name == name }), let peer = peer() else { return }
         let id = request
-        upgrading = true; updateUpgradeButton(); refreshItem.isEnabled = false
+        upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
         operationProgress = "Preparing \(name) for uninstall review…"
         peer.uninstallPackages(name) { [weak self] result, failure in
             Task { @MainActor in
@@ -385,13 +461,6 @@ import ServiceManagement
                         break
                     }
                     self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
-                    if case .tool = target, let window = self.view.window {
-                        let alert = NSAlert()
-                        alert.messageText = "Couldn’t upgrade \(name)"
-                        alert.informativeText = error.localizedDescription
-                        alert.addButton(withTitle: "OK")
-                        alert.beginSheetModal(for: window) { _ in }
-                    }
                     break
                 }
             }

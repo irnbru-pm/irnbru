@@ -25,7 +25,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
     // A selection containing only current packages has nothing to upgrade.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
@@ -53,7 +53,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
 }
 
-@Test @MainActor func packagesTableFillsResizedPaneAboveFooter() {
+@Test @MainActor func packagesTableFillsResizedPaneWithoutFooter() {
     _ = NSApplication.shared
     let packages = PackagesView(peer: { nil }, enableInstaller: {})
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -62,11 +62,20 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let scroll = packages.table.enclosingScrollView!
     let oldHeight = scroll.frame.height
     let oldBottom = scroll.frame.minY
+    #expect(abs(oldBottom) < 1)
     window.setContentSize(NSSize(width: 1000, height: 800))
     packages.view.layoutSubtreeIfNeeded()
     #expect(abs(scroll.frame.height - oldHeight - 200) < 1)
     #expect(abs(scroll.frame.minY - oldBottom) < 1)
     #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
+    let toasts = packages.view.subviews.compactMap { $0 as? NSStackView }.first!
+    #expect(abs(toasts.frame.maxX - packages.view.bounds.maxX + 16) < 1)
+    #expect(abs(toasts.frame.minY - 16) < 1)
+    #expect(toasts.frame.height > 24)
+    let card = toasts.arrangedSubviews.first!
+    #expect(card.frame.width > 300)
+    #expect(card.frame.height > 24)
+
 }
 
 @Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {
@@ -113,9 +122,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect((packages.installerItem.view as? NSButton)?.isEnabled == false)
     #expect(!packages.refreshItem.isEnabled)
     packages.apply(PackageSnapshot())
-    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first
-    let message = footer?.arrangedSubviews.compactMap { $0 as? NSTextField }.first?.stringValue
-    #expect(message == "Enabling privileged helper…" || message == "Updating privileged helper…")
+    #expect(packages.toastMessages.contains("Enabling privileged helper…") || packages.toastMessages.contains("Updating privileged helper…"))
     #expect(!packages.refreshItem.isEnabled)
     packages.installerSetupFinished(message: "Registration failed")
     #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
@@ -173,7 +180,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(!menu.items.contains { $0.title == "Keep Listed" })
 }
 
-@Test @MainActor func upgradeFailureIsPresentedInASheet() async throws {
+@Test @MainActor func upgradeFailureIsPresentedInAToast() async throws {
     _ = NSApplication.shared
     let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
         reply(nil, "node is running; upgrade deferred.")
@@ -184,17 +191,11 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.rows = [row("node", upgrade: .tool("gh", candidate: "new", replacing: "old"))]
     packages.upgradeSelectedOrAll()
     for _ in 0..<100 {
-        if window.attachedSheet != nil { break }
+        if packages.toastMessages.contains(where: { $0.contains("Stopped at node:") }) { break }
         try await Task.sleep(for: .milliseconds(10))
     }
-    let sheet = try #require(window.attachedSheet)
-    func labels(_ view: NSView) -> [String] {
-        (view as? NSTextField).map { [$0.stringValue] } ?? view.subviews.flatMap(labels)
-    }
-    let text = labels(try #require(sheet.contentView))
-    #expect(text.contains("Couldn’t upgrade node"))
-    #expect(text.contains("node is running; upgrade deferred."))
-    window.endSheet(sheet)
+    #expect(window.attachedSheet == nil)
+    #expect(packages.toastMessages.contains("Stopped at node: node is running; upgrade deferred. 0 upgrades completed."))
 }
 
 @Test @MainActor func cliSetupDialogRequiresExplicitActionAndValidURL() {
@@ -214,12 +215,10 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in finish = reply })
     packages.rows = [row("node", upgrade: .bottle("node"))]
     packages.upgradeSelectedOrAll()
-    let footer = packages.view.subviews.compactMap { $0 as? NSStackView }.first!
-    let status = footer.arrangedSubviews.compactMap { $0 as? NSTextField }.first!
-    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect(packages.toastMessages.contains("Preparing upgrade for node (1 of 1)…"))
     #expect((packages.upgradeItem.view as? NSButton)?.title == "Working…")
     packages.apply(PackageSnapshot())
-    #expect(status.stringValue == "Preparing upgrade for node (1 of 1)…")
+    #expect(packages.toastMessages.contains("Preparing upgrade for node (1 of 1)…"))
     #expect(!packages.refreshItem.isEnabled)
     for _ in 0..<100 {
         if finish != nil { break }
@@ -293,4 +292,37 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let button = try #require(view.filterItem.view as? NSButton)
     button.state = .off
     #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
+}
+
+@Test @MainActor func packageBadgesAndDismissedToastsSurvivePolling() throws {
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"}],"dependencies":["libuv"]}"#.utf8)
+    snapshot.checkedAt = Date()
+    snapshot.errors["updates"] = "Offline"
+    packages.apply(snapshot)
+    #expect(packages.summaryLabels.prefix(2) == ["2 installed", "1 dependencies hidden"])
+    #expect(packages.summaryLabels.last?.hasPrefix("Checked ") == true)
+    let badges = try #require(packages.summaryItem.view as? NSStackView)
+    #expect(badges.fittingSize.width > 100)
+    #expect(badges.fittingSize.height >= 20)
+
+    func buttons(_ view: NSView) -> [NSButton] {
+        (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)
+    }
+    let dismiss = try #require(buttons(packages.view).first { $0.identifier?.rawValue == "snapshot" })
+    dismiss.performClick(nil)
+    #expect(packages.toastMessages.isEmpty)
+    packages.apply(snapshot)
+    #expect(packages.toastMessages.isEmpty)
+    snapshot.errors = [:]
+    packages.apply(snapshot)
+    snapshot.errors["updates"] = "Offline"
+    packages.apply(snapshot)
+    #expect(packages.toastMessages == ["Showing last available results. Offline"])
+    let filter = try #require(packages.filterItem.view as? NSButton)
+    filter.state = .off; packages.toggleDependencies()
+    #expect(!packages.summaryLabels.contains("1 dependencies hidden"))
+    packages.invalidate()
+    #expect(packages.summaryLabels.isEmpty)
 }
