@@ -232,7 +232,7 @@ impl Catalog {
                     continue;
                 }
                 if scheduled.len() > limit {
-                    return Err("dependency graph is unexpectedly large".into());
+                    return Err(format!("Package resolution exceeds the limit of {limit} packages including dependencies."));
                 }
                 running.push(async move {
                     let package = self.fetch(&name).await?;
@@ -255,7 +255,9 @@ impl Catalog {
         self.resolve_with_limit(names, 2048).await
     }
     pub async fn resolve_for_preparation(&self, names: &[String]) -> Result<Vec<Package>, String> {
-        self.resolve_with_limit(names, 32).await
+        // Match BottlePlan.maximumResolvedPackages in the privileged installer.
+        const MAX_RESOLVED_PACKAGES: usize = 256;
+        self.resolve_with_limit(names, MAX_RESOLVED_PACKAGES).await
     }
     async fn resolve_with_limit(
         &self,
@@ -395,6 +397,22 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["shared", "a", "b"]
         );
+    }
+
+    #[tokio::test]
+    async fn preparation_counts_dependencies_separately_from_requested_packages() {
+        let server = MockServer::start().await;
+        let roots: Vec<_> = (0..28).map(|n| format!("app{n}")).collect();
+        Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(|request: &wiremock::Request| {
+                let name = request.url.path().trim_start_matches('/').trim_end_matches(".json");
+                let dep = name.replace("app", "lib");
+                let deps = if name.starts_with("app") { vec![dep.as_str()] } else { vec![] };
+                ResponseTemplate::new(200).set_body_json(formula(name, &deps))
+            })
+            .mount(&server).await;
+        let packages = local(&server).resolve_for_preparation(&roots).await.unwrap();
+        assert_eq!(packages.len(), 56);
     }
 
     #[tokio::test]

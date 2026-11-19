@@ -18,7 +18,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     public init(data: Data) throws {
         guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)
-        guard !packages.isEmpty, packages.count <= 32 else { throw BottlePlan.invalid() }
+        guard !packages.isEmpty, packages.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
         var seen = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest

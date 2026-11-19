@@ -58,3 +58,18 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         }
     }
 }
+
+@Test func migrationCanReviewMoreDependenciesThanRequestedPackages() throws {
+    let names = (0..<163).map { "formula-\($0)" }
+    let packages = names.enumerated().map { index, name in
+        var package = resolvedFixture()
+        package["name"] = name
+        package["dependencies"] = index == names.count - 1 ? Array(names.dropLast(28)) : []
+        return package
+    }
+    let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: packages))
+    let review = try plan.review(requested: names.suffix(28).joined(separator: "\n"), upgrading: false,
+                                 job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
+    #expect(review.packages.count == 163)
+    #expect(throws: (any Error).self) { try BottlePlan.requestedNames(names.joined(separator: "\n")) }
+}

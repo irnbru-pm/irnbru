@@ -4,7 +4,7 @@ import CProcessInfo
 
 extension InstallationStore {
     public func preflightBottles(_ names: [String], requireInstalled: String? = nil) throws {
-        guard !names.isEmpty, names.count <= 32, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
+        guard !names.isEmpty, names.count <= BottlePlan.maximumResolvedPackages, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
         try locked {
             try recoverBottles()
             _ = try explicitPackages()
