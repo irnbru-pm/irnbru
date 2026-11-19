@@ -260,3 +260,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     next.performClick(nil)
     #expect(progress.step == .tools)
 }
+
+@Test func preparationFailureOffersOnlyAffectedSelections() {
+    let selected = ["ffmpeg-full", "tree"][...]
+    #expect(MigrationCheck.preparationFailures("Affected packages: ffmpeg-full\nlibdeflate: archive failure", requested: selected) == ["ffmpeg-full": "libdeflate: archive failure"])
+    #expect(MigrationCheck.preparationFailures("Affected packages: libdeflate\narchive failure", requested: selected) == nil)
+}

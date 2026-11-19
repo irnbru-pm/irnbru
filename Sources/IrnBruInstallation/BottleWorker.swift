@@ -124,19 +124,23 @@ public final class BottleWorker {
         process = 0
         guard chmod(workspace.path, 0o700) == 0 else { throw InstallationStore.failure() }
         guard status == 0 else {
-            _ = lseek(log, 0, SEEK_SET)
-            let bytes = try FileHandle(fileDescriptor: log, closeOnDealloc: false).read(upToCount: 4096) ?? Data()
+            _ = lseek(log, max(0, logInfo.st_size - 16384), SEEK_SET)
+            let bytes = try FileHandle(fileDescriptor: log, closeOnDealloc: false).read(upToCount: 16384) ?? Data()
             let text = String(decoding: bytes, as: UTF8.self)
             throw InstallError.message(Self.failureMessage(status: status, output: text))
         }
         return true
     }
     static func failureMessage(status: Int32, output: String) -> String {
-        let message = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = output.split(separator: "\n")
+            .filter { !$0.hasPrefix("Staged ") && !$0.hasPrefix("Prepared ") }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.hasPrefix("Affected packages: ") { return message }
         if !message.contains("\n"), message == "No such formula." || message.hasPrefix("No such formula. Did you mean: ") {
             return message
         }
-        return "Bottle preparation failed (\(status)): \(output)"
+        if !message.isEmpty { return "Bottle preparation failed: \(message)" }
+        return "Bottle preparation failed (worker status \(status))."
     }
     // Worker-supplied progress is display-only and never participates in approval.
     public func progress() throws -> String? {

@@ -122,13 +122,31 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         // Only the privileged parent holds the other end; no worker-writable approval file.
         await_approval(std::io::stdin())?;
     }
+    let mut current = None;
+    prepare_packages(names, output, &packages, &mut current).await.map_err(|error| {
+        let Some(failed) = current else { return error };
+        // Catalog resolution orders dependencies before their dependants.
+        let mut affected = std::collections::BTreeSet::from([failed]);
+        for package in &packages {
+            if package.formula.runtime_dependencies().iter().any(|dep| affected.contains(dep.as_str())) {
+                affected.insert(&package.formula.name);
+            }
+        }
+        let roots: Vec<_> = names.iter().map(String::as_str).filter(|name| affected.contains(name)).collect();
+        format!("Affected packages: {}\n{failed}: {error}", roots.join(", ")).into()
+    })
+}
+
+async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
+                              current: &mut Option<&'a str>) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
     let mut identities = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut prepared_bytes = 0u64;
-    for package in &packages {
+    for package in packages {
+        *current = Some(&package.formula.name);
         crate::cancel::check()?;
         let bottle = policy::core_bottle(&package.formula)?;
         let dependencies = package
@@ -211,11 +229,12 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             return Err("generation identity exceeds size limit".into());
         }
         serialized.insert(identity.name.clone(), bytes);
-        println!("Staged {} {}", identity.name, identity.version);
+        if !crate::preparation_sandbox::active() { println!("Staged {} {}", identity.name, identity.version); }
         identities.insert(identity.name.clone(), identity);
     }
     let mut prepared_bytes = 0u64;
     for package in packages {
+        *current = Some(&package.formula.name);
         crate::cancel::check()?;
         let name = &package.formula.name;
         let identity = &identities[name];
@@ -268,8 +287,9 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             return Err("prepared manifest exceeds size limit".into());
         }
         fs::write(destination.with_file_name(format!("{version}.json")), manifest_bytes)?;
-        println!("Prepared {name} {} ({version})", identity.version);
+        if !crate::preparation_sandbox::active() { println!("Prepared {name} {} ({version})", identity.version); }
     }
+    *current = None;
     fs::write(
         output.join("plan.json"),
         serde_json::to_vec(&serde_json::json!({

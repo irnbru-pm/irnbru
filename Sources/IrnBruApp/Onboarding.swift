@@ -492,7 +492,11 @@ struct OnboardingDiscovery {
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
-                    self.migrationFailed(failure ?? "Installation did not complete. Retry when ready.")
+                    if let failure, let report = MigrationCheck.preparationFailures(failure, requested: batch) {
+                        self.reviewMigrationFailures(report)
+                    } else {
+                        self.migrationFailed(failure ?? "Installation did not complete. Retry when ready.")
+                    }
                     return
                 }
                 for checkbox in self.packageCheckboxes where batch.contains(checkbox.title) {
