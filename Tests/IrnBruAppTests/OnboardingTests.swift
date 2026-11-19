@@ -228,3 +228,35 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(found.indirectDependencyCount == 2)
     #expect(found.notes.isEmpty)
 }
+
+@Test @MainActor func onboardingReportsBlockersAndSupportsCredentialOnlySetup() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-migration-review-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: []), finished: {})
+    let root = try #require(wizard.window.contentView)
+    let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
+    let content = try #require(scroll.documentView?.subviews.first as? NSStackView)
+    let boxes = content.arrangedSubviews.compactMap { $0 as? NSButton }
+    let footer = try #require(root.subviews.compactMap { $0 as? NSStackView }.first)
+    let next = try #require(footer.arrangedSubviews.last as? NSButton)
+    wizard.reviewMigrationFailures(["poppler": "gnupg: unsupported step"])
+    let sheet = try #require(wizard.window.attachedSheet)
+    #expect(boxes.allSatisfy { $0.state == .on })
+    wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+    for _ in 0..<20 where boxes.first?.state == .on { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(boxes.filter { $0.state == .on }.map(\.title) == ["ripgrep"])
+    #expect(next.title == "Migrate 1 pkg")
+
+    let scope = try #require(content.arrangedSubviews.compactMap { $0 as? NSSegmentedControl }.first)
+    scope.selectedSegment = 1
+    scope.sendAction(scope.action, to: scope.target)
+    #expect(next.title == "Set Up Accounts")
+    #expect(!content.arrangedSubviews.contains { $0 is NSButton })
+    next.performClick(nil)
+    #expect(progress.step == .tools)
+}

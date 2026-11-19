@@ -93,6 +93,8 @@ struct OnboardingDiscovery {
     private let content = NSStackView()
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
+    private let migrationScope = NSSegmentedControl()
+    private var credentialsOnly: Bool { migrationScope.selectedSegment == 1 }
     private let toolTabs = NSSegmentedControl()
     private let counter = NSTextField(labelWithString: "")
     private let back = NSButton(title: "Back", target: nil, action: nil)
@@ -178,6 +180,12 @@ struct OnboardingDiscovery {
             content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: heading.leadingAnchor), footer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
         ])
+        migrationScope.segmentCount = 2
+        migrationScope.setLabel("Homebrew packages", forSegment: 0)
+        migrationScope.setLabel("Credential tools only", forSegment: 1)
+        migrationScope.selectedSegment = 0
+        migrationScope.setAccessibilityLabel("Migration scope")
+        migrationScope.target = self; migrationScope.action = #selector(changeMigrationScope)
         toolTabs.segmentCount = discovery.tools.count
         for (index, tool) in discovery.tools.enumerated() { toolTabs.setLabel(tool == "gh" ? "GitHub CLI" : "AWS CLI", forSegment: index) }
         toolTabs.selectedSegment = 0; toolTabs.trackingMode = .selectOne
@@ -275,7 +283,19 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
-            note("Choose Homebrew core packages to install under /opt/bru. Review the selected packages together before installation. Homebrew packages and configuration stay in place, and installed versions may differ. Casks and custom taps require manual migration.")
+            add(migrationScope)
+            if credentialsOnly {
+                let tools = discovery.tools.map { $0 == "gh" ? "GitHub CLI" : "AWS CLI" }
+                if tools.isEmpty {
+                    note("No GitHub CLI or AWS CLI installation was found. You can set up either tool later from the sidebar.")
+                } else {
+                    note("Continue to account setup to choose which tools to install and which accounts to connect. Other Homebrew packages stay in place.")
+                    note("Available on this Mac: " + tools.joined(separator: ", "))
+                }
+                break
+            }
+            note("Choose Homebrew core packages to install under /opt/bru. Review the resolved packages before installation. Installed versions may differ. Casks and custom taps require manual migration.")
+            note("IrnBru bottles look for system configuration in /etc. If you customized a file in /opt/homebrew/etc or /usr/local/etc, compare it with /opt/bru/opt/<package>/etc.example and copy the settings you need into the corresponding file in /etc. Migration leaves your configuration in place.")
             if packageCheckboxes.isEmpty {
                 note(discovery.formulae.isEmpty ? "No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local." : "All listed packages have been migrated.")
             }
@@ -326,6 +346,7 @@ struct OnboardingDiscovery {
         window.recalculateKeyViewLoop()
         window.makeFirstResponder(next)
     }
+    @objc private func changeMigrationScope() { render() }
     @objc private func changeTool() { render() }
     @objc private func changeEcosystem() { progress.defaults.set(ecosystem.state == .on, forKey: "preferEcosystemPackageManagers") }
     @objc private func changeHelper() {
@@ -344,7 +365,7 @@ struct OnboardingDiscovery {
     @objc private func goNext() {
         guard !migrating else { return }
         let packages = selectedPackages
-        if progress.step == .homebrew && !packages.isEmpty { migratePackages(packages[...]) }
+        if progress.step == .homebrew && !credentialsOnly && !packages.isEmpty { migratePackages(packages[...]) }
         else { advance() }
     }
     private func advance() {
@@ -371,6 +392,8 @@ struct OnboardingDiscovery {
         if progress.step == .homebrew {
             let count = selectedPackages.count
             next.title = count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"
+            migrationScope.isEnabled = !migrating
+            if credentialsOnly { next.title = discovery.tools.isEmpty ? "Continue" : "Set Up Accounts" }
             selectPackages.title = count == packageCheckboxes.count ? "Deselect All" : "Select All"
             selectPackages.isEnabled = !migrating
             for checkbox in packageCheckboxes { checkbox.isEnabled = !migrating }
@@ -407,7 +430,54 @@ struct OnboardingDiscovery {
             return
         }
         migrating = true; migrationID = UUID(); updateMigrationControls()
-        install(packages, id: migrationID)
+        let id = migrationID
+        migrationStatus.stringValue = "Checking packages and their dependencies…"
+        migrationStatus.isHidden = false
+        Task {
+            var remaining = packages
+            var failures: [String: String] = [:]
+            do {
+                while !remaining.isEmpty {
+                    let batch = remaining.prefix(32)
+                    let rejected = try await MigrationCheck.failures(for: Array(batch))
+                    guard migrationID == id else { return }
+                    failures.merge(rejected) { first, _ in first }
+                    remaining = remaining.dropFirst(batch.count)
+                }
+                if failures.isEmpty { install(packages, id: id) }
+                else { reviewMigrationFailures(failures) }
+            } catch {
+                guard migrationID == id else { return }
+                migrationFailed(error.localizedDescription)
+            }
+        }
+    }
+
+    func reviewMigrationFailures(_ failures: [String: String]) {
+        migrating = false
+        migrationStatus.stringValue = ""
+        updateMigrationControls()
+        let alert = NSAlert()
+        alert.messageText = failures.count == 1 ? "1 selected package can’t be migrated" : "\(failures.count) selected packages can’t be migrated"
+        alert.informativeText = "Review the reasons below. You can edit your selection or deselect these packages together."
+        let details = NSTextView()
+        details.isEditable = false
+        details.font = .systemFont(ofSize: NSFont.systemFontSize)
+        details.string = failures.sorted { $0.key < $1.key }.map { "\($0.key) — \($0.value)" }.joined(separator: "\n\n")
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: min(240, 72 * failures.count)))
+        scroll.hasVerticalScroller = true
+        details.frame = scroll.contentView.bounds
+        details.autoresizingMask = [.width]
+        details.textContainer?.widthTracksTextView = true
+        scroll.documentView = details
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Edit Selection")
+        alert.addButton(withTitle: "Deselect Failed Packages")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            for box in self.packageCheckboxes where failures[box.title] != nil { box.state = .off }
+            self.updateMigrationControls()
+        }
     }
     private func install(_ names: ArraySlice<String>, id: UUID) {
         guard let first = names.first else {
