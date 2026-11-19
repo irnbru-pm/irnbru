@@ -266,3 +266,35 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(MigrationCheck.preparationFailures("Affected packages: ffmpeg-full\nlibdeflate: archive failure", requested: selected) == ["ffmpeg-full": "libdeflate: archive failure"])
     #expect(MigrationCheck.preparationFailures("Affected packages: libdeflate\narchive failure", requested: selected) == nil)
 }
+
+@Test @MainActor func onboardingMigrationShowsLiveProgressAndStopsAfterDisconnect() throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-progress-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    OnboardingProgress(defaults: defaults).step = .homebrew
+    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: [], formulae: ["jq"], notes: []), finished: {})
+    wizard.reportMigrationProgress("Unrelated install")
+    #expect(wizard.migrationProgress.log.string.isEmpty)
+    wizard.beginMigrationProgress(count: 64)
+    let progress = wizard.migrationProgress
+    #expect(progress.superview != nil)
+    #expect(!progress.activity.isHidden)
+    #expect(progress.activity.isIndeterminate)
+    #expect(progress.status.stringValue == "Checking packages and their dependencies…")
+    wizard.reportMigrationProgress("Waiting for approval in the separate installation window…")
+    wizard.reportMigrationProgress("Downloading jq: 50%")
+    wizard.reportMigrationProgress("Verifying prepared packages against your approval…")
+    #expect(progress.status.stringValue == "Verifying prepared packages against your approval…")
+    #expect(progress.log.string.contains("Downloading jq: 50%"))
+    progress.completePackages(32)
+    #expect(progress.count.stringValue == "32 of 64 requested packages completed")
+    #expect(wizard.window.attachedSheet == nil)
+    wizard.disconnected("Connection lost")
+    #expect(progress.activity.isHidden)
+    #expect(progress.superview == nil)
+    wizard.reportMigrationProgress("Stale update")
+    #expect(!progress.log.string.contains("Stale update"))
+    if let alert = wizard.window.attachedSheet { wizard.window.endSheet(alert) }
+}

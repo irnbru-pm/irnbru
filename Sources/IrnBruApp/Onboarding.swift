@@ -105,7 +105,7 @@ struct OnboardingDiscovery {
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
-    private let migrationStatus = NSTextField(wrappingLabelWithString: "")
+    let migrationProgress = MigrationProgressView()
     private let selectPackages = NSButton(title: "", target: nil, action: nil)
     private let packageInfo = NSButton(title: "Manual migration details", target: nil, action: nil)
     private let packagePopover = NSPopover()
@@ -219,8 +219,8 @@ struct OnboardingDiscovery {
     private func migrationFailed(_ message: String) {
         migrationID = UUID()
         migrating = false
-        migrationStatus.stringValue = ""
-        updateMigrationControls()
+        migrationProgress.stop()
+        render()
         Self.showError(message, in: window)
     }
     func updateHelperStatus(_ message: String) {
@@ -259,7 +259,7 @@ struct OnboardingDiscovery {
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
         helperRefresh.isHidden = step != .helper
-        heading.stringValue = step.title
+        heading.stringValue = migrating && step == .homebrew ? "Migrating Homebrew packages" : step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
@@ -283,6 +283,10 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
+            if migrating {
+                add(migrationProgress)
+                break
+            }
             add(migrationScope)
             if credentialsOnly {
                 let tools = discovery.tools.map { $0 == "gh" ? "GitHub CLI" : "AWS CLI" }
@@ -307,8 +311,6 @@ struct OnboardingDiscovery {
             if !packageCheckboxes.isEmpty && dependencyCount > 0 {
                 note("About \(dependencyCount) indirect \(dependencyCount == 1 ? "dependency" : "dependencies") if you migrate every package.")
             }
-            add(migrationStatus)
-            migrationStatus.isHidden = migrationStatus.stringValue.isEmpty
             for checkbox in packageCheckboxes {
                 add(checkbox)
                 content.setCustomSpacing(4, after: checkbox)
@@ -397,10 +399,10 @@ struct OnboardingDiscovery {
             selectPackages.title = count == packageCheckboxes.count ? "Deselect All" : "Select All"
             selectPackages.isEnabled = !migrating
             for checkbox in packageCheckboxes { checkbox.isEnabled = !migrating }
-            migrationStatus.isHidden = migrationStatus.stringValue.isEmpty
         } else {
             next.title = progress.step == .finish ? "Finish" : "Continue"
         }
+        if migrating { next.title = "Migrating…" }
     }
     @objc private func showManualMigrationDetails() {
         if packagePopover.isShown { packagePopover.close(); return }
@@ -422,6 +424,15 @@ struct OnboardingDiscovery {
         packagePopover.contentViewController = controller
         packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
+    func beginMigrationProgress(count: Int) {
+        migrating = true; migrationID = UUID()
+        migrationProgress.begin(count: count)
+        render()
+    }
+    func reportMigrationProgress(_ message: String) {
+        guard migrating else { return }
+        migrationProgress.report(message)
+    }
     private func migratePackages(_ packages: ArraySlice<String>) {
         packagePopover.close()
         scroll.contentView.scroll(to: .zero)
@@ -429,10 +440,8 @@ struct OnboardingDiscovery {
             migrationFailed("Reconnect to the helper before migrating.")
             return
         }
-        migrating = true; migrationID = UUID(); updateMigrationControls()
+        beginMigrationProgress(count: packages.count)
         let id = migrationID
-        migrationStatus.stringValue = "Checking packages and their dependencies…"
-        migrationStatus.isHidden = false
         Task {
             var remaining = packages
             var failures: [String: String] = [:]
@@ -455,8 +464,8 @@ struct OnboardingDiscovery {
 
     func reviewMigrationFailures(_ failures: [String: String]) {
         migrating = false
-        migrationStatus.stringValue = ""
-        updateMigrationControls()
+        migrationProgress.stop()
+        render()
         let alert = NSAlert()
         alert.messageText = failures.count == 1 ? "1 selected package can’t be migrated" : "\(failures.count) selected packages can’t be migrated"
         alert.informativeText = "Review the reasons below. You can edit your selection or deselect these packages together."
@@ -481,13 +490,12 @@ struct OnboardingDiscovery {
     }
     private func install(_ names: ArraySlice<String>, id: UUID) {
         guard let first = names.first else {
-            migrating = false; migrationStatus.stringValue = ""; advance(); return
+            migrating = false; migrationProgress.stop(); advance(); return
         }
         guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
         let batch = names.prefix(32)
         let subject = batch.count == 1 ? first : "\(batch.count) packages"
-        migrationStatus.stringValue = "Preparing \(subject) for approval…"
-        migrationStatus.isHidden = false
+        reportMigrationProgress("Preparing \(subject) for approval…")
         peer.installBottle(batch.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
@@ -499,6 +507,7 @@ struct OnboardingDiscovery {
                     }
                     return
                 }
+                self.migrationProgress.completePackages(batch.count)
                 for checkbox in self.packageCheckboxes where batch.contains(checkbox.title) {
                     checkbox.removeFromSuperview()
                 }

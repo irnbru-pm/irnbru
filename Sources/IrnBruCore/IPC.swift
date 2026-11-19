@@ -58,6 +58,7 @@ public enum Identity {
 }
 
 @objc public protocol AppEvents {
+    @objc optional func packageInstallationProgress(_ message: String)
     func showTool(_ tool: String)
     func helperWillQuit(reply: @escaping @Sendable () -> Void)
 }

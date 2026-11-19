@@ -302,6 +302,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let pending = review?.current == false ? review : nil
                 let requestedCount = installing ? candidates.count + (pending?.requested.components(separatedBy: "\n").count ?? 0) : 1
                 try await operation.review(pending, managed: candidates, requestedCount: requestedCount, willPresent: packageApprovalNotice)
+                packageProgress("Authenticating installation approval…")
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
@@ -410,7 +411,13 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
         connection.setCodeSigningRequirement(Identity.requirement(for: Identity.app))
         connection.exportedInterface = NSXPCInterface(with: EngineService.self)
-        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg, reviewPackageInstall: true)
+        let peer = Peer(connection: connection)
+        let report: @Sendable (String) -> Void = { message in
+            (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? AppEvents)?.packageInstallationProgress?(message)
+        }
+        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, updates: updates, ssh: ssh, gpg: gpg, reviewPackageInstall: true,
+                              packageApprovalNotice: { report("Waiting for approval in the separate installation window…") },
+                              packagePreparationNotice: { report("Preparing approved packages…") }, packageProgress: report)
         connection.exportedObject = session
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)

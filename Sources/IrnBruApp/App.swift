@@ -505,6 +505,10 @@ import ServiceManagement
         }
         if install { proxy.installGH(reply: finish) } else { proxy.ghStatus(reply: finish) }
     }
+    nonisolated func packageInstallationProgress(_ message: String) {
+        let message = String(message.prefix(4096))
+        Task { @MainActor in self.onboarding?.reportMigrationProgress(message) }
+    }
     nonisolated func showTool(_ tool: String) {
         Task { @MainActor in self.navigation.selectTool(tool); self.window.makeKeyAndOrderFront(nil) }
     }
