@@ -122,7 +122,21 @@ and chained roles. The Credentials table discovers profiles in `~/.aws/config`
 and `~/.aws/credentials`; import copies selected access keys without modifying
 those files. Use `aws --profile work` or `AWS_PROFILE=work`. Role profiles use
 their protected source profile; missing profiles never fall back to `default`.
-SSO/browser-login and external credential providers are not supported yet.
+IAM Identity Center profiles with `sso_session` use browser sign-in and automatic
+refresh through IrnBru. SSO tokens stay in the helper’s device-local Keychain;
+AWS CLI receives temporary role credentials through `credential_process`.
+
+```sh
+aws sso login --profile work   # optional: the first approved command signs in
+aws sts get-caller-identity --profile work
+aws sso logout --profile work # removes this session from IrnBru
+```
+
+Use an existing modern SSO profile in `~/.aws/config`; see the
+[configuration example](docs/aws-sso.md). Logout affects every profile sharing
+that IrnBru session. Already-issued credentials remain valid until AWS expires
+them. Legacy inline SSO profiles and external credential providers remain
+unsupported.
 Verified Launcher policies distinguish reads, writes, and credential disclosure;
 commands that need the original access keys require **Elevated Secret
 Application**.

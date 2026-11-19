@@ -65,12 +65,27 @@ import Security
                 print("GitHub fixture \(mode): passed"); return
             } catch { print(error.localizedDescription); exit(1) }
         }
-        let store = VaultStore(service: "dev.mxcl.irnbru.signing-validation")
+        let service = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "dev.mxcl.irnbru.signing-validation"
+        guard ["dev.mxcl.irnbru.signing-validation", "dev.mxcl.irnbru.aws-sso"].contains(service) else { exit(5) }
+        let store = VaultStore(service: service)
         let sentinel = Data("Synthetic IrnBru signing validation value".utf8)
         do {
             switch mode {
             case "write": try store.write(sentinel, account: account)
-            case "read": guard try store.read(account) == sentinel else { exit(2) }
+            case "read":
+                guard try store.read(account) == sentinel else { exit(2) }
+                if service == "dev.mxcl.irnbru.aws-sso" {
+                    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                        kSecAttrAccount as String: account, kSecAttrAccessGroup as String: VaultStore.accessGroup,
+                        kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true]
+                    var result: CFTypeRef?
+                    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+                          let attributes = result as? [String: Any],
+                          (attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == false,
+                          attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String else {
+                        throw AuthorizationFailure("SSO session must stay on this device.")
+                    }
+                }
             case "delete": try store.delete(account)
             case "absent": guard try store.read(account) == nil else { exit(3) }
             case "reject":

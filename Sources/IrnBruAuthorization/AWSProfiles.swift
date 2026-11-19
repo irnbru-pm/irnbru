@@ -66,7 +66,7 @@ public struct AWSProfiles: Sendable {
             do {
                 let chain = try AWSProfileChain.parse(config, selectedProfile: name, storedProfiles: stored.union(values.keys))
                 if let sso = chain.sso {
-                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Browser sign-in on use · \(sso.accountID) / \(sso.roleName)", importDigest: nil, canStore: false)
+                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Sign-in managed by IrnBru · \(sso.accountID) / \(sso.roleName)", importDigest: nil, canStore: false)
                 }
                 if chain.profiles.count > 1 {
                     let base = chain.profiles[0].name

@@ -8,9 +8,9 @@ scratch=$(mktemp -d "$PWD/build/keychain-test.XXXXXX")
 app="$scratch/Helper.app"
 account="validation-$(uuidgen)"
 mkdir -p "$app/Contents/MacOS"
-trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
+trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.aws-sso >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
 python3 scripts/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SecretSummary.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f:
@@ -24,12 +24,14 @@ if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} =
     exit
 fi
 "$app/Contents/MacOS/Probe" attributes "$account"
-"$app/Contents/MacOS/Probe" write "$account"
-"$app/Contents/MacOS/Probe" read "$account"
-for role in dev.mxcl.irnbru dev.mxcl.irnbru.installer dev.mxcl.irnbru.gh dev.mxcl.irnbru.aws-launcher dev.mxcl.irnbru.ssh-key dev.mxcl.irnbru.gpg dev.mxcl.irnbru.gpg-key; do
-    cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
-    codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
-    "$scratch/UnentitledProbe" reject "$account"
+for service in dev.mxcl.irnbru.signing-validation dev.mxcl.irnbru.aws-sso; do
+    "$app/Contents/MacOS/Probe" write "$account" "$service"
+    "$app/Contents/MacOS/Probe" read "$account" "$service"
+    for role in dev.mxcl.irnbru dev.mxcl.irnbru.installer dev.mxcl.irnbru.gh dev.mxcl.irnbru.aws-launcher dev.mxcl.irnbru.ssh-key dev.mxcl.irnbru.gpg dev.mxcl.irnbru.gpg-key; do
+        cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
+        codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
+        "$scratch/UnentitledProbe" reject "$account" "$service"
+    done
+    "$app/Contents/MacOS/Probe" delete "$account" "$service"
+    "$app/Contents/MacOS/Probe" absent "$account" "$service"
 done
-"$app/Contents/MacOS/Probe" delete "$account"
-"$app/Contents/MacOS/Probe" absent "$account"

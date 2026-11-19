@@ -70,6 +70,7 @@ sso_registration_scopes = sso:account:access
     var tokenErrors: [String] = []
     var onRequest: (@MainActor (URLRequest) async throws -> Void)?
     var failWrite = false
+    var returnedRefreshToken: String? = "rotated"
     var provider: AWSSSOProvider!
     init() {
     provider = AWSSSOProvider(read: { self.storage[$0] }, write: {
@@ -88,7 +89,9 @@ sso_registration_scopes = sso:account:access
             result = ["deviceCode": "device", "userCode": "ABCD-EFGH", "verificationUriComplete": "https://example.awsapps.com/verify?user_code=ABCD-EFGH", "expiresIn": 600, "interval": 2]
         case "/token":
             if !self.tokenErrors.isEmpty { throw AWSSSOServiceError(code: self.tokenErrors.removeFirst()) }
-            result = ["accessToken": "access", "refreshToken": "rotated", "expiresIn": 3600]
+            var token: [String: Any] = ["accessToken": "access", "expiresIn": 3600]
+            if let refresh = self.returnedRefreshToken { token["refreshToken"] = refresh }
+            result = token
         case "/federation/credentials":
             #expect(request.value(forHTTPHeaderField: "x-amz-sso_bearer_token") == "access")
             #expect(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "123456789012")
@@ -180,4 +183,43 @@ sso_registration_scopes = sso:account:access
     _ = try await #require(second).value
     #expect(f.paths.filter { $0 == "/token" }.count == 1)
     #expect(f.paths.filter { $0 == "/federation/credentials" }.count == 2)
+}
+
+@Test @MainActor func awsSSORefreshRetainsTokenWhenAWSOmitsReplacement() async throws {
+    let f = SSOFixture(); try f.seed(); f.returnedRefreshToken = nil
+    _ = try await f.provider.credentials(f.profile(), validate: {})
+    let data = try #require(f.storage[f.profile().sessionKey])
+    #expect(try JSONDecoder().decode(AWSSSOSession.self, from: data).refreshToken == "refresh")
+}
+
+@Test @MainActor func awsSSOCanceledAndExpiredBrowserSignInStoresNothing() async throws {
+    let f = SSOFixture()
+    f.onRequest = { request in if request.url?.path == "/device_authorization" { throw CancellationError() } }
+    await #expect(throws: CancellationError.self) { try await f.provider.credentials(f.profile(), validate: {}) }
+    #expect(f.storage.isEmpty && f.opened == 0)
+    let g = SSOFixture()
+    g.onRequest = { request in
+        if request.url?.path == "/token" { g.time.addTimeInterval(600); throw AWSSSOServiceError(code: "AuthorizationPendingException") }
+    }
+    await #expect(throws: AuthorizationFailure.self) { try await g.provider.credentials(g.profile(), validate: {}) }
+    #expect(g.storage.isEmpty && g.opened == 1)
+}
+
+@Test @MainActor func awsSSORevocationBeforeRoleResponsePreventsRelease() async throws {
+    let f = SSOFixture(); try f.seed(expired: false)
+    var revoked = false
+    f.onRequest = { _ in revoked = true }
+    await #expect(throws: AuthorizationFailure.self) {
+        try await f.provider.credentials(f.profile(), validate: { if revoked { throw AuthorizationFailure("Revoked") } })
+    }
+    #expect(f.paths == ["/federation/credentials"])
+}
+
+@Test func awsSSOApprovalNamesAccountRoleAndPortal() throws {
+    let chain = try AWSProfileChain.parse(ssoConfig, selectedProfile: "work")
+    let process = try ProcessExecution.capture(getpid())
+    let evidence = ExecutionEvidence(kind: .aws, target: process, targetCodeHash: Data([1]), ancestors: [], launchers: [], arguments: ["sts", "get-caller-identity"], workingDirectory: "/")
+    let request = try CredentialRequest(operation: .use, key: AWSProfiles.key("work"), credentialRevision: nil, evidence: evidence, tool: .aws, awsChain: chain)
+    #expect(request.context.contains("123456789012") && request.context.contains("Developer") && request.context.contains("https://example.awsapps.com/start"))
+    #expect(throws: AuthorizationFailure.self) { try CredentialRequest(operation: .use, key: AWSProfiles.key("different"), credentialRevision: nil, evidence: evidence, tool: .aws, awsChain: chain) }
 }
