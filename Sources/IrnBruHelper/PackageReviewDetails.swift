@@ -6,30 +6,34 @@ import IrnBruUI
 @MainActor final class PackageReviewDetails: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let table = NSTableView()
     let tabs: NSSegmentedControl
-    private let packages: [BottleReview.Package]
+    private let packageNames: [String]
     private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 600, height: 100))
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
-    init(review: BottleReview) {
-        packages = review.packages
-        let previous = Dictionary(review.previous.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        sections = [
-            review.packages.map { package in
-                "\(package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)"
-            },
-            review.resolved == true ? ["Public paths are determined during preparation after approval; publication remains confined to /opt/bru."] : review.destinations + review.removedDestinations.map { "Remove link: \($0)" },
-            ["Approval: \(review.digest)"] + review.packages.flatMap { package in
-                ["\(package.name) · \(review.removing == true ? "Retained generation" : "Bottle SHA-256"): \(package.bottleDigest)",
-                 "\(package.name) · Generation: \(review.resolved == true ? "prepared after approval" : package.generation)",
+    init(review: BottleReview?, managed: [ManagedPackage] = [], batch: Bool = false) {
+        let bottles = review?.packages ?? []
+        let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
+        let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
+        packageNames = managed.map { $0 == .aws ? "aws-cli" : $0.rawValue } + ordered.map(\.name)
+        let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let packageRows = managed.map { "\($0.name)    \($0.candidate!.version)    ·    \($0.source)" } + ordered.map { package in
+            let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
+            return "\(package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(role)"
+        }
+        let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { "Remove link: \($0)" }
+        let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
+        sections = [packageRows, paths + (review?.resolved == true ? ["Bottle paths are determined during preparation after approval; publication remains confined to /opt/bru."] : []),
+            verification + ordered.flatMap { package in
+                ["\(package.name) · \(review?.removing == true ? "Retained generation" : "Bottle SHA-256"): \(package.bottleDigest)",
+                 "\(package.name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
-            }
-        ]
-        tabs = NSSegmentedControl(labels: ["Packages (\(review.packages.count))", "Paths (\(review.destinations.count + review.removedDestinations.count))", "Verification"], trackingMode: .selectOne, target: nil, action: nil)
-        let notices = review.preparationNotices ?? []
+            }]
+        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"], trackingMode: .selectOne, target: nil, action: nil)
+        let notices = managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: notices.isEmpty ? 360 : 510))
         if !notices.isEmpty {
-            let heading = NSTextField(labelWithString: review.removing == true ? "Uninstall notes" : "Installation notes")
+            let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
             heading.font = .boldSystemFont(ofSize: 13)
             heading.frame = NSRect(x: 0, y: 486, width: 600, height: 20)
             addSubview(heading)
@@ -43,7 +47,7 @@ import IrnBruUI
             text.setAccessibilityLabel("Manual installation steps")
             addSubview(noticeScroll)
         }
-        if review.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
+        if review?.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
         tabs.selectedSegment = 0
         tabs.target = self; tabs.action = #selector(changeSection)
         tabs.frame = NSRect(x: 0, y: 328, width: 600, height: 28)
@@ -68,7 +72,7 @@ import IrnBruUI
         scroll.documentView = table
         addSubview(scroll)
         addSubview(information)
-        if let index = packages.firstIndex(where: { $0.name == review.requested }) ?? packages.indices.first {
+        if let index = packageNames.firstIndex(where: { requested.contains($0) }) ?? packageNames.indices.first {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
@@ -85,7 +89,7 @@ import IrnBruUI
         return label
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
-        information.show(package: tabs.selectedSegment == 0 && table.selectedRow >= 0 ? packages[table.selectedRow].name : nil)
+        information.show(package: tabs.selectedSegment == 0 && table.selectedRow >= 0 ? packageNames[table.selectedRow] : nil)
     }
     @objc private func changeSection() {
         information.isHidden = tabs.selectedSegment != 0

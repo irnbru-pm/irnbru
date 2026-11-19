@@ -5,6 +5,7 @@ import IrnBruInstallation
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
     private static var active: PackageOperationWindow?
     let window: NSWindow
+    private let title = NSTextField(labelWithString: "")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
     let spinner = NSProgressIndicator()
     let confirmButton = NSButton(title: "", target: nil, action: nil)
@@ -29,7 +30,7 @@ import IrnBruInstallation
         window.title = "\(action) \(name)"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        let title = NSTextField(labelWithString: "\(action) \(name)")
+        title.stringValue = window.title
         title.font = .boldSystemFont(ofSize: 20)
         status.font = .systemFont(ofSize: 13)
         status.isSelectable = true
@@ -67,17 +68,23 @@ import IrnBruInstallation
         status.stringValue = message
         spinner.isHidden = false; spinner.startAnimation(nil)
     }
-    func review(_ review: BottleReview, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requestedCount: Int = 1, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
-        let content = PackageReviewDetails(review: review)
+        let content = PackageReviewDetails(review: review, managed: managed, batch: requestedCount > 1)
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
         details.addArrangedSubview(content); details.isHidden = false
         window.setContentSize(NSSize(width: 660, height: content.frame.height + 220))
-        status.stringValue = review.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
+        status.stringValue = review?.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         spinner.stopAnimation(nil); spinner.isHidden = true
+        if confirmButton.title == "Install" {
+            let subject = requestedCount > 1 ? "\(requestedCount) packages" : managed.first?.name ?? review?.requested ?? ""
+            window.title = "Install \(subject)"
+            title.stringValue = window.title
+            if requestedCount > 1 { confirmButton.title = "Install \(requestedCount) Packages" }
+        }
         confirmButton.isHidden = false
         window.makeKeyAndOrderFront(nil); NSApp.activate()
         willPresent()

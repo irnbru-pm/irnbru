@@ -125,21 +125,12 @@ pub fn run() -> Result<()> {
             for name in names {
                 policy::core_name(name)?;
             }
-            for name in names {
-                eprintln!("irnbru: Preparing installation of {name}…");
-                let reply = request(
-                    if name == "gh" {
-                        "install"
-                    } else {
-                        "bottle-install"
-                    },
-                    name,
-                )?;
-                println!(
-                    "{}",
-                    reply["result"].as_str().ok_or("invalid install response")?
-                );
+            if names.len() > 32 {
+                return Err("select at most 32 packages".into());
             }
+            eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
+            let reply = request("bottle-install", &names.join("\n"))?;
+            println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
         }
         [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
             if names.len() > 32 {

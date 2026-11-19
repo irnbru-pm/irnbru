@@ -238,7 +238,7 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
-            note("Choose Homebrew core packages to install under /opt/bru. Each package requires approval. Homebrew packages and configuration stay in place, and installed versions may differ. Casks and custom taps require manual migration.")
+            note("Choose Homebrew core packages to install under /opt/bru. Review the selected packages together before installation. Homebrew packages and configuration stay in place, and installed versions may differ. Casks and custom taps require manual migration.")
             if packageCheckboxes.isEmpty {
                 note(discovery.formulae.isEmpty ? "No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local." : "All listed packages have been migrated.")
             }
@@ -374,23 +374,26 @@ struct OnboardingDiscovery {
         install(packages, id: migrationID)
     }
     private func install(_ names: ArraySlice<String>, id: UUID) {
-        guard let name = names.first else {
+        guard let first = names.first else {
             migrating = false; migrationStatus.stringValue = ""; advance(); return
         }
         guard let peer = peer() else { disconnected(); return }
-        migrationStatus.stringValue = "Preparing \(name) for approval…"
+        let batch = names.prefix(32)
+        let subject = batch.count == 1 ? first : "\(batch.count) packages"
+        migrationStatus.stringValue = "Preparing \(subject) for approval…"
         migrationStatus.isHidden = false
-        peer.installBottle(name) { [weak self] result, failure in
+        peer.installBottle(batch.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
                     self.migrating = false; self.migrationStatus.stringValue = failure ?? "Installation did not complete. Retry when ready."; self.updateMigrationControls(); return
                 }
-                if let index = self.packageCheckboxes.firstIndex(where: { $0.title == name }) {
-                    self.packageCheckboxes.remove(at: index).removeFromSuperview()
+                for checkbox in self.packageCheckboxes where batch.contains(checkbox.title) {
+                    checkbox.removeFromSuperview()
                 }
+                self.packageCheckboxes.removeAll { batch.contains($0.title) }
                 self.updateMigrationControls()
-                self.install(names.dropFirst(), id: id)
+                self.install(names.dropFirst(batch.count), id: id)
             }
         }
     }

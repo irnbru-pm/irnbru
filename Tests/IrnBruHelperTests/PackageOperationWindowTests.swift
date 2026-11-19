@@ -30,6 +30,26 @@ extension PackageReviewDetailsTests {
         #expect(!operation.window.isVisible)
         #expect(!PackageReview.reviewing)
     }
+    @Test func batchShowsManagedAndBottleCandidatesInOneReview() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "2 packages", action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        var notices = 0
+        let request = Task {
+            try await operation.review(review(), managed: [.gh], requestedCount: 2) { notices += 1 }
+        }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        #expect(operation.confirmButton.title == "Install 2 Packages")
+        #expect(notices == 1)
+        let details = PackageReviewDetails(review: try review(), managed: [.gh], batch: true)
+        let rows = (0..<details.table.numberOfRows).compactMap {
+            (details.tableView(details.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue
+        }
+        #expect(rows.first?.contains("GitHub CLI") == true)
+        #expect(rows.last?.contains("node") == true)
+        operation.cancel()
+        await #expect(throws: InstallError.self) { try await request.value }
+    }
     @Test func cliPreflightFailureStaysHidden() throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})

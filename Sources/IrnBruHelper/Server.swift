@@ -244,8 +244,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
     private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
-        let names = name.components(separatedBy: "\n")
-        guard name.utf8.count <= 8192, names.count <= 32,
+        guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
+        var seen = Set<String>()
+        let items = name.components(separatedBy: "\n")
+        let installing = !upgrading && !removing
+        let names = items.map { item in
+            installing ? (ManagedPackage(installName: item)?.rawValue ?? item) : item
+        }.filter { !installing || seen.insert($0).inserted }
+        let managed = installing ? names.compactMap(ManagedPackage.init(rawValue:)).filter { $0.candidate != nil } : []
+        let managedNames = Set(managed.map(\.rawValue))
+        let bottles = names.filter { !managedNames.contains($0) }
+        guard items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || name != "gh"),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
@@ -256,8 +265,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
-                operation = try PackageOperationWindow(name: names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall, cancel: { client.close() })
+                operation = try PackageOperationWindow(name: installing && names.count > 1 ? "\(names.count) packages" : names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
+            var results: [String] = []
             var approvalRevision: UUID?
             let monitor = Task { @MainActor in
                 while !Task.isCancelled {
@@ -274,28 +284,58 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     operation?.progress(message)
                     packageProgress(message)
                 }
-                let review = try await client.prepare(name, upgrading: upgrading, removing: removing)
+                var candidates: [ManagedPackage] = []
+                for package in managed {
+                    let state = try await installation.state(tool: package.rawValue)
+                    guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
+                    if state.installed == nil { candidates.append(package) }
+                }
+                let review = bottles.isEmpty ? nil : try await client.prepare(bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 guard !operation.canceled else { throw InstallError.canceled }
-                if review.current {
+                if review?.current != false && candidates.isEmpty {
                     operation.complete()
-                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "\(name) is already installed; keeping it listed.", nil); return
+                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(names.joined(separator: ", ")).", nil); return
                 }
-                try await operation.review(review, willPresent: packageApprovalNotice)
+                let pending = review?.current == false ? review : nil
+                let requestedCount = installing ? candidates.count + (pending?.requested.components(separatedBy: "\n").count ?? 0) : 1
+                try await operation.review(pending, managed: candidates, requestedCount: requestedCount, willPresent: packageApprovalNotice)
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
-                if review.resolved == true { packagePreparationNotice() }
-                let result = try await client.approve(review)
+                if let pending {
+                    if pending.resolved == true { packagePreparationNotice() }
+                    results.append(try await client.approve(pending))
+                }
+                for package in candidates {
+                    guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                        throw InstallError.message("Approval settings changed or requester disconnected.")
+                    }
+                    let result = try await publishManagedPackage(package)
+                    results.append(result)
+                }
+                let result = results.joined(separator: "\n")
                 operation.complete()
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }
-                else { operation.fail(error.localizedDescription); reply(nil, error.localizedDescription) }
+                else {
+                    let message = (results + [error.localizedDescription]).joined(separator: "\n")
+                    operation.fail(message)
+                    reply(nil, message)
+                }
+            }
+        }
+    }
+    private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            installation.perform(package == .aws ? "aws-install" : "install", foreground: foreground, progress: packageProgress) { result, failure in
+                if let result { continuation.resume(returning: result) }
+                else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
             }
         }
     }
@@ -318,12 +358,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
-                let result: String = try await withCheckedThrowingContinuation { continuation in
-                    installation.perform(package == .aws ? "aws-install" : "install", foreground: !reviewPackageInstall, progress: packageProgress) { result, failure in
-                        if let result { continuation.resume(returning: result) }
-                        else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
-                    }
-                }
+                let result = try await publishManagedPackage(package, foreground: !reviewPackageInstall)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
