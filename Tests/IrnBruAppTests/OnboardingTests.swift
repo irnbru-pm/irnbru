@@ -147,3 +147,35 @@ import Testing
     refresh.performClick(nil)
     #expect(refreshed == 1)
 }
+
+@Test @MainActor func onboardingDefaultsDelegationOnAndPreservesExplicitOptOut() throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-delegation-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let discovery = OnboardingDiscovery(tools: [], formulae: [], notes: [])
+    _ = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults, discovery: discovery, finished: {})
+    #expect(defaults.bool(forKey: "preferEcosystemPackageManagers"))
+    defaults.set(false, forKey: "preferEcosystemPackageManagers")
+    _ = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults, discovery: discovery, finished: {})
+    #expect(!defaults.bool(forKey: "preferEcosystemPackageManagers"))
+}
+
+@Test(arguments: [0, 1, 137]) @MainActor
+func onboardingMigrationCountIncludesFullPackageDetails(count: Int) throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-count-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    OnboardingProgress(defaults: defaults).step = .homebrew
+    let names = (0..<count).map { "package-\($0)" }
+    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."]), finished: {})
+    #expect(wizard.migrate.title == "Migrate \(count) \(count == 1 ? "package" : "packages")")
+    #expect(wizard.migrate.isEnabled == (count > 0))
+    let lines = wizard.packageDetailsText.components(separatedBy: "\n")
+    #expect(lines.filter { $0.hasPrefix("package-") } == names)
+    #expect(lines.contains("custom: migrate manually."))
+    wizard.window.contentView?.layoutSubtreeIfNeeded()
+    #expect(wizard.window.contentView!.frame.height < 450)
+}

@@ -87,8 +87,10 @@ struct OnboardingDiscovery {
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
     private let migrationStatus = NSTextField(wrappingLabelWithString: "")
-    private let migrate = NSButton(title: "Migrate Selected Packages…", target: nil, action: nil)
-    private var choices: [NSButton] = []
+    let migrate = NSButton(title: "", target: nil, action: nil)
+    private let packageInfo = NSButton()
+    private let packagePopover = NSPopover()
+    private var remainingPackages: [String]
     private var migrating = false
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !discovery.tools.isEmpty) }
@@ -101,6 +103,8 @@ struct OnboardingDiscovery {
          reconnect: @escaping () -> Void = {}, disableHelper: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
         self.disableHelper = disableHelper
         self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
+        defaults.register(defaults: ["preferEcosystemPackageManagers": true])
+        remainingPackages = discovery.formulae
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
         github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
@@ -131,11 +135,12 @@ struct OnboardingDiscovery {
         helperRefresh.toolTip = "Reconnect and refresh helper status"
         helperRefresh.target = self; helperRefresh.action = #selector(refreshHelper)
         migrate.target = self; migrate.action = #selector(migratePackages)
-        choices = discovery.formulae.map { name in
-            let button = NSButton(checkboxWithTitle: name, target: nil, action: nil)
-            button.state = .off
-            return button
-        }
+        packageInfo.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Packages to migrate")
+        packageInfo.imagePosition = .imageOnly; packageInfo.isBordered = false
+        packageInfo.toolTip = "Show all packages to migrate"
+        packageInfo.target = self; packageInfo.action = #selector(showPackages)
+        packagePopover.behavior = .transient
+        setMigrationControls()
         let footer = NSStackView(views: [dismissButton, NSView(), back, next]); footer.spacing = 12
         for view in [counter, heading, scroll, footer, helperRefresh] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -199,6 +204,7 @@ struct OnboardingDiscovery {
         return stack
     }
     private func render() {
+        packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
         helperRefresh.isHidden = step != .helper
@@ -227,11 +233,11 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
-            note("Install selected Homebrew core formulae under /opt/bru using IrnBru’s reviewed installation flow. Each package requires approval. Original Homebrew packages and configuration stay in place; versions may differ. Casks and custom taps are not imported.")
-            if choices.isEmpty { note("No supported Homebrew core packages found in /opt/homebrew or /usr/local.") }
-            for choice in choices { add(choice) }
-            for message in discovery.notes { note(message) }
-            if !choices.isEmpty { add(migrate) }
+            note("Install your Homebrew core formulae under /opt/bru using IrnBru’s reviewed installation flow. Each package requires approval. Original Homebrew packages and configuration stay in place; versions may differ. Casks and custom taps are not imported.")
+            if discovery.formulae.isEmpty { note("No supported Homebrew core packages found in /opt/homebrew or /usr/local.") }
+            let row = NSStackView(views: [migrate, packageInfo, NSView()]); row.spacing = 8
+            add(row)
+            if !discovery.notes.isEmpty { note("Some packages need manual migration. See the package details for the full list.") }
             add(migrationStatus)
         case .tools:
             if discovery.tools.count > 1 { add(toolTabs) }
@@ -291,19 +297,43 @@ struct OnboardingDiscovery {
         progress.dismiss(); window.sheetParent?.endSheet(window); finished()
     }
     private func setMigrationControls() {
-        back.isEnabled = !migrating; next.isEnabled = !migrating; dismissButton.isEnabled = !migrating; migrate.isEnabled = !migrating
-        for choice in choices { choice.isEnabled = !migrating }
+        back.isEnabled = !migrating; next.isEnabled = !migrating; dismissButton.isEnabled = !migrating; migrate.isEnabled = !migrating && !remainingPackages.isEmpty
+        migrate.title = "Migrate \(remainingPackages.count) \(remainingPackages.count == 1 ? "package" : "packages")"
+    }
+    var packageDetailsText: String {
+        let packages = remainingPackages.isEmpty ? "No packages waiting to migrate." : remainingPackages.joined(separator: "\n")
+        return "Packages to migrate\n\n" + packages + (discovery.notes.isEmpty ? "" : "\n\nManual migration\n\n" + discovery.notes.joined(separator: "\n"))
+    }
+    @objc private func showPackages() {
+        if packagePopover.isShown { packagePopover.close(); return }
+        let controller = NSViewController()
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 340, height: 320))
+        scroll.hasVerticalScroller = true
+        let text = NSTextView(frame: scroll.bounds)
+        text.isEditable = false; text.isSelectable = true
+        text.font = .systemFont(ofSize: 13)
+        text.string = packageDetailsText
+        text.textContainerInset = NSSize(width: 12, height: 12)
+        text.isVerticallyResizable = true; text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.setAccessibilityLabel("Full package migration list")
+        scroll.documentView = text
+        text.sizeToFit()
+        controller.view = scroll
+        packagePopover.contentViewController = controller
+        packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
     @objc private func migratePackages() {
-        let selected = choices.filter { $0.state == .on }.map(\.title)
-        guard !migrating, !selected.isEmpty else { migrationStatus.stringValue = "Choose at least one package."; return }
+        guard !migrating, !remainingPackages.isEmpty else { return }
+        packagePopover.close()
         guard peer() != nil else { migrationStatus.stringValue = "Reconnect to the helper before migrating."; return }
         migrating = true; migrationID = UUID(); setMigrationControls()
-        install(selected, id: migrationID)
+        install(remainingPackages, id: migrationID)
     }
     private func install(_ names: [String], id: UUID) {
         guard let name = names.first else {
-            migrating = false; migrationStatus.stringValue = "Selected packages migrated. Original Homebrew installations are unchanged."; setMigrationControls(); return
+            migrating = false; migrationStatus.stringValue = "Packages migrated. Original Homebrew installations are unchanged."; setMigrationControls(); return
         }
         guard let peer = peer() else { disconnected(); return }
         migrationStatus.stringValue = "Preparing \(name) for approval…"
@@ -313,7 +343,8 @@ struct OnboardingDiscovery {
                 guard result != nil, failure == nil else {
                     self.migrating = false; self.migrationStatus.stringValue = failure ?? "Installation did not complete. Retry when ready."; self.setMigrationControls(); return
                 }
-                self.choices.first { $0.title == name }?.state = .off
+                self.remainingPackages.removeAll { $0 == name }
+                self.setMigrationControls()
                 self.install(Array(names.dropFirst()), id: id)
             }
         }

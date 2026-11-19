@@ -48,7 +48,7 @@ import ServiceManagement
         login.target = self
         login.action = #selector(changeLogin)
         login.isEnabled = false
-        UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true])
+        UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true, "preferEcosystemPackageManagers": true])
         preferVendoredBinaries.state = UserDefaults.standard.bool(forKey: "preferVendoredBinariesWhenCodesigned") ? .on : .off
         preferVendoredBinaries.target = self
         preferVendoredBinaries.action = #selector(changePreferVendoredBinaries)
