@@ -58,6 +58,7 @@ import SwiftUI
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
     private var hideDependencies: Bool
+    private var hasCurrentInventory = false
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
     var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
@@ -244,7 +245,7 @@ import SwiftUI
         for badge in badges.arrangedSubviews { badge.removeFromSuperview() }
         guard let snapshot else { return }
         var labels: [String] = []
-        if !snapshot.refreshing || !rows.isEmpty { labels.append("\(rows.count) installed") }
+        if !rows.isEmpty || (hasCurrentInventory && !snapshot.refreshing) { labels.append("\(rows.count) installed") }
         let hidden = rows.count - displayedRows.count
         if hidden > 0 { labels.append("\(hidden) dependencies hidden") }
         if let checkedAt = snapshot.checkedAt {
@@ -363,6 +364,8 @@ import SwiftUI
         updateInstallerItem(visible: true); updateUpgradeButton(); refreshItem.isEnabled = false
         showToast(installerMessage, key: "installer")
         view.window?.displayIfNeeded()
+        hasCurrentInventory = false
+        updateBadges(lastSnapshot)
     }
     func installerSetupFinished(message: String?) {
         installerBusy = false; installerMessage = message
@@ -378,6 +381,7 @@ import SwiftUI
         updateBadges(nil)
         showToast(nil, key: "refreshing")
         showToast("Reconnect to the helper to view installed packages.", key: "status")
+        hasCurrentInventory = false
     }
     @objc func refresh() { loadSnapshot(force: false) }
     @objc private func checkForUpdates() {
@@ -401,6 +405,8 @@ import SwiftUI
                     self.refreshItem.isEnabled = true
                     self.updateUpgradeButton()
                     return
+                    self.hasCurrentInventory = false
+                    self.updateBadges(self.lastSnapshot)
                 }
                 self.apply(snapshot)
             }
@@ -414,7 +420,10 @@ import SwiftUI
         }
         let previousDisplay = displayedRows
         var next = rows
-        if let data = snapshot.inventory, let inventory = try? JSONDecoder().decode(Inventory.self, from: data) {
+        let inventory = snapshot.inventory.flatMap { try? JSONDecoder().decode(Inventory.self, from: $0) }
+        hasCurrentInventory = inventory != nil && installerStatus == .enabled && snapshot.errors["inventory"] == nil
+            && snapshot.errors["gh"] == nil && snapshot.errors["aws"] == nil
+        if let inventory {
             dependencies = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) } ?? Set(inventory.dependencies ?? [])
             next.removeAll { $0.source == "Homebrew core" }
             next += inventory.packages.map { package in

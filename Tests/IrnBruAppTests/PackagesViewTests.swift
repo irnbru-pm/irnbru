@@ -380,15 +380,39 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.refreshing = true
-    packages.apply(snapshot)
+    packages.apply(snapshot, installerStatus: .enabled)
     #expect(packages.summaryLabels.isEmpty)
 
     snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
-    packages.apply(snapshot)
+    packages.apply(snapshot, installerStatus: .enabled)
     #expect(packages.summaryLabels.isEmpty)
 
     snapshot.refreshing = false
-    packages.apply(snapshot)
+    packages.apply(snapshot, installerStatus: .enabled)
+
+    packages.installerSetupStarted()
+    #expect(packages.summaryLabels.isEmpty)
+}
+
+@Test @MainActor func packageSummaryHidesZeroCountWhenInventoryIsUnavailable() {
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    packages.apply(snapshot, installerStatus: .enabled)
+    #expect(packages.summaryLabels.isEmpty)
+
+    snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
+    packages.apply(snapshot, installerStatus: .enabled)
+    #expect(packages.summaryLabels == ["0 installed"])
+    for status in [SMAppService.Status.notRegistered, .notFound, .requiresApproval] {
+        packages.apply(snapshot, installerStatus: status)
+        #expect(packages.summaryLabels.isEmpty)
+    }
+
+    for source in ["inventory", "gh", "aws"] {
+        snapshot.errors = [source: "Installer catalog differs from this app. Update the installer before continuing."]
+        packages.apply(snapshot, installerStatus: .enabled)
+        #expect(packages.summaryLabels.isEmpty)
+    }
     #expect(packages.summaryLabels == ["0 installed"])
 }
 
