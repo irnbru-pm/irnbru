@@ -71,7 +71,8 @@ import IrnBruInstallation
     func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requestedCount: Int = 1, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
-        let content = PackageReviewDetails(review: review, managed: managed, batch: requestedCount > 1)
+        let total = managed.count + (review?.packages.count ?? 0)
+        let content = PackageReviewDetails(review: review, managed: managed, batch: confirmButton.title == "Install" && total > 1)
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
@@ -80,10 +81,15 @@ import IrnBruInstallation
         status.stringValue = review?.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         spinner.stopAnimation(nil); spinner.isHidden = true
         if confirmButton.title == "Install" {
-            let subject = requestedCount > 1 ? "\(requestedCount) packages" : managed.first?.name ?? review?.requested ?? ""
+            let subject = total > 1 ? "\(total) packages" : managed.first?.name ?? review?.requested ?? ""
             window.title = "Install \(subject)"
             title.stringValue = window.title
-            if requestedCount > 1 { confirmButton.title = "Install \(requestedCount) Packages" }
+            if total > 1 { confirmButton.title = "Install \(total) Packages" }
+            let dependencies = total - requestedCount
+            if dependencies > 0 {
+                let noun = dependencies == 1 ? "dependency" : "dependencies"
+                status.stringValue = "\(requestedCount) requested, \(dependencies) \(noun). Downloads begin after approval. No credential access is granted."
+            }
         }
         confirmButton.isHidden = false
         window.makeKeyAndOrderFront(nil); NSApp.activate()
