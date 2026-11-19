@@ -50,7 +50,7 @@ private struct PackageInspectorDetails: View {
                     Button {
                         NSWorkspace.shared.open(folder)
                     } label: {
-                        linkLabel("Open Package Folder in Finder", systemImage: "folder")
+                        linkLabel("Reveal in Finder", systemImage: "folder")
                     }
                     .buttonStyle(.link)
                     .help(folder.path)
