@@ -24,6 +24,7 @@ struct PackageInspector: View {
 
 private struct PackageInspectorDetails: View {
     let row: PackagesView.Row
+    @ScaledMetric(relativeTo: .body) private var linkIconWidth = 20.0
     @State private var metadata: PackageInspectorMetadata?
     @State private var preview: CGImage?
     @State private var unavailable = false
@@ -32,12 +33,16 @@ private struct PackageInspectorDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let preview {
-                    Image(decorative: preview, scale: 1)
-                        .resizable().scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 180)
-                        .clipShape(.rect(cornerRadius: 8))
-                }
+                Color.accentColor.opacity(0.08)
+                    .frame(height: 180)
+                    .overlay {
+                        if let preview {
+                            Image(decorative: preview, scale: 1)
+                                .resizable().scaledToFit()
+                        }
+                    }
+                    .clipShape(.rect(cornerRadius: 8))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
@@ -46,16 +51,16 @@ private struct PackageInspectorDetails: View {
                     Text(verbatim: summary).textSelection(.enabled)
                 }
                 if let homepage = metadata?.homepage {
-                    Link(destination: homepage) { Label("Homepage", systemImage: "globe") }
+                    Link(destination: homepage) { linkLabel("Homepage", systemImage: "globe") }
                 }
                 if let repository = metadata?.repository {
-                    Link(destination: repository) { Label("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
+                    Link(destination: repository) { linkLabel("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
                 }
                 if let folder = PackageInspectorMetadata.installedFolder(row.name) {
                     Button {
                         NSWorkspace.shared.open(folder)
                     } label: {
-                        Label("Open Package Folder in Finder", systemImage: "folder")
+                        linkLabel("Open Package Folder in Finder", systemImage: "folder")
                     }
                     .buttonStyle(.link)
                     .help(folder.path)
@@ -69,7 +74,7 @@ private struct PackageInspectorDetails: View {
                             Button {
                                 NSWorkspace.shared.activateFileViewerSelecting([file])
                             } label: {
-                                Label(file.path, systemImage: "doc.text")
+                                linkLabel(file.path, systemImage: "doc.text")
                             }
                             .buttonStyle(.link)
                             .help("Show \(file.lastPathComponent) in Finder")
@@ -109,6 +114,14 @@ private struct PackageInspectorDetails: View {
             } catch {
                 if !Task.isCancelled { unavailable = true }
             }
+        }
+    }
+
+    private func linkLabel(_ title: String, systemImage: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: systemImage).frame(width: linkIconWidth)
         }
     }
 }
