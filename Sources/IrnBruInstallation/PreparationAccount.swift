@@ -5,6 +5,7 @@ import OpenDirectory
 // Only the privileged publisher provisions this fixed, non-login identity.
 enum PreparationAccount {
     static let name = "_irnbru_prepare"
+    static let localAuthenticationAuthority = "dsAttrTypeNative:authentication_authority"
     typealias Attributes = [String: [String]]
     struct Plan {
         let id: String
@@ -30,9 +31,12 @@ enum PreparationAccount {
         guard let id = user?[kODAttributeTypeUniqueID]?.first ?? group?[kODAttributeTypePrimaryGroupID]?.first ?? (450..<500).map(String.init).first(where: { !used.contains($0) }),
               let number = UInt32(id), number > 0, number < 500 else { throw conflict() }
         if let user {
-            // Password reads may be redacted by Directory Services; disabled authentication and shell are authoritative.
+            // The local record exposes the disabled authority even when Open Directory omits the standard attribute.
             for (key, value) in userAttributes(id) where key != kODAttributeTypePassword {
-                guard user[key] == value else { throw conflict() }
+                let storedKey = key == kODAttributeTypeAuthenticationAuthority ? localAuthenticationAuthority : key
+                // Open Directory can keep the short name as the display name during creation.
+                if key == kODAttributeTypeFullName, user[key] == [name], group?[key] == value { continue }
+                guard user[storedKey] == value else { throw conflict() }
             }
             guard user[kODAttributeTypeRecordName] == [name] else { throw conflict() }
         }
@@ -59,7 +63,7 @@ enum PreparationAccount {
         guard geteuid() == 0 else { throw InstallError.message("Preparation setup requires the privileged helper.") }
         let node = try ODNode(session: ODSession.default(), name: "/Local/Default")
         let attributes = Array(Set(userAttributes("450").keys).union(groupAttributes("450").keys)
-            .union([kODAttributeTypeRecordName, kODAttributeTypeGUID, kODAttributeTypeGroupMembership, kODAttributeTypeGroupMembers, kODAttributeTypeNestedGroups]))
+            .union([kODAttributeTypeRecordName, kODAttributeTypeGUID, kODAttributeTypeGroupMembership, kODAttributeTypeGroupMembers, kODAttributeTypeNestedGroups, localAuthenticationAuthority]))
         func records(_ type: String) throws -> [Attributes] {
             let query = try ODQuery(node: node, forRecordTypes: type, attribute: kODAttributeTypeRecordName,
                                     matchType: ODMatchType(kODMatchAny), queryValues: nil,

@@ -5,6 +5,7 @@ import OpenDirectory
 private func accountRecords(_ id: String = "450") -> (PreparationAccount.Attributes, PreparationAccount.Attributes) {
     var user = PreparationAccount.userAttributes(id), group = PreparationAccount.groupAttributes(id)
     user[kODAttributeTypeRecordName] = [PreparationAccount.name]
+    user[PreparationAccount.localAuthenticationAuthority] = user.removeValue(forKey: kODAttributeTypeAuthenticationAuthority)
     group[kODAttributeTypeRecordName] = [PreparationAccount.name]
     return (user, group)
 }
@@ -25,7 +26,7 @@ private func accountRecords(_ id: String = "450") -> (PreparationAccount.Attribu
 }
 @Test func preparationAccountRejectsConflictsWithoutChangingThem() throws {
     let (user, group) = accountRecords()
-    for (key, value) in [(kODAttributeTypeUniqueID, "0"), (kODAttributeTypeNFSHomeDirectory, "/Users/someone"), (kODAttributeTypeUserShell, "/bin/zsh"), (kODAttributeTypeAuthenticationAuthority, ";ShadowHash;"), (kODAttributeTypePrimaryGroupID, "20"), ("dsAttrTypeNative:IsHidden", "0")] {
+    for (key, value) in [(kODAttributeTypeUniqueID, "0"), (kODAttributeTypeNFSHomeDirectory, "/Users/someone"), (kODAttributeTypeUserShell, "/bin/zsh"), (PreparationAccount.localAuthenticationAuthority, ";ShadowHash;"), (kODAttributeTypePrimaryGroupID, "20"), ("dsAttrTypeNative:IsHidden", "0")] {
         var changed = user; changed[key] = [value]
         #expect(throws: (any Error).self) { try PreparationAccount.plan(users: [changed], groups: [group]) }
     }
@@ -37,4 +38,17 @@ private func accountRecords(_ id: String = "450") -> (PreparationAccount.Attribu
     #expect(throws: (any Error).self) { try PreparationAccount.plan(users: [user, collision], groups: [group]) }
     let occupied = (450..<500).map { [kODAttributeTypeRecordName: ["user\($0)"], kODAttributeTypeUniqueID: [String($0)]] }
     #expect(throws: (any Error).self) { try PreparationAccount.plan(users: occupied, groups: []) }
+}
+
+@Test func preparationAccountAcceptsOpenDirectoryDefaultDisplayNameWithDisabledAuthentication() throws {
+    var (user, group) = accountRecords()
+    user[kODAttributeTypeFullName] = [PreparationAccount.name]
+    let existing = try PreparationAccount.plan(users: [user], groups: [group])
+    #expect(existing.id == "450" && !existing.createUser && !existing.createGroup)
+    #expect(throws: (any Error).self) { try PreparationAccount.plan(users: [user], groups: []) }
+    var foreignGroup = group
+    foreignGroup[kODAttributeTypeGroupMembership] = ["someone"]
+    #expect(throws: (any Error).self) { try PreparationAccount.plan(users: [user], groups: [foreignGroup]) }
+    user[PreparationAccount.localAuthenticationAuthority] = nil
+    #expect(throws: (any Error).self) { try PreparationAccount.plan(users: [user], groups: [group]) }
 }
