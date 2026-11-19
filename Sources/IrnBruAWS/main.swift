@@ -75,6 +75,10 @@ func run() throws -> Int32 {
             config.withUnsafeBytes { xpc_dictionary_set_data(message, "config", $0.baseAddress, $0.count) }
         }
         generated = result.0; connection = result.1
+        if try AWSInvocation.ssoAction(arguments) != nil {
+            xpc_connection_cancel(result.1)
+            print(result.0); return 0
+        }
     }
     defer { if let connection { xpc_connection_cancel(connection) } }
     let config = try inheritedConfig(generated); defer { close(config) }

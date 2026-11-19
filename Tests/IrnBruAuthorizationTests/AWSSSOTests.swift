@@ -1,0 +1,183 @@
+import Foundation
+import Testing
+@testable import IrnBruAuthorization
+
+private let ssoConfig = """
+[profile work]
+sso_session = company
+sso_account_id = 123456789012
+sso_role_name = Developer
+region = eu-west-1
+[sso-session company]
+sso_start_url = https://example.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+"""
+
+@Test func awsSSOProfilesBindSessionAuthorityAndRejectMixedProviders() throws {
+    let chain = try AWSProfileChain.parse(ssoConfig, selectedProfile: "work")
+    let sso = try #require(chain.sso)
+    #expect(chain.region == "eu-west-1")
+    #expect(sso.region == "us-east-1")
+    #expect(sso.accountID == "123456789012")
+    let other = try AWSProfileChain.parse(ssoConfig.replacingOccurrences(of: "example.awsapps.com", with: "other.awsapps.com"), selectedProfile: "work")
+    #expect(sso.sessionKey != other.sso?.sessionKey)
+    let otherRole = try AWSProfileChain.parse(ssoConfig.replacingOccurrences(of: "Developer", with: "Reader"), selectedProfile: "work")
+    #expect(sso.sessionKey == otherRole.sso?.sessionKey)
+    for change in ["sso_session = absent", "sso_session = company\ncredential_process = unsafe", "sso_session = company\nrole_arn = role\nsource_profile = base", "sso_session = company\nmfa_serial = mfa"] {
+        #expect(throws: AWSCredentialError.self) { try AWSProfileChain.parse(ssoConfig.replacingOccurrences(of: "sso_session = company", with: change), selectedProfile: "work") }
+    }
+    for (old, replacement) in [("https://example.awsapps.com/start", "http://evil.test"), ("us-east-1", "us-east-1.evil.test"), ("123456789012", "bad"), ("sso:account:access", "unsupported")] {
+        #expect(throws: AWSCredentialError.self) { try AWSProfileChain.parse(ssoConfig.replacingOccurrences(of: old, with: replacement), selectedProfile: "work") }
+    }
+    let profiles = try AWSProfiles(config: ssoConfig, credentials: "[work]\naws_access_key_id=IGNORED\naws_secret_access_key=IGNORED")
+    let row = try #require(profiles.rows(stored: []).first)
+    #expect(row.kind == "IAM Identity Center" && !row.canStore && row.importDigest == nil)
+    #expect(throws: AWSCredentialError.self) { try profiles.credential("work") }
+    #expect(!AWSInvocation.longLived(["iam", "list-users"], chain: chain))
+}
+
+@Test @MainActor func awsSSORolesSkipGetSessionTokenAndPreserveAssumeRole() async throws {
+    let config = ssoConfig + "\n[profile production]\nsource_profile=work\nrole_arn=arn:aws:iam::123456789012:role/Production"
+    let base = AWSCredentials(accessKeyID: "role", secretAccessKey: "secret", sessionToken: "session", expiration: Date().addingTimeInterval(3600))
+    for selected in ["work", "production"] {
+        let chain = try AWSProfileChain.parse(config, selectedProfile: selected)
+        var actions: [String] = []
+        let result = try await AWSCredentialIssuer.resolve(base, chain: chain, arguments: ["iam", "list-users"], processID: 1, validate: {}, mfa: { _ in Issue.record("Unexpected MFA"); return "" }, sts: { _, parameters, input in
+            #expect(input == base); actions.append(parameters["Action"]!); return base
+        })
+        #expect(result == base)
+        #expect(actions == (selected == "work" ? [] : ["AssumeRole"]))
+    }
+}
+
+@Test func awsSSOControlCommandsAcceptOnlySupportedArguments() throws {
+    for action in ["login", "logout"] {
+        #expect(try AWSInvocation.ssoAction(["sso", action, "--profile", "work"]) == action)
+        #expect(try AWSInvocation.ssoAction(["--profile=work", "sso", action]) == action)
+        #expect(try AWSInvocation.ssoAction(["sso", action, "help"]) == nil)
+        #expect(throws: AWSCredentialError.self) { try AWSInvocation.ssoAction(["sso", action, "--endpoint-url", "https://evil.test"]) }
+    }
+    #expect(try AWSInvocation.ssoAction(["sso", "list-accounts"]) == nil)
+}
+
+@MainActor private final class SSOFixture {
+    var time = Date(timeIntervalSince1970: 2_000_000_000)
+    var storage: [String: Data] = [:]
+    var paths: [String] = []
+    var opened = 0
+    var sleeps: [Double] = []
+    var tokenErrors: [String] = []
+    var onRequest: (@MainActor (URLRequest) async throws -> Void)?
+    var failWrite = false
+    var provider: AWSSSOProvider!
+    init() {
+    provider = AWSSSOProvider(read: { self.storage[$0] }, write: {
+        if self.failWrite { throw AuthorizationFailure("Keychain unavailable") }
+        self.storage[$0] = $1
+    }, transport: { request in
+        self.paths.append(request.url!.path)
+        try await self.onRequest?(request)
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let result: [String: Any]
+        switch request.url!.path {
+        case "/client/register":
+            #expect(body["scopes"] as? [String] == ["sso:account:access"])
+            result = ["clientId": "client", "clientSecret": "client-secret", "clientSecretExpiresAt": self.time.addingTimeInterval(86400).timeIntervalSince1970]
+        case "/device_authorization":
+            result = ["deviceCode": "device", "userCode": "ABCD-EFGH", "verificationUriComplete": "https://example.awsapps.com/verify?user_code=ABCD-EFGH", "expiresIn": 600, "interval": 2]
+        case "/token":
+            if !self.tokenErrors.isEmpty { throw AWSSSOServiceError(code: self.tokenErrors.removeFirst()) }
+            result = ["accessToken": "access", "refreshToken": "rotated", "expiresIn": 3600]
+        case "/federation/credentials":
+            #expect(request.value(forHTTPHeaderField: "x-amz-sso_bearer_token") == "access")
+            #expect(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "123456789012")
+            result = ["roleCredentials": ["accessKeyId": "key", "secretAccessKey": "secret", "sessionToken": "session", "expiration": self.time.addingTimeInterval(3600).timeIntervalSince1970 * 1000]]
+        default: throw AuthorizationFailure("Unexpected URL")
+        }
+        return try JSONSerialization.data(withJSONObject: result)
+    }, openBrowser: { _, code in #expect(code == "ABCD-EFGH"); self.opened += 1 }, now: { self.time }, sleep: {
+        self.sleeps.append($0); self.time.addTimeInterval($0); await Task.yield()
+    })
+    }
+    func profile() throws -> AWSSSOProfile { try #require(AWSProfileChain.parse(ssoConfig, selectedProfile: "work").sso) }
+    func seed(expired: Bool = true) throws {
+        let session = AWSSSOSession(accessToken: "access", refreshToken: "refresh", expiration: time.addingTimeInterval(expired ? -1 : 3600), clientId: "client", clientSecret: "client-secret", clientSecretExpiresAt: time.addingTimeInterval(86400))
+        storage[try profile().sessionKey] = try JSONEncoder().encode(session)
+    }
+}
+
+@Test @MainActor func awsSSOBrowserLoginPollsAndOnlyReleasesRoleCredentials() async throws {
+    let f = SSOFixture(); f.tokenErrors = ["AuthorizationPendingException", "SlowDownException"]
+    let profile = try f.profile()
+    let result = try await f.provider.credentials(profile, validate: {})
+    #expect(f.opened == 1)
+    #expect(f.sleeps == [2, 2, 7])
+    #expect(result.accessKeyID == "key" && result.sessionToken == "session")
+    let json = String(decoding: try result.credentialProcessJSON(), as: UTF8.self)
+    #expect(!json.contains("refresh") && !json.contains("client-secret") && !json.contains("access\""))
+    let saved = try JSONDecoder().decode(AWSSSOSession.self, from: #require(f.storage[profile.sessionKey]))
+    #expect(saved.refreshToken == "rotated")
+    _ = try await f.provider.credentials(profile, validate: {})
+    #expect(f.opened == 1 && f.paths.filter { $0 == "/token" }.count == 3)
+}
+
+@Test @MainActor func awsSSORefreshUsesExpiredAccessTokensRefreshMaterial() async throws {
+    let f = SSOFixture(); try f.seed()
+    f.onRequest = { request in
+        if request.url?.path == "/token" {
+            let data = try #require(request.httpBody)
+            let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+            #expect(body["grantType"] == "refresh_token" && body["refreshToken"] == "refresh")
+        }
+    }
+    _ = try await f.provider.credentials(f.profile(), validate: {})
+    #expect(f.opened == 0 && f.paths == ["/token", "/federation/credentials"])
+    let saved = try JSONDecoder().decode(AWSSSOSession.self, from: #require(f.storage[f.profile().sessionKey]))
+    #expect(saved.refreshToken == "rotated" && saved.expiration > f.time)
+}
+
+@Test @MainActor func awsSSOInvalidRefreshSignsInButNetworkErrorsPreserveSession() async throws {
+    let f = SSOFixture(); try f.seed(); f.tokenErrors = ["InvalidGrantException"]
+    _ = try await f.provider.credentials(f.profile(), validate: {})
+    #expect(f.opened == 1)
+    let g = SSOFixture(); try g.seed(); let before = g.storage
+    g.onRequest = { _ in throw URLError(.notConnectedToInternet) }
+    await #expect(throws: URLError.self) { try await g.provider.credentials(g.profile(), validate: {}) }
+    #expect(g.storage == before && g.opened == 0)
+}
+
+@Test @MainActor func awsSSORevocationAndStorageFailurePreventRelease() async throws {
+    let f = SSOFixture(); try f.seed(); let before = f.storage
+    var revoked = false
+    f.onRequest = { _ in revoked = true }
+    await #expect(throws: AuthorizationFailure.self) {
+        try await f.provider.credentials(f.profile(), validate: { if revoked { throw AuthorizationFailure("Revoked") } })
+    }
+    #expect(f.storage == before && !f.paths.contains("/federation/credentials"))
+    let g = SSOFixture(); g.failWrite = true
+    await #expect(throws: AuthorizationFailure.self) { try await g.provider.credentials(g.profile(), validate: {}) }
+    #expect(g.storage.isEmpty && !g.paths.contains("/federation/credentials"))
+}
+
+@Test @MainActor func awsSSOLogoutDuringRefreshCannotResurrectSession() async throws {
+    let f = SSOFixture(); try f.seed()
+    f.onRequest = { _ in try f.provider.logout(f.profile()) }
+    await #expect(throws: AuthorizationFailure.self) { try await f.provider.credentials(f.profile(), validate: {}) }
+    #expect(f.storage.isEmpty)
+}
+
+@Test @MainActor func awsSSOConcurrentRequestsRefreshOnce() async throws {
+    let f = SSOFixture(); try f.seed()
+    var second: Task<AWSCredentials, Error>?
+    f.onRequest = { request in
+        if request.url?.path == "/token" {
+            second = Task { try await f.provider.credentials(f.profile(), validate: {}) }
+            await Task.yield()
+        }
+    }
+    _ = try await f.provider.credentials(f.profile(), validate: {})
+    _ = try await #require(second).value
+    #expect(f.paths.filter { $0 == "/token" }.count == 1)
+    #expect(f.paths.filter { $0 == "/federation/credentials" }.count == 2)
+}

@@ -54,7 +54,7 @@ public struct AWSProfiles: Sendable {
     public func credential(_ name: String) throws -> AWSCredentials {
         _ = try Self.key(name)
         let chain = try AWSProfileChain.parse(config, selectedProfile: name, storedProfiles: Set(values.keys))
-        guard chain.profiles.count == 1 else { throw AWSCredentialError.unsupportedProfile("import the role’s source profile instead") }
+        guard chain.profiles.count == 1, chain.sso == nil else { throw AWSCredentialError.unsupportedProfile("import the role’s source profile instead") }
         return try AWSProfileChain.importCredentials(values[name] ?? [:])
     }
     public func digest(_ name: String) throws -> String {
@@ -65,6 +65,9 @@ public struct AWSProfiles: Sendable {
         Set(values.keys).union(stored).sorted().map { name in
             do {
                 let chain = try AWSProfileChain.parse(config, selectedProfile: name, storedProfiles: stored.union(values.keys))
+                if let sso = chain.sso {
+                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Browser sign-in on use · \(sso.accountID) / \(sso.roleName)", importDigest: nil, canStore: false)
+                }
                 if chain.profiles.count > 1 {
                     let base = chain.profiles[0].name
                     return AWSProfileRow(name: name, kind: "Role → \(chain.profiles[chain.profiles.count - 2].name)", status: stored.contains(base) ? "Uses protected \(base)" : "Import source: \(base)", importDigest: nil, canStore: false)

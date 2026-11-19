@@ -13,7 +13,7 @@ public enum AWSCredentialError: Error, Equatable, LocalizedError, Sendable {
         case .invalidConfig(let detail): "Invalid AWS config: \(detail)"
         case .unsupportedProfile(let detail): "Unsupported AWS profile: \(detail)"
         case .unsupportedRuntime(let detail): "Unsupported AWS runtime: \(detail)"
-        case .invalidResponse(let detail): "Invalid AWS STS response: \(detail)"
+        case .invalidResponse(let detail): "Invalid AWS response: \(detail)"
         }
     }
 }
@@ -24,14 +24,16 @@ public struct AWSProfile: Equatable, Sendable {
     public let roleARN: String?
     public let mfaSerial: String?
     public let region: String?
+    public let sso: AWSSSOProfile?
 }
 
 public struct AWSProfileChain: Equatable, Sendable {
     public let profiles: [AWSProfile]
+    public var sso: AWSSSOProfile? { profiles.first?.sso }
     public var selected: AWSProfile { profiles.last! }
     public var region: String { profiles.reversed().compactMap(\.region).first ?? "us-east-1" }
 
-    static func sections(_ config: String, credentialsFile: Bool = false) throws -> [String: [String: String]] {
+    static func sections(_ config: String, credentialsFile: Bool = false, ssoSessions: Bool = false) throws -> [String: [String: String]] {
         var sections: [String: [String: String]] = [:]
         var section: String?
         for (index, rawLine) in config.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -39,8 +41,8 @@ public struct AWSProfileChain: Equatable, Sendable {
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
             if line.hasPrefix("[") && line.hasSuffix("]") {
                 let rawName = line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-                guard credentialsFile || rawName == "default" || rawName.hasPrefix("profile ") else { section = nil; continue }
-                section = !credentialsFile && rawName.hasPrefix("profile ") ? String(rawName.dropFirst(8)) : rawName
+                guard credentialsFile || (ssoSessions ? rawName.hasPrefix("sso-session ") : rawName == "default" || rawName.hasPrefix("profile ")) else { section = nil; continue }
+                section = ssoSessions ? String(rawName.dropFirst(12)) : !credentialsFile && rawName.hasPrefix("profile ") ? String(rawName.dropFirst(8)) : rawName
                 guard let section, !section.isEmpty, sections[section] == nil else {
                     throw AWSCredentialError.invalidConfig("duplicate or empty section on line \(index + 1)")
                 }
@@ -70,6 +72,7 @@ public struct AWSProfileChain: Equatable, Sendable {
     }
 
     public static func parse(_ config: String, selectedProfile: String, storedProfiles: Set<String> = []) throws -> Self {
+        let sessions = try sections(config, ssoSessions: true)
         let sections = try sections(config)
         var chain: [AWSProfile] = []
         var name = selectedProfile
@@ -84,8 +87,8 @@ public struct AWSProfileChain: Equatable, Sendable {
             }
             let values = sections[name] ?? [:]
             let unsupported = [
-                "login_session", "credential_process", "credential_source", "mfa_process", "sso_session", "sso_start_url",
-                "sso_region", "sso_account_id", "sso_role_name", "web_identity_token_file",
+                "login_session", "credential_process", "credential_source", "mfa_process", "sso_start_url",
+                "sso_region", "web_identity_token_file",
             ].first { values[$0] != nil }
             if let unsupported {
                 throw AWSCredentialError.unsupportedProfile("\(name) uses \(unsupported)")
@@ -96,7 +99,8 @@ public struct AWSProfileChain: Equatable, Sendable {
                 sourceProfile: values["source_profile"],
                 roleARN: values["role_arn"],
                 mfaSerial: values["mfa_serial"],
-                region: values["region"]
+                region: values["region"],
+                sso: try AWSSSOProfile.parse(values, sessions: sessions)
             )
             if profile.roleARN != nil && profile.sourceProfile == nil {
                 throw AWSCredentialError.unsupportedProfile("\(name) has role_arn without source_profile")

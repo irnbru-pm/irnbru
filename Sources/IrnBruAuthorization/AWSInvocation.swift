@@ -2,6 +2,22 @@ import Foundation
 
 // Preserve the av4 allowlist. New upstream commands never gain read authority by prefix.
 public enum AWSInvocation {
+    public static func ssoAction(_ arguments: [String]) throws -> String? {
+        let command = words(arguments)
+        guard command.count >= 2, command[0] == "sso", ["login", "logout"].contains(command[1]), !command.contains("help") else { return nil }
+        // The helper owns these operations. Never silently accept vendor-only options.
+        var rest = arguments
+        var index = 0
+        while index < rest.count {
+            if rest[index] == "--profile" {
+                guard index + 1 < rest.count else { throw AWSCredentialError.invalidConfig("--profile requires a value") }
+                rest.removeSubrange(index...index + 1)
+            } else if rest[index].hasPrefix("--profile=") { rest.remove(at: index) }
+            else { index += 1 }
+        }
+        guard rest == ["sso", command[1]] else { throw AWSCredentialError.unsupportedRuntime("managed SSO login/logout accepts only --profile; browser login is handled by IrnBru") }
+        return command[1]
+    }
     public static func isCredentialRequest(_ arguments: [String]) -> Bool {
         arguments == ["--irnbru-credentials"] || arguments == ["--av5-credentials"]
     }
@@ -23,7 +39,7 @@ public enum AWSInvocation {
     }
     public static func longLived(_ arguments: [String], chain: AWSProfileChain) -> Bool {
         let words = words(arguments).map { $0.lowercased() }
-        guard chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
+        guard chain.sso == nil, chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
         return words[0] == "iam" || (words[0] == "sts" && !["assume-role", "get-caller-identity"].contains(words[1]))
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {

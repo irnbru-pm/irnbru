@@ -100,7 +100,7 @@ import IrnBruUI
         let value = try load(key)
         let request = try CredentialRequest(operation: operation, key: key, credentialRevision: value?.revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, sshContext: sshContext)
         try cancellation.validate()
-        if operation == .use && value == nil { throw AuthorizationFailure("not found") }
+        if operation == .use && value == nil && !(tool == .aws && awsChain?.sso != nil) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let launchers = tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
         for launcher in launchers { launcherNames[launcher.requirement] = launcher.name }

@@ -24,10 +24,11 @@ private final class AWSPeer: @unchecked Sendable {
     }
     private struct Authorization {
         let evidence: ExecutionEvidence
-        let base: AWSCredentials
+        let base: AWSCredentials?
         let revision: UUID
         let machineRevision: UUID?
-        let credentialRevision: UUID
+        let credentialRevision: UUID?
+        let ssoRevision: UUID
         let validateScript: () throws -> Void
         var issued: AWSCredentials?
     }
@@ -36,6 +37,20 @@ private final class AWSPeer: @unchecked Sendable {
     private var listener: xpc_connection_t?
     private var registrations: [ProcessExecution: Registration] = [:]
     private var verified: Set<String> = []
+    private let sso: AWSSSOProvider = {
+        let store = VaultStore(service: "dev.mxcl.irnbru.aws-sso")
+        return AWSSSOProvider(read: { try store.read($0) }, write: { key, data in
+            if let data { try store.write(data, account: key) } else { try store.delete(key) }
+        }, openBrowser: { url, code in
+            guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true,
+                  session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("SSO sign-in requires an active user session.") }
+            let alert = NSAlert(); alert.messageText = "Sign in to AWS IAM Identity Center"
+            alert.informativeText = "Continue in your browser and confirm the code \(code). Only approve this sign-in if the code matches."
+            alert.addButton(withTitle: "Open Browser"); alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { throw AuthorizationFailure("SSO sign-in canceled.") }
+            guard NSWorkspace.shared.open(url) else { throw AuthorizationFailure("Could not open the SSO sign-in page.") }
+        })
+    }()
     init(approvals: ToolApprovals) { self.approvals = approvals }
     func start() throws {
         let listener = xpc_connection_create_mach_service("dev.mxcl.irnbru.aws", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
@@ -98,6 +113,11 @@ private final class AWSPeer: @unchecked Sendable {
                 let chain = try AWSProfileChain.parse(text, selectedProfile: profile, storedProfiles: approvals.storedAWSProfiles())
                 guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
                 registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
+                if try AWSInvocation.ssoAction(client.arguments) != nil {
+                    guard chain.sso != nil else { throw AuthorizationFailure("Select an IAM Identity Center profile with --profile.") }
+                    try authorize(client, registration: registrations[peer.execution]!, peer: peer, finish: finish)
+                    return
+                }
                 let section = profile == "default" ? "default" : "profile \(profile)"
                 let credentialFlag = AWSInvocation.credentialFlag(irnbru: xpc_dictionary_get_bool(message, "irnbru_credentials"))
                 finish(.success("[\(section)]\nregion = \(chain.region)\ncredential_process = \(peer.execution.path) \(credentialFlag)\n"))
@@ -110,29 +130,37 @@ private final class AWSPeer: @unchecked Sendable {
                 let evidence = try ExecutionEvidence.capture(pid: target.pid, requiredTarget: registration.target, kind: .aws)
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
                 if let cached = authorizations[target], cached.evidence == evidence,
-                   cached.revision == approvals.currentRevision, cached.machineRevision == approvals.machineRevision?(),
+                   cached.ssoRevision == sso.revision, cached.revision == approvals.currentRevision, cached.machineRevision == approvals.machineRevision?(),
                    try cached.credentialRevision == approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) {
                     issue(cached, registration: registration, peer: peer, finish: finish)
                     return
                 }
-                let script = try BlessingService.shared.context(for: evidence)
-                try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
-                    guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
-                    switch result {
-                    case .failure(let error): finish(.failure(error))
-                    case .success(let value):
-                        guard let value, let data = value.data(using: .utf8) else { finish(.failure(AuthorizationFailure("AWS credentials are unavailable."))); return }
-                        do {
-                            guard let credentialRevision = try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) else { throw AuthorizationFailure("AWS credential disappeared.") }
-                            let authorization = Authorization(evidence: evidence, base: try JSONDecoder().decode(AWSCredentials.self, from: data),
-                                revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, validateScript: script.validate)
-                            self.issue(authorization, registration: registration, peer: peer, finish: finish)
-                        } catch { finish(.failure(error)) }
-                    }
-                })
+                try authorize(evidence, registration: registration, peer: peer, finish: finish)
             default: throw AuthorizationFailure("Unsupported AWS operation.")
             }
         } catch { finish(.failure(error)) }
+    }
+    private func authorize(_ evidence: ExecutionEvidence, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) throws {
+        let script = try BlessingService.shared.context(for: evidence)
+        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
+            guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
+            switch result {
+            case .failure(let error): finish(.failure(error))
+            case .success(let value):
+                do {
+                    let credentialRevision = try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name))
+                    let base: AWSCredentials?
+                    if registration.chain.sso != nil { base = nil }
+                    else {
+                        guard let value, credentialRevision != nil else { throw AuthorizationFailure("AWS credential disappeared.") }
+                        base = try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8))
+                    }
+                    let authorization = Authorization(evidence: evidence, base: base,
+                        revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: script.validate)
+                    self.issue(authorization, registration: registration, peer: peer, finish: finish)
+                } catch { finish(.failure(error)) }
+            }
+        })
     }
     private func issue(_ authorization: Authorization, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) {
         Task { @MainActor in
@@ -143,18 +171,32 @@ private final class AWSPeer: @unchecked Sendable {
                     try peer.cancellation.validate(); try peer.execution.validate()
                     try registration.cancellation.validate(); try registration.launcher.validate()
                     try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
-                    guard self.approvals.machineRevision?() == authorization.machineRevision,
+                    guard self.sso.revision == authorization.ssoRevision, self.approvals.machineRevision?() == authorization.machineRevision,
                           self.approvals.currentRevision == authorization.revision,
                           try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
                 }
                 try validate()
+                let action = try AWSInvocation.ssoAction(evidence.arguments)
+                if action == "logout", let profile = registration.chain.sso {
+                    try sso.logout(profile); authorizations.removeAll()
+                    finish(.success("Signed out of IrnBru SSO session ‘\(profile.sessionName)’. Previously issued AWS credentials expire normally."))
+                    return
+                }
                 let credentials: AWSCredentials
                 if let issued = authorization.issued, issued.expiration.map({ $0.timeIntervalSinceNow > 300 }) ?? true {
                     credentials = issued
                 } else {
-                    credentials = try await AWSCredentialIssuer.resolve(authorization.base, chain: registration.chain, arguments: evidence.arguments, processID: evidence.target.pid, validate: validate, mfa: self.mfa, sts: { try await self.sts(region: $0, parameters: $1, credentials: $2) })
+                    let base: AWSCredentials
+                    if let profile = registration.chain.sso { base = try await sso.credentials(profile, validate: validate) }
+                    else if let stored = authorization.base { base = stored }
+                    else { throw AuthorizationFailure("Missing AWS credentials.") }
+                    credentials = try await AWSCredentialIssuer.resolve(base, chain: registration.chain, arguments: evidence.arguments, processID: evidence.target.pid, validate: validate, mfa: self.mfa, sts: { try await self.sts(region: $0, parameters: $1, credentials: $2) })
                 }
                 try validate()
+                if action == "login" {
+                    finish(.success("Signed in to IAM Identity Center with IrnBru."))
+                    return
+                }
                 guard authorizations.count < 128 || authorizations[evidence.target] != nil else { throw AuthorizationFailure("AWS invocation limit reached.") }
                 var saved = authorization; saved.issued = credentials
                 authorizations[evidence.target] = saved
