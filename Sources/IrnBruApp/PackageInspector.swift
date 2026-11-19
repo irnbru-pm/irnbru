@@ -1,6 +1,7 @@
 import ImageIO
 import IrnBruInstallation
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PackageInspector: View {
     let row: PackagesView.Row?
@@ -62,12 +63,18 @@ private struct PackageInspectorDetails: View {
                         Text("Configuration Files").font(.headline).accessibilityAddTraits(.isHeader)
                         ForEach(files, id: \.self) { file in
                             Button {
-                                NSWorkspace.shared.activateFileViewerSelecting([file])
+                                let workspace = NSWorkspace.shared
+                                guard let editor = workspace.urlForApplication(toOpen: .plainText)
+                                    ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+                                    NSSound.beep()
+                                    return
+                                }
+                                workspace.open([file], withApplicationAt: editor, configuration: .init(), completionHandler: nil)
                             } label: {
                                 linkLabel(file.path, systemImage: "doc.text")
                             }
                             .buttonStyle(.link)
-                            .help("Show \(file.lastPathComponent) in Finder")
+                            .help("Open \(file.lastPathComponent) in the default text editor")
                         }
                     }
                     Divider()
