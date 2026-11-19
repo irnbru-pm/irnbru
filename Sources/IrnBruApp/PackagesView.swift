@@ -243,7 +243,8 @@ import SwiftUI
     private func updateBadges(_ snapshot: PackageSnapshot?) {
         for badge in badges.arrangedSubviews { badge.removeFromSuperview() }
         guard let snapshot else { return }
-        var labels = ["\(rows.count) installed"]
+        var labels: [String] = []
+        if !snapshot.refreshing || !rows.isEmpty { labels.append("\(rows.count) installed") }
         let hidden = rows.count - displayedRows.count
         if hidden > 0 { labels.append("\(hidden) dependencies hidden") }
         if let checkedAt = snapshot.checkedAt {

@@ -370,6 +370,22 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
 }
 
+@Test @MainActor func packageSummaryHidesZeroCountWhileLoading() {
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.refreshing = true
+    packages.apply(snapshot)
+    #expect(packages.summaryLabels.isEmpty)
+
+    snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.summaryLabels.isEmpty)
+
+    snapshot.refreshing = false
+    packages.apply(snapshot)
+    #expect(packages.summaryLabels == ["0 installed"])
+}
+
 @Test @MainActor func packageBadgesAndDismissedToastsSurvivePolling() throws {
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
