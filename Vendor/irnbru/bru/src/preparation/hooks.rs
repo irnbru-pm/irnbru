@@ -20,6 +20,10 @@ pub(super) fn context(
 }
 
 pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    validate_recipe(name, metadata).map_err(|error| format!("{name}: {error}").into())
+}
+
+fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
     // fc-cache only warms runtime state. A cache built as the preparation user
     // cannot represent the installing user's fonts or live in their cache.
     if name == "fontconfig" && metadata["post_install_steps"] == serde_json::json!([{
@@ -42,7 +46,7 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
     if steps.len() > 256 {
         return Err("too many installation steps".into());
     }
-    for step in &steps {
+    for (index, step) in steps.iter().enumerate() {
         if matches!(step.action, StepAction::Run { .. }) {
             super::script_exemptions::find(name, step)?;
         } else {
@@ -50,7 +54,10 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
                 &context(name, "1", Path::new("/unpublished/keg")),
                 std::slice::from_ref(step),
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|mut failure| {
+                failure.index = index;
+                failure.to_string()
+            })?;
         }
     }
     Ok(steps)
@@ -176,6 +183,16 @@ pub(super) fn digest(root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejected_dependency_identifies_formula_and_recipe_step() {
+        let recipe = serde_json::json!({"post_install_steps": [
+            {"type":"mkdir_p","path":{"base":"var","path":"run"}},
+            {"type":"terminate_process","name":"gpg-agent","must_succeed":false}
+        ]});
+        let error = validate("gnupg", &recipe).unwrap_err().to_string();
+        assert!(error.starts_with("gnupg: step 2 (terminate_process)"), "{error}");
+    }
+
     #[test]
     fn fontconfig_cache_warmup_becomes_a_review_notice() {
         let recipe = serde_json::json!({"post_install_steps": [{
