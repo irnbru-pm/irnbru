@@ -286,9 +286,7 @@ import SwiftUI
             content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
         ])
         toasts.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: toasts.widthAnchor).isActive = true
-        let width = card.widthAnchor.constraint(equalToConstant: 360)
-        width.priority = .defaultHigh; width.isActive = true
+        card.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
         toastCards[key] = card
     }
     @objc private func dismissToast(_ sender: NSButton) {
