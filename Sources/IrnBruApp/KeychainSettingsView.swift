@@ -6,7 +6,7 @@ import IrnBruAuthorization
     let view = NSStackView()
     private let sync = NSButton(checkboxWithTitle: "Sync new secrets with iCloud Keychain", target: nil, action: nil)
     private let unlocked = NSButton(checkboxWithTitle: "Allow access while locked after the first unlock", target: nil, action: nil)
-    private let status = NSTextField(wrappingLabelWithString: "")
+    let status = SetupStatusField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
     private var snapshot: KeychainDefaults?
     private var request = UUID()
@@ -39,7 +39,7 @@ import IrnBruAuthorization
                     self.sync.state = snapshot.syncEnabled ? .on : .off
                     self.unlocked.state = snapshot.accessibleAfterFirstUnlock ? .on : .off
                     self.sync.isEnabled = true; self.unlocked.isEnabled = true
-                } else { self.status.stringValue = error ?? "Keychain defaults unavailable." }
+                } else { self.status.reportError(error ?? "Keychain defaults unavailable.") }
             }
         }
     }
@@ -53,7 +53,8 @@ import IrnBruAuthorization
         peer.setKeychainDefaults(data) { [weak self] error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
-                self.busy = false; self.status.stringValue = error ?? ""
+                self.busy = false; self.status.stringValue = ""
+                if let error { self.status.reportError(error) }
                 self.refresh()
             }
         }

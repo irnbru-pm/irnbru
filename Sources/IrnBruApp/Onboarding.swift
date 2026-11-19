@@ -70,6 +70,17 @@ struct OnboardingDiscovery {
     }
 }
 
+@MainActor final class SetupStatusField: NSTextField {
+    var usesAlerts = false
+
+    func reportError(_ message: String) {
+        guard usesAlerts else { stringValue = message; return }
+        stringValue = ""
+        guard let window else { return }
+        Onboarding.showError(message, in: window)
+    }
+}
+
 @MainActor final class Onboarding: NSObject {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
     private let progress: OnboardingProgress
@@ -116,6 +127,9 @@ struct OnboardingDiscovery {
         aws = UpdateView(tool: "aws", compact: true, peer: peer)
         credentials = AWSCredentialView(compact: true, peer: peer)
         super.init()
+        for field in [keychain.status, github.status, aws.status, credentials.status] {
+            field.usesAlerts = true
+        }
         window.title = "Set up IrnBru"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
@@ -174,9 +188,32 @@ struct OnboardingDiscovery {
     }
 
     func connected() { keychain.refresh(); github.refresh(); aws.refresh(); credentials.refresh() }
-    func disconnected() {
+    static func showError(_ message: String, in window: NSWindow) {
+        let alert = NSAlert()
+        alert.messageText = "Setup couldn’t complete this action"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window)
+    }
+    func helperError(_ message: String) {
+        updateHelperStatus("")
+        Self.showError(message, in: window)
+    }
+    func disconnected(_ message: String) {
         keychain.invalidate(); github.invalidate(); aws.invalidate(); credentials.invalidate()
-        if migrating { migrationID = UUID(); migrating = false; migrationStatus.stringValue = "Connection lost. An approved installation may have completed. Check Packages before retrying."; updateMigrationControls() }
+        updateHelperStatus("Helper disconnected.")
+        if migrating {
+            migrationFailed("Connection lost. An approved installation may have completed. Check Packages before retrying.")
+        } else {
+            Self.showError(message, in: window)
+        }
+    }
+    private func migrationFailed(_ message: String) {
+        migrationID = UUID()
+        migrating = false
+        migrationStatus.stringValue = ""
+        updateMigrationControls()
+        Self.showError(message, in: window)
     }
     func updateHelperStatus(_ message: String) {
         helperStatus.stringValue = message
@@ -366,8 +403,7 @@ struct OnboardingDiscovery {
         packagePopover.close()
         scroll.contentView.scroll(to: .zero)
         if peer() == nil {
-            migrationStatus.stringValue = "Reconnect to the helper before migrating."
-            updateMigrationControls()
+            migrationFailed("Reconnect to the helper before migrating.")
             return
         }
         migrating = true; migrationID = UUID(); updateMigrationControls()
@@ -377,7 +413,7 @@ struct OnboardingDiscovery {
         guard let first = names.first else {
             migrating = false; migrationStatus.stringValue = ""; advance(); return
         }
-        guard let peer = peer() else { disconnected(); return }
+        guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
         let batch = names.prefix(32)
         let subject = batch.count == 1 ? first : "\(batch.count) packages"
         migrationStatus.stringValue = "Preparing \(subject) for approval…"
@@ -386,7 +422,8 @@ struct OnboardingDiscovery {
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
-                    self.migrating = false; self.migrationStatus.stringValue = failure ?? "Installation did not complete. Retry when ready."; self.updateMigrationControls(); return
+                    self.migrationFailed(failure ?? "Installation did not complete. Retry when ready.")
+                    return
                 }
                 for checkbox in self.packageCheckboxes where batch.contains(checkbox.title) {
                     checkbox.removeFromSuperview()

@@ -6,7 +6,7 @@ import IrnBruUI
 @MainActor final class PackageInstallView {
     private let package: ManagedPackage
     let view = NSStackView()
-    private let status = NSTextField(wrappingLabelWithString: "Checking jq installation…")
+    let status = SetupStatusField(wrappingLabelWithString: "Checking jq installation…")
     private let install = NSButton(title: "Install jq…", target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
@@ -37,7 +37,7 @@ import IrnBruUI
         installer.title = InstallerRegistration.currentActionTitle
         guard !busy else { return }
         request = UUID(); let id = request
-        guard let peer = peer() else { status.stringValue = "Connect to the menu helper first."; install.isEnabled = false; return }
+        guard let peer = peer() else { status.reportError("Connect to the menu helper first."); install.isEnabled = false; return }
         if package == .jq {
             peer.bottleInventory { [weak self] data, error in
                 Task { @MainActor in
@@ -52,7 +52,7 @@ import IrnBruUI
                         self.installer.isHidden = true
                         self.status.stringValue = installed.map { "Installed · \($0.version)" } ?? "Available from Homebrew core"
                         self.install.isEnabled = installed == nil
-                    } catch { self.installer.isHidden = false; self.status.stringValue = error.localizedDescription; self.install.isEnabled = false }
+                    } catch { self.installer.isHidden = false; self.status.reportError(error.localizedDescription); self.install.isEnabled = false }
                 }
             }
             return
@@ -67,7 +67,7 @@ import IrnBruUI
                     self.installer.isHidden = true
                     self.status.stringValue = state.installed.map { "Installed · \($0.version)" } ?? "Available · \(candidate.version)"
                     self.install.isEnabled = state.installed == nil
-                } catch { self.installer.isHidden = false; self.status.stringValue = error.localizedDescription; self.install.isEnabled = false }
+                } catch { self.installer.isHidden = false; self.status.reportError(error.localizedDescription); self.install.isEnabled = false }
             }
         }
     }
@@ -81,7 +81,8 @@ import IrnBruUI
                 Task { @MainActor in
                     guard let self, self.request == id else { return }
                     self.busy = false
-                    self.status.stringValue = result ?? failure ?? "Installation failed."
+                    if let result { self.status.stringValue = result }
+                    else { self.status.reportError(failure ?? "Installation failed.") }
                     self.install.isEnabled = result == nil
                     if result != nil { self.refresh() }
                 }
@@ -106,7 +107,8 @@ import IrnBruUI
                 Task { @MainActor in
                     guard let self, self.request == id else { return }
                     self.busy = false
-                    self.status.stringValue = result ?? failure ?? "Installation failed."
+                    if let result { self.status.stringValue = result }
+                    else { self.status.reportError(failure ?? "Installation failed.") }
                     self.install.isEnabled = result == nil
                     if result != nil { self.refresh() }
                 }

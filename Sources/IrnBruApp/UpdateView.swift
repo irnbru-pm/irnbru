@@ -6,7 +6,7 @@ import IrnBruInstallation
     let view = NSStackView()
     private let tool: String
     private let name: String
-    private let status = NSTextField(wrappingLabelWithString: "Check the app's reviewed tool catalog for updates.")
+    let status = SetupStatusField(wrappingLabelWithString: "Check the app's reviewed tool catalog for updates.")
     private let update = NSButton(title: "Update", target: nil, action: nil)
     private let check = NSButton(title: "Check for Updates", target: nil, action: nil)
     let defaultAuto = NSButton(checkboxWithTitle: "Automatically update tools by default", target: nil, action: nil)
@@ -47,7 +47,7 @@ import IrnBruInstallation
             Task { @MainActor in
                 guard let self, self.request == id else { return }; self.busy = false; self.check.isEnabled = true
                 guard let data, data.count <= 16384, let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else {
-                    self.status.stringValue = failure ?? "Update state unavailable. Enable or update the installer."
+                    self.status.reportError(failure ?? "Update state unavailable. Enable or update the installer.")
                     self.defaultAuto.isEnabled = false; self.toolAuto.isEnabled = false; return
                 }
                 self.snapshot = snapshot
@@ -70,7 +70,7 @@ import IrnBruInstallation
         peer.publishTool(tool, candidate: snapshot.installation.candidate.digest, replacing: snapshot.installation.installed?.digest ?? "") { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }; self.busy = false
-                if let failure { self.status.stringValue = failure; self.check.isEnabled = true }
+                if let failure { self.status.reportError(failure); self.check.isEnabled = true }
                 else { self.refresh() }
             }
         }
@@ -86,7 +86,7 @@ import IrnBruInstallation
             Task { @MainActor in
                 guard let self, self.request == id else { return }; self.busy = false
                 if let failure {
-                    self.status.stringValue = failure
+                    self.status.reportError(failure)
                     self.defaultAuto.state = snapshot.preferences.automaticDefault ? .on : .off
                     self.toolAuto.selectItem(at: (self.tool == "aws" ? snapshot.preferences.awsOverride : snapshot.preferences.ghOverride).map { $0 ? 2 : 1 } ?? 0)
                     self.defaultAuto.isEnabled = true; self.toolAuto.isEnabled = true

@@ -4,7 +4,7 @@ import IrnBruAuthorization
 
 @MainActor final class AWSCredentialView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
-    private let status = NSTextField(wrappingLabelWithString: "")
+    let status = SetupStatusField(wrappingLabelWithString: "")
     private let table = NSTableView()
     private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
     private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
@@ -81,7 +81,7 @@ import IrnBruAuthorization
                     self.status.stringValue = rows.isEmpty ? "No profiles found in ~/.aws/config or ~/.aws/credentials. Add credentials to create a protected profile." : ""
                 } else {
                     self.rows = []; self.table.reloadData()
-                    self.status.stringValue = failure ?? "AWS profiles unavailable."
+                    self.status.reportError(failure ?? "AWS profiles unavailable.")
                 }
                 self.updateButtons()
             }
@@ -90,7 +90,7 @@ import IrnBruAuthorization
             try? await Task.sleep(for: .seconds(10))
             guard let self, self.request == id, self.busy else { return }
             self.request = UUID(); self.busy = false; self.rows = []; self.table.reloadData(); self.updateButtons()
-            self.status.stringValue = "AWS profile discovery timed out. Try Refresh."
+            self.status.reportError("AWS profile discovery timed out. Try Refresh.")
         }
     }
     @objc private func importProfile() {
@@ -108,7 +108,7 @@ import IrnBruAuthorization
     }
     private func completed(_ error: String?) {
         busy = false; updateButtons()
-        if let error { status.stringValue = error } else { refresh() }
+        if let error { status.reportError(error) } else { refresh() }
     }
     @objc private func add() {
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
@@ -129,7 +129,7 @@ import IrnBruAuthorization
         alert.beginSheetModal(for: window) { [weak self] result in
             guard result == .alertFirstButtonReturn else { return }
             guard (try? AWSProfiles.key(profile.stringValue)) != nil, !access.stringValue.isEmpty, !secret.stringValue.isEmpty,
-                  let data = try? JSONEncoder().encode(AWSCredentials(accessKeyID: access.stringValue, secretAccessKey: secret.stringValue)) else { self?.status.stringValue = "A valid profile name and both access key fields are required."; return }
+                  let data = try? JSONEncoder().encode(AWSCredentials(accessKeyID: access.stringValue, secretAccessKey: secret.stringValue)) else { self?.status.reportError("A valid profile name and both access key fields are required."); return }
             access.stringValue = ""; secret.stringValue = ""
             self?.busy = true; self?.updateButtons()
             peer.saveAWSCredential(data, profile: profile.stringValue) { [weak self] error in Task { @MainActor in self?.completed(error) } }

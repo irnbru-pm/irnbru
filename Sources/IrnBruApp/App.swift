@@ -170,7 +170,7 @@ import ServiceManagement
             self.presentHelperSetupIfNeeded()
         }
         onboarding = wizard
-        wizard.updateHelperStatus(status.stringValue)
+        wizard.updateHelperStatus(connection == nil ? "Connect to the menu helper to continue setup." : status.stringValue)
         window.beginSheet(wizard.window)
     }
     func applicationWillTerminate(_ notification: Notification) {
@@ -350,8 +350,7 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
-        onboarding?.disconnected()
-        onboarding?.updateHelperStatus(message)
+        onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate()
         secretsView.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
@@ -398,12 +397,14 @@ import ServiceManagement
         packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
         Task { @MainActor in
         var registrationMessage: String?
+        var registrationFailed = false
         defer {
             registeringInstaller = false; installerButton.isEnabled = true
             onboarding?.setHelperBusy(false)
             installerButton.title = InstallerRegistration.currentActionTitle
             packagesView.installerSetupFinished(message: registrationMessage)
-            onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.")
+            if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
+            else { onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.") }
             onboarding?.connected()
         }
         do {
@@ -428,6 +429,7 @@ import ServiceManagement
                 refreshGH()
                 secretsView.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
+                registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
                 registrationMessage = packageStatus.stringValue
             }
@@ -439,6 +441,7 @@ import ServiceManagement
                 return
             }
             let failure = error as NSError
+            registrationFailed = true
             packageStatus.stringValue = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
             registrationMessage = packageStatus.stringValue
         }
@@ -455,14 +458,17 @@ import ServiceManagement
             var message = "Privileged helper disabled. Enable it again to install or update packages."
             do {
                 try await SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").unregister()
-            } catch { message = "Could not disable the helper: \(error.localizedDescription)" }
+                onboarding?.updateHelperStatus(message)
+            } catch {
+                message = "Could not disable the helper: \(error.localizedDescription)"
+                onboarding?.helperError(message)
+            }
             registeringInstaller = false
             installerButton.isEnabled = true
             installerButton.title = InstallerRegistration.currentActionTitle
             packageStatus.stringValue = message
             packagesView.installerSetupFinished(message: message)
             onboarding?.setHelperBusy(false)
-            onboarding?.updateHelperStatus(message)
             onboarding?.connected()
             ghInstallView.refresh(); awsUpdateView.refresh()
         }
