@@ -114,7 +114,7 @@ extension InstallationStore {
     private func bottleTransition(_ plan: BottlePlan) throws -> Transition {
         var previous: [BottlePlan.Generation] = []
         do {
-            for item in plan.generations where plan.upgrading || item.identity.name != plan.requested {
+            for item in plan.generations where plan.upgrading || !plan.requestedNames.contains(item.identity.name) {
                 let name = item.identity.name
                 guard let link = try publicLink("opt/" + name) else {
                     guard !plan.upgrading || name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
@@ -185,7 +185,7 @@ extension InstallationStore {
             guard renameat(root, temporary, root, ".bottle-activation.json") == 0,
                   fsync(root) == 0 else { throw Self.failure() }
             try recoverBottles()
-            return "\(plan.upgrading ? "Upgraded" : "Installed") \(plan.requested) and its protected dependency generations."
+            return "\(plan.upgrading ? "Upgraded" : "Installed") \(plan.requestedNames.joined(separator: ", ")) and protected dependency generations."
         }
     }
     private func verifyBottleGenerations(_ plan: BottlePlan) throws {
@@ -207,7 +207,7 @@ extension InstallationStore {
               journal.format == 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard (plan.upgrading || identity.name != plan.requested), plan.generations.contains(where: { $0.identity.name == identity.name }),
+            guard (plan.upgrading || !plan.requestedNames.contains(identity.name)), plan.generations.contains(where: { $0.identity.name == identity.name }),
                   ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", identity.name, try manifest.directory, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
@@ -248,7 +248,7 @@ extension InstallationStore {
             }
             guard fsync(parent) == 0 else { throw Self.failure() }
         }
-        if !plan.upgrading { explicit.insert(plan.requested) }
+        if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }

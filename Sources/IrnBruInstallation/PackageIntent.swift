@@ -1,6 +1,13 @@
 import Foundation
 import Darwin
 
+extension BottleReview {
+    public static func alreadyInstalled(_ names: String) -> Self {
+        Self(current: true, upgrading: false, previous: [], job: UUID(), requested: names,
+             packages: [], preparationNotices: nil, removedDestinations: [], destinations: [], state: "", digest: "")
+    }
+}
+
 extension InstallationStore {
     // Called under the store lock, before committing changes to public links.
     func explicitPackages() throws -> Set<String> {
@@ -26,14 +33,22 @@ extension InstallationStore {
     }
     // Metadata only: cannot publish files, change permissions, or promote an absent package.
     public func promoteInstalledBottle(_ name: String) throws -> BottleReview? {
-        guard BottlePlan.validName(name) else { throw BottlePlan.invalid() }
+        guard try missingBottles([name], keepingInstalledListed: true).isEmpty else { return nil }
+        return .alreadyInstalled(name)
+    }
+
+    public func missingBottles(_ names: [String], keepingInstalledListed: Bool) throws -> [String] {
+        guard !names.isEmpty, names.count <= 32, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
         return try locked {
+            try recoverBottles()
             let inventory = try installedBottles()
-            guard inventory.packages.contains(where: { $0["name"] == name }) else { return nil }
-            var explicit = try explicitPackages()
-            if explicit.insert(name).inserted { try saveExplicitPackages(explicit) }
-            return BottleReview(current: true, upgrading: false, previous: [], job: UUID(), requested: name,
-                packages: [], preparationNotices: nil, removedDestinations: [], destinations: [], state: "", digest: "")
+            let installed = Set(inventory.packages.compactMap { $0["name"] })
+            if keepingInstalledListed {
+                let explicit = try explicitPackages()
+                let updated = explicit.union(installed.intersection(names))
+                if explicit != updated { try saveExplicitPackages(updated) }
+            }
+            return names.filter { !installed.contains($0) }
         }
     }
 }

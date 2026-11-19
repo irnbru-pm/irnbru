@@ -4,6 +4,7 @@
 #include <sys/resource.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#include <string.h>
 #include <errno.h>
 #include <libproc.h>
 static void launch_failure(int fd, const char *operation, size_t length) {
@@ -22,7 +23,15 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
                              uid_t uid, gid_t gid, int log_fd, int lock_fd, int approval_fd) {
     if (geteuid() != 0 || uid == 0 || gid == 0) return -1;
     // Construct all data before fork; the child uses only async-signal-safe operations.
-    char *const args[] = {(char *)executable, "--isolated", (char *)job, (char *)formula, NULL};
+    char names[8193];
+    if (strlcpy(names, formula, sizeof(names)) >= sizeof(names)) return -1;
+    char *args[3 + 32 + 1] = {(char *)executable, "--isolated", (char *)job};
+    char *remaining = names;
+    size_t count = 3;
+    while (remaining) {
+        if (count == 3 + 32) return -1;
+        args[count++] = strsep(&remaining, "\n");
+    }
     char *const env[] = {"PATH=/Library/Developer/CommandLineTools/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin", "HOME=/var/empty", "LANG=C", NULL};
     int maximum_fd = getdtablesize();
     pid_t child = fork();

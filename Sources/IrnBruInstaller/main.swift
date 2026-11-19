@@ -15,6 +15,7 @@ final class InstallerConnection: Sendable {
 
 actor Installer {
     private struct Pending {
+        let alreadyInstalled: [String]
         let worker: BottleWorker
         let plan: ResolvedBottlePlan
         let review: BottleReview
@@ -29,15 +30,22 @@ actor Installer {
     private var preparing = false
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id) }
     func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
-        guard BottlePlan.validName(name), !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
+        let requested = try BottlePlan.requestedNames(name, upgrading: upgrading)
+        guard !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         try setupStore()
-        if !upgrading, let review = try store!.promoteInstalledBottle(name) {
+        let missing = upgrading ? requested : try store!.missingBottles(requested, keepingInstalledListed: false)
+        if missing.isEmpty {
+            guard try store!.missingBottles(requested, keepingInstalledListed: true).isEmpty else {
+                throw InstallError.message("Installed packages changed; retry the installation.")
+            }
+            let review = BottleReview.alreadyInstalled(name)
             return try JSONEncoder().encode(review)
         }
+        let name = missing.joined(separator: "\n")
         connection.progress("Checking installed packages and running tools…")
-        try store!.preflightBottles([name], requireInstalled: upgrading ? name : nil)
+        try store!.preflightBottles(missing, requireInstalled: upgrading ? name : nil)
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Resolving packages and checking installation requirements…")
@@ -59,7 +67,7 @@ actor Installer {
         connection.progress("Checking dependency installations and running tools…")
         try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? name : nil)
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
-        pending[connection.id] = Pending(worker: worker, plan: plan, review: review,
+        pending[connection.id] = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         retained = true
         return try JSONEncoder().encode(review)
@@ -109,7 +117,13 @@ actor Installer {
         let finalReview = try store.bottleReview(prepared, job: value.worker.id)
         if finalReview.current { return "\(value.review.requested) and its dependencies are already current." }
         connection.progress("Publishing protected packages and checking activation…")
-        return try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
+        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
+        if !value.alreadyInstalled.isEmpty {
+            guard try store.missingBottles(value.alreadyInstalled, keepingInstalledListed: true).isEmpty else {
+                throw InstallError.message("\(result) Previously installed packages changed. Retry to finish.")
+            }
+        }
+        return result
     }
 
     func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {

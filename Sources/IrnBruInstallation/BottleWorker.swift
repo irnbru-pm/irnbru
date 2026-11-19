@@ -15,7 +15,8 @@ public final class BottleWorker {
     private var approval: Int32 = -1
     private let store: InstallationStore
     public init(executable: URL, formula: String) throws {
-        guard geteuid() == 0, BottlePlan.validName(formula), formula != "gh" else { throw BottlePlan.invalid() }
+        _ = try BottlePlan.requestedNames(formula)
+        guard geteuid() == 0 else { throw BottlePlan.invalid() }
         guard let user = getpwnam("_irnbru_prepare"), user.pointee.pw_uid > 0, user.pointee.pw_uid < 500,
               user.pointee.pw_gid == user.pointee.pw_uid, String(cString: user.pointee.pw_dir) == "/var/empty",
               String(cString: user.pointee.pw_shell) == "/usr/bin/false" else {
@@ -170,7 +171,7 @@ public final class BottleWorker {
         struct Marker: Decodable { let format: Int; let requested: [String]; let generations: [String: String] }
         let bytes = try store.treeRead("plan.json", parent: root, size: nil, mode: nil, limit: 65536)
         let marker = try JSONDecoder().decode(Marker.self, from: bytes)
-        guard marker.format == 1, marker.requested == [requested], !marker.generations.isEmpty, marker.generations.count <= 32 else { throw BottlePlan.invalid() }
+        guard marker.format == 1, marker.requested == (try BottlePlan.requestedNames(requested, upgrading: upgrading)), !marker.generations.isEmpty, marker.generations.count <= 32 else { throw BottlePlan.invalid() }
         var manifests: [Data] = []
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
             guard BottlePlan.validName(name), PreparedGeneration.component(generation) else { throw BottlePlan.invalid() }

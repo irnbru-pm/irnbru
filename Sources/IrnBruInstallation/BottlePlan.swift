@@ -28,6 +28,7 @@ public struct BottlePlan: Sendable {
     struct Generation: Sendable { let data: Data; let manifest: PreparedGeneration; let identity: PreparedGeneration.Identity }
     let upgrading: Bool
     let requested: String
+    let requestedNames: [String]
     let generations: [Generation]
     let links: [String: String]
     let aliases: [String: String]
@@ -36,10 +37,17 @@ public struct BottlePlan: Sendable {
             (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
         } && !name.hasPrefix(".") && !name.contains("..")
     }
+    public static func requestedNames(_ request: String, upgrading: Bool = false) throws -> [String] {
+        guard request.utf8.count <= 8192 else { throw invalid() }
+        let names = request.components(separatedBy: "\n")
+        guard names.count <= (upgrading ? 1 : 32), Set(names).count == names.count,
+              names.allSatisfy({ validName($0) && !["bru", "gh", "awscli", "aws-cli"].contains($0) }) else { throw invalid() }
+        return names
+    }
     public init(requested: String, manifests: [Data], upgrading: Bool = false) throws {
         self.upgrading = upgrading
-        guard Self.validName(requested), !["bru", "gh", "awscli", "aws-cli"].contains(requested),
-              !manifests.isEmpty, manifests.count <= 32,
+        requestedNames = try Self.requestedNames(requested, upgrading: upgrading)
+        guard !manifests.isEmpty, manifests.count <= 32,
               manifests.reduce(0, { $0 + $1.count }) <= 32 * 1024 * 1024 else { throw Self.invalid() }
         self.requested = requested
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
@@ -63,7 +71,7 @@ public struct BottlePlan: Sendable {
             }
             active.remove(name); visited.insert(name); ordered.append(item)
         }
-        try visit(requested)
+        for name in requestedNames { try visit(name) }
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
         self.links = try Self.publicLinks(ordered)

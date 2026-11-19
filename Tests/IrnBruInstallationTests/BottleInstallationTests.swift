@@ -57,6 +57,26 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
         #expect(throws: (any Error).self) { try BottlePlan(requested: "jq", manifests: [bottle("jq"), bottle(name)]) }
     }
 }
+@Test func batchInstallPublishesSharedDependencyOnceAndKeepsBothRootsListed() throws {
+    try fixture { _, store, source, _ in
+        let shared = try bottle("shared")
+        let generation = try PreparedGeneration.decode(shared).generation
+        let manifests = try [bottle("first", dependency: ("shared", generation)),
+                             bottle("second", dependency: ("shared", generation)), shared]
+        let batch = try BottlePlan(requested: "first\nsecond", manifests: manifests)
+        #expect(batch.generations.map(\.identity.name) == ["shared", "first", "second"])
+        #expect(throws: (any Error).self) { try BottlePlan(requested: "first", manifests: manifests) }
+        for item in batch.generations {
+            let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)/bin")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: directory.appendingPathComponent(item.identity.name))
+        }
+        let review = try store.bottleReview(batch, job: UUID())
+        _ = try store.publishBottle(batch, source: source, expectedState: review.state) { true }
+        #expect(try store.locked { try store.explicitPackages() } == ["first", "second"])
+    }
+}
+
 private func fixture(content: Data = Data("hello".utf8), _ action: (URL, InstallationStore, URL, BottlePlan) throws -> Void) throws {
     let pointer = try #require(realpath(FileManager.default.temporaryDirectory.path, nil)); defer { free(pointer) }
     let root = URL(fileURLWithPath: String(cString: pointer)).appendingPathComponent(UUID().uuidString)

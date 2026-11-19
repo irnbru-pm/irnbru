@@ -44,3 +44,17 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     }
     #expect(throws: (any Error).self) { try resolvedPlan(resolvedFixture()).review(requested: "other", upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)) }
 }
+
+@Test func batchResolutionBindsEveryRequestedRoot() throws {
+    var second = resolvedFixture()
+    second["name"] = "second"
+    let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [resolvedFixture(), second]))
+    let job = UUID(), inventory = Data(#"{"packages":[]}"#.utf8)
+    let review = try plan.review(requested: "fixture\nsecond", upgrading: false, job: job, inventory: inventory)
+    #expect(review.packages.map(\.name) == ["fixture", "second"])
+    for invalid in ["fixture", "fixture\nmissing", "fixture\nsecond\n", "fixture\nsecond\nfixture"] {
+        #expect(throws: (any Error).self) {
+            try plan.review(requested: invalid, upgrading: false, job: job, inventory: inventory)
+        }
+    }
+}
