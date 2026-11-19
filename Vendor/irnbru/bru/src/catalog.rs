@@ -38,6 +38,9 @@ fn executable_providers(command: &str, index: &str) -> Vec<String> {
 const CONCURRENCY: usize = 8;
 const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 
+#[cfg(feature = "integrated")]
+mod migration;
+
 pub struct Catalog {
     client: reqwest::Client,
     base_url: String,
@@ -355,6 +358,29 @@ mod tests {
                 .unwrap(),
             base_url: server.uri(),
         }
+    }
+
+    #[cfg(feature = "integrated")]
+    #[tokio::test]
+    async fn migration_reports_each_affected_selection_and_keeps_transport_errors_separate() {
+        let server = MockServer::start().await;
+        for (name, deps) in [("a", vec!["shared"]), ("b", vec!["a"]), ("ok", vec![]), ("shared", vec![])] {
+            let mut data = formula(name, &deps);
+            if name == "shared" { data["disabled"] = json!(true); }
+            Mock::given(path(format!("/{name}.json")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(data))
+                .expect(1)
+                .mount(&server).await;
+        }
+        let catalog = local(&server);
+        let report = catalog.migration_failures(&["a".into(), "b".into(), "ok".into(), "missing".into()]).await.unwrap();
+        assert_eq!(report.len(), 3);
+        assert!(report["a"].contains("shared: formula is disabled"));
+        assert_eq!(report["a"], report["b"]);
+        assert_eq!(report["missing"], "formula unavailable");
+
+        Mock::given(path("/offline.json")).respond_with(ResponseTemplate::new(503)).mount(&server).await;
+        assert!(catalog.migration_failures(&["offline".into()]).await.unwrap_err().contains("503"));
     }
 
     #[tokio::test]

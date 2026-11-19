@@ -11,6 +11,15 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--check-migration" {
+        let names: Vec<_> = args.collect();
+        let failures = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(bru::catalog::Catalog::new()?.migration_failures(&names))?;
+        println!("{}", serde_json::to_string(&failures)?);
+        return Ok(());
+    }
     let isolated = output == "--isolated";
     if isolated {
         output = args.next().ok_or("missing isolated job")?;

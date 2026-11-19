@@ -84,6 +84,15 @@ fn progress(output: &Path, message: &str) {
     }
 }
 
+pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<()> {
+    if package.source != PackageSource::Homebrew {
+        return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
+    }
+    package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;
+    hooks::notices(&package.formula.post_install_steps)?;
+    Ok(())
+}
+
 pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
@@ -91,12 +100,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     let mut packages = Catalog::new()?.resolve(names).await?;
     // Reject the entire closure before downloading or preparing anything.
     for package in &mut packages {
-        if package.source != PackageSource::Homebrew {
-            return Err(
-                "Isotopes use their reviewed source; bottle preparation cannot replace gh".into(),
-            );
-        }
-        package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;
+        validate_package(package)?;
     }
     if crate::preparation_sandbox::active() {
         let selection = packages.iter().map(|package| {
