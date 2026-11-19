@@ -111,6 +111,7 @@ import Testing
 @Test @MainActor func installedManagedAWSDisablesItsHomebrewSearchAlias() {
     _ = NSApplication.shared
     let picker = PackageSearchView(installed: ["aws-cli"])
+    picker.search.stringValue = "awscli"
     picker.show(packages: [.init(name: "awscli", desc: "AWS CLI", homepage: nil)])
     picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     #expect(picker.selectedPackage == "awscli")
