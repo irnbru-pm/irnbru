@@ -36,7 +36,7 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
     int maximum_fd = getdtablesize();
     pid_t child = fork();
     if (child != 0) return child;
-    struct rlimit file = {256ULL * 1024 * 1024, 256ULL * 1024 * 1024};
+    struct rlimit file = {IRNBRU_MAX_BOTTLE_FILE_BYTES, IRNBRU_MAX_BOTTLE_FILE_BYTES};
     struct rlimit children = {32, 32};
     struct rlimit cpu = {300, 300}, descriptors = {256, 256}, core = {0, 0};
     REQUIRE(setsid() >= 0, "create worker session");

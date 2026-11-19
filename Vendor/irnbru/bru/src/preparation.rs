@@ -417,7 +417,7 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
             item.target = Some(target);
         } else if info.is_dir() {
             item.kind = "directory".into();
-        } else if info.is_file() && info.nlink() == 1 && info.len() <= 256 * 1024 * 1024 {
+        } else if info.is_file() && info.nlink() == 1 && info.len() <= zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
             total += info.len();
             if total > 2 * 1024 * 1024 * 1024 {
                 return Err("package exceeds size limit".into());

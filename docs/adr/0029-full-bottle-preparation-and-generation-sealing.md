@@ -35,10 +35,10 @@ remain the user-report/mitigation exceptions agreed in ADR 0028.
 The output has per-generation manifests and a final plan marker written only
 after the complete request finishes. It preserves directories, regular files and
 symlinks; special files and hard links are rejected. Limits: 32,000 entries,
-256 MiB per file, 2 GiB per package, 128 KiB identity, 8 MiB manifest.
+384 MiB per file, 2 GiB per package, 128 KiB identity, 8 MiB manifest.
 The integrated preparer additionally enforces limits during streaming extraction:
 1 GiB compressed input, 2 GiB + 64 MiB expanded tar data (including headers and
-padding), 256 MiB per regular entry, 64,000 tar entries including metadata, and
+padding), 384 MiB per regular entry, 64,000 tar entries including metadata, and
 16 KiB per metadata extension. Headers pass those checks before reaching the tar
 unpacker. GNU long paths and ordinary PAX metadata work; PAX size overrides,
 sparse files, hard links and special files are rejected. The bounded path accepts

@@ -22,6 +22,13 @@ private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) 
     return try JSONSerialization.data(withJSONObject: ["format": 1, "identity": String(decoding: identity, as: UTF8.self), "entries": entries])
 }
 
+@Test func preparedManifestAcceptsLargeExecutablesUpToTheFileLimit() throws {
+    let limit = 384 * 1024 * 1024
+    _ = try PreparedGeneration.decode(preparedData { $0[1]["size"] = limit })
+    let oversized = try preparedData { $0[1]["size"] = limit + 1 }
+    #expect(throws: (any Error).self) { try PreparedGeneration.decode(oversized) }
+}
+
 @Test func preparedManifestBindsIdentityAndFullTree() throws {
     let value = try PreparedGeneration.decode(preparedData())
     #expect(try value.descriptor().version == "1.2_3")

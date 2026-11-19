@@ -1,4 +1,5 @@
 import Foundation
+import CProcessInfo
 
 // Structural validation is not provenance or permission to publish this generation.
 public struct PreparedGeneration: Codable, Sendable {
@@ -83,7 +84,7 @@ public struct PreparedGeneration: Codable, Sendable {
                   normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw invalid() }
             switch entry.kind {
             case "file":
-                guard let size = entry.size, size >= 0, size <= 256 * 1024 * 1024,
+                guard let size = entry.size, size >= 0, size <= IRNBRU_MAX_BOTTLE_FILE_BYTES,
                       let digest = entry.digest, Catalog.validDigest(digest), entry.executable != nil, entry.target == nil else { throw invalid() }
                 total += size
                 guard total <= 2 * 1024 * 1024 * 1024 else { throw invalid() }

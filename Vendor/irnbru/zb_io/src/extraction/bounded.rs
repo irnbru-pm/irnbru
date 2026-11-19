@@ -18,7 +18,7 @@ impl Default for BottleLimits {
         Self {
             compressed: 1024 * 1024 * 1024,
             expanded: 2 * 1024 * 1024 * 1024 + 64 * 1024 * 1024,
-            file: 256 * 1024 * 1024,
+            file: super::MAX_BOTTLE_FILE_BYTES,
             entries: 64_000,
         }
     }
@@ -94,7 +94,10 @@ impl<R: Read> Read for Budget<'_, R> {
                 )));
             };
             if size > limit {
-                return Err(invalid("bottle entry exceeds size limit"));
+                return Err(invalid(&format!(
+                    "bottle entry {:?} is {size} bytes; limit is {limit} bytes",
+                    header.path()?
+                )));
             }
             self.entries += 1;
             if self.entries > self.limits.entries {

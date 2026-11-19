@@ -43,7 +43,7 @@ system identity with `/var/empty` as its home and no supplementary groups passed
 to the worker. The worker accepts at most 32 resolved packages and 4 GiB of
 prepared file data per job, with the streaming per-bottle bounds from ADR 0029.
 The supervisor bounds wall time (10 minutes), output (1 MiB), CPU time (300
-seconds), sampled physical footprint (1 GiB), individual file size (256 MiB), file descriptors
+seconds), sampled physical footprint (1 GiB), individual file size (384 MiB), file descriptors
 (256) and processes for the preparation UID (32). Package approval has no elapsed-time deadline while awaiting the user. It cannot
 be transferred to a fresh connection or reused. Disconnect and cancellation
 still discard the pending request; changed installation state still rejects
