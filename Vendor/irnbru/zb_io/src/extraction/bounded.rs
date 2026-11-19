@@ -1,7 +1,9 @@
 //! Resource bounds for the integrated bottle worker, enforced before tar allocates
 //! extension metadata or writes entry data. The legacy extractor is unchanged.
+use std::cell::Cell;
+use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Component, Path};
 use zb_core::Error;
 
 #[derive(Clone, Copy, Debug)]
@@ -26,21 +28,20 @@ fn invalid(message: &str) -> io::Error {
 }
 
 // Read headers separately, so tar never sees a size before it passes the budget.
-// Extensions remain interpreted by tar; sparse/special/hard-linked entries are
-// unsupported rather than allowed to bypass logical-size accounting.
-struct Budget<R> {
+// Charge materialized hard links to the same expanded-byte budget as archive data.
+struct Budget<'a, R> {
     input: R,
     limits: BottleLimits,
     header: [u8; 512],
     position: usize,
     payload: u64,
     extension: io::Cursor<Vec<u8>>,
-    total: u64,
+    total: &'a Cell<u64>,
     entries: u64,
     ended: bool,
     cancelled: fn() -> bool,
 }
-impl<R: Read> Read for Budget<R> {
+impl<R: Read> Read for Budget<'_, R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         if (self.cancelled)() {
             return Err(io::Error::other("operation cancelled"));
@@ -70,10 +71,7 @@ impl<R: Read> Read for Budget<R> {
             return Ok(0);
         }
         self.input.read_exact(&mut self.header)?;
-        self.total = self
-            .total
-            .checked_add(512)
-            .ok_or_else(|| invalid("archive size overflow"))?;
+        charge(self.total, 512, self.limits.expanded)?;
         if self.header.iter().all(|byte| *byte == 0) {
             self.ended = true;
         } else {
@@ -86,10 +84,14 @@ impl<R: Read> Read for Budget<R> {
                 16 * 1024
             } else if kind.is_file() {
                 self.limits.file
-            } else if kind.is_dir() || kind.is_symlink() {
+            } else if kind.is_dir() || kind.is_symlink() || kind.is_hard_link() {
                 0
             } else {
-                return Err(invalid("unsupported bottle entry type"));
+                return Err(invalid(&format!(
+                    "unsupported bottle entry type {:?} at {:?}",
+                    kind,
+                    header.path()?
+                )));
             };
             if size > limit {
                 return Err(invalid("bottle entry exceeds size limit"));
@@ -103,10 +105,7 @@ impl<R: Read> Read for Budget<R> {
                 .ok_or_else(|| invalid("archive size overflow"))?
                 / 512
                 * 512;
-            self.total = self
-                .total
-                .checked_add(self.payload)
-                .ok_or_else(|| invalid("archive size overflow"))?;
+            charge(self.total, self.payload, self.limits.expanded)?;
             if kind.is_pax_local_extensions() {
                 let mut bytes = vec![0; self.payload as usize];
                 self.input.read_exact(&mut bytes)?;
@@ -123,12 +122,67 @@ impl<R: Read> Read for Budget<R> {
                 self.payload = 0;
             }
         }
-        if self.total > self.limits.expanded {
-            return Err(invalid("bottle exceeds expanded size limit"));
-        }
         self.position = 0;
         self.read(out)
     }
+}
+
+fn charge(total: &Cell<u64>, bytes: u64, limit: u64) -> io::Result<()> {
+    let next = total
+        .get()
+        .checked_add(bytes)
+        .filter(|n| *n <= limit)
+        .ok_or_else(|| invalid("bottle exceeds expanded size limit"))?;
+    total.set(next);
+    Ok(())
+}
+
+// The destination is a fresh, private extraction directory. Accept only an
+// already extracted regular file and never traverse an archive-created symlink.
+fn materialize_link(
+    root: &Path,
+    path: &Path,
+    target: &Path,
+    limits: BottleLimits,
+    total: &Cell<u64>,
+) -> io::Result<()> {
+    for relative in [path, target] {
+        if relative.as_os_str().is_empty()
+            || !relative
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        {
+            return Err(invalid("invalid bottle hard link path"));
+        }
+    }
+    let source = root.join(target);
+    if source.canonicalize()? != source {
+        return Err(invalid("redirected bottle hard link target"));
+    }
+    let metadata = fs::symlink_metadata(&source)?;
+    if !metadata.is_file() || metadata.len() > limits.file {
+        return Err(invalid("invalid bottle hard link target"));
+    }
+    charge(total, metadata.len(), limits.expanded)?;
+    let mut parent = root.to_path_buf();
+    for component in path
+        .parent()
+        .ok_or_else(|| invalid("missing link parent"))?
+        .components()
+    {
+        parent.push(component);
+        match fs::create_dir(&parent) {
+            Ok(()) => {}
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && fs::symlink_metadata(&parent)?.is_dir() => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut input = File::open(source)?;
+    let mut output = File::create_new(root.join(path))?;
+    io::copy(&mut input, &mut output)?;
+    output.set_permissions(metadata.permissions())
 }
 
 pub(crate) fn extract<R: Read>(
@@ -140,6 +194,7 @@ pub(crate) fn extract<R: Read>(
     // Reviewed core bottles use gzip. Do not silently fall back to decoders with
     // attacker-controlled memory windows until those have equivalent budgets.
     let decoder = flate2::read::GzDecoder::new(reader);
+    let total = Cell::new(0);
     let bounded = Budget {
         input: decoder,
         limits,
@@ -147,12 +202,24 @@ pub(crate) fn extract<R: Read>(
         position: 512,
         payload: 0,
         extension: io::Cursor::new(Vec::new()),
-        total: 0,
+        total: &total,
         entries: 0,
         ended: false,
         cancelled,
     };
-    super::extract::extract_tar_archive(bounded, destination)
+    let root = destination
+        .canonicalize()
+        .map_err(Error::store("resolve bottle destination"))?;
+    super::extract::unpack_tar(bounded, &root, |entry, path| {
+        if !entry.header().entry_type().is_hard_link() {
+            return Ok(false);
+        }
+        let target = entry
+            .link_name()?
+            .ok_or_else(|| invalid("missing bottle hard link target"))?;
+        materialize_link(&root, path, &target, limits, &total)?;
+        Ok(true)
+    })
 }
 
 #[cfg(test)]
@@ -241,6 +308,43 @@ mod tests {
             );
             assert!(std::fs::read_dir(temp.path()).unwrap().next().is_none());
         }
+    }
+    #[test]
+    fn materialized_links_use_distinct_files_and_count_toward_the_budget() {
+        use std::os::unix::fs::MetadataExt;
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(5);
+        header.set_mode(0o755);
+        builder
+            .append_data(&mut header, "pkg/bin/tool", &b"hello"[..])
+            .unwrap();
+        header.set_entry_type(tar::EntryType::Link);
+        header.set_size(0);
+        builder
+            .append_link(&mut header, "pkg/bin/alias", "pkg/bin/tool")
+            .unwrap();
+        let bytes = builder.into_inner().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        unpack(bytes.clone(), Default::default(), dest.path()).unwrap();
+        let original = fs::metadata(dest.path().join("pkg/bin/tool")).unwrap();
+        let alias = dest.path().join("pkg/bin/alias");
+        assert_eq!(fs::read(&alias).unwrap(), b"hello");
+        assert_ne!(fs::metadata(alias).unwrap().ino(), original.ino());
+        let dest = tempfile::tempdir().unwrap();
+        // Two headers and one padded payload fit. The copied file does not.
+        assert!(
+            unpack(
+                bytes,
+                BottleLimits {
+                    expanded: 1536,
+                    ..Default::default()
+                },
+                dest.path()
+            )
+            .is_err()
+        );
+        assert!(!dest.path().join("pkg/bin/alias").exists());
     }
     #[test]
     fn rejects_pax_size_override_before_file_creation() {

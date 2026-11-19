@@ -123,6 +123,14 @@ pub fn extract_archive_from_reader<R: Read>(
 }
 
 pub(super) fn extract_tar_archive<R: Read>(reader: R, dest_dir: &Path) -> Result<(), Error> {
+    unpack_tar(reader, dest_dir, |_, _| Ok(false))
+}
+
+pub(super) fn unpack_tar<R: Read>(
+    reader: R,
+    dest_dir: &Path,
+    mut handled: impl FnMut(&tar::Entry<'_, R>, &Path) -> std::io::Result<bool>,
+) -> Result<(), Error> {
     let mut archive = Archive::new(reader);
 
     archive.set_preserve_permissions(true);
@@ -145,7 +153,9 @@ pub(super) fn extract_tar_archive<R: Read>(reader: R, dest_dir: &Path) -> Result
         validate_path(&entry_path, dest_dir)?;
 
         let ctx = format!("failed to unpack entry {path_display}");
-        entry.unpack_in(dest_dir).map_err(Error::store(&ctx))?;
+        if !handled(&entry, &entry_path).map_err(Error::store(&ctx))? {
+            entry.unpack_in(dest_dir).map_err(Error::store(&ctx))?;
+        }
     }
 
     Ok(())
