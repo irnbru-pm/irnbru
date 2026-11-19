@@ -94,6 +94,15 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 4. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
+5. Add a doctor step after Homebrew migration. Check that `/opt/bru/bin` comes
+   before Homebrew's bin directories and that representative migrated commands
+   resolve to IrnBru in a fresh login shell and in newly launched apps that run
+   those commands. Show the resolved paths and how to fix their order. Some apps
+   use their own PATH or absolute paths, so report which environments the doctor
+   was able to verify. Prompt users to restart affected apps and open new Terminal
+   sessions after changing PATH. Suggest uninstalling Homebrew as an optional
+   cleanup after users verify migrated tools and review any remaining Homebrew
+   packages, casks, and custom taps.
 
 ## Independent Isotope maintenance
 

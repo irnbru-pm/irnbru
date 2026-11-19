@@ -93,10 +93,10 @@ struct OnboardingDiscovery {
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
     private let migrationStatus = NSTextField(wrappingLabelWithString: "")
-    let migrate = NSButton(title: "", target: nil, action: nil)
-    private let packageInfo = NSButton()
+    private let selectPackages = NSButton(title: "", target: nil, action: nil)
+    private let packageInfo = NSButton(title: "Manual migration details", target: nil, action: nil)
     private let packagePopover = NSPopover()
-    private var remainingPackages: [String]
+    private var packageCheckboxes: [NSButton] = []
     private var migrating = false
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !discovery.tools.isEmpty) }
@@ -110,7 +110,6 @@ struct OnboardingDiscovery {
         self.disableHelper = disableHelper
         self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
         defaults.register(defaults: ["preferEcosystemPackageManagers": true])
-        remainingPackages = discovery.formulae
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
         github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
@@ -140,13 +139,14 @@ struct OnboardingDiscovery {
         helperRefresh.controlSize = .small
         helperRefresh.toolTip = "Reconnect and refresh helper status"
         helperRefresh.target = self; helperRefresh.action = #selector(refreshHelper)
-        migrate.target = self; migrate.action = #selector(migratePackages)
-        packageInfo.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Packages to migrate")
-        packageInfo.imagePosition = .imageOnly; packageInfo.isBordered = false
-        packageInfo.toolTip = "Show all packages to migrate"
-        packageInfo.target = self; packageInfo.action = #selector(showPackages)
+        selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
+        packageCheckboxes = discovery.formulae.map { name in
+            let checkbox = NSButton(checkboxWithTitle: name, target: self, action: #selector(updateMigrationControls))
+            checkbox.state = .on
+            return checkbox
+        }
+        packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
-        setMigrationControls()
         let footer = NSStackView(views: [dismissButton, NSView(), back, next]); footer.spacing = 12
         for view in [counter, heading, scroll, footer, helperRefresh] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -176,7 +176,7 @@ struct OnboardingDiscovery {
     func connected() { keychain.refresh(); github.refresh(); aws.refresh(); credentials.refresh() }
     func disconnected() {
         keychain.invalidate(); github.invalidate(); aws.invalidate(); credentials.invalidate()
-        if migrating { migrationID = UUID(); migrating = false; migrationStatus.stringValue = "Connection lost. An approved installation may have completed. Check Packages before retrying."; setMigrationControls() }
+        if migrating { migrationID = UUID(); migrating = false; migrationStatus.stringValue = "Connection lost. An approved installation may have completed. Check Packages before retrying."; updateMigrationControls() }
     }
     func updateHelperStatus(_ message: String) {
         helperStatus.stringValue = message
@@ -216,8 +216,7 @@ struct OnboardingDiscovery {
         helperRefresh.isHidden = step != .helper
         heading.stringValue = step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
-        back.isEnabled = step != .welcome
-        next.title = step == .finish ? "Finish" : "Continue"
+        updateMigrationControls()
         switch step {
         case .welcome:
             add(OnboardingArt())
@@ -239,13 +238,24 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
-            note("Install your explicitly installed Homebrew core formulae under /opt/bru using IrnBru’s reviewed installation flow. Each package requires approval. Original Homebrew packages and configuration stay in place; versions may differ. Casks and custom taps are not imported.")
-            if discovery.formulae.isEmpty { note("No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local.") }
-            let row = NSStackView(views: [migrate, packageInfo, NSView()]); row.spacing = 8
-            add(row)
-            if !discovery.formulae.isEmpty { note(dependencySummary) }
-            if !discovery.notes.isEmpty { note("Some packages need manual migration. See the package details for the full list.") }
+            note("Choose Homebrew core packages to install under /opt/bru. Each package requires approval. Homebrew packages and configuration stay in place, and installed versions may differ. Casks and custom taps require manual migration.")
+            if packageCheckboxes.isEmpty {
+                note(discovery.formulae.isEmpty ? "No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local." : "All listed packages have been migrated.")
+            }
+            var actions: [NSView] = []
+            if !packageCheckboxes.isEmpty { actions.append(selectPackages) }
+            if !discovery.notes.isEmpty { actions.append(packageInfo) }
+            if !actions.isEmpty { add(NSStackView(views: actions + [NSView()])) }
+            let dependencyCount = discovery.indirectDependencyCount
+            if !packageCheckboxes.isEmpty && dependencyCount > 0 {
+                note("About \(dependencyCount) indirect \(dependencyCount == 1 ? "dependency" : "dependencies") if you migrate every package.")
+            }
             add(migrationStatus)
+            migrationStatus.isHidden = migrationStatus.stringValue.isEmpty
+            for checkbox in packageCheckboxes {
+                add(checkbox)
+                content.setCustomSpacing(4, after: checkbox)
+            }
         case .tools:
             if discovery.tools.count > 1 { add(toolTabs) }
             let tool = discovery.tools[toolTabs.selectedSegment]
@@ -295,6 +305,12 @@ struct OnboardingDiscovery {
         progress.step = steps[index - 1]; render()
     }
     @objc private func goNext() {
+        guard !migrating else { return }
+        let packages = selectedPackages
+        if progress.step == .homebrew && !packages.isEmpty { migratePackages(packages[...]) }
+        else { advance() }
+    }
+    private func advance() {
         guard !migrating, let index = steps.firstIndex(of: progress.step) else { return }
         if index == steps.count - 1 { dismissSetup() }
         else { progress.step = steps[index + 1]; render() }
@@ -303,19 +319,30 @@ struct OnboardingDiscovery {
         guard !migrating else { return }
         progress.dismiss(); window.sheetParent?.endSheet(window); finished()
     }
-    private func setMigrationControls() {
-        back.isEnabled = !migrating; next.isEnabled = !migrating; dismissButton.isEnabled = !migrating; migrate.isEnabled = !migrating && !remainingPackages.isEmpty
-        migrate.title = "Migrate \(remainingPackages.count) \(remainingPackages.count == 1 ? "package" : "packages")"
+    private var selectedPackages: [String] {
+        packageCheckboxes.filter { $0.state == .on }.map(\.title)
     }
-    var dependencySummary: String {
-        let count = discovery.indirectDependencyCount
-        return "(Will also install about \(count) indirect \(count == 1 ? "dependency" : "dependencies"))"
+    @objc private func togglePackageSelection() {
+        let state: NSControl.StateValue = selectedPackages.count == packageCheckboxes.count ? .off : .on
+        for checkbox in packageCheckboxes { checkbox.state = state }
+        updateMigrationControls()
     }
-    var packageDetailsText: String {
-        let packages = remainingPackages.isEmpty ? "No packages waiting to migrate." : remainingPackages.joined(separator: "\n")
-        return "Packages to migrate\n\n" + packages + "\n\n" + dependencySummary + (discovery.notes.isEmpty ? "" : "\n\nManual migration\n\n" + discovery.notes.joined(separator: "\n"))
+    @objc private func updateMigrationControls() {
+        back.isEnabled = !migrating && progress.step != .welcome
+        next.isEnabled = !migrating
+        dismissButton.isEnabled = !migrating
+        if progress.step == .homebrew {
+            let count = selectedPackages.count
+            next.title = count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"
+            selectPackages.title = count == packageCheckboxes.count ? "Deselect All" : "Select All"
+            selectPackages.isEnabled = !migrating
+            for checkbox in packageCheckboxes { checkbox.isEnabled = !migrating }
+            migrationStatus.isHidden = migrationStatus.stringValue.isEmpty
+        } else {
+            next.title = progress.step == .finish ? "Finish" : "Continue"
+        }
     }
-    @objc private func showPackages() {
+    @objc private func showManualMigrationDetails() {
         if packagePopover.isShown { packagePopover.close(); return }
         let controller = NSViewController()
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 340, height: 320))
@@ -323,40 +350,47 @@ struct OnboardingDiscovery {
         let text = NSTextView(frame: scroll.bounds)
         text.isEditable = false; text.isSelectable = true
         text.font = .systemFont(ofSize: 13)
-        text.string = packageDetailsText
+        text.string = discovery.notes.joined(separator: "\n")
         text.textContainerInset = NSSize(width: 12, height: 12)
         text.isVerticallyResizable = true; text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
         text.textContainer?.widthTracksTextView = true
-        text.setAccessibilityLabel("Full package migration list")
+        text.setAccessibilityLabel("Manual migration details")
         scroll.documentView = text
         text.sizeToFit()
         controller.view = scroll
         packagePopover.contentViewController = controller
         packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
-    @objc private func migratePackages() {
-        guard !migrating, !remainingPackages.isEmpty else { return }
+    private func migratePackages(_ packages: ArraySlice<String>) {
         packagePopover.close()
-        guard peer() != nil else { migrationStatus.stringValue = "Reconnect to the helper before migrating."; return }
-        migrating = true; migrationID = UUID(); setMigrationControls()
-        install(remainingPackages, id: migrationID)
+        scroll.contentView.scroll(to: .zero)
+        if peer() == nil {
+            migrationStatus.stringValue = "Reconnect to the helper before migrating."
+            updateMigrationControls()
+            return
+        }
+        migrating = true; migrationID = UUID(); updateMigrationControls()
+        install(packages, id: migrationID)
     }
-    private func install(_ names: [String], id: UUID) {
+    private func install(_ names: ArraySlice<String>, id: UUID) {
         guard let name = names.first else {
-            migrating = false; migrationStatus.stringValue = "Packages migrated. Original Homebrew installations are unchanged."; setMigrationControls(); return
+            migrating = false; migrationStatus.stringValue = ""; advance(); return
         }
         guard let peer = peer() else { disconnected(); return }
         migrationStatus.stringValue = "Preparing \(name) for approval…"
+        migrationStatus.isHidden = false
         peer.installBottle(name) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
-                    self.migrating = false; self.migrationStatus.stringValue = failure ?? "Installation did not complete. Retry when ready."; self.setMigrationControls(); return
+                    self.migrating = false; self.migrationStatus.stringValue = failure ?? "Installation did not complete. Retry when ready."; self.updateMigrationControls(); return
                 }
-                self.remainingPackages.removeAll { $0 == name }
-                self.setMigrationControls()
-                self.install(Array(names.dropFirst()), id: id)
+                if let index = self.packageCheckboxes.firstIndex(where: { $0.title == name }) {
+                    self.packageCheckboxes.remove(at: index).removeFromSuperview()
+                }
+                self.updateMigrationControls()
+                self.install(names.dropFirst(), id: id)
             }
         }
     }

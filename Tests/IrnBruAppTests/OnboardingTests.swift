@@ -162,22 +162,52 @@ import Testing
 }
 
 @Test(arguments: [0, 1, 137]) @MainActor
-func onboardingMigrationCountIncludesFullPackageDetails(count: Int) throws {
+func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws {
     _ = NSApplication.shared
     let suite = "onboarding-count-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    OnboardingProgress(defaults: defaults).step = .homebrew
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
     let names = (0..<count).map { "package-\($0)" }
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."]), finished: {})
-    #expect(wizard.migrate.title == "Migrate \(count) \(count == 1 ? "package" : "packages")")
-    #expect(wizard.migrate.isEnabled == (count > 0))
-    let lines = wizard.packageDetailsText.components(separatedBy: "\n")
-    #expect(lines.filter { $0.hasPrefix("package-") } == names)
-    #expect(lines.contains("custom: migrate manually."))
-    wizard.window.contentView?.layoutSubtreeIfNeeded()
-    #expect(wizard.window.contentView!.frame.height < 450)
+    let root = try #require(wizard.window.contentView)
+    let footer = try #require(root.subviews.compactMap { $0 as? NSStackView }.first)
+    let next = try #require(footer.arrangedSubviews.last as? NSButton)
+    let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
+    let content = try #require(scroll.documentView?.subviews.first as? NSStackView)
+    let checkboxes = content.arrangedSubviews.compactMap { $0 as? NSButton }
+    let actions = try #require(content.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
+    let bulk = actions.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Deselect All" }
+    #expect(checkboxes.map(\.title) == names)
+    #expect(checkboxes.allSatisfy { $0.state == .on })
+    #expect(actions.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Manual migration details" })
+    #expect(next.title == (count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"))
+    #expect(next.isEnabled)
+    root.layoutSubtreeIfNeeded()
+    #expect(root.frame.height <= 660)
+    if count > 0 {
+        let bulk = try #require(bulk)
+        next.performClick(nil)
+        #expect(progress.step == .homebrew)
+        #expect(content.arrangedSubviews.contains { ($0 as? NSTextField)?.stringValue == "Reconnect to the helper before migrating." })
+        bulk.performClick(nil)
+        #expect(checkboxes.allSatisfy { $0.state == .off })
+        #expect(next.title == "Skip")
+        #expect(bulk.title == "Select All")
+        checkboxes[0].performClick(nil)
+        #expect(next.title == "Migrate 1 pkg")
+        #expect(checkboxes.dropFirst().allSatisfy { $0.state == .off })
+        if count > 1 { bulk.performClick(nil) }
+        #expect(checkboxes.allSatisfy { $0.state == .on })
+        #expect(bulk.title == "Deselect All")
+        bulk.performClick(nil)
+    } else {
+        #expect(bulk == nil)
+    }
+    next.performClick(nil)
+    #expect(progress.step == .finish)
 }
 
 @Test func onboardingSeparatesExplicitPackagesFromSharedDependencies() throws {
