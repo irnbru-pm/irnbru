@@ -56,9 +56,9 @@ import SwiftUI
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
     private var hideDependencies: Bool
-    private var hasCurrentInventory = false
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
+    private var hasCurrentInventory = false
     var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
@@ -364,12 +364,12 @@ import SwiftUI
     func installerSetupStarted() {
         request = UUID(); pending = 0
         installerBusy = true
+        hasCurrentInventory = false
+        updateBadges(lastSnapshot)
         installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
         showToast(nil, key: "snapshot"); updateUpgradeButton(); refreshItem.isEnabled = false
         showToast(installerMessage, key: "installer")
         view.window?.displayIfNeeded()
-        hasCurrentInventory = false
-        updateBadges(lastSnapshot)
     }
     func installerSetupFinished(message: String?) {
         installerBusy = false; installerMessage = message
@@ -381,11 +381,11 @@ import SwiftUI
     @objc private func configureInstaller() { enableInstaller() }
     func invalidate() {
         lastSnapshot = nil; dependencies = []; request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
+        hasCurrentInventory = false
         refreshItem.isEnabled = false; installItem.isEnabled = false
         updateBadges(nil)
         showToast(nil, key: "refreshing")
         showToast("Reconnect to the helper to view installed packages.", key: "status")
-        hasCurrentInventory = false
     }
     @objc func refresh() { loadSnapshot(force: false) }
     @objc private func checkForUpdates() {
@@ -405,12 +405,12 @@ import SwiftUI
                 self.pending = 0
                 guard let data, data.count <= 6 * 1024 * 1024,
                       let snapshot = try? JSONDecoder().decode(PackageSnapshot.self, from: data) else {
+                    self.hasCurrentInventory = false
+                    self.updateBadges(self.lastSnapshot)
                     self.showToast(failure ?? "Package information unavailable. Showing the last available results.", key: "status")
                     self.refreshItem.isEnabled = true
                     self.updateUpgradeButton()
                     return
-                    self.hasCurrentInventory = false
-                    self.updateBadges(self.lastSnapshot)
                 }
                 self.apply(snapshot)
             }

@@ -388,6 +388,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 
     snapshot.refreshing = false
     packages.apply(snapshot, installerStatus: .enabled)
+    #expect(packages.summaryLabels == ["0 installed"])
 
     packages.installerSetupStarted()
     #expect(packages.summaryLabels.isEmpty)
