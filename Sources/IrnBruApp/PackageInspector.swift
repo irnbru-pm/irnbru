@@ -141,19 +141,21 @@ struct OpenGraphPreview: View {
     static let aspectRatio: CGFloat = 1200.0 / 630.0
 
     let homepage: URL?
+    var imagePage: URL? = nil
     var fallback: URL? = nil
     @State private var image: CGImage?
     @State private var loadedPage: URL?
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: 8)
-        let page = homepage ?? fallback
+        let destination = homepage ?? fallback
+        let page = imagePage ?? destination
         let linkTitle = homepage == nil ? "Open Source Repository" : "Open Project Homepage"
         Color.accentColor.opacity(0.08)
             .aspectRatio(Self.aspectRatio, contentMode: .fit)
             .overlay {
-                if let page, let image, loadedPage == page {
-                    Link(destination: page) {
+                if let destination, let image, loadedPage == page {
+                    Link(destination: destination) {
                         Color.clear
                             .overlay {
                                 Image(image, scale: 1, label: Text(linkTitle)).resizable().scaledToFill()

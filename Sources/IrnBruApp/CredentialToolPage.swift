@@ -9,13 +9,13 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, protections: [String], credentials: [NSView], execution: NSView, installation: [NSView]) {
+    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], execution: NSView, installation: [NSView]) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 24
 
-        let preview = NSHostingView(rootView: OpenGraphPreview(homepage: self.homepage, fallback: self.source))
+        let preview = NSHostingView(rootView: OpenGraphPreview(homepage: self.homepage, imagePage: previewPage, fallback: self.source))
         preview.sizingOptions = []
         NSLayoutConstraint.activate([
             preview.widthAnchor.constraint(equalToConstant: 240),
