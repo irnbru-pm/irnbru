@@ -3,7 +3,7 @@ import IrnBruUI
 
 @MainActor final class PackageSearchView: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     let search = NSSearchField()
-    let table = NSTableView()
+    let table: NSTableView = PackageResultsTable()
     private let status = NSTextField(labelWithString: "Loading package catalog…")
     private var packages: [String: PackageCatalog.Package] = [:]
     private let installed: Set<String>
@@ -35,7 +35,7 @@ import IrnBruUI
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
         addSubview(status)
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 360))
+        let scroll = PackageResultsScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 360))
         scroll.autoresizingMask = [.width]
         scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("package"))
@@ -152,4 +152,34 @@ import IrnBruUI
     }
     convenience init() { self.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+@MainActor private final class PackageResultsTable: NSTableView {
+    private var focusClick: NSEvent?
+
+    var isTakingFocusFromClick: Bool {
+        guard let focusClick else { return false }
+        return NSApp.currentEvent === focusClick
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        if let event = NSApp.currentEvent, event.type == .leftMouseDown,
+           visibleRect.contains(convert(event.locationInWindow, from: nil)) {
+            focusClick = event
+        }
+        return super.becomeFirstResponder()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        focusClick = nil
+        super.mouseDown(with: event)
+    }
+}
+
+@MainActor private final class PackageResultsScrollView: NSScrollView {
+    override func scroll(_ clipView: NSClipView, to point: NSPoint) {
+        // The focus engine tries to center the entire table before the click reaches its row.
+        if (documentView as? PackageResultsTable)?.isTakingFocusFromClick == true { return }
+        super.scroll(clipView, to: point)
+    }
 }
