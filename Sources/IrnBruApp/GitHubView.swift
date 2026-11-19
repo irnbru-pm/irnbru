@@ -108,7 +108,7 @@ import IrnBruAuthorization
         }
         let selected = selectedID
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials. Add one with the managed gh auth login command." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
+        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
         credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {

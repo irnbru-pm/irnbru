@@ -9,7 +9,7 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], execution: NSView, installation: [NSView]) {
+    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], credentialAccessory: NSView? = nil, execution: NSView, installation: [NSView]) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
@@ -23,14 +23,14 @@ import SwiftUI
         ])
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
             protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: preview))
-        for (title, controls) in [("Credentials", credentials), ("Execution Control", [execution])] {
+        for (title, controls, accessory) in [("Credentials", credentials, credentialAccessory), ("Execution Control", [execution], nil)] {
             let heading = NSTextField(labelWithString: title)
             heading.font = .systemFont(ofSize: 13, weight: .semibold)
             heading.setAccessibilityRole(.init(rawValue: "AXHeading"))
             heading.setAccessibilityLabel(title)
             addArrangedSubview(heading)
             setCustomSpacing(8, after: heading)
-            addArrangedSubview(ToolLayout.card(controls, fillColor: .quaternarySystemFill))
+            addArrangedSubview(ToolLayout.card(controls, accessory: accessory, fillColor: .quaternarySystemFill))
         }
         addArrangedSubview(ToolLayout.disclosure("Installation & Updates", installation))
     }
@@ -47,4 +47,30 @@ import SwiftUI
 
     @objc private func openHomepage() { NSWorkspace.shared.open(homepage) }
     @objc private func openSource() { NSWorkspace.shared.open(source) }
+}
+
+struct GitHubLoginSnippet: View {
+    private let command = "gh auth login"
+
+    var body: some View {
+        Text("$ " + command)
+            .font(.system(.body, design: .monospaced))
+            .textSelection(.enabled)
+            .padding(.horizontal, 14)
+            .frame(width: 240, height: 64, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(command, forType: .string)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Copy login command")
+                .help("Copy login command")
+                .padding(8)
+            }
+            .foregroundStyle(.white)
+            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
 }

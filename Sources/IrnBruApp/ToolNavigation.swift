@@ -183,20 +183,19 @@ import AppKit
     static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        let content = [heading] + views
-        guard let accessory else { return card(content) }
-        let text = NSStackView(views: content)
-        text.orientation = .vertical; text.alignment = .leading; text.spacing = 12
-        ToolNavigation.fitContents(text)
-        let row = NSStackView(views: [text, accessory])
-        row.alignment = .centerY; row.distribution = .fill; row.spacing = 20
-        let section = card([row], bordered: true)
-        row.widthAnchor.constraint(equalTo: section.widthAnchor,
-            constant: -(section.edgeInsets.left + section.edgeInsets.right)).isActive = true
-        return section
+        return card([heading] + views, accessory: accessory, bordered: accessory != nil)
     }
-    static func card(_ views: [NSView], bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
-        let stack = ToolSection(views: views)
+    static func card(_ views: [NSView], accessory: NSView? = nil, bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
+        var content = views
+        if let accessory {
+            let text = NSStackView(views: views)
+            text.orientation = .vertical; text.alignment = .leading; text.spacing = 12
+            ToolNavigation.fitContents(text)
+            let row = NSStackView(views: [text, accessory])
+            row.alignment = .centerY; row.distribution = .fill; row.spacing = 20
+            content = [row]
+        }
+        let stack = ToolSection(views: content)
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
         stack.wantsLayer = true; stack.layer?.cornerRadius = 10
@@ -206,6 +205,10 @@ import AppKit
             stack.layer?.borderColor = NSColor.gray.withAlphaComponent(0.25).cgColor
         }
         ToolNavigation.fitContents(stack)
+        if accessory != nil, let row = content.first {
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor,
+                constant: -(stack.edgeInsets.left + stack.edgeInsets.right)).isActive = true
+        }
         return stack
     }
     static func disclosure(_ title: String, _ views: [NSView]) -> NSView {

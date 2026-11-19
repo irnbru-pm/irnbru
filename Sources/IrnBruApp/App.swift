@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruCore
 import OSLog
 import ServiceManagement
@@ -88,14 +89,11 @@ import ServiceManagement
             gate.view.removeArrangedSubview(gate.credentials)
             gate.credentials.removeFromSuperview()
         }
-        let githubLogin = NSTextField(wrappingLabelWithString: "Add or replace a GitHub account in Terminal:\n/opt/bru/bin/gh auth login")
-        githubLogin.isSelectable = true
-        githubLogin.textColor = .secondaryLabelColor
         let githubPage = CredentialToolPage(
             homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             previewPage: URL(string: "https://github.com/"),
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
-            credentials: [githubView.credentials, githubLogin], execution: githubView.view,
+            credentials: [githubView.credentials], credentialAccessory: NSHostingView(rootView: GitHubLoginSnippet()), execution: githubView.view,
             installation: [ghInstallView.view, updateView.view])
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
