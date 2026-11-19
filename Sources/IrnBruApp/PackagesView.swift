@@ -269,21 +269,26 @@ import SwiftUI
         label.setContentCompressionResistancePriority(.required, for: .vertical)
         let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss notification")!, target: self, action: #selector(dismissToast(_:)))
         close.identifier = NSUserInterfaceItemIdentifier(key)
-        close.bezelStyle = .inline; close.isBordered = false
+        close.isBordered = false
         close.setAccessibilityLabel("Dismiss: " + message)
-        let content = NSStackView(views: [label, close])
-        content.alignment = .top; content.spacing = 12
+        close.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         let card = NSBox()
         card.boxType = .custom; card.borderWidth = 1; card.borderColor = .separatorColor
         card.cornerRadius = 10; card.fillColor = .controlBackgroundColor
         card.contentViewMargins = .zero
-        card.addSubview(content)
-        content.translatesAutoresizingMaskIntoConstraints = false
+        for item in [label, close] {
+            card.addSubview(item)
+            item.translatesAutoresizingMaskIntoConstraints = false
+        }
         NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
-            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            close.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
+            close.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -2),
+            close.topAnchor.constraint(equalTo: card.topAnchor, constant: 2),
+            close.widthAnchor.constraint(equalToConstant: 22),
+            close.heightAnchor.constraint(equalTo: close.widthAnchor),
+            label.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
         ])
         toasts.addArrangedSubview(card)
         card.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true

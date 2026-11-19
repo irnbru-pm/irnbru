@@ -134,10 +134,12 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     #expect(toasts.frame.height > 24)
     let card = toasts.arrangedSubviews.first!
     let box = try #require(card as? NSBox)
-    let content = try #require(box.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
-    let close = try #require(content.arrangedSubviews.last as? NSButton)
-    let trailingPadding = card.bounds.maxX - close.convert(close.bounds, to: card).maxX
-    #expect(abs(trailingPadding - 14) <= 2)
+    let close = try #require(box.contentView?.subviews.compactMap { $0 as? NSButton }.first)
+    let buttonFrame = close.convert(close.bounds, to: card)
+    let topInset = card.isFlipped ? buttonFrame.midY : card.bounds.maxY - buttonFrame.midY
+    let rightInset = card.bounds.maxX - buttonFrame.midX
+    #expect(abs(topInset - rightInset) < 1)
+    #expect(abs(rightInset - 13) < 1)
     #expect(card.frame.height > 24)
 
 }
