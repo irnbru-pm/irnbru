@@ -57,9 +57,10 @@ import SwiftUI
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
+    private var hideDependencies: Bool
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
-    var displayedRows: [Row] { filterButton.state == .on ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
+    var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
@@ -105,6 +106,7 @@ import SwiftUI
 
     init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
+        hideDependencies = autosaveName.flatMap { UserDefaults.standard.object(forKey: "\($0)HideDependencies") as? Bool } ?? true
         self.performUpgrade = performUpgrade ?? { target, reply in
             guard let service = peer() else { reply(nil, "Helper disconnected."); return }
             switch target {
@@ -121,7 +123,6 @@ import SwiftUI
             }
         }
         filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
-        let hideDependencies = autosaveName.flatMap { UserDefaults.standard.object(forKey: "\($0)HideDependencies") as? Bool } ?? true
         filterButton.state = hideDependencies ? .on : .off
         filterButton.target = self; filterButton.action = #selector(toggleDependencies)
         filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide dependencies unless explicitly installed or an update is available"
@@ -292,12 +293,17 @@ import SwiftUI
         toastCards.removeValue(forKey: key)?.removeFromSuperview()
     }
 
-    @objc func toggleDependencies() {
+    @objc private func toggleDependencies() {
+        let previousDisplay = displayedRows
+        hideDependencies = filterButton.state == .on
         if let autosaveName = table.autosaveName {
-            UserDefaults.standard.set(filterButton.state == .on, forKey: "\(autosaveName)HideDependencies")
+            UserDefaults.standard.set(hideDependencies, forKey: "\(autosaveName)HideDependencies")
         }
-        table.deselectAll(nil); table.reloadData()
-        if let lastSnapshot { apply(lastSnapshot) }
+        reloadTable(preservingSelectionIn: previousDisplay)
+        if let lastSnapshot {
+            updateUpgradeButton()
+            updateBadges(lastSnapshot)
+        }
     }
     @objc private func showInstall() {
         guard canChangePackages, let window = view.window else { return }
@@ -442,9 +448,8 @@ import SwiftUI
         }
         next = sortedRows(next)
         if next != rows || previousDisplay != displayedRows {
-            let selected = Set(table.selectedRowIndexes.compactMap { previousDisplay.indices.contains($0) ? previousDisplay[$0].name : nil })
-            rows = next; table.reloadData()
-            table.selectRowIndexes(IndexSet(displayedRows.indices.filter { selected.contains(displayedRows[$0].name) }), byExtendingSelection: false)
+            rows = next
+            reloadTable(preservingSelectionIn: previousDisplay)
         }
         updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy && !upgrading
         updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
@@ -606,10 +611,25 @@ import SwiftUI
         }
     }
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-        let selected = Set(table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0].name : nil })
-        rows = sortedRows(rows); table.reloadData()
-        table.selectRowIndexes(IndexSet(displayedRows.indices.filter { selected.contains(displayedRows[$0].name) }), byExtendingSelection: false)
+        let previousDisplay = displayedRows
+        rows = sortedRows(rows)
+        reloadTable(preservingSelectionIn: previousDisplay)
         updateUpgradeButton()
+    }
+    private func reloadTable(preservingSelectionIn previousDisplay: [Row]) {
+        struct RowID: Hashable {
+            let name: String
+            let source: String
+        }
+        let selected = Set(table.selectedRowIndexes.compactMap { index -> RowID? in
+            guard previousDisplay.indices.contains(index) else { return nil }
+            let row = previousDisplay[index]
+            return RowID(name: row.name, source: row.source)
+        })
+        table.reloadData()
+        let visible = displayedRows
+        let indexes = visible.indices.filter { selected.contains(RowID(name: visible[$0].name, source: visible[$0].source)) }
+        table.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
     }
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {

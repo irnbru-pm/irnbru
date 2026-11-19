@@ -209,7 +209,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(view.displayedRows.map(\.name) == ["node", "unknown"])
     #expect(view.rows.count == 3)
     let button = try #require(view.filterItem.view as? NSButton)
-    button.state = .off
+    button.performClick(nil)
     #expect(view.displayedRows.map(\.name) == ["libuv", "node", "unknown"])
 }
 
@@ -220,8 +220,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     view.apply(snapshot)
     #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
     let button = try #require(view.filterItem.view as? NSButton)
-    button.state = .off
-    view.toggleDependencies()
+    button.performClick(nil)
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     let menu = NSMenu(); view.menuNeedsUpdate(menu)
     #expect(menu.items.first?.title == "Keep Listed")
@@ -229,6 +228,23 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     view.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
     view.menuNeedsUpdate(menu)
     #expect(!menu.items.contains { $0.title == "Keep Listed" })
+}
+
+@Test @MainActor func dependencyFilterKeepsVisiblePackagesSelected() throws {
+    _ = NSApplication.shared
+    let view = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"libuv","version":"1"},{"name":"node","version":"1"},{"name":"ripgrep","version":"1"}],"dependencies":["libuv"]}"#.utf8)
+    view.apply(snapshot)
+    let button = try #require(view.filterItem.view as? NSButton)
+    view.table.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
+
+    button.performClick(nil)
+    #expect(view.table.selectedRowIndexes.map { view.displayedRows[$0].name } == ["node", "ripgrep"])
+
+    view.table.selectRowIndexes(IndexSet([0, 2]), byExtendingSelection: false)
+    button.performClick(nil)
+    #expect(view.table.selectedRowIndexes.map { view.displayedRows[$0].name } == ["ripgrep"])
 }
 
 @Test @MainActor func upgradeFailureIsPresentedInAToast() async throws {
@@ -341,7 +357,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     view.apply(snapshot)
     #expect(view.displayedRows.map(\.name) == ["node"])
     let button = try #require(view.filterItem.view as? NSButton)
-    button.state = .off
+    button.performClick(nil)
     #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
 }
 
@@ -380,7 +396,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.apply(snapshot)
     #expect(packages.toastMessages == ["Showing last available results. Offline"])
     let filter = try #require(packages.filterItem.view as? NSButton)
-    filter.state = .off; packages.toggleDependencies()
+    filter.performClick(nil)
     #expect(!packages.summaryLabels.contains("1 dependencies hidden"))
     packages.invalidate()
     #expect(packages.summaryLabels.isEmpty)
