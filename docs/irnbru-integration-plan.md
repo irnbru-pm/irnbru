@@ -182,6 +182,14 @@ Node installation and reviewed generation upgrade, npm/npx local-package smoke,
 registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
 See ADR 0038 for the exact validation scope and remaining native-addon coverage.
 
+### Planned Node support under “Delegate to ecosystems”
+
+Support Node installation through nvm only when IrnBru can verify a valid code
+signature on the `node` executable that nvm installs. With delegated Node,
+IrnBru provides no npm execution control. Users can run `npm install` without
+IrnBru approval. If we add mise, apply the same signing requirement and npm
+behavior. The initial release can ship without mise support.
+
 ## Generic preparation and relocation
 
 Implemented the typed formula-JSON runner and generic
