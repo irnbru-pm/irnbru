@@ -202,6 +202,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        if let package = ManagedPackage(installName: name), let candidate = package.candidate {
+            installPackage(package.rawValue, candidate: candidate.digest, reply: reply)
+            return
+        }
         changeBottle(name, upgrading: false, reply: reply)
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -315,7 +319,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 let result: String = try await withCheckedThrowingContinuation { continuation in
-                    installation.perform("install", foreground: !reviewPackageInstall, progress: packageProgress) { result, failure in
+                    installation.perform(package == .aws ? "aws-install" : "install", foreground: !reviewPackageInstall, progress: packageProgress) { result, failure in
                         if let result { continuation.resume(returning: result) }
                         else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
                     }

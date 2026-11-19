@@ -4,7 +4,6 @@ import Testing
 @Test func managedPackagesBindReviewedSourcesAndCandidates() {
     #expect(ManagedPackage(rawValue: "homebrew/core/gh") == nil)
     #expect(ManagedPackage(rawValue: "../jq") == nil)
-    #expect(ManagedPackage(rawValue: "aws") == nil)
     #expect(ManagedPackage.gh.candidate == Catalog.current)
     #expect(ManagedPackage.jq.candidate == nil)
     #expect(ManagedPackage.gh.source == "IrnBru Isotope")
@@ -28,4 +27,18 @@ import Testing
     #expect(throws: (any Error).self) { try InstallationStore.validateManagedExecutable("/opt/bru/gh/" + Catalog.current.digest + "/gh") }
     #expect(throws: (any Error).self) { try InstallationStore.validateAWSExecutable("/opt/bru/aws/" + AWSCatalog.manifestDigest + "/aws") }
     #expect(throws: (any Error).self) { try InstallationStore.validateAWSLauncher("/opt/bru/aws-launchers/" + AWSCatalog.launcherDigest + "/aws") }
+}
+
+@Test func awsUsesTheManagedVendorCatalog() {
+    let aws = ManagedPackage(rawValue: "aws")
+    #expect(aws?.candidate?.digest == AWSCatalog.artifactDigest)
+    #expect(aws?.command == "/opt/bru/bin/aws")
+    #expect(aws?.source == "AWS + IrnBru")
+    for alias in ["aws", "awscli", "aws-cli"] {
+        #expect(ManagedPackage(installName: alias) == aws)
+        #expect(ManagedPackage(installName: alias)?.candidate?.digest == AWSCatalog.artifactDigest)
+    }
+    #expect(ManagedPackage(installName: "aws-vault") == nil)
+    #expect(ManagedPackage(installName: "jq")?.candidate == nil)
+    #expect(ManagedPackage(installName: "gh")?.candidate == Catalog.current)
 }

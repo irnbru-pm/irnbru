@@ -107,3 +107,12 @@ import Testing
     let exactName = PackageCatalog.Package(name: "aws", desc: nil, homepage: nil)
     #expect(PackageSearchView.matches(packages + [exactName], query: "aws") == ["aws", "awscli", "aws-amplify"])
 }
+
+@Test @MainActor func installedManagedAWSDisablesItsHomebrewSearchAlias() {
+    _ = NSApplication.shared
+    let picker = PackageSearchView(installed: ["aws-cli"])
+    picker.show(packages: [.init(name: "awscli", desc: "AWS CLI", homepage: nil)])
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(picker.selectedPackage == "awscli")
+    #expect(picker.packageToInstall == nil)
+}

@@ -21,7 +21,8 @@ import IrnBruUI
     }
 
     init(installed: Set<String> = []) {
-        self.installed = installed
+        let awsNames: Set<String> = ["aws", "awscli", "aws-cli"]
+        self.installed = installed.isDisjoint(with: awsNames) ? installed : installed.union(awsNames)
         super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 430))
         search.frame = NSRect(x: 0, y: 400, width: 520, height: 28)
         search.autoresizingMask = [.width]
