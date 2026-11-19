@@ -139,6 +139,7 @@ struct OpenGraphPreview: View {
     @State private var loadedHomepage: URL?
 
     var body: some View {
+        let outline = RoundedRectangle(cornerRadius: 8)
         Color.accentColor.opacity(0.08)
             .aspectRatio(Self.aspectRatio, contentMode: .fit)
             .overlay {
@@ -148,13 +149,18 @@ struct OpenGraphPreview: View {
                             .overlay {
                                 Image(image, scale: 1, label: Text("Open Project Homepage")).resizable().scaledToFill()
                             }
-                            .contentShape(.rect(cornerRadius: 8))
+                            .contentShape(outline)
                     }
                     .buttonStyle(.plain)
                     .help("Open Project Homepage")
                 }
             }
-            .clipShape(.rect(cornerRadius: 8))
+            .clipShape(outline)
+            .overlay {
+                outline.strokeBorder(.gray.opacity(0.26), lineWidth: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .task(id: homepage) {
                 guard let homepage, loadedHomepage != homepage else { return }
                 var preview = await PackageInspectorMetadata.preview(for: homepage)
