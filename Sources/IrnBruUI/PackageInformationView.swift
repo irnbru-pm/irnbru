@@ -58,6 +58,7 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
 @MainActor public final class PackageInformationView: NSView {
     let descriptionLabel = NSTextField(wrappingLabelWithString: "")
     let homepageButton = NSButton(title: "", target: nil, action: nil)
+    private let compact: Bool
     private var homepage: URL?
     private var name = ""
     private var task: Task<Void, Never>?
@@ -68,18 +69,29 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
     }
 
     public init(frame: NSRect, compact: Bool) {
+        self.compact = compact
         super.init(frame: frame)
         descriptionLabel.font = .systemFont(ofSize: 13)
         descriptionLabel.textColor = .secondaryLabelColor
         descriptionLabel.maximumNumberOfLines = compact ? 1 : 3
         descriptionLabel.lineBreakMode = compact ? .byTruncatingTail : .byWordWrapping
         descriptionLabel.isSelectable = true
-        descriptionLabel.frame = NSRect(x: 8, y: compact ? 26 : 34, width: frame.width - 16, height: compact ? 18 : 56)
+        descriptionLabel.frame = NSRect(x: 8, y: compact ? 6 : 34, width: frame.width - 16, height: compact ? 18 : 56)
         descriptionLabel.autoresizingMask = [.width]
         addSubview(descriptionLabel)
-        homepageButton.frame = NSRect(x: 8, y: compact ? 2 : 6, width: frame.width - 16, height: compact ? 20 : 24)
-        homepageButton.autoresizingMask = [.width]
-        homepageButton.isBordered = false; homepageButton.alignment = .left
+        if compact {
+            homepageButton.frame = NSRect(x: frame.width - 32, y: frame.height - 28, width: 24, height: 24)
+            homepageButton.autoresizingMask = [.minXMargin, .minYMargin]
+            homepageButton.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
+            homepageButton.imagePosition = .imageOnly
+            homepageButton.contentTintColor = .linkColor
+        } else {
+            homepageButton.frame = NSRect(x: 8, y: 6, width: frame.width - 16, height: 24)
+            homepageButton.autoresizingMask = [.width]
+            homepageButton.alignment = .left
+        }
+        homepageButton.isBordered = false
         homepageButton.target = self; homepageButton.action = #selector(openHomepage)
         homepageButton.isHidden = true
         addSubview(homepageButton)
@@ -121,10 +133,14 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
         homepage = information?.homepage
         homepageButton.isHidden = homepage == nil
         if let homepage {
-            homepageButton.attributedTitle = NSAttributedString(string: homepage.absoluteString, attributes: [
-                .foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
-                .font: NSFont.systemFont(ofSize: 13)
-            ])
+            if compact {
+                homepageButton.toolTip = homepage.absoluteString
+            } else {
+                homepageButton.attributedTitle = NSAttributedString(string: homepage.absoluteString, attributes: [
+                    .foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .font: NSFont.systemFont(ofSize: 13)
+                ])
+            }
             homepageButton.setAccessibilityLabel("Homepage: \(homepage.absoluteString)")
         }
     }

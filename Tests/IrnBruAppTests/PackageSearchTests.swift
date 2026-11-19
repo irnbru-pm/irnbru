@@ -64,7 +64,10 @@ import Testing
         let information = try #require(cell.subviews.first { $0 is IrnBruUI.PackageInformationView })
         #expect(information.frame.width > cell.bounds.width - 20)
         let homepage = try #require(information.subviews.compactMap { $0 as? NSButton }.first)
-        #expect(homepage.frame.width > cell.bounds.width - 40)
+        #expect(homepage.frame.width <= 28)
+        #expect(information.bounds.maxX - homepage.frame.maxX <= 12)
+        #expect(homepage.image != nil)
+        #expect(homepage.accessibilityLabel() == "Homepage: https://nodejs.org/")
         let description = try #require(information.subviews.compactMap { $0 as? NSTextField }.first)
         #expect(description.frame.width > cell.bounds.width - 40)
     }
@@ -85,12 +88,15 @@ import Testing
     #expect(picker.packageToInstall == nil)
     let cell = try #require(picker.tableView(picker.table, viewFor: picker.table.tableColumns[0], row: 0) as? NSTableCellView)
     #expect(cell.textField?.stringValue == "node · Installed")
-    #expect(picker.table.rowHeight <= 80)
+    #expect(picker.table.rowHeight <= 56)
     let information = try #require(cell.subviews.first { $0 is PackageInformationView })
     let description = try #require(information.subviews.compactMap { $0 as? NSTextField }.first)
     let homepage = try #require(information.subviews.compactMap { $0 as? NSButton }.first)
     #expect(description.maximumNumberOfLines == 1)
-    #expect(description.frame.minY - homepage.frame.maxY <= 4)
+    let title = try #require(cell.textField)
+    #expect(abs(homepage.frame.midY - title.frame.midY) <= 2)
+    let descriptionTop = cell.convert(description.frame, from: information).maxY
+    #expect((0...3).contains(title.frame.minY - descriptionTop))
 }
 
 @Test @MainActor func executableMatchesRankAboveNamePrefixes() {

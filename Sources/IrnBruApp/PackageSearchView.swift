@@ -42,7 +42,7 @@ import IrnBruUI
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("package"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
-        table.headerView = nil; table.rowHeight = 76
+        table.headerView = nil; table.rowHeight = PackageSearchCell.height
         table.intercellSpacing = NSSize(width: 0, height: 12)
         table.gridStyleMask = .solidHorizontalGridLineMask
         table.gridColor = .separatorColor
@@ -140,15 +140,16 @@ import IrnBruUI
 }
 
 @MainActor private final class PackageSearchCell: NSTableCellView {
+    static let height: CGFloat = 52
     let title = NSTextField(labelWithString: "")
-    let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 490, height: 48), compact: true)
+    let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 490, height: height), compact: true)
     override init(frame: NSRect) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 490, height: 76))
-        title.frame = NSRect(x: 8, y: 52, width: 474, height: 20)
+        super.init(frame: NSRect(x: 0, y: 0, width: 490, height: Self.height))
+        title.frame = NSRect(x: 8, y: 25, width: 446, height: 20)
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         title.autoresizingMask = [.width]
         information.autoresizingMask = [.width]
-        addSubview(title); addSubview(information)
+        addSubview(information); addSubview(title)
         textField = title
     }
     convenience init() { self.init(frame: .zero) }
