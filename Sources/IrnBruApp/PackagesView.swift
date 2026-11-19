@@ -280,7 +280,7 @@ import SwiftUI
             NSLayoutConstraint.activate([
                 label.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
                 action.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-                action.trailingAnchor.constraint(lessThanOrEqualTo: label.trailingAnchor),
+                action.trailingAnchor.constraint(equalTo: label.trailingAnchor),
                 action.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
                 action.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
             ])
