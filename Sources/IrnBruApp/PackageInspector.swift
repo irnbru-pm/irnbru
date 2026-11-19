@@ -6,17 +6,19 @@ struct PackageInspector: View {
     let row: PackagesView.Row?
 
     var body: some View {
-        Group {
-            if let row {
-                PackageInspectorDetails(row: row).id(row.name)
-            } else {
-                ContentUnavailableView("Select a Package", systemImage: "info.circle",
-                    description: Text("Select one package to see its details."))
+        HStack(spacing: 0) {
+            Divider().accessibilityHidden(true)
+            Group {
+                if let row {
+                    PackageInspectorDetails(row: row).id(row.name)
+                } else {
+                    ContentUnavailableView("Select a Package", systemImage: "info.circle",
+                        description: Text("Select one package to see its details."))
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
-        .overlay(alignment: .leading) { Divider().accessibilityHidden(true) }
     }
 }
 
