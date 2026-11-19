@@ -26,7 +26,7 @@ import Testing
     for (name, tap) in [("jq", "homebrew/core"), ("custom", "someone/tap"), ("gh", "homebrew/core"), ("awscli", "homebrew/core")] {
         let version = root.appendingPathComponent("Cellar/\(name)/1.0")
         try FileManager.default.createDirectory(at: version, withIntermediateDirectories: true)
-        let receipt = try JSONSerialization.data(withJSONObject: ["source": ["tap": tap]])
+        let receipt = try JSONSerialization.data(withJSONObject: ["source": ["tap": tap], "installed_on_request": true])
         try receipt.write(to: version.appendingPathComponent("INSTALL_RECEIPT.json"))
     }
     let bin = root.appendingPathComponent("bin")
@@ -178,4 +178,21 @@ func onboardingMigrationCountIncludesFullPackageDetails(count: Int) throws {
     #expect(lines.contains("custom: migrate manually."))
     wizard.window.contentView?.layoutSubtreeIfNeeded()
     #expect(wizard.window.contentView!.frame.height < 450)
+}
+
+@Test func onboardingSeparatesExplicitPackagesFromSharedDependencies() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for prefix in ["arm", "intel"] {
+        for (name, requested) in [("jq", true), ("oniguruma", false), ("openssl", false)] {
+            let version = root.appendingPathComponent("\(prefix)/Cellar/\(name)/1.0")
+            try FileManager.default.createDirectory(at: version, withIntermediateDirectories: true)
+            let receipt: [String: Any] = ["source": ["tap": "homebrew/core"], "installed_on_request": requested, "installed_as_dependency": true]
+            try JSONSerialization.data(withJSONObject: receipt).write(to: version.appendingPathComponent("INSTALL_RECEIPT.json"))
+        }
+    }
+    let found = OnboardingDiscovery.scan(prefixes: [root.appendingPathComponent("arm").path, root.appendingPathComponent("intel").path], paths: [])
+    #expect(found.formulae == ["jq"])
+    #expect(found.indirectDependencyCount == 2)
+    #expect(found.notes.isEmpty)
 }

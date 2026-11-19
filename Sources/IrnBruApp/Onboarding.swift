@@ -32,6 +32,7 @@ struct OnboardingDiscovery {
     let tools: [String]
     let formulae: [String]
     let notes: [String]
+    var indirectDependencyCount = 0
 
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
@@ -39,7 +40,7 @@ struct OnboardingDiscovery {
         let tools = ["gh", "aws"].filter { tool in
             paths.filter { $0.hasPrefix("/") }.contains { fm.isExecutableFile(atPath: $0 + "/" + tool) }
         }
-        var formulae = Set<String>(), notes: [String] = []
+        var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         for prefix in prefixes {
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
@@ -48,19 +49,24 @@ struct OnboardingDiscovery {
                     guard BottlePlan.validName(name), !["gh", "awscli", "aws-cli"].contains(name) else { continue }
                     let directory = cellar.appendingPathComponent(name)
                     let versions = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                    // Only core receipts can safely map a local name to the core installer.
-                    let core = versions.contains { version in
-                        guard let data = try? Data(contentsOf: version.appendingPathComponent("INSTALL_RECEIPT.json")),
-                              let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                              let source = receipt["source"] as? [String: Any] else { return false }
-                        return source["tap"] as? String == "homebrew/core"
+                    let receipts = versions.compactMap { version -> [String: Any]? in
+                        guard let data = try? Data(contentsOf: version.appendingPathComponent("INSTALL_RECEIPT.json")) else { return nil }
+                        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                     }
-                    if core { formulae.insert(name) }
-                    else { notes.append("\(name): custom tap or unreadable receipt; migrate manually.") }
+                    let requested = receipts.filter { $0["installed_on_request"] as? Bool == true }
+                    if !requested.isEmpty {
+                        explicit.insert(name)
+                        // Only core receipts can safely map a local name to the core installer.
+                        if requested.contains(where: { ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core" }) {
+                            formulae.insert(name)
+                        } else { notes.append("\(name): custom tap; migrate manually.") }
+                    } else if receipts.contains(where: { $0["installed_as_dependency"] as? Bool == true }) {
+                        dependencies.insert(name)
+                    } else { notes.append("\(name): installation reason unavailable; review manually.") }
                 }
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
-        return Self(tools: tools, formulae: formulae.sorted(), notes: notes)
+        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count)
     }
 }
 
@@ -233,10 +239,11 @@ struct OnboardingDiscovery {
             note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
             note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
         case .homebrew:
-            note("Install your Homebrew core formulae under /opt/bru using IrnBru’s reviewed installation flow. Each package requires approval. Original Homebrew packages and configuration stay in place; versions may differ. Casks and custom taps are not imported.")
-            if discovery.formulae.isEmpty { note("No supported Homebrew core packages found in /opt/homebrew or /usr/local.") }
+            note("Install your explicitly installed Homebrew core formulae under /opt/bru using IrnBru’s reviewed installation flow. Each package requires approval. Original Homebrew packages and configuration stay in place; versions may differ. Casks and custom taps are not imported.")
+            if discovery.formulae.isEmpty { note("No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local.") }
             let row = NSStackView(views: [migrate, packageInfo, NSView()]); row.spacing = 8
             add(row)
+            if !discovery.formulae.isEmpty { note(dependencySummary) }
             if !discovery.notes.isEmpty { note("Some packages need manual migration. See the package details for the full list.") }
             add(migrationStatus)
         case .tools:
@@ -300,9 +307,13 @@ struct OnboardingDiscovery {
         back.isEnabled = !migrating; next.isEnabled = !migrating; dismissButton.isEnabled = !migrating; migrate.isEnabled = !migrating && !remainingPackages.isEmpty
         migrate.title = "Migrate \(remainingPackages.count) \(remainingPackages.count == 1 ? "package" : "packages")"
     }
+    var dependencySummary: String {
+        let count = discovery.indirectDependencyCount
+        return "(Will also install about \(count) indirect \(count == 1 ? "dependency" : "dependencies"))"
+    }
     var packageDetailsText: String {
         let packages = remainingPackages.isEmpty ? "No packages waiting to migrate." : remainingPackages.joined(separator: "\n")
-        return "Packages to migrate\n\n" + packages + (discovery.notes.isEmpty ? "" : "\n\nManual migration\n\n" + discovery.notes.joined(separator: "\n"))
+        return "Packages to migrate\n\n" + packages + "\n\n" + dependencySummary + (discovery.notes.isEmpty ? "" : "\n\nManual migration\n\n" + discovery.notes.joined(separator: "\n"))
     }
     @objc private func showPackages() {
         if packagePopover.isShown { packagePopover.close(); return }
