@@ -23,7 +23,8 @@ Retain old version directories. Refuse different prepared contents at an already
 used version, including bottle rebuilds, rather than overwrite possibly running
 files. A verified v7 keg can be reused when its receipt differs only in the catalog
 metadata digest. Keep the original receipt and bind the current metadata digest
-during resolution and approval. Supporting reviewed
+during resolution and approval. Journal the exact receipt selected by sealing.
+Activation and uninstall recovery require byte-for-byte receipt matches. Supporting reviewed
 same-version replacement requires separate publication work; version equality is
 never evidence of artifact equality.
 

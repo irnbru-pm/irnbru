@@ -760,6 +760,13 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         _ = try store.publishBottle(retry, source: source, expectedState: store.bottleState(for: retry)) { true }
         #expect(try store.bottleReview(retry, job: UUID()).current)
         #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/1.0/.irnbru-receipt.json")) == original)
+
+        // A committed journal binds the specific receipt selected at publication.
+        struct Journal: Encodable { let format = 2; let requested = "example"; let manifests: [Data]; let links: [String: String] }
+        let journal = Journal(manifests: [updated], links: retry.links)
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(journal), mode: 0o400)
+        #expect(throws: (any Error).self) { try store.bottleInventory() }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
     }
 }
 

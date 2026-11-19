@@ -78,13 +78,13 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
 }
 @Test func sealsCompleteGenerationWithoutActivatingCommands() throws {
     try generationFixture { root, store, source, data in
-        let result = try store.sealPreparedGeneration(source: source, manifest: data)
+        let result = try store.sealPreparedGeneration(source: source, manifest: data).directory
         #expect(try Data(contentsOf: result.appendingPathComponent("share/manual")) == preparedBytes)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: result.appendingPathComponent("bin/alias").path) == "tool")
         #expect((try FileManager.default.attributesOfItem(atPath: result.appendingPathComponent("bin/tool").path)[.posixPermissions] as? NSNumber)?.intValue == 0o555)
         #expect((try FileManager.default.attributesOfItem(atPath: result.appendingPathComponent("share/manual").path)[.posixPermissions] as? NSNumber)?.intValue == 0o444)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/tool").path))
-        #expect(try store.sealPreparedGeneration(source: source, manifest: data) == result)
+        #expect(try store.sealPreparedGeneration(source: source, manifest: data).directory == result)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: result.appendingPathComponent("bin/tool").path)
         #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
     }

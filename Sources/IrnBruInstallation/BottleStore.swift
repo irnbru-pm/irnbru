@@ -163,21 +163,24 @@ extension InstallationStore {
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? plan.requested : nil)
         // No links change during sealing. Retained generations are safe if later
         // checks fail; activation checks every dependency receipt again under lock.
-        for item in plan.generations {
+        let receipts = try plan.generations.map { item in
             guard connected() else { throw InstallError.message("Installation requester disconnected.") }
-            _ = try sealPreparedGeneration(source: source.appendingPathComponent("pkg/\(item.identity.name)/\(try item.manifest.directory)"), manifest: item.data)
+            let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(try item.manifest.directory)")
+            return try sealPreparedGeneration(source: directory, manifest: item.data).receipt
         }
+        let installed = receipts == plan.generations.map(\.data) ? plan
+            : try BottlePlan(requested: plan.requested, manifests: receipts, upgrading: plan.upgrading)
         return try locked {
             try recoverBottles()
-            let transition = try bottleTransition(plan)
+            let transition = try bottleTransition(installed)
             guard connected(), transition.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
-            try verifyBottleGenerations(plan)
-            for item in transition.previous where plan.generations.first(where: { $0.identity.name == item.identity.name })?.manifest.generation != item.manifest.generation {
+            try verifyBottleGenerations(installed)
+            for item in transition.previous where installed.generations.first(where: { $0.identity.name == item.identity.name })?.manifest.generation != item.manifest.generation {
                 let running = av_process_running_under(base.appendingPathComponent("pkg/" + item.identity.name).path)
                 guard running == 0 else { throw InstallError.message("\(item.identity.name) is running or its processes cannot be inspected; upgrade deferred.") }
             }
             _ = try explicitPackages()
-            let record = Activation(format: 2, manifests: plan.generations.map(\.data), requested: plan.requested,
+            let record = Activation(format: 2, manifests: receipts, requested: plan.requested,
                                     links: plan.links, previous: transition.previous.map(\.data), upgrading: plan.upgrading)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }

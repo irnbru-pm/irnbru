@@ -4,7 +4,7 @@ import Darwin
 extension InstallationStore {
     // Internal preparation/publication primitive, deliberately absent from IPC.
     // Enabling it requires independently authenticated preparation and Approval.
-    func sealPreparedGeneration(source: URL, manifest data: Data) throws -> URL {
+    func sealPreparedGeneration(source: URL, manifest data: Data) throws -> (directory: URL, receipt: Data) {
         let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
         return try locked {
             let packages = try directory("pkg", at: root); defer { close(packages) }
@@ -15,8 +15,12 @@ extension InstallationStore {
             if fstatat(rack, generation, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                 let existing = openat(rack, generation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard existing >= 0 else { throw Self.failure() }; defer { close(existing) }
-                try verifyPreparedGeneration(existing, data: data, manifest: manifest)
-                return result
+                let receipt = try treeRead(".irnbru-receipt.json", parent: existing, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                guard try PreparedGeneration.reusableReceipt(receipt, for: data) else {
+                    throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
+                }
+                try verifyPreparedGeneration(existing, data: receipt, manifest: manifest)
+                return (result, receipt)
             }
             guard errno == ENOENT else { throw Self.failure() }
             let stage = ".generation-" + UUID().uuidString
@@ -62,16 +66,13 @@ extension InstallationStore {
                   renameat(rack, stage, rack, generation) == 0 else { throw Self.failure() }
             published = true
             guard fsync(rack) == 0 else { throw Self.failure() }
-            return result
+            return (result, data)
         }
     }
     func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
         try validateDirectory(root)
-        let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
-        guard try PreparedGeneration.reusableReceipt(receipt, for: data) else {
-            let identity = try manifest.descriptor()
-            throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
-        }
+        let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444, limit: 8 * 1024 * 1024)
+        guard receipt == data else { throw InstallError.message("Installed generation receipt changed.") }
         for entry in manifest.entries {
             let parts = entry.path.components(separatedBy: "/"), name = parts.last!
             let parent = try treeParent(parts, root: root, create: false, protected: true)
