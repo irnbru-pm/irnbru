@@ -185,14 +185,14 @@ import AppKit
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         return card([heading] + views, accessory: accessory, bordered: accessory != nil)
     }
-    static func card(_ views: [NSView], accessory: NSView? = nil, bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
+    static func card(_ views: [NSView], accessory: NSView? = nil, alignment: NSLayoutConstraint.Attribute = .centerY, bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
         var content = views
         if let accessory {
             let text = NSStackView(views: views)
             text.orientation = .vertical; text.alignment = .leading; text.spacing = 12
             ToolNavigation.fitContents(text)
             let row = NSStackView(views: [text, accessory])
-            row.alignment = .centerY; row.distribution = .fill; row.spacing = 20
+            row.alignment = alignment; row.distribution = .fill; row.spacing = 20
             content = [row]
         }
         let stack = ToolSection(views: content)

@@ -30,7 +30,7 @@ import SwiftUI
             heading.setAccessibilityLabel(title)
             addArrangedSubview(heading)
             setCustomSpacing(8, after: heading)
-            addArrangedSubview(ToolLayout.card(controls, accessory: accessory, fillColor: .quaternarySystemFill))
+            addArrangedSubview(ToolLayout.card(controls, accessory: accessory, alignment: .top, fillColor: .quaternarySystemFill))
         }
         addArrangedSubview(ToolLayout.disclosure("Installation & Updates", installation))
     }
@@ -65,12 +65,20 @@ struct GitHubLoginSnippet: View {
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(CopyButtonStyle())
                 .accessibilityLabel("Copy login command")
                 .help("Copy login command")
                 .padding(8)
             }
             .foregroundStyle(.white)
             .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct CopyButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.4 : 1)
+            .animation(configuration.isPressed ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
