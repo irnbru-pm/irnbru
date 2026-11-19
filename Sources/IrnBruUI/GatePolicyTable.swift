@@ -93,18 +93,6 @@ import IrnBruAuthorization
         addFull(label(tool == .ssh ? "Choose an Access Level. Changes stay pending until reviewed." : "Drag the boundaries, or focus a handle and use the arrow keys. Changes stay pending until reviewed.", secondary: true), to: self)
         guard let snapshot else { return }
         let table = vertical([], spacing: 0)
-        let scroll = NSScrollView(); scroll.drawsBackground = false; scroll.hasHorizontalScroller = true; scroll.autohidesScrollers = true
-        let document = PolicyDocument(); document.translatesAutoresizingMaskIntoConstraints = false
-        table.translatesAutoresizingMaskIntoConstraints = false; document.addSubview(table); scroll.documentView = document
-        let minimum: CGFloat = tool == .ssh ? 480 : 720
-        NSLayoutConstraint.activate([
-            document.widthAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.widthAnchor),
-            document.widthAnchor.constraint(greaterThanOrEqualToConstant: minimum),
-            table.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 11), table.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -11),
-            table.topAnchor.constraint(equalTo: document.topAnchor), table.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-            scroll.heightAnchor.constraint(equalTo: document.heightAnchor, constant: 15)
-        ])
-        let width = document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor); width.priority = .defaultHigh; width.isActive = true
         let titles = tool == .ssh ? ["Access Level"] : GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = tool == .ssh ? .left : .center }
@@ -114,7 +102,7 @@ import IrnBruAuthorization
         for launcher in [nil] + launchers.map(Optional.some) {
             addFull(policyRow(launcher), to: table); addFull(separator(), to: table)
         }
-        addFull(scroll, to: self)
+        addFull(table, to: self)
         addFull(label(tool == .gh || tool == .aws ? "ⓘ  Denial wins over allow rules. Unknown requires Approval unless a Denial Threshold is set." : "ⓘ  Denial wins over allow rules.", secondary: true), to: self)
         addFull(label("Policy changes require Approval on this Mac.", secondary: true), to: self)
         if !drafts.isEmpty {
