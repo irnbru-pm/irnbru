@@ -33,7 +33,7 @@ private struct PackageInspectorDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                OpenGraphPreview(homepage: metadata?.homepage)
+                OpenGraphPreview(homepage: metadata?.homepage, fallback: metadata?.repository)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
@@ -143,23 +143,25 @@ struct OpenGraphPreview: View {
     let homepage: URL?
     var fallback: URL? = nil
     @State private var image: CGImage?
-    @State private var loadedHomepage: URL?
+    @State private var loadedPage: URL?
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: 8)
+        let page = homepage ?? fallback
+        let linkTitle = homepage == nil ? "Open Source Repository" : "Open Project Homepage"
         Color.accentColor.opacity(0.08)
             .aspectRatio(Self.aspectRatio, contentMode: .fit)
             .overlay {
-                if let homepage, let image, loadedHomepage == homepage {
-                    Link(destination: homepage) {
+                if let page, let image, loadedPage == page {
+                    Link(destination: page) {
                         Color.clear
                             .overlay {
-                                Image(image, scale: 1, label: Text("Open Project Homepage")).resizable().scaledToFill()
+                                Image(image, scale: 1, label: Text(linkTitle)).resizable().scaledToFill()
                             }
                             .contentShape(outline)
                     }
                     .buttonStyle(.plain)
-                    .help("Open Project Homepage")
+                    .help(linkTitle)
                 }
             }
             .clipShape(outline)
@@ -168,15 +170,15 @@ struct OpenGraphPreview: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .task(id: homepage) {
-                guard let homepage, loadedHomepage != homepage else { return }
-                var preview = await PackageInspectorMetadata.preview(for: homepage)
-                if preview == nil, !Task.isCancelled, let fallback, fallback != homepage {
+            .task(id: page) {
+                guard let page, loadedPage != page else { return }
+                var preview = await PackageInspectorMetadata.preview(for: page)
+                if preview == nil, !Task.isCancelled, let fallback, fallback != page {
                     preview = await PackageInspectorMetadata.preview(for: fallback)
                 }
                 guard !Task.isCancelled, let preview else { return }
                 image = preview
-                loadedHomepage = homepage
+                loadedPage = page
             }
     }
 }
