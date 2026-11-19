@@ -2,6 +2,7 @@ import AppKit
 import IrnBruCore
 import IrnBruInstallation
 import ServiceManagement
+import SwiftUI
 
 @MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSView()
@@ -70,7 +71,18 @@ import ServiceManagement
     }
     let summaryItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesSummary"))
     private let badges = NSStackView()
-    var toolbarItems: [NSToolbarItem] { [summaryItem, installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem] }
+    private lazy var infoItem: NSToolbarItemGroup = {
+        let item = NSToolbarItemGroup(itemIdentifier: .init("PackagesInfo"),
+            images: [NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Package Info")!],
+            selectionMode: .selectAny, labels: ["Package Info"], target: self, action: #selector(toggleInfo))
+        item.label = "Package Info"; item.toolTip = "Show or hide package info"
+        item.autovalidates = false
+        return item
+    }()
+    var toolbarItems: [NSToolbarItem] { [summaryItem, installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem, infoItem] }
+    private lazy var inspector = NSHostingView(rootView: PackageInspector(row: nil))
+    private var tableFullWidth: NSLayoutConstraint!
+    private var inspectorLayout: [NSLayoutConstraint] = []
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
@@ -161,16 +173,53 @@ import ServiceManagement
         for item in [scroll, toasts] {
             item.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(item)
         }
+        tableFullWidth = scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tableFullWidth,
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            toasts.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            toasts.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -16),
             toasts.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
-            toasts.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
+            toasts.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
         ])
         showToast("Loading installed packages…", key: "status")
+    }
+    @objc private func toggleInfo() {
+        if infoItem.isSelected(at: 0), let scroll = table.enclosingScrollView {
+            inspector.sizingOptions = []
+            inspector.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(inspector)
+            let preferredWidth = inspector.widthAnchor.constraint(equalToConstant: 340)
+            preferredWidth.priority = .defaultHigh
+            inspectorLayout = [
+                inspector.topAnchor.constraint(equalTo: view.topAnchor),
+                inspector.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                inspector.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                inspector.leadingAnchor.constraint(equalTo: scroll.trailingAnchor),
+                inspector.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.55),
+                preferredWidth,
+            ]
+            tableFullWidth.isActive = false
+            NSLayoutConstraint.activate(inspectorLayout)
+            updateInspector()
+        } else {
+            NSLayoutConstraint.deactivate(inspectorLayout)
+            inspectorLayout = []
+            inspector.removeFromSuperview()
+            tableFullWidth.isActive = true
+            inspector.rootView = PackageInspector(row: nil)
+        }
+        view.window?.recalculateKeyViewLoop()
+    }
+
+    private func updateInspector() {
+        guard infoItem.isSelected(at: 0) else { return }
+        let visible = displayedRows
+        let row = table.selectedRowIndexes.count == 1 && visible.indices.contains(table.selectedRow)
+            ? visible[table.selectedRow] : nil
+        guard row != inspector.rootView.row else { return }
+        inspector.rootView = PackageInspector(row: row)
     }
     private func updateBadges(_ snapshot: PackageSnapshot?) {
         for badge in badges.arrangedSubviews { badge.removeFromSuperview() }
@@ -394,6 +443,7 @@ import ServiceManagement
         return table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0] : nil }
     }
     func updateUpgradeButton() {
+        updateInspector()
         let count = upgradeSelection.filter { $0.upgrade != nil }.count
         upgradeItem.badge = count > 0 ? .count(count) : nil
         let scope = table.selectedRowIndexes.isEmpty ? "all" : "selected"

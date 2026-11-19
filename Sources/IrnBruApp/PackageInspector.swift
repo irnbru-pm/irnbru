@@ -1,0 +1,239 @@
+import ImageIO
+import IrnBruInstallation
+import SwiftUI
+
+struct PackageInspector: View {
+    let row: PackagesView.Row?
+
+    var body: some View {
+        Group {
+            if let row {
+                PackageInspectorDetails(row: row).id(row.name)
+            } else {
+                ContentUnavailableView("Select a Package", systemImage: "info.circle",
+                    description: Text("Select one package to see its details."))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.background)
+        .overlay(alignment: .leading) { Divider().accessibilityHidden(true) }
+    }
+}
+
+private struct PackageInspectorDetails: View {
+    let row: PackagesView.Row
+    @State private var metadata: PackageInspectorMetadata?
+    @State private var preview: CGImage?
+    @State private var unavailable = false
+    @State private var attempt = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let preview {
+                    Image(decorative: preview, scale: 1)
+                        .resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 180)
+                        .clipShape(.rect(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
+                }
+                if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
+                    Text(verbatim: summary).textSelection(.enabled)
+                }
+                if let homepage = metadata?.homepage {
+                    Link(destination: homepage) { Label("Homepage", systemImage: "globe") }
+                }
+                if let repository = metadata?.repository {
+                    Link(destination: repository) { Label("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
+                }
+                if let folder = PackageInspectorMetadata.installedFolder(row.name) {
+                    Button {
+                        NSWorkspace.shared.open(folder)
+                    } label: {
+                        Label("Open Package Folder in Finder", systemImage: "folder")
+                    }
+                    .buttonStyle(.link)
+                    .help(folder.path)
+                }
+                if let metadata {
+                    let files = metadata.configFiles(package: row.name)
+                    if !files.isEmpty {
+                        Divider()
+                        Text("Configuration Files").font(.headline).accessibilityAddTraits(.isHeader)
+                        ForEach(files, id: \.self) { file in
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([file])
+                            } label: {
+                                Label(file.path, systemImage: "doc.text")
+                            }
+                            .buttonStyle(.link)
+                            .help("Show \(file.lastPathComponent) in Finder")
+                        }
+                    }
+                    Divider()
+                    DisclosureGroup("Full pkg.so Metadata") {
+                        Text(verbatim: metadata.json)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
+                    }
+                } else if unavailable {
+                    Text("Package metadata is unavailable.").foregroundStyle(.secondary)
+                    Button("Retry") {
+                        unavailable = false
+                        attempt += 1
+                    }
+                    .buttonStyle(.link)
+                } else {
+                    ProgressView("Loading package metadata…").controlSize(.small)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .task(id: attempt) {
+            do {
+                let result = try await PackageInspectorMetadata.fetch(row.name)
+                try Task.checkCancellation()
+                metadata = result
+                if let homepage = result.homepage {
+                    let image = await PackageInspectorMetadata.preview(for: homepage)
+                    if !Task.isCancelled { preview = image }
+                }
+            } catch {
+                if !Task.isCancelled { unavailable = true }
+            }
+        }
+    }
+}
+
+struct PackageInspectorMetadata {
+    let json: String
+    let summary: String?
+    let homepage: URL?
+    let repository: URL?
+    private let configPaths: [String]
+
+    init(data: Data) throws {
+        guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.cannotDecodeContentData)
+        }
+        let details = document["data"] as? [String: Any]
+        summary = document["summary"] as? String ?? details?["summary"] as? String
+        homepage = Self.webURL(document["homepage"] as? String ?? details?["homepage"] as? String)
+        repository = Self.webURL(document["repository"] as? String ?? details?["repository"] as? String)
+        let locations = details?["configFileLocations"] as? [String: Any]
+        configPaths = ["macos", "darwin", "unix"].flatMap { key -> [String] in
+            if let paths = locations?[key] as? [String] { return paths }
+            return (locations?[key] as? String).map { [$0] } ?? []
+        }
+        json = String(decoding: try JSONSerialization.data(withJSONObject: document,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+    }
+
+    static func installedFolder(_ name: String) -> URL? {
+        guard BottlePlan.validName(name) else { return nil }
+        let folder = URL(filePath: "/opt/bru/pkg").appending(component: name, directoryHint: .isDirectory)
+        return (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? folder : nil
+    }
+
+    func configFiles(package: String, home: URL = .homeDirectory, xdgConfigHome: String? = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"],
+                     bruPrefix: URL = URL(filePath: "/opt/bru")) -> [URL] {
+        var seen = Set<URL>()
+        let xdg = xdgConfigHome.flatMap { $0.hasPrefix("/") ? URL(filePath: $0) : nil } ?? home.appending(path: ".config")
+        return configPaths.flatMap { location -> [URL] in
+            for (prefix, base) in [("~/", home), ("$HOME/", home), ("$XDG_CONFIG_HOME/", xdg), ("$HOMEBREW_PREFIX/", bruPrefix)] {
+                if location.hasPrefix(prefix) {
+                    return [base.appending(path: String(location.dropFirst(prefix.count)))]
+                }
+            }
+            guard location.hasPrefix("/") else { return [] }
+            for prefix in ["/opt/homebrew/", "/usr/local/"] where location.hasPrefix(prefix + "etc/") {
+                let relative = String(location.dropFirst(prefix.count))
+                return [bruPrefix.appending(path: relative),
+                        bruPrefix.appending(path: "opt/\(package)/\(relative)"),
+                        URL(filePath: location)]
+            }
+            return [URL(filePath: location)]
+        }
+        .map(\.standardizedFileURL)
+        .filter { file in
+            let target = file.resolvingSymlinksInPath()
+            return (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                && seen.insert(target).inserted
+        }
+    }
+
+    @concurrent static func fetch(_ name: String) async throws -> Self {
+        guard BottlePlan.validName(name) else { throw URLError(.badURL) }
+        let formula = name == "aws-cli" ? "awscli" : name
+        let url = URL(string: "https://pkg.so/brew/")!.appending(component: "\(formula).json")
+        let (data, _) = try await download(url, limit: 1_048_576, host: "pkg.so")
+        return try Self(data: data)
+    }
+
+    @concurrent static func preview(for homepage: URL) async -> CGImage? {
+        var components = URLComponents(url: homepage, resolvingAgainstBaseURL: false)
+        components?.scheme = "https"
+        guard let url = components?.url,
+              let (html, page) = try? await download(url, limit: 524_288, allowPartial: true),
+              let imageURL = openGraphImage(in: String(decoding: html, as: UTF8.self), relativeTo: page),
+              let (data, _) = try? await download(imageURL, limit: 4_194_304),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 720,
+        ] as CFDictionary)
+    }
+
+    static func openGraphImage(in html: String, relativeTo page: URL) -> URL? {
+        // shortcut: Reads Open Graph tags in the HTML source. Use a full HTML parser if more markup needs support.
+        let tags = /(?i)<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/
+        let attributes = /(?i)([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/
+        for tag in html.matches(of: tags) {
+            var values: [String: String] = [:]
+            for attribute in tag.0.matches(of: attributes) {
+                values[attribute.1.lowercased()] = (attribute.2 ?? attribute.3 ?? attribute.4).map(String.init)
+            }
+            guard let property = (values["property"] ?? values["name"])?.lowercased(),
+                  ["og:image", "og:image:url", "og:image:secure_url"].contains(property),
+                  let content = values["content"]?.trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty,
+                  let url = URL(string: content.replacingOccurrences(of: "&amp;", with: "&"), relativeTo: page)?.absoluteURL,
+                  url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else { continue }
+            return url
+        }
+        return nil
+    }
+
+    private static func webURL(_ value: String?) -> URL? {
+        guard let value, let url = URL(string: value), let scheme = url.scheme, ["https", "http"].contains(scheme),
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    private static func download(_ url: URL, limit: Int, host: String? = nil, allowPartial: Bool = false) async throws -> (Data, URL) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 10; configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let final = response.url, final.scheme == "https",
+              host.map({ final.host == $0 }) ?? true,
+              allowPartial || response.expectedContentLength <= limit else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            if data.count == limit {
+                if allowPartial { break }
+                throw URLError(.dataLengthExceedsMaximum)
+            }
+            data.append(byte)
+        }
+        return (data, final)
+    }
+}

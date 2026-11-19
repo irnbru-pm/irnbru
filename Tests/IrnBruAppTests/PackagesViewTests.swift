@@ -3,6 +3,7 @@ import IrnBruInstallation
 import AppKit
 import ServiceManagement
 import IrnBruCore
+import SwiftUI
 import Testing
 @testable import IrnBruApp
 
@@ -25,11 +26,45 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade", "PackagesInfo"])
     // A selection containing only current packages has nothing to upgrade.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
     #expect((view.upgradeItem.view as? NSButton)?.isEnabled == false)
+}
+
+@Test @MainActor func packageInfoToggleShowsTheCurrentSingleSelection() throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentView = packages.view
+    packages.rows = [row("node"), row("gh")]
+    packages.table.reloadData()
+    let group = try #require(packages.toolbarItems.last as? NSToolbarItemGroup)
+    let action = try #require(group.action)
+    let scroll = try #require(packages.table.enclosingScrollView)
+    #expect(group.selectionMode == .selectAny)
+    group.setSelected(true, at: 0)
+    #expect(NSApp.sendAction(action, to: group.target, from: group))
+    packages.view.layoutSubtreeIfNeeded()
+    let inspector = try #require(packages.view.subviews.compactMap { $0 as? NSHostingView<PackageInspector> }.first)
+    #expect(inspector.rootView.row == nil)
+    #expect(inspector.frame.width == 340)
+    #expect(abs(inspector.frame.minX - scroll.frame.maxX) < 1)
+
+    packages.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(inspector.rootView.row?.name == "node")
+    packages.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    #expect(inspector.rootView.row?.name == "gh")
+    packages.table.selectRowIndexes(IndexSet(integersIn: 0..<2), byExtendingSelection: false)
+    #expect(inspector.rootView.row == nil)
+
+    group.setSelected(false, at: 0)
+    #expect(NSApp.sendAction(action, to: group.target, from: group))
+    packages.view.layoutSubtreeIfNeeded()
+    #expect(inspector.superview == nil)
+    #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
 }
 
 @Test(arguments: [false, true]) @MainActor
