@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import IrnBruApp
 
+@Test func inspectorLinksToTheSameFormulaAsItsMetadata() throws {
+    let page = try #require(PackageInspectorMetadata.pageURL(for: "aws-cli"))
+    #expect(page.absoluteString == "https://pkg.so/brew/awscli")
+    #expect(page.appendingPathExtension("json").absoluteString == "https://pkg.so/brew/awscli.json")
+    #expect(PackageInspectorMetadata.pageURL(for: "../etc") == nil)
+}
+
 @Test func inspectorKeepsCompleteMetadataAndResolvesOnlyExistingConfigFiles() throws {
     let home = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
     try FileManager.default.createDirectory(at: home.appending(path: ".config/gh"), withIntermediateDirectories: true)

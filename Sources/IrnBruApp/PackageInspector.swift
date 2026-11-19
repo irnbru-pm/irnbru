@@ -81,12 +81,30 @@ private struct PackageInspectorDetails: View {
                         }
                     }
                     Divider()
-                    DisclosureGroup("Full pkg.so Metadata") {
+                    DisclosureGroup {
                         Text(verbatim: metadata.json)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 8)
+                    } label: {
+                        Text("Full pkg.so Metadata").padding(.trailing, 24)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topTrailing) {
+                        if let page = PackageInspectorMetadata.pageURL(for: row.name) {
+                            Link(destination: page) {
+                                Label("Open Package on pkg.so", systemImage: "arrow.up.right")
+                                    .labelStyle(.iconOnly)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 24, height: 18, alignment: .trailing)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 3)
+                            .help("Open Package on pkg.so")
+                        }
                     }
                 } else if unavailable {
                     Text("Package metadata is unavailable.").foregroundStyle(.secondary)
@@ -183,11 +201,15 @@ struct PackageInspectorMetadata {
         }
     }
 
-    @concurrent static func fetch(_ name: String) async throws -> Self {
-        guard BottlePlan.validName(name) else { throw URLError(.badURL) }
+    static func pageURL(for name: String) -> URL? {
+        guard BottlePlan.validName(name) else { return nil }
         let formula = name == "aws-cli" ? "awscli" : name
-        let url = URL(string: "https://pkg.so/brew/")!.appending(component: "\(formula).json")
-        let (data, _) = try await download(url, limit: 1_048_576, host: "pkg.so")
+        return URL(string: "https://pkg.so/brew/")!.appending(component: formula)
+    }
+
+    @concurrent static func fetch(_ name: String) async throws -> Self {
+        guard let page = pageURL(for: name) else { throw URLError(.badURL) }
+        let (data, _) = try await download(page.appendingPathExtension("json"), limit: 1_048_576, host: "pkg.so")
         return try Self(data: data)
     }
 
