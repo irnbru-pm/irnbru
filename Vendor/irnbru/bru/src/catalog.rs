@@ -252,19 +252,8 @@ impl Catalog {
     }
 
     pub async fn resolve(&self, names: &[String]) -> Result<Vec<Package>, String> {
-        self.resolve_with_limit(names, 2048).await
-    }
-    pub async fn resolve_for_preparation(&self, names: &[String]) -> Result<Vec<Package>, String> {
-        // Match BottlePlan.maximumResolvedPackages in the privileged installer.
-        const MAX_RESOLVED_PACKAGES: usize = 256;
-        self.resolve_with_limit(names, MAX_RESOLVED_PACKAGES).await
-    }
-    async fn resolve_with_limit(
-        &self,
-        names: &[String],
-        limit: usize,
-    ) -> Result<Vec<Package>, String> {
-        let mut packages = self.collect(names, true, limit).await?;
+        // Keep the privileged installer's BottlePlan.maximumResolvedPackages in sync.
+        let mut packages = self.collect(names, true, 2048).await?;
         let formulas = packages
             .iter()
             .map(|(n, p)| (n.clone(), p.formula.clone()))
@@ -406,13 +395,14 @@ mod tests {
         Mock::given(wiremock::matchers::method("GET"))
             .respond_with(|request: &wiremock::Request| {
                 let name = request.url.path().trim_start_matches('/').trim_end_matches(".json");
-                let dep = name.replace("app", "lib");
-                let deps = if name.starts_with("app") { vec![dep.as_str()] } else { vec![] };
+                let dependencies: Vec<_> = (0..9).filter(|_| name.starts_with("app"))
+                    .map(|n| format!("lib-{name}-{n}")).collect();
+                let deps: Vec<_> = dependencies.iter().map(String::as_str).collect();
                 ResponseTemplate::new(200).set_body_json(formula(name, &deps))
             })
             .mount(&server).await;
-        let packages = local(&server).resolve_for_preparation(&roots).await.unwrap();
-        assert_eq!(packages.len(), 56);
+        let packages = local(&server).resolve(&roots).await.unwrap();
+        assert_eq!(packages.len(), 280);
     }
 
     #[tokio::test]

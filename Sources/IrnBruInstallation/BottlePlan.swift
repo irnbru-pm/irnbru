@@ -48,7 +48,7 @@ public struct BottlePlan: Sendable {
         self.upgrading = upgrading
         requestedNames = try Self.requestedNames(requested, upgrading: upgrading)
         guard !manifests.isEmpty, manifests.count <= Self.maximumResolvedPackages,
-              manifests.reduce(0, { $0 + $1.count }) <= 32 * 1024 * 1024 else { throw Self.invalid() }
+              manifests.reduce(0, { $0 + $1.count }) <= Self.maximumManifestBytes else { throw Self.invalid() }
         self.requested = requested
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
@@ -97,7 +97,8 @@ public struct BottlePlan: Sendable {
         self.aliases = aliases
     }
     // Match the preparation resolver in bru/src/catalog.rs. Requested roots are limited separately.
-    static let maximumResolvedPackages = 256
+    static let maximumResolvedPackages = 2048
+    static let maximumManifestBytes = 32 * 1024 * 1024
     static let maximumPublicPaths = 16_384
     static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()

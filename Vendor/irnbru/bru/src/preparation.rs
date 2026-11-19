@@ -88,7 +88,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
-    let packages = Catalog::new()?.resolve_for_preparation(names).await?;
+    let packages = Catalog::new()?.resolve(names).await?;
     // Reject the entire closure before downloading or preparing anything.
     for package in &packages {
         if package.source != PackageSource::Homebrew {
