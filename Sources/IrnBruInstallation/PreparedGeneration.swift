@@ -103,6 +103,23 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         return value
     }
+    // The approval binds today's catalog. The installed receipt records the catalog at publication.
+    // Preserve even unknown fields when comparing everything except the v7 catalog digest.
+    static func reusableReceipt(_ installed: Data, for approved: Data) throws -> Bool {
+        if installed == approved { return true }
+        func comparisonData(_ data: Data) throws -> Data? {
+            guard var receipt = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let encoded = receipt["identity"] as? String,
+                  var identity = try JSONSerialization.jsonObject(with: Data(encoded.utf8)) as? [String: Any],
+                  identity["recipe"] as? String == "full-bottle-v7",
+                  let digest = identity.removeValue(forKey: "metadata_digest") as? String,
+                  Catalog.validDigest(digest) else { return nil }
+            receipt["identity"] = identity
+            return try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+        }
+        guard let existing = try comparisonData(installed) else { return false }
+        return try existing == comparisonData(approved)
+    }
     func descriptor() throws -> Identity { try JSONDecoder().decode(Identity.self, from: Data(identity.utf8)) }
     private func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
         var pending = path.components(separatedBy: "/"), resolved: [String] = [], links = 0

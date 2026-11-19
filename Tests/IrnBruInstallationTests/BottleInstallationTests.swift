@@ -702,11 +702,12 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     }
 }
 
-private func versionedBottle(_ name: String = "example", version: String = "1.0", content: Data = Data("hello".utf8), kegOnly: Bool = false) throws -> Data {
+private func versionedBottle(_ name: String = "example", version: String = "1.0", content: Data = Data("hello".utf8), kegOnly: Bool = false, metadataDigest: String = String(repeating: "a", count: 64)) throws -> Data {
     var object = try #require(JSONSerialization.jsonObject(with: bottle(name, content: content)) as? [String: Any])
     var identity = try #require(JSONSerialization.jsonObject(with: Data((object["identity"] as! String).utf8)) as? [String: Any])
     identity["recipe"] = "full-bottle-v7"
     identity["version"] = version
+    identity["metadata_digest"] = metadataDigest
     identity["keg_only"] = kegOnly
     identity["preparation_digest"] = TreeManifest.hash(content)
     object["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
@@ -742,6 +743,23 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
         #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/2.0/bin/example")) == Data("second".utf8))
+    }
+}
+
+@Test func versionedBottleReusesVerifiedContentsAfterFormulaMetadataChanges() throws {
+    try fixture { root, store, source, _ in
+        let bin = source.appendingPathComponent("pkg/example/1.0/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("example"))
+        let original = try versionedBottle()
+        let first = try BottlePlan(requested: "example", manifests: [original])
+        _ = try store.publishBottle(first, source: source, expectedState: store.bottleState(for: first)) { true }
+
+        let updated = try versionedBottle(metadataDigest: String(repeating: "b", count: 64))
+        let retry = try BottlePlan(requested: "example", manifests: [updated], upgrading: true)
+        _ = try store.publishBottle(retry, source: source, expectedState: store.bottleState(for: retry)) { true }
+        #expect(try store.bottleReview(retry, job: UUID()).current)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/1.0/.irnbru-receipt.json")) == original)
     }
 }
 

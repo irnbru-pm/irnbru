@@ -100,7 +100,10 @@ extension InstallationStore {
             let transition = try bottleTransition(plan)
             let current = plan.upgrading && transition.oldLinks == plan.links
             if current {
-                guard plan.generations.allSatisfy({ item in transition.previous.contains { $0.data == item.data } }) else {
+                guard try plan.generations.allSatisfy({ item in
+                    guard let old = transition.previous.first(where: { $0.identity.name == item.identity.name }) else { return false }
+                    return try PreparedGeneration.reusableReceipt(old.data, for: item.data)
+                }) else {
                     throw InstallError.message("Generation identity has different prepared contents.")
                 }
             }

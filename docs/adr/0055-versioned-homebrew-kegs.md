@@ -21,7 +21,9 @@ preparation, one-use approval and stale-state checks.
 
 Retain old version directories. Refuse different prepared contents at an already
 used version, including bottle rebuilds, rather than overwrite possibly running
-files. Identical receipts and verified contents can be reused. Supporting reviewed
+files. A verified v7 keg can be reused when its receipt differs only in the catalog
+metadata digest. Keep the original receipt and bind the current metadata digest
+during resolution and approval. Supporting reviewed
 same-version replacement requires separate publication work; version equality is
 never evidence of artifact equality.
 

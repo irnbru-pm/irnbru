@@ -15,11 +15,6 @@ extension InstallationStore {
             if fstatat(rack, generation, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                 let existing = openat(rack, generation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard existing >= 0 else { throw Self.failure() }; defer { close(existing) }
-                let receipt = try treeRead(".irnbru-receipt.json", parent: existing, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
-                // shortcut: same-version rebuilds are refused until reviewed replacement is implemented.
-                guard receipt == data else {
-                    throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
-                }
                 try verifyPreparedGeneration(existing, data: data, manifest: manifest)
                 return result
             }
@@ -72,7 +67,11 @@ extension InstallationStore {
     }
     func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
         try validateDirectory(root)
-        guard try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444) == data else { throw InstallError.message("Generation identity has different prepared contents.") }
+        let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+        guard try PreparedGeneration.reusableReceipt(receipt, for: data) else {
+            let identity = try manifest.descriptor()
+            throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
+        }
         for entry in manifest.entries {
             let parts = entry.path.components(separatedBy: "/"), name = parts.last!
             let parent = try treeParent(parts, root: root, create: false, protected: true)
