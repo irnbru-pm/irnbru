@@ -38,7 +38,7 @@ private struct PackageInspectorDetails: View {
                     .overlay {
                         if let preview {
                             Image(decorative: preview, scale: 1)
-                                .resizable().scaledToFit()
+                                .resizable().scaledToFill()
                         }
                     }
                     .clipShape(.rect(cornerRadius: 8))
