@@ -142,12 +142,19 @@ struct OpenGraphPreview: View {
         Color.accentColor.opacity(0.08)
             .aspectRatio(Self.aspectRatio, contentMode: .fit)
             .overlay {
-                if let image, loadedHomepage == homepage {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                if let homepage, let image, loadedHomepage == homepage {
+                    Link(destination: homepage) {
+                        Color.clear
+                            .overlay {
+                                Image(image, scale: 1, label: Text("Open Project Homepage")).resizable().scaledToFill()
+                            }
+                            .contentShape(.rect(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open Project Homepage")
                 }
             }
             .clipShape(.rect(cornerRadius: 8))
-            .accessibilityHidden(true)
             .task(id: homepage) {
                 guard let homepage, loadedHomepage != homepage else { return }
                 var preview = await PackageInspectorMetadata.preview(for: homepage)
