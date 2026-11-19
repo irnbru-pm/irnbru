@@ -170,6 +170,8 @@ import SwiftUI
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         let heading = NSStackView(views: [title, badges])
         heading.spacing = 12; heading.alignment = .firstBaseline
+        // Match the inset AppKit gives the other pages' native window titles.
+        heading.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 0)
         summaryItem.view = heading; summaryItem.label = "Package summary"
         summaryItem.isBordered = false; summaryItem.isNavigational = true
         summaryItem.autovalidates = false
