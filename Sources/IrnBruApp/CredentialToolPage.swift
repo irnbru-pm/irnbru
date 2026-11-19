@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor final class CredentialToolPage: NSStackView {
     private let tabs = NSSegmentedControl(labels: ["Credentials", "Execution Control"], trackingMode: .selectOne, target: nil, action: nil)
@@ -20,22 +21,28 @@ import AppKit
         let home = NSButton(image: NSImage(systemSymbolName: "globe", accessibilityDescription: "Homepage")!, target: self, action: #selector(openHomepage))
         let code = NSButton(image: NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right", accessibilityDescription: "Source on GitHub")!, target: self, action: #selector(openSource))
         home.bezelStyle = .accessoryBarAction; code.bezelStyle = .accessoryBarAction
+        let preview = NSHostingView(rootView: OpenGraphPreview(homepage: self.homepage, fallback: self.source))
+        preview.sizingOptions = []
         let header = NSView()
-        for item in [heading, home, code] {
+        for item in [heading, preview, home, code] {
             item.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(item)
         }
         addArrangedSubview(header)
         NSLayoutConstraint.activate([
             header.widthAnchor.constraint(equalTo: widthAnchor),
-            header.heightAnchor.constraint(equalToConstant: 36),
             heading.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             heading.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            preview.topAnchor.constraint(equalTo: header.topAnchor),
+            preview.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+            preview.widthAnchor.constraint(equalToConstant: 240),
+            preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 1 / OpenGraphPreview.aspectRatio),
+            preview.trailingAnchor.constraint(equalTo: home.leadingAnchor, constant: -16),
             code.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             code.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             home.trailingAnchor.constraint(equalTo: code.leadingAnchor, constant: -8),
             home.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            heading.trailingAnchor.constraint(lessThanOrEqualTo: home.leadingAnchor, constant: -16),
+            heading.trailingAnchor.constraint(lessThanOrEqualTo: preview.leadingAnchor, constant: -16),
         ])
         let summary = ToolLayout.section("How IrnBru protects this tool", protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") })
         summary.layer?.borderWidth = 1

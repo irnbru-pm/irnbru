@@ -26,23 +26,13 @@ private struct PackageInspectorDetails: View {
     let row: PackagesView.Row
     @ScaledMetric(relativeTo: .body) private var linkIconWidth = 20.0
     @State private var metadata: PackageInspectorMetadata?
-    @State private var preview: CGImage?
     @State private var unavailable = false
     @State private var attempt = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Color.accentColor.opacity(0.08)
-                    .aspectRatio(1200.0 / 630.0, contentMode: .fit)
-                    .overlay {
-                        if let preview {
-                            Image(decorative: preview, scale: 1)
-                                .resizable().scaledToFill()
-                        }
-                    }
-                    .clipShape(.rect(cornerRadius: 8))
-                    .accessibilityHidden(true)
+                OpenGraphPreview(homepage: metadata?.homepage)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
@@ -125,10 +115,6 @@ private struct PackageInspectorDetails: View {
                 let result = try await PackageInspectorMetadata.fetch(row.name)
                 try Task.checkCancellation()
                 metadata = result
-                if let homepage = result.homepage {
-                    let image = await PackageInspectorMetadata.preview(for: homepage)
-                    if !Task.isCancelled { preview = image }
-                }
             } catch {
                 if !Task.isCancelled { unavailable = true }
             }
@@ -141,6 +127,37 @@ private struct PackageInspectorDetails: View {
         } icon: {
             Image(systemName: systemImage).frame(width: linkIconWidth)
         }
+    }
+}
+
+struct OpenGraphPreview: View {
+    static let aspectRatio: CGFloat = 1200.0 / 630.0
+
+    let homepage: URL?
+    var fallback: URL? = nil
+    @State private var image: CGImage?
+    @State private var loadedHomepage: URL?
+
+    var body: some View {
+        Color.accentColor.opacity(0.08)
+            .aspectRatio(Self.aspectRatio, contentMode: .fit)
+            .overlay {
+                if let image, loadedHomepage == homepage {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                }
+            }
+            .clipShape(.rect(cornerRadius: 8))
+            .accessibilityHidden(true)
+            .task(id: homepage) {
+                guard let homepage, loadedHomepage != homepage else { return }
+                var preview = await PackageInspectorMetadata.preview(for: homepage)
+                if preview == nil, !Task.isCancelled, let fallback, fallback != homepage {
+                    preview = await PackageInspectorMetadata.preview(for: fallback)
+                }
+                guard !Task.isCancelled, let preview else { return }
+                image = preview
+                loadedHomepage = homepage
+            }
     }
 }
 
