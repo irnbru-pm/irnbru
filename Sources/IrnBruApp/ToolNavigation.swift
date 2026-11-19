@@ -56,7 +56,7 @@ import AppKit
                 stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
                 stack.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -28),
                 stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
-                stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 28),
+                stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 14),
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])
             let preferredWidth = stack.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
