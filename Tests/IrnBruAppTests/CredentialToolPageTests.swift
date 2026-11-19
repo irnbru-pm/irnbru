@@ -2,6 +2,23 @@ import AppKit
 import Testing
 @testable import IrnBruApp
 
+@Test @MainActor func credentialToolSettingsAreVisibleInSeparateGroups() throws {
+    _ = NSApplication.shared
+    let credentials = NSView()
+    let execution = NSView()
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
+        protections: [], credentials: [credentials], execution: execution, installation: [])
+
+    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control"])
+    for controls in [credentials, execution] {
+        let group = try #require(controls.superview as? NSStackView)
+        #expect(page.arrangedSubviews.contains(group))
+        #expect(group.arrangedSubviews == [controls])
+        #expect(!controls.isHiddenOrHasHiddenAncestor)
+        #expect(group.layer?.borderWidth == 0)
+    }
+}
+
 @Test @MainActor func credentialToolToolbarFollowsSidebarSelection() {
     _ = NSApplication.shared
     let key = "selectedNavigationPage"

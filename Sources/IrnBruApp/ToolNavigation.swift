@@ -194,12 +194,12 @@ import AppKit
             constant: -(section.edgeInsets.left + section.edgeInsets.right)).isActive = true
         return section
     }
-    static func card(_ views: [NSView], spacing: CGFloat = 12, bordered: Bool = false) -> NSStackView {
+    static func card(_ views: [NSView], bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
         let stack = ToolSection(views: views)
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
         stack.wantsLayer = true; stack.layer?.cornerRadius = 10
-        stack.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        stack.fillColor = fillColor
         if bordered {
             stack.layer?.borderWidth = 1
             stack.layer?.borderColor = NSColor.gray.withAlphaComponent(0.25).cgColor
@@ -237,10 +237,18 @@ import AppKit
     override var isFlipped: Bool { true }
 }
 @MainActor private final class ToolSection: NSStackView {
+    var fillColor = NSColor.controlBackgroundColor {
+        didSet { updateBackground() }
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        updateBackground()
+    }
+
+    private func updateBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            layer?.backgroundColor = fillColor.cgColor
         }
     }
 }
