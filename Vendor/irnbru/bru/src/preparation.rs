@@ -88,15 +88,15 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
-    let packages = Catalog::new()?.resolve(names).await?;
+    let mut packages = Catalog::new()?.resolve(names).await?;
     // Reject the entire closure before downloading or preparing anything.
-    for package in &packages {
+    for package in &mut packages {
         if package.source != PackageSource::Homebrew {
             return Err(
                 "Isotopes use their reviewed source; bottle preparation cannot replace gh".into(),
             );
         }
-        hooks::validate(&package.formula.name, &package.metadata)?;
+        package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;
     }
     if crate::preparation_sandbox::active() {
         let selection = packages.iter().map(|package| {
@@ -107,7 +107,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
                 "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
-                "notices": hooks::notices(&package.formula.name, &package.metadata)?
+                "notices": hooks::notices(&package.formula.post_install_steps)?
             }))
         }).collect::<Result<Vec<_>>>()?;
         let bytes = serde_json::to_vec(&selection)?;
@@ -198,7 +198,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             bottle_tag: bottle.tag,
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
-            preparation_notices: hooks::notices(&package.formula.name, &package.metadata)?,
+            preparation_notices: hooks::notices(&package.formula.post_install_steps)?,
             preparation_digest,
             keg_only: package.formula.is_keg_only(),
         };

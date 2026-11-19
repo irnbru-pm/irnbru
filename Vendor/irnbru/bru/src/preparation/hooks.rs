@@ -19,7 +19,20 @@ pub(super) fn context(
     }
 }
 
-pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<()> {
+pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    // fc-cache only warms runtime state. A cache built as the preparation user
+    // cannot represent the installing user's fonts or live in their cache.
+    if name == "fontconfig" && metadata["post_install_steps"] == serde_json::json!([{
+        "type": "run", "command": {"base": "bin", "path": "fc-cache"},
+        "args": ["--force", "--really-force", "--verbose"]
+    }]) {
+        return Ok(vec![PostInstallStep {
+            guards: vec![],
+            action: StepAction::Warn {
+                message: "Font cache creation is deferred until first use. To use the supplied configuration, set FONTCONFIG_PATH=/opt/bru/opt/fontconfig/etc.example/fonts.".into(),
+            },
+        }]);
+    }
     let steps: Vec<PostInstallStep> = serde_json::from_value(
         metadata
             .get("post_install_steps")
@@ -40,19 +53,13 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<()> {
             .map_err(|e| e.to_string())?;
         }
     }
-    Ok(())
+    Ok(steps)
 }
 
-pub(super) fn notices(_name: &str, metadata: &serde_json::Value) -> Result<Vec<String>> {
-    let steps: Vec<PostInstallStep> = serde_json::from_value(
-        metadata
-            .get("post_install_steps")
-            .cloned()
-            .unwrap_or(serde_json::json!([])),
-    )?;
+pub(super) fn notices(steps: &[PostInstallStep]) -> Result<Vec<String>> {
     let notices: Vec<_> = steps
-        .into_iter()
-        .filter_map(|s| match s.action {
+        .iter()
+        .filter_map(|s| match &s.action {
             StepAction::Warn { message } => {
                 Some(message.split_whitespace().collect::<Vec<_>>().join(" "))
             }
@@ -169,6 +176,21 @@ pub(super) fn digest(root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fontconfig_cache_warmup_becomes_a_review_notice() {
+        let recipe = serde_json::json!({"post_install_steps": [{
+            "type": "run", "command": {"base": "bin", "path": "fc-cache"},
+            "args": ["--force", "--really-force", "--verbose"]
+        }]});
+        let mut changed = recipe.clone();
+        changed["post_install_steps"][0]["env"] = serde_json::json!({"LC_ALL": "C"});
+        assert!(validate("fontconfig", &changed).is_err());
+        assert!(validate("other", &recipe).is_err());
+        let steps = validate("fontconfig", &recipe).unwrap();
+        assert_eq!(notices(&steps).unwrap().len(), 1);
+        let root = tempfile::tempdir().unwrap();
+        prepare_files("fontconfig", "2.18.4", root.path(), &steps).unwrap();
+    }
     #[test]
     fn real_node_file_recipe_uses_the_generic_runner() {
         let Ok(source) = std::env::var("IRNBRU_NODE_HOOK_FIXTURE") else {

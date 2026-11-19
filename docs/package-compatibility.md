@@ -71,6 +71,13 @@ It runs as the isolated preparation account within the job sandbox, without user
 configuration is supplied under `etc.example`; there are no package-specific TLS
 launchers. Review and install needed live configuration yourself.
 
+For fontconfig, the install review reports that font cache creation is deferred
+until first use. To use the bottle's supplied font directories and matching
+rules, set `FONTCONFIG_PATH=/opt/bru/opt/fontconfig/etc.example/fonts` in the
+environment of the application using fontconfig. The first font lookup can
+then populate the user's cache. Only Homebrew's exact cache-warming recipe
+is handled this way.
+
 Relocation preserves the bottle's path conventions: public prefix references
 remain public, `opt` references select the active formula, and explicit Cellar
 references map to versioned `pkg` paths. Preparation rejects unresolved build-prefix
