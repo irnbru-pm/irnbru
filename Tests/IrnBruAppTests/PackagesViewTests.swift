@@ -33,7 +33,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesInstaller", NSToolbarItem.Identifier.space.rawValue, "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade", "PackagesInfo"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade", "PackagesInfo"])
     // A selection containing only current packages has nothing to upgrade.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()
@@ -177,21 +177,20 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     #expect(packages.rows.first?.upgrade == nil)
 }
 
-@Test @MainActor func installerToolbarShowsOneActionAndImmediateProgress() {
+@Test @MainActor func installerNoticeShowsImmediateProgressAndAllowsRetry() {
     #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper")
     #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
     #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
     let packages = makePackagesView()
-    #expect(packages.installerItem.isHidden)
+    #expect(!packages.installer.isDescendant(of: packages.view))
     packages.installerSetupStarted()
-    #expect(!packages.installerItem.isHidden)
-    #expect((packages.installerItem.view as? NSButton)?.isEnabled == false)
+    #expect(!packages.installer.isDescendant(of: packages.view))
     #expect(!packages.refreshItem.isEnabled)
     packages.apply(PackageSnapshot())
     #expect(packages.toastMessages.contains("Enabling privileged helper…") || packages.toastMessages.contains("Updating privileged helper…"))
     #expect(!packages.refreshItem.isEnabled)
     packages.installerSetupFinished(message: "Registration failed")
-    #expect((packages.installerItem.view as? NSButton)?.isEnabled == true)
+    #expect(packages.installer.isEnabled && packages.installer.isDescendant(of: packages.view))
 }
 
 @Test @MainActor func packageHeadersSortBothWaysAndKeepSelectionAcrossRefresh() {
@@ -413,7 +412,6 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         packages.apply(snapshot, installerStatus: .enabled)
         #expect(packages.summaryLabels.isEmpty)
     }
-    #expect(packages.summaryLabels == ["0 installed"])
 }
 
 @Test @MainActor func packageBadgesAndDismissedToastsSurvivePolling() throws {
@@ -458,26 +456,31 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 }
 
 
-@Test @MainActor func freshPackagesDoNotReportMissingInstallerAsFailure() {
-    let view = makePackagesView()
+@Test @MainActor func helperNoticeExplainsTheRequiredActionAndClearsOnRecovery() {
+    var clicks = 0
+    let view = PackagesView(peer: { nil }, enableInstaller: { clicks += 1 }, autosaveName: nil)
     var snapshot = PackageSnapshot()
-    snapshot.errors = ["inventory": "Cannot connect to installer", "updates": "Update check failed", "gh": "Helper unavailable"]
-    for status in [SMAppService.Status.notRegistered, .notFound] {
+    snapshot.errors = ["inventory": "Installer disconnected; installation review canceled.", "updates": "Update check failed", "gh": "Helper unavailable"]
+    for status in [SMAppService.Status.notRegistered, .notFound, .requiresApproval, .enabled] {
         view.apply(snapshot, installerStatus: status)
-        #expect(view.toastMessages.isEmpty)
-        #expect(!view.installerItem.isHidden)
+        let enabled = status == .enabled
+        #expect(view.toastMessages == [enabled ? "The privileged helper needs an update." : "Enable the privileged helper to manage packages."])
+        #expect(view.installer.title == InstallerRegistration.actionTitle(status: status))
+        #expect(view.installer.isDescendant(of: view.view))
     }
-    for status in [SMAppService.Status.enabled, .requiresApproval] {
-        view.apply(snapshot, installerStatus: status)
-        #expect(view.toastMessages.contains { $0.contains("Cannot connect to installer") })
-    }
-    view.apply(snapshot, installerStatus: .notRegistered)
-    #expect(view.toastMessages.isEmpty)
+    view.installer.performClick(nil)
+    #expect(clicks == 1)
     view.installerSetupFinished(message: "Registration failed")
-    #expect(view.toastMessages.contains("Registration failed"))
+    view.apply(snapshot, installerStatus: .enabled)
+    #expect(view.toastMessages == ["Registration failed"])
     snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
-    view.apply(snapshot, installerStatus: .notRegistered)
-    #expect(view.toastMessages.contains { $0.contains("Cannot connect to installer") })
+    snapshot.errors = [:]
+    view.apply(snapshot, installerStatus: .enabled)
+    #expect(view.toastMessages.isEmpty)
+    #expect(!view.installer.isDescendant(of: view.view))
+    snapshot.errors = ["inventory": "Invalid inventory"]
+    view.apply(snapshot, installerStatus: .enabled)
+    #expect(view.toastMessages == ["Showing last available results. Invalid inventory"])
 }
 
 @Test @MainActor func packageDescriptionsDisplayAndSortWithOlderSnapshotSupport() throws {

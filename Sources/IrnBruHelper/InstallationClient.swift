@@ -55,17 +55,17 @@ final class InstallationClient: Sendable {
                 guard first else { return }
                 defer { peer.connection.invalidate() }
                 do {
-                    guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Open Packages in IrnBru and use the Privileged Helper toolbar button.") }
+                    guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Open Packages in IrnBru to enable or update the privileged helper.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
                     guard tool == "aws" ? state.candidate.digest == AWSCatalog.artifactDigest : state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
                     continuation.resume(returning: state)
                 } catch { continuation.resume(throwing: error) }
             }
-            connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru and use the Privileged Helper toolbar button.") }
+            connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
-            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages and use the Privileged Helper toolbar button. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
+            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
             if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
-            Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru and use the Privileged Helper toolbar button.") }
+            Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
     private func connect(_ operation: String, payload: Data?, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
@@ -80,9 +80,9 @@ final class InstallationClient: Sendable {
             }
             if first { reply(result, error); peer.connection.invalidate() }
         }
-        connection.invalidationHandler = { finish(nil, "Installer unavailable. Open Packages in IrnBru, use the Privileged Helper toolbar button, and approve it in System Settings if requested.") }
+        connection.invalidationHandler = { finish(nil, "Installer unavailable. Open Packages in IrnBru, enable or update the privileged helper, and approve it in System Settings if requested.") }
         connection.activate()
-        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages and use the Privileged Helper toolbar button. " + error.localizedDescription) }) as? InstallationService else {
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {

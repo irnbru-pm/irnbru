@@ -50,8 +50,6 @@ import SwiftUI
         }
     }
     private struct Updates: Decodable { let packages: [UpdateResult] }
-    let installerItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstaller"))
-    private let installerSpacing = NSToolbarItem(itemIdentifier: .space)
     private var installerBusy = false
     private var installerMessage: String?
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
@@ -81,7 +79,7 @@ import SwiftUI
         item.autovalidates = false
         return item
     }()
-    var toolbarItems: [NSToolbarItem] { [summaryItem, installerItem, installerSpacing, filterItem, installItem, refreshItem, upgradeItem, infoItem] }
+    var toolbarItems: [NSToolbarItem] { [summaryItem, filterItem, installItem, refreshItem, upgradeItem, infoItem] }
     private lazy var inspector = NSHostingView(rootView: PackageInspector(row: nil))
     private var tableFullWidth: NSLayoutConstraint!
     private var inspectorLayout: [NSLayoutConstraint] = []
@@ -94,7 +92,7 @@ import SwiftUI
     private var toastCards: [String: NSView] = [:]
     var toastMessages: [String] { toastCards.keys.compactMap { toastValues[$0] } }
     var summaryLabels: [String] { badges.arrangedSubviews.compactMap { $0 as? NSTextField }.map(\.stringValue) }
-    private let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
+    let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
     var rows: [Row] = []
@@ -138,9 +136,7 @@ import SwiftUI
         upgradeButton.bezelStyle = .texturedRounded; upgradeButton.isEnabled = false
         upgradeItem.label = "Upgrade All Outdated Packages"; upgradeItem.toolTip = "Upgrade all packages with available updates"; upgradeItem.view = upgradeButton; upgradeItem.autovalidates = false
         installer.target = self; installer.action = #selector(configureInstaller)
-        installer.bezelStyle = .texturedRounded
-        installerItem.view = installer; installerItem.autovalidates = false
-        updateInstallerItem(visible: false)
+        installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
         for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 65.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
@@ -259,7 +255,7 @@ import SwiftUI
         }
         badges.toolTip = snapshot.checkedAt.map { "Updates checked " + $0.formatted(date: .abbreviated, time: .shortened) }
     }
-    private func showToast(_ message: String?, key: String) {
+    private func showToast(_ message: String?, key: String, action: NSButton? = nil) {
         // Polling must not bring back a dismissed message until its status changes.
         guard toastValues[key] != message else { return }
         toastValues[key] = message
@@ -268,29 +264,43 @@ import SwiftUI
         let label = NSTextField(wrappingLabelWithString: message)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.setContentCompressionResistancePriority(.required, for: .vertical)
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss notification")!, target: self, action: #selector(dismissToast(_:)))
-        close.identifier = NSUserInterfaceItemIdentifier(key)
-        close.isBordered = false
-        close.setAccessibilityLabel("Dismiss: " + message)
-        close.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         let card = NSBox()
         card.boxType = .custom; card.borderWidth = 1; card.borderColor = .separatorColor
         card.cornerRadius = 10; card.fillColor = .controlBackgroundColor
         card.contentViewMargins = .zero
-        for item in [label, close] {
-            card.addSubview(item)
-            item.translatesAutoresizingMaskIntoConstraints = false
-        }
+        card.addSubview(label)
+        label.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            close.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
-            close.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -2),
-            close.topAnchor.constraint(equalTo: card.topAnchor, constant: 2),
-            close.widthAnchor.constraint(equalToConstant: 22),
-            close.heightAnchor.constraint(equalTo: close.widthAnchor),
             label.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
         ])
+        if let action {
+            card.addSubview(action)
+            action.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                label.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+                action.leadingAnchor.constraint(equalTo: label.leadingAnchor),
+                action.trailingAnchor.constraint(lessThanOrEqualTo: label.trailingAnchor),
+                action.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+                action.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
+            ])
+        } else {
+            let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss notification")!, target: self, action: #selector(dismissToast(_:)))
+            close.identifier = NSUserInterfaceItemIdentifier(key)
+            close.isBordered = false
+            close.setAccessibilityLabel("Dismiss: " + message)
+            close.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+            card.addSubview(close)
+            close.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                close.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
+                close.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -2),
+                close.topAnchor.constraint(equalTo: card.topAnchor, constant: 2),
+                close.widthAnchor.constraint(equalToConstant: 22),
+                close.heightAnchor.constraint(equalTo: close.widthAnchor),
+                label.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
+            ])
+        }
         toasts.addArrangedSubview(card)
         card.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
         toastCards[key] = card
@@ -351,17 +361,11 @@ import SwiftUI
         else { peer.installBottle(name, reply: reply) }
 
     }
-    private func updateInstallerItem(visible: Bool) {
-        installer.title = InstallerRegistration.currentActionTitle
-        installerItem.label = installer.title; installerItem.toolTip = installer.title
-        installerItem.isHidden = !visible; installerSpacing.isHidden = !visible
-        installer.isEnabled = !installerBusy
-    }
     func installerSetupStarted() {
         request = UUID(); pending = 0
         installerBusy = true
         installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
-        updateInstallerItem(visible: true); updateUpgradeButton(); refreshItem.isEnabled = false
+        showToast(nil, key: "snapshot"); updateUpgradeButton(); refreshItem.isEnabled = false
         showToast(installerMessage, key: "installer")
         view.window?.displayIfNeeded()
         hasCurrentInventory = false
@@ -369,8 +373,8 @@ import SwiftUI
     }
     func installerSetupFinished(message: String?) {
         installerBusy = false; installerMessage = message
-        updateInstallerItem(visible: message != nil)
-        showToast(message, key: "installer")
+        installer.title = InstallerRegistration.currentActionTitle
+        showToast(message, key: "installer", action: installer)
         if message != nil { updateUpgradeButton(); refreshItem.isEnabled = true }
         else { beginUpdateCheck() }
     }
@@ -467,13 +471,25 @@ import SwiftUI
             reloadTable(preservingSelectionIn: previousDisplay)
         }
         updateUpgradeButton(); refreshItem.isEnabled = !checking && !installerBusy && !upgrading
-        updateInstallerItem(visible: installerBusy || snapshot.errors["inventory"] != nil)
         updateBadges(snapshot)
         showToast(nil, key: "status")
         showToast(checking ? "Refreshing…" : nil, key: "refreshing")
-        let awaitingSetup = (installerStatus == .notRegistered || installerStatus == .notFound)
-            && snapshot.inventory == nil && snapshot.tools.isEmpty
-        showToast(awaitingSetup || snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
+        guard !installerBusy else { return }
+        let helperRequired = snapshot.errors.values.contains { error in
+            error.hasPrefix("Installer disconnected") || error.hasPrefix("Cannot connect to the IrnBru installer")
+                || error.hasPrefix("Installer unavailable") || error.hasPrefix("Installer catalog differs")
+                || error.hasPrefix("Open Packages in IrnBru") || error.hasPrefix("Installer did not respond")
+        } || (installerStatus != .enabled && snapshot.errors["inventory"] != nil)
+        if helperRequired {
+            installer.title = InstallerRegistration.actionTitle(status: installerStatus)
+            let message = installerStatus == .enabled ? "The privileged helper needs an update." : "Enable the privileged helper to manage packages."
+            showToast(installerMessage ?? message, key: "installer", action: installer)
+            showToast(nil, key: "snapshot")
+        } else {
+            if snapshot.inventory != nil && snapshot.errors["inventory"] == nil { installerMessage = nil }
+            showToast(installerMessage, key: "installer", action: installer)
+            showToast(snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
+        }
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
