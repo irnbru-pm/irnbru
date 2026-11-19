@@ -6,7 +6,6 @@ import IrnBruUI
     let table = NSTableView()
     private let status = NSTextField(labelWithString: "Loading package catalog…")
     private var packages: [String: PackageCatalog.Package] = [:]
-    private var names: [String] = []
     private let installed: Set<String>
     private var catalogStatus: String? = "Loading package catalog…"
     private(set) var results: [String] = []
@@ -85,7 +84,6 @@ import IrnBruUI
     func show(packages: [PackageCatalog.Package]) {
         let selected = selectedPackage
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        self.names = self.packages.keys.sorted()
         catalogStatus = nil
         updateResults()
         if let selected, let index = results.firstIndex(of: selected) {
@@ -93,19 +91,29 @@ import IrnBruUI
         }
     }
 
-    static func matches(_ names: [String], query: String) -> [String] {
+    static func matches(_ packages: [PackageCatalog.Package], query: String) -> [String] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else { return [] }
-        return names.filter { $0.contains(query) }.sorted {
-            let left = $0 == query ? 0 : ($0.hasPrefix(query) ? 1 : 2)
-            let right = $1 == query ? 0 : ($1.hasPrefix(query) ? 1 : 2)
-            return left == right ? $0 < $1 : left < right
-        }
+        return packages.compactMap { package -> (name: String, rank: Int)? in
+            let name = package.name.lowercased()
+            let executables = (package.executables ?? []).map { $0.lowercased() }
+            if name == query { return (package.name, 0) }
+            if executables.contains(query) { return (package.name, 1) }
+            if name.hasPrefix(query) || executables.contains(where: { $0.hasPrefix(query) }) {
+                return (package.name, 2)
+            }
+            if name.contains(query) || executables.contains(where: { $0.contains(query) }) {
+                return (package.name, 3)
+            }
+            return nil
+        }.sorted {
+            $0.rank == $1.rank ? $0.name < $1.name : $0.rank < $1.rank
+        }.map(\.name)
     }
 
     func controlTextDidChange(_ notification: Notification) { updateResults() }
     private func updateResults() {
-        results = Self.matches(names, query: search.stringValue)
+        results = Self.matches(Array(packages.values), query: search.stringValue)
         table.deselectAll(nil); table.reloadData()
         selectionChanged(nil)
         if let catalogStatus {

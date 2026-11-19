@@ -7,6 +7,7 @@ enum PackageCatalog {
         let name: String
         let desc: String?
         let homepage: String?
+        var executables: [String]? = nil
     }
     static let cacheURL = URL.cachesDirectory.appending(path: "dev.mxcl.irnbru/PackageCatalog.json")
 

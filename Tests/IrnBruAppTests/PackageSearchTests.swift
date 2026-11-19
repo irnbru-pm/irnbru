@@ -6,7 +6,7 @@ import Testing
 @testable import IrnBruApp
 
 @Test @MainActor func packageSearchRanksExactThenPrefixThenSubstring() {
-    let names = ["libnode", "node-build", "node", "python"]
+    let names = ["libnode", "node-build", "node", "python"].map { PackageCatalog.Package(name: $0, desc: nil, homepage: nil) }
     #expect(PackageSearchView.matches(names, query: " NODE ") == ["node", "node-build", "libnode"])
     #expect(PackageSearchView.matches(names, query: "  ").isEmpty)
     #expect(PackageSearchView.matches(names, query: "missing").isEmpty)
@@ -91,4 +91,19 @@ import Testing
     let homepage = try #require(information.subviews.compactMap { $0 as? NSButton }.first)
     #expect(description.maximumNumberOfLines == 1)
     #expect(description.frame.minY - homepage.frame.maxY <= 4)
+}
+
+@Test @MainActor func executableMatchesRankAboveNamePrefixes() {
+    let packages: [PackageCatalog.Package] = [
+        .init(name: "aws-amplify", desc: nil, homepage: nil),
+        .init(name: "awscli", desc: nil, homepage: nil, executables: ["aws", "aws_completer"]),
+        .init(name: "ripgrep", desc: nil, homepage: nil, executables: ["rg"]),
+        .init(name: "rg-tools", desc: nil, homepage: nil),
+    ]
+    #expect(PackageSearchView.matches(packages, query: " AWS ") == ["awscli", "aws-amplify"])
+    #expect(PackageSearchView.matches(packages, query: "rg") == ["ripgrep", "rg-tools"])
+    #expect(PackageSearchView.matches(packages, query: "aws_c") == ["awscli"])
+    #expect(PackageSearchView.matches(packages, query: "completer") == ["awscli"])
+    let exactName = PackageCatalog.Package(name: "aws", desc: nil, homepage: nil)
+    #expect(PackageSearchView.matches(packages + [exactName], query: "aws") == ["aws", "awscli", "aws-amplify"])
 }
