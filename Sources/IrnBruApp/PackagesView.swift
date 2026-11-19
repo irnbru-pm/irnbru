@@ -125,9 +125,9 @@ import ServiceManagement
         installer.bezelStyle = .texturedRounded
         installerItem.view = installer; installerItem.autovalidates = false
         updateInstallerItem(visible: false)
-        for (name, width) in [("Package", 150.0), ("Installed", 200.0), ("Source", 150.0), ("Size", 100.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 300.0)] {
+        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 65.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
-            column.title = name; column.width = width; column.minWidth = 85
+            column.title = name; column.width = width; column.minWidth = name == "Size" ? 55 : 85
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
             column.isHidden = name != "Package" && !visible.contains(name)

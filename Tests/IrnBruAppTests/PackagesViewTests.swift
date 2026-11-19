@@ -53,18 +53,27 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
 }
 
-@Test @MainActor func packagesTableFillsResizedPaneWithoutFooter() {
+@Test @MainActor func packagesTableFillsResizedPaneWithoutFooter() throws {
     _ = NSApplication.shared
+    let key = "PackageVisibleColumns"
+    let saved = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(saved, forKey: key) }
+    UserDefaults.standard.removeObject(forKey: key)
     let packages = PackagesView(peer: { nil }, enableInstaller: {})
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentView = packages.view
     packages.view.layoutSubtreeIfNeeded()
     let scroll = packages.table.enclosingScrollView!
+    let description = try #require(packages.table.tableColumn(withIdentifier: .init("Description")))
+    let oldDescriptionWidth = description.width
+    #expect(oldDescriptionWidth >= 200)
+    #expect(abs(packages.table.frame.width - scroll.contentSize.width) < 1)
     let oldHeight = scroll.frame.height
     let oldBottom = scroll.frame.minY
     #expect(abs(oldBottom) < 1)
-    window.setContentSize(NSSize(width: 1000, height: 800))
+    window.setContentSize(NSSize(width: 940, height: 800))
     packages.view.layoutSubtreeIfNeeded()
+    #expect(abs(description.width - oldDescriptionWidth - 200) < 1)
     #expect(abs(scroll.frame.height - oldHeight - 200) < 1)
     #expect(abs(scroll.frame.minY - oldBottom) < 1)
     #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
