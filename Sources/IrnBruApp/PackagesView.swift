@@ -307,7 +307,7 @@ import SwiftUI
             updateBadges(lastSnapshot)
         }
     }
-    @objc private func showInstall() {
+    @objc func showInstall() {
         guard canChangePackages, let window = view.window else { return }
         let alert = NSAlert()
         alert.messageText = "Install Package"
@@ -463,7 +463,8 @@ import SwiftUI
         showToast(awaitingSetup || snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
-    private var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
+    var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
+    var canUpgradeOutdatedPackages: Bool { canChangePackages && rows.contains { $0.upgrade != nil } }
     private var upgradeSelection: [Row] {
         guard !table.selectedRowIndexes.isEmpty else { return rows }
         return table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0] : nil }
@@ -545,6 +546,7 @@ import SwiftUI
         }
     }
     @objc func upgradeSelectedOrAll() { upgradePackages(upgradeSelection) }
+    func upgradeOutdatedPackages() { upgradePackages(rows) }
     @objc private func upgradePackage(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String, let row = rows.first(where: { $0.name == name }) else { return }
         upgradePackages([row])

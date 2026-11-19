@@ -148,6 +148,7 @@ import AppKit
               let row = pages.firstIndex(where: { $0.title == title }) else { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
+    func selectPackages() { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
         let row = table.selectedRow

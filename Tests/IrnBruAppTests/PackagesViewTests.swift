@@ -74,8 +74,8 @@ import Testing
     #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
 }
 
-@Test(arguments: [false, true]) @MainActor
-func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws {
+@Test(arguments: [false, true], [false, true]) @MainActor
+func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCommand: Bool) async throws {
     _ = NSApplication.shared
     var calls: [PackagesView.Upgrade] = []
     let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
@@ -85,9 +85,18 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
         if fail && target == gh { reply(nil, "Canceled") }
         else { reply("Updated", nil) }
     })
-    view.rows = [row("current"), row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
+    view.rows = [row("current")]
+    #expect(!view.canUpgradeOutdatedPackages)
+    view.rows += [row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
     view.table.reloadData()
-    view.upgradeSelectedOrAll()
+    if useMenuCommand {
+        view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        #expect(view.canUpgradeOutdatedPackages)
+        view.upgradeOutdatedPackages()
+    } else {
+        view.upgradeSelectedOrAll()
+    }
+    #expect(!view.canUpgradeOutdatedPackages)
     for _ in 0..<100 {
         if calls.count == (fail ? 2 : 3) { break }
         try await Task.sleep(for: .milliseconds(10))

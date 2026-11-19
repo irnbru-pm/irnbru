@@ -3,7 +3,7 @@ import IrnBruCore
 import OSLog
 import ServiceManagement
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, AppEvents {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, AppEvents {
     private var window: NSWindow!
     private var navigation: ToolNavigation!
     private var connection: NSXPCConnection?
@@ -200,8 +200,11 @@ import ServiceManagement
         app.addItem(.separator())
         app.addItem(withTitle: "Quit IrnBru Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        let file = submenu("File")
-        file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let package = submenu("Package")
+        package.addItem(withTitle: "Install Package…", action: #selector(installPackage), keyEquivalent: "").target = self
+        package.addItem(withTitle: "Upgrade Outdated Packages…", action: #selector(upgradeOutdatedPackages), keyEquivalent: "").target = self
+        package.addItem(.separator())
+        package.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
         let edit = submenu("Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -235,6 +238,25 @@ import ServiceManagement
         help.addItem(withTitle: "Report an Issue…", action: #selector(reportIssue), keyEquivalent: "").target = self
         NSApp.helpMenu = help
         NSApp.mainMenu = menu
+    }
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(installPackage): window.attachedSheet == nil && packagesView.canChangePackages
+        case #selector(upgradeOutdatedPackages): window.attachedSheet == nil && packagesView.canUpgradeOutdatedPackages
+        default: true
+        }
+    }
+    @objc private func installPackage() {
+        showPackages()
+        packagesView.showInstall()
+    }
+    @objc private func upgradeOutdatedPackages() {
+        showPackages()
+        packagesView.upgradeOutdatedPackages()
+    }
+    private func showPackages() {
+        navigation.selectPackages()
+        showMainWindow()
     }
     @objc private func showMainWindow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
     @objc private func showHelp() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru#readme")!) }
