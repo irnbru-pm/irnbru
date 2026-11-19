@@ -5,7 +5,20 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     var packageToolbarItems: [NSToolbarItem] = []
+    private lazy var credentialToolbarIdentifiers = pages.lazy.compactMap { $0.views.first as? CredentialToolPage }
+        .first?.toolbarItems.map(\.itemIdentifier) ?? []
     private var scrolls: [NSView] = []
+
+    private var selectedToolbarItems: [NSToolbarItem] {
+        guard pages.indices.contains(table.selectedRow) else { return [] }
+        let page = pages[table.selectedRow]
+        if page.title == "Packages" { return packageToolbarItems }
+        return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
+    }
+
+    private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
+        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers
+    }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
         self.pages = pages
@@ -87,18 +100,18 @@ import AppKit
         updateWindowTitle()
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        packageToolbarItems.first { $0.itemIdentifier == identifier }
+        selectedToolbarItems.first { $0.itemIdentifier == identifier }
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         let leading: [NSToolbarItem.Identifier] = [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator]
         guard pages.indices.contains(table.selectedRow), pages[table.selectedRow].title == "Packages" else {
-            return leading + [.flexibleSpace]
+            return leading + [.flexibleSpace] + selectedToolbarItems.map(\.itemIdentifier)
         }
         return leading + packageToolbarItems.prefix(1).map(\.itemIdentifier)
             + [.flexibleSpace] + packageToolbarItems.dropFirst().map(\.itemIdentifier)
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + packageToolbarItems.map(\.itemIdentifier)
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + pageToolbarIdentifiers
     }
     private func updateWindowTitle() {
         guard pages.indices.contains(table.selectedRow) else { return }
@@ -148,11 +161,11 @@ import AppKit
         ])
         updateWindowTitle()
         if let toolbar = view.window?.toolbar {
-            let desired = pages[row].title == "Packages" ? packageToolbarItems.map(\.itemIdentifier) : []
-            for index in toolbar.items.indices.reversed() where packageToolbarItems.contains(where: { $0.itemIdentifier == toolbar.items[index].itemIdentifier }) {
+            let managed = pageToolbarIdentifiers
+            for index in toolbar.items.indices.reversed() where managed.contains(toolbar.items[index].itemIdentifier) {
                 toolbar.removeItem(at: index)
             }
-            for identifier in desired {
+            for identifier in selectedToolbarItems.map(\.itemIdentifier) {
                 let index = identifier.rawValue == "PackagesSummary"
                     ? (toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }.map { $0 + 1 } ?? 0)
                     : toolbar.items.count
@@ -166,14 +179,31 @@ import AppKit
 
 
 @MainActor enum ToolLayout {
-    static func section(_ title: String, _ views: [NSView]) -> NSStackView {
+    static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        let stack = ToolSection(views: [heading] + views)
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
+        let content = [heading] + views
+        guard let accessory else { return card(content) }
+        let text = NSStackView(views: content)
+        text.orientation = .vertical; text.alignment = .leading; text.spacing = 12
+        ToolNavigation.fitContents(text)
+        let row = NSStackView(views: [text, accessory])
+        row.alignment = .centerY; row.distribution = .fill; row.spacing = 20
+        let section = card([row], bordered: true)
+        row.widthAnchor.constraint(equalTo: section.widthAnchor,
+            constant: -(section.edgeInsets.left + section.edgeInsets.right)).isActive = true
+        return section
+    }
+    static func card(_ views: [NSView], spacing: CGFloat = 12, bordered: Bool = false) -> NSStackView {
+        let stack = ToolSection(views: views)
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
         stack.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
         stack.wantsLayer = true; stack.layer?.cornerRadius = 10
         stack.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        if bordered {
+            stack.layer?.borderWidth = 1
+            stack.layer?.borderColor = NSColor.gray.withAlphaComponent(0.25).cgColor
+        }
         ToolNavigation.fitContents(stack)
         return stack
     }

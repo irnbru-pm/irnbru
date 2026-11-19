@@ -92,12 +92,12 @@ import ServiceManagement
         githubLogin.isSelectable = true
         githubLogin.textColor = .secondaryLabelColor
         let githubPage = CredentialToolPage(
-            title: "GitHub CLI", homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
+            homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
             credentials: [githubView.credentials, githubLogin], execution: githubView.view,
             installation: [ghInstallView.view, updateView.view])
         let awsPage = CredentialToolPage(
-            title: "AWS CLI", homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
+            homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
             credentials: [awsCredentialView.view], execution: awsView.view,
             installation: [awsUpdateView.view])
