@@ -103,6 +103,16 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    sessions after changing PATH. Suggest uninstalling Homebrew as an optional
    cleanup after users verify migrated tools and review any remaining Homebrew
    packages, casks, and custom taps.
+6. Replace keg-local `etc.example` with a shared, IrnBru-managed `/opt/bru/etc`.
+   Preserve each package's relative paths and always overwrite its supplied
+   files on install or upgrade, including locally edited copies. Put this
+   guidance in `/opt/bru/etc/README-1st.md`:
+
+   > IrnBru overwrites the templates here when it installs or upgrades a package.
+   > Copy the configuration files you need to the same relative paths under
+   > `/etc` and edit your copies there. IrnBru rewrites packages to read their
+   > configuration from `/etc`. For shell completions, you can configure Bash
+   > or another shell to load its completion scripts directly from `/opt/bru/etc`.
 
 ## Independent Isotope maintenance
 
