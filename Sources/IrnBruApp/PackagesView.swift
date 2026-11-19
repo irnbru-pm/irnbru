@@ -15,15 +15,28 @@ import ServiceManagement
         let source: String
         var updates: String
         var upgrade: Upgrade? = nil
+        var description: String = ""
+        var updateVersion: String? = nil
+        var size: Int64? = nil
+        var installedAt: Date? = nil
+        var requestedBy: String = ""
+        var installType: String = ""
+        var license: String = ""
+        var latestVersion: String = ""
     }
     private struct Inventory: Decodable {
-        struct Package: Decodable { let name: String; let version: String }
+        struct Package: Decodable {
+            let name: String; let version: String
+            let size: String?; let installedAt: String?; let requestedBy: String?
+        }
         let packages: [Package]
         let dependencies: [String]?
         let explicit: [String]?
     }
     private struct UpdateResult: Decodable {
         let name: String; let installed: String; let latest: String?; let status: String; let error: String?
+        let description: String?
+        let license: String?
         var text: String {
             switch status {
             case "current": return "Up to date"
@@ -112,12 +125,17 @@ import ServiceManagement
         installer.bezelStyle = .texturedRounded
         installerItem.view = installer; installerItem.autovalidates = false
         updateInstallerItem(visible: false)
-        for (name, width) in [("Package", 150.0), ("Installed", 105.0), ("Source", 150.0), ("Updates", 290.0)] {
+        for (name, width) in [("Package", 150.0), ("Installed", 200.0), ("Source", 150.0), ("Size", 100.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 300.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = 85
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
+            let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
+            column.isHidden = name != "Package" && !visible.contains(name)
             table.addTableColumn(column)
         }
+        let headerMenu = NSMenu()
+        headerMenu.delegate = self; headerMenu.autoenablesItems = false
+        table.headerView?.menu = headerMenu
         table.allowsMultipleSelection = true
         table.style = .inset; table.usesAlternatingRowBackgroundColors = true
         table.rowSizeStyle = .default; table.rowHeight = 34
@@ -217,21 +235,24 @@ import ServiceManagement
         guard canChangePackages, let window = view.window else { return }
         let alert = NSAlert()
         alert.messageText = "Install Package"
-        alert.informativeText = "Enter a Homebrew core package name."
+        alert.informativeText = "Find a package, then review its installation."
         alert.addButton(withTitle: "Review Installation…")
         alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "Package name, e.g. node"
-        field.setAccessibilityLabel("Package name")
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
+        let picker = PackageSearchView(installed: Set(rows.map(\.name)))
+        alert.accessoryView = picker
+        alert.window.initialFirstResponder = picker.search
+        alert.buttons[0].isEnabled = false
+        picker.selectionChanged = { [weak alert] name in alert?.buttons.first?.isEnabled = name != nil }
+        picker.load()
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            self?.installPackage(named: field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+            picker.cancel()
+            guard response == .alertFirstButtonReturn, let name = picker.packageToInstall else { return }
+            self?.installPackage(named: name)
         }
     }
+
     func installPackage(named name: String) {
-        guard canChangePackages else { return }
+        guard canChangePackages, !rows.contains(where: { $0.name == name }) else { return }
         guard BottlePlan.validName(name) else { showToast("Enter a valid Homebrew core package name.", key: "status"); return }
         guard let peer = peer() else { invalidate(); return }
         let id = request
@@ -320,7 +341,16 @@ import ServiceManagement
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
                 return Row(name: package.name, version: package.version, source: "Homebrew core",
                     updates: update?.text ?? "Not checked",
-                    upgrade: update?.status == "available" ? .bottle(package.name) : nil)
+                    upgrade: update?.status == "available" ? .bottle(package.name) : nil,
+                    description: String((checked[package.name]?.description ?? "").prefix(2048))
+                        .components(separatedBy: .controlCharacters).joined(separator: " "),
+                    updateVersion: update?.status == "available" ? update?.latest : nil,
+                    size: package.size.flatMap(Int64.init),
+                    installedAt: package.installedAt.flatMap(TimeInterval.init).map { Date(timeIntervalSince1970: $0) },
+                    requestedBy: package.requestedBy ?? "",
+                    installType: dependencies.contains(package.name) ? "Dependency" : "Explicit",
+                    license: checked[package.name]?.license ?? "",
+                    latestVersion: checked[package.name]?.latest ?? "")
             }
         }
         for tool in ["gh", "aws"] {
@@ -334,7 +364,12 @@ import ServiceManagement
                     : "Up to date in reviewed catalog"
                 next.append(Row(name: name, version: installed.version,
                     source: tool == "aws" ? "AWS + IrnBru" : "IrnBru Isotope", updates: update,
-                    upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil))
+                    upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
+                    description: tool == "aws" ? "Manage AWS services from the command line." : "GitHub’s command-line tool.",
+                    updateVersion: state.updateAvailable ? state.candidate.version : nil,
+                    size: Int64(installed.size), installedAt: state.installedAt,
+                    installType: "Explicit", license: tool == "aws" ? "Apache-2.0" : "MIT",
+                    latestVersion: state.candidate.version))
             }
         }
         next = sortedRows(next)
@@ -372,6 +407,15 @@ import ServiceManagement
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if menu === table.headerView?.menu {
+            for column in table.tableColumns {
+                let item = menu.addItem(withTitle: column.title, action: #selector(toggleColumn(_:)), keyEquivalent: "")
+                item.target = self; item.representedObject = column
+                item.state = column.isHidden ? .off : .on
+                item.isEnabled = column.identifier.rawValue != "Package"
+            }
+            return
+        }
         guard displayedRows.indices.contains(table.selectedRow) else { return }
         let row = displayedRows[table.selectedRow]
         if dependencies.contains(row.name) {
@@ -388,6 +432,11 @@ import ServiceManagement
             let item = menu.addItem(withTitle: "Uninstall…", action: #selector(uninstallPackage(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
         }
+    }
+    @objc func toggleColumn(_ sender: NSMenuItem) {
+        guard let column = sender.representedObject as? NSTableColumn, column.identifier.rawValue != "Package" else { return }
+        column.isHidden.toggle()
+        UserDefaults.standard.set(table.tableColumns.filter { !$0.isHidden }.map { $0.identifier.rawValue }, forKey: "PackageVisibleColumns")
     }
     @objc private func keepListed(_ item: NSMenuItem) {
         guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
@@ -462,11 +511,22 @@ import ServiceManagement
     private func sortedRows(_ values: [Row]) -> [Row] {
         values.sorted { left, right in
             for descriptor in table.sortDescriptors {
+                if descriptor.key == "Size" || descriptor.key == "Installed on" {
+                    let lhs = descriptor.key == "Size" ? left.size.map(Double.init) : left.installedAt?.timeIntervalSince1970
+                    let rhs = descriptor.key == "Size" ? right.size.map(Double.init) : right.installedAt?.timeIntervalSince1970
+                    if lhs != rhs { return descriptor.ascending ? (lhs ?? -.infinity) < (rhs ?? -.infinity) : (lhs ?? -.infinity) > (rhs ?? -.infinity) }
+                    continue
+                }
                 let lhs: String, rhs: String
                 switch descriptor.key {
                 case "Installed": lhs = left.version; rhs = right.version
                 case "Source": lhs = left.source; rhs = right.source
-                case "Updates": lhs = left.updates; rhs = right.updates
+                case "Description": lhs = left.description; rhs = right.description
+                case "Requested by": lhs = left.requestedBy; rhs = right.requestedBy
+                case "Install type": lhs = left.installType; rhs = right.installType
+                case "License": lhs = left.license; rhs = right.license
+                case "Latest version": lhs = left.latestVersion; rhs = right.latestVersion
+                case "Status": lhs = left.updates; rhs = right.updates
                 default: lhs = left.name; rhs = right.name
                 }
                 let comparison = lhs.localizedStandardCompare(rhs)
@@ -492,7 +552,15 @@ import ServiceManagement
         case "Package": text = item.name
         case "Installed": text = item.version
         case "Source": text = item.source
-        default: text = item.updates
+        case "Description": text = item.description
+        case "Size": text = item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—"
+        case "Installed on": text = item.installedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—"
+        case "Requested by": text = item.requestedBy.isEmpty ? "—" : item.requestedBy
+        case "Install type": text = item.installType
+        case "License": text = item.license.isEmpty ? "—" : item.license
+        case "Latest version": text = item.latestVersion.isEmpty ? "—" : item.latestVersion
+        case "Status": text = item.updates
+        default: text = ""
         }
         let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
         if cell.textField == nil {
@@ -500,6 +568,7 @@ import ServiceManagement
             let label = NSTextField(labelWithString: "")
             label.translatesAutoresizingMaskIntoConstraints = false
             label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
             label.allowsExpansionToolTips = true
             cell.addSubview(label); cell.textField = label
             NSLayoutConstraint.activate([
@@ -508,9 +577,24 @@ import ServiceManagement
                 label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
         }
-        cell.textField?.stringValue = text
-        cell.textField?.textColor = column.identifier.rawValue == "Updates" && text.hasPrefix("Up to date") ? .secondaryLabelColor : .labelColor
-        cell.textField?.font = .systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let value = NSMutableAttributedString(string: text, attributes: [
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph,
+        ])
+        if column.identifier.rawValue == "Installed", let version = item.updateVersion {
+            value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
+            value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
+        }
+        value.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular), range: NSRange(location: 0, length: value.length))
+        cell.textField?.attributedStringValue = value
+        switch column.identifier.rawValue {
+        case "Installed": cell.toolTip = item.updates
+        case "Size": cell.toolTip = "Installed payload size; excludes dependencies and retained older versions."
+        case "Installed on": cell.toolTip = "Date this installed generation was created."
+        default: cell.toolTip = text
+        }
         return cell
     }
 }

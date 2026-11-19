@@ -312,6 +312,17 @@ fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()
     Ok(())
 }
 
+fn license_text(value: &Value) -> Option<String> {
+    if let Some(text) = value.as_str() { return Some(text.to_owned()); }
+    for (key, separator) in [("any_of", " OR "), ("all_of", " AND ")] {
+        if let Some(licenses) = value[key].as_array() {
+            let parts = licenses.iter().map(license_text).collect::<Option<Vec<_>>>()?;
+            return Some(format!("({})", parts.join(separator)));
+        }
+    }
+    if value.is_null() { None } else { Some(value.to_string()) }
+}
+
 // Read-only catalog information; never passed to the publication backend as authority.
 async fn check_updates(inventory: Value) -> Result<Value> {
     check_updates_using(inventory, Catalog::new()?).await
@@ -337,7 +348,9 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let state = update_status(installed, &version,
                         latest.metadata["version_scheme"].as_u64().unwrap_or(0),
                         latest.metadata["disabled"].as_bool().unwrap_or(false));
-                    serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state})
+                    serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state,
+                        "description":latest.metadata["desc"].as_str(),
+                        "license":license_text(&latest.metadata["license"])})
                 }
                 Ok(_) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":"Package source changed"}),
                 Err(error) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":error}),
@@ -367,6 +380,12 @@ fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> 
 
 #[cfg(test)]
 mod update_tests {
+    #[test]
+    fn licenses_preserve_compound_expressions() {
+        assert_eq!(super::license_text(&serde_json::json!({"any_of":["MIT", {"all_of":["BSD-2-Clause", "Apache-2.0"]}]})),
+            Some("(MIT OR (BSD-2-Clause AND Apache-2.0))".to_owned()));
+        assert_eq!(super::license_text(&serde_json::Value::Null), None);
+    }
     use super::*;
     #[test]
     fn upgrade_all_includes_dependencies_and_managed_rebuilds() {
@@ -440,7 +459,7 @@ mod update_tests {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
         let server = MockServer::start().await;
         Mock::given(path("/good.json")).respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"name":"good","tap":"homebrew/core","versions":{"stable":"2.0"},"revision":1,"dependencies":[],"bottle":{"stable":{"files":{}}}})
+            serde_json::json!({"name":"good","desc":"A useful tool","license":"MIT","tap":"homebrew/core","versions":{"stable":"2.0"},"revision":1,"dependencies":[],"bottle":{"stable":{"files":{}}}})
         )).mount(&server).await;
         Mock::given(path("/broken.json"))
             .respond_with(ResponseTemplate::new(503))
@@ -453,6 +472,8 @@ mod update_tests {
         assert_eq!(result["packages"][0]["status"], "failed");
         assert_eq!(result["packages"][1]["status"], "available");
         assert_eq!(result["packages"][1]["latest"], "2.0_1");
+        assert_eq!(result["packages"][1]["description"], "A useful tool");
+        assert_eq!(result["packages"][1]["license"], "MIT");
         assert_eq!(server.received_requests().await.unwrap().len(), 2);
     }
     #[test]

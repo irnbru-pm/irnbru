@@ -22,6 +22,7 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
     try fixture { root, store in
         #expect(try store.status() == "Not installed")
         #expect(try store.install(payload, digest: catalog.digest) == "Installed · 1.0")
+        #expect(try store.state().installedAt != nil)
         let command = root.appendingPathComponent("managed/bin/gh")
         #expect(try Data(contentsOf: command) == payload)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/gh/\(catalog.digest)/gh")

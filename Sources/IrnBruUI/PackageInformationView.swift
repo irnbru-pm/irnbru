@@ -63,16 +63,21 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
     private var task: Task<Void, Never>?
     private var cache: [String: PackageInformation] = [:]
 
-    public override init(frame: NSRect) {
+    public override convenience init(frame: NSRect) {
+        self.init(frame: frame, compact: false)
+    }
+
+    public init(frame: NSRect, compact: Bool) {
         super.init(frame: frame)
         descriptionLabel.font = .systemFont(ofSize: 13)
         descriptionLabel.textColor = .secondaryLabelColor
-        descriptionLabel.maximumNumberOfLines = 3
+        descriptionLabel.maximumNumberOfLines = compact ? 1 : 3
+        descriptionLabel.lineBreakMode = compact ? .byTruncatingTail : .byWordWrapping
         descriptionLabel.isSelectable = true
-        descriptionLabel.frame = NSRect(x: 8, y: 34, width: frame.width - 16, height: 56)
+        descriptionLabel.frame = NSRect(x: 8, y: compact ? 26 : 34, width: frame.width - 16, height: compact ? 18 : 56)
         descriptionLabel.autoresizingMask = [.width]
         addSubview(descriptionLabel)
-        homepageButton.frame = NSRect(x: 8, y: 6, width: frame.width - 16, height: 24)
+        homepageButton.frame = NSRect(x: 8, y: compact ? 2 : 6, width: frame.width - 16, height: compact ? 20 : 24)
         homepageButton.autoresizingMask = [.width]
         homepageButton.isBordered = false; homepageButton.alignment = .left
         homepageButton.target = self; homepageButton.action = #selector(openHomepage)
@@ -103,8 +108,16 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
         }
     }
 
+    public func show(description: String?, homepage: String?) {
+        task?.cancel(); task = nil; name = ""
+        let description = String((description ?? "Description unavailable.").prefix(2048))
+            .components(separatedBy: .controlCharacters).joined(separator: " ")
+        display(PackageInformation(description: description, homepage: PackageInformation.homepageURL(homepage)))
+    }
+
     private func display(_ information: PackageInformation?) {
         descriptionLabel.stringValue = information?.description ?? "Package information unavailable. You can still review this operation."
+        descriptionLabel.toolTip = descriptionLabel.stringValue
         homepage = information?.homepage
         homepageButton.isHidden = homepage == nil
         if let homepage {

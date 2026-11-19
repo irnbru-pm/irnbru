@@ -137,7 +137,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     ]
     packages.table.reloadData()
     packages.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-    for (key, first) in [("Package", "alpha"), ("Installed", "alpha"), ("Source", "beta"), ("Updates", "beta")] {
+    for (key, first) in [("Package", "alpha"), ("Installed", "alpha"), ("Source", "beta")] {
         #expect(packages.table.tableColumns.first { $0.identifier.rawValue == key }?.sortDescriptorPrototype != nil)
         for ascending in [true, false] {
             packages.table.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
@@ -356,4 +356,82 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
     view.apply(snapshot, installerStatus: .notRegistered)
     #expect(view.toastMessages.contains { $0.contains("Cannot connect to installer") })
+}
+
+@Test @MainActor func packageDescriptionsDisplayAndSortWithOlderSnapshotSupport() throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"2"},{"name":"b","version":"1"},{"name":"c","version":"1"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","status":"current","description":"Zebra\ntool"},{"name":"b","installed":"1","status":"current","description":"Apple tool"},{"name":"c","installed":"1","status":"current"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.map(\.description) == ["Zebra tool", "Apple tool", ""])
+    let column = try #require(packages.table.tableColumns.first { $0.title == "Description" })
+    let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+    #expect(cell.textField?.stringValue == "Zebra tool")
+    packages.table.sortDescriptors = [NSSortDescriptor(key: "Description", ascending: true)]
+    #expect(packages.rows.map(\.name) == ["c", "b", "a"])
+}
+
+@Test @MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget() throws {
+    _ = NSApplication.shared
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(!packages.table.tableColumns.contains { $0.title == "Updates" })
+    let column = try #require(packages.table.tableColumns.first { $0.title == "Installed" })
+    let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+    let value = try #require(cell.textField?.attributedStringValue)
+    #expect(value.string == "1 → 2")
+    #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
+    #expect(value.attribute(.foregroundColor, at: value.length - 1, effectiveRange: nil) as? NSColor == .systemOrange)
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"2"}]}"#.utf8)
+    packages.apply(snapshot)
+    let updated = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+    #expect(updated.textField?.stringValue == "2")
+    #expect(packages.rows.first?.updateVersion == nil)
+}
+
+@Test @MainActor func packageHeaderOffersAndRemembersOptionalColumns() throws {
+    let key = "PackageVisibleColumns"
+    let saved = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(saved, forKey: key) }
+    UserDefaults.standard.removeObject(forKey: key)
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size", "Description"])
+    let menu = try #require(packages.table.headerView?.menu)
+    packages.menuNeedsUpdate(menu)
+    #expect(menu.items.map(\.title) == packages.table.tableColumns.map(\.title))
+    #expect(menu.items.first?.isEnabled == false)
+    let license = try #require(menu.items.first { $0.title == "License" })
+    packages.toggleColumn(license)
+    packages.menuNeedsUpdate(menu)
+    #expect(menu.items.first { $0.title == "License" }?.state == .on)
+    let reopened = PackagesView(peer: { nil }, enableInstaller: {})
+    #expect(reopened.table.tableColumns.first { $0.title == "License" }?.isHidden == false)
+}
+
+@Test @MainActor func packageMetadataColumnsDecodeDisplayAndSortNumerically() throws {
+    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10000000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"2000","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.size == 10000000)
+    #expect(packages.rows.first?.installedAt == Date(timeIntervalSince1970: 100000))
+    for (title, text) in [("Requested by", "parent"), ("Install type", "Explicit"), ("License", "MIT"), ("Latest version", "2"), ("Status", "2 available")] {
+        let column = try #require(packages.table.tableColumns.first { $0.title == title })
+        let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+        #expect(cell.textField?.stringValue == text)
+    }
+    packages.table.sortDescriptors = [NSSortDescriptor(key: "Size", ascending: true)]
+    #expect(packages.rows.map(\.name) == ["b", "a"])
+    packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed on", ascending: true)]
+    #expect(packages.rows.map(\.name) == ["a", "b"])
+    snapshot.inventory = Data(#"{"packages":[{"name":"legacy","version":"1"}]}"#.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first?.size == nil)
+    #expect(packages.rows.first?.installedAt == nil)
 }

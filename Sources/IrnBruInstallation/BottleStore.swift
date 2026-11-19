@@ -47,6 +47,7 @@ extension InstallationStore {
         let opt = try directory("opt", at: root); defer { close(opt) }
         let paths = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path)
         var packages: [[String: String]] = []
+        var requestedBy: [String: [String]] = [:]
         var dependencies = Set<String>()
         for name in paths.sorted() {
             guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { throw BottlePlan.invalid() }
@@ -58,7 +59,15 @@ extension InstallationStore {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard try manifest.directory == parts[3], identity.name == name else { throw BottlePlan.invalid() }
             dependencies.formUnion(identity.dependencies.map(\.name))
-            packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3]])
+            for dependency in identity.dependencies { requestedBy[dependency.name, default: []].append(name) }
+            var info = stat()
+            guard fstat(parent, &info) == 0 else { throw Self.failure() }
+            packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
+                "size": String(manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }),
+                "installedAt": String(info.st_birthtimespec.tv_sec)])
+        }
+        for index in packages.indices {
+            packages[index]["requestedBy"] = requestedBy[packages[index]["name"]!, default: []].sorted().joined(separator: ", ")
         }
         return (packages, dependencies)
     }

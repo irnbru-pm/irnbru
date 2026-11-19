@@ -1,0 +1,94 @@
+import IrnBruUI
+
+import AppKit
+
+import Testing
+@testable import IrnBruApp
+
+@Test @MainActor func packageSearchRanksExactThenPrefixThenSubstring() {
+    let names = ["libnode", "node-build", "node", "python"]
+    #expect(PackageSearchView.matches(names, query: " NODE ") == ["node", "node-build", "libnode"])
+    #expect(PackageSearchView.matches(names, query: "  ").isEmpty)
+    #expect(PackageSearchView.matches(names, query: "missing").isEmpty)
+    #expect(PackageSearchView.matches(names, query: "python") == ["python"])
+}
+
+@Test @MainActor func packageSearchUpdatesWhileTypingAndClearsSelection() {
+    _ = NSApplication.shared
+    let picker = PackageSearchView()
+    picker.search.stringValue = "node"
+    picker.show(packages: ["node", "node-build", "python"].map { .init(name: $0, desc: "A package", homepage: "https://example.com") })
+    #expect(picker.results == ["node", "node-build"])
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(picker.selectedPackage == "node")
+    var selection: String? = "node"
+    picker.selectionChanged = { selection = $0 }
+    picker.search.stringValue = "py"
+    picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    #expect(picker.results == ["python"])
+    #expect(picker.selectedPackage == nil)
+    #expect(selection == nil)
+    picker.search.stringValue = ""
+    picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    #expect(picker.results.isEmpty)
+}
+
+@Test @MainActor func catalogRefreshKeepsCurrentSearchAndSelection() {
+    _ = NSApplication.shared
+    let picker = PackageSearchView()
+    picker.search.stringValue = "node"
+    picker.show(packages: [.init(name: "node", desc: "Old description", homepage: nil)])
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    picker.show(packages: [.init(name: "node", desc: "New description", homepage: nil),
+                           .init(name: "node-build", desc: nil, homepage: nil)])
+    #expect(picker.search.stringValue == "node")
+    #expect(picker.results == ["node", "node-build"])
+    #expect(picker.selectedPackage == "node")
+}
+
+@Test @MainActor func packageSearchResultsFillAvailableWidth() throws {
+    _ = NSApplication.shared
+    let picker = PackageSearchView(installed: ["node"])
+    let window = NSWindow(contentRect: picker.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = picker
+    picker.search.stringValue = "node"
+    picker.show(packages: [.init(name: "node", desc: "Open-source, cross-platform JavaScript runtime environment", homepage: "https://nodejs.org/")])
+    for width in [520.0, 640.0, 420.0] {
+        window.setContentSize(NSSize(width: width, height: 430))
+        picker.layoutSubtreeIfNeeded()
+        let scroll = try #require(picker.table.enclosingScrollView)
+        #expect(abs(scroll.frame.width - picker.bounds.width) < 2)
+        #expect(abs(picker.table.frame.width - scroll.contentSize.width) < 2)
+        let cell = try #require(picker.table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        #expect(cell.frame.width > scroll.contentSize.width - 40)
+        let information = try #require(cell.subviews.first { $0 is IrnBruUI.PackageInformationView })
+        #expect(information.frame.width > cell.bounds.width - 20)
+        let homepage = try #require(information.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(homepage.frame.width > cell.bounds.width - 40)
+        let description = try #require(information.subviews.compactMap { $0 as? NSTextField }.first)
+        #expect(description.frame.width > cell.bounds.width - 40)
+    }
+}
+
+@Test @MainActor func installedSearchResultsCannotBeReviewed() throws {
+    _ = NSApplication.shared
+    let picker = PackageSearchView(installed: ["node"])
+    picker.search.stringValue = "node"
+    picker.show(packages: ["node", "node-build"].map { .init(name: $0, desc: "Description", homepage: "https://example.com") })
+    let review = NSButton()
+    picker.selectionChanged = { review.isEnabled = $0 != nil }
+    picker.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    #expect(review.isEnabled)
+    #expect(picker.packageToInstall == "node-build")
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(!review.isEnabled)
+    #expect(picker.packageToInstall == nil)
+    let cell = try #require(picker.tableView(picker.table, viewFor: picker.table.tableColumns[0], row: 0) as? NSTableCellView)
+    #expect(cell.textField?.stringValue == "node · Installed")
+    #expect(picker.table.rowHeight <= 80)
+    let information = try #require(cell.subviews.first { $0 is PackageInformationView })
+    let description = try #require(information.subviews.compactMap { $0 as? NSTextField }.first)
+    let homepage = try #require(information.subviews.compactMap { $0 as? NSButton }.first)
+    #expect(description.maximumNumberOfLines == 1)
+    #expect(description.frame.minY - homepage.frame.maxY <= 4)
+}

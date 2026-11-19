@@ -48,7 +48,14 @@ public final class InstallationStore {
             let gh = try packageDirectory("gh"); defer { close(gh) }
             let bin = try directory("bin", at: root); defer { close(bin) }
             let installed = try activeDigest(bin).map { try installedCatalog($0, at: gh) }
-            return InstallationState(installed: installed, candidate: catalog)
+            var state = InstallationState(installed: installed, candidate: catalog)
+            if let installed {
+                var info = stat()
+                if fstatat(gh, installed.digest, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+                    state.installedAt = Date(timeIntervalSince1970: TimeInterval(info.st_birthtimespec.tv_sec))
+                }
+            }
+            return state
         }
     }
     // Inspection never creates files, requests privileges, or trusts a caller's path.

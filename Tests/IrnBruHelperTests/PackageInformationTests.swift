@@ -31,3 +31,14 @@ import Testing
     view.show(package: nil)
     #expect(view.homepageButton.isHidden)
 }
+
+@Test @MainActor func catalogInformationSanitizesTextAndResetsHomepage() {
+    _ = NSApplication.shared
+    let view = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 490, height: 88))
+    view.show(description: "A package\nDescription", homepage: "https://example.com")
+    #expect(view.descriptionLabel.stringValue == "A package Description")
+    #expect(!view.homepageButton.isHidden)
+    view.show(description: nil, homepage: "file:///etc/passwd")
+    #expect(view.descriptionLabel.stringValue == "Description unavailable.")
+    #expect(view.homepageButton.isHidden)
+}

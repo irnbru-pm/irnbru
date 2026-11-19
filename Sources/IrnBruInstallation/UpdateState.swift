@@ -9,6 +9,7 @@ struct GenerationReceipt: Codable {
 public struct InstallationState: Codable, Sendable {
     public let installed: Catalog?
     public let candidate: Catalog
+    public var installedAt: Date? = nil
     public var updateAvailable: Bool { installed.map { $0.digest != candidate.digest } ?? false }
     public var automaticEligible: Bool {
         guard updateAvailable, let installed, let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }

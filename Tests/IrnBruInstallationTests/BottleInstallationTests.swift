@@ -295,6 +295,11 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         let inventory = try JSONSerialization.jsonObject(with: store.bottleInventory()) as! [String: Any]
         #expect(inventory["dependencies"] as? [String] == ["dependency"])
         #expect(inventory["explicit"] as? [String] == ["example"])
+        let records = try #require(inventory["packages"] as? [[String: String]])
+        let dependency = try #require(records.first { $0["name"] == "dependency" })
+        #expect(dependency["size"] == "3")
+        #expect(dependency["requestedBy"] == "example")
+        #expect(dependency["installedAt"].flatMap(Double.init).map { $0 > 0 } == true)
         // Simulate a pre-intent installation; infer roots once, then retain user corrections.
         try FileManager.default.removeItem(at: root.appendingPathComponent("store/.explicit-packages.json"))
         #expect(try store.locked { try store.explicitPackages() } == ["example"])

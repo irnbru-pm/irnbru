@@ -1,0 +1,147 @@
+import AppKit
+import IrnBruUI
+
+@MainActor final class PackageSearchView: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    let search = NSSearchField()
+    let table = NSTableView()
+    private let status = NSTextField(labelWithString: "Loading package catalog…")
+    private var packages: [String: PackageCatalog.Package] = [:]
+    private var names: [String] = []
+    private let installed: Set<String>
+    private var catalogStatus: String? = "Loading package catalog…"
+    private(set) var results: [String] = []
+    private var task: Task<Void, Never>?
+    var selectionChanged: (String?) -> Void = { _ in }
+    var selectedPackage: String? {
+        table.selectedRow >= 0 && results.indices.contains(table.selectedRow) ? results[table.selectedRow] : nil
+    }
+
+    var packageToInstall: String? {
+        guard let name = selectedPackage, !installed.contains(name) else { return nil }
+        return name
+    }
+
+    init(installed: Set<String> = []) {
+        self.installed = installed
+        super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 430))
+        search.frame = NSRect(x: 0, y: 400, width: 520, height: 28)
+        search.autoresizingMask = [.width]
+        search.placeholderString = "Search packages, e.g. node"
+        search.setAccessibilityLabel("Search packages")
+        search.delegate = self
+        search.sendsSearchStringImmediately = true
+        addSubview(search)
+        status.frame = NSRect(x: 0, y: 372, width: 520, height: 20)
+        status.autoresizingMask = [.width]
+        status.font = .systemFont(ofSize: 12)
+        status.textColor = .secondaryLabelColor
+        addSubview(status)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 360))
+        scroll.autoresizingMask = [.width]
+        scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("package"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil; table.rowHeight = 76
+        table.intercellSpacing = NSSize(width: 0, height: 12)
+        table.gridStyleMask = .solidHorizontalGridLineMask
+        table.gridColor = .separatorColor
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.delegate = self; table.dataSource = self
+        table.setAccessibilityLabel("Matching packages")
+        scroll.documentView = table
+        table.sizeLastColumnToFit()
+        addSubview(scroll)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    deinit { task?.cancel() }
+
+    func load() {
+        task?.cancel()
+        do {
+            let local = try PackageCatalog.local()
+            show(packages: local.packages)
+            guard local.needsRefresh else { return }
+        } catch {
+            catalogStatus = "Loading package catalog…"
+            updateResults()
+        }
+        task = Task { [weak self] in
+            do {
+                let packages = try await PackageCatalog.update()
+                guard !Task.isCancelled, let self else { return }
+                self.show(packages: packages)
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.catalogStatus = self.packages.isEmpty
+                    ? "Catalog unavailable. Close and reopen to retry."
+                    : "Using saved catalog. Couldn’t refresh from Homebrew."
+                self.status.stringValue = self.catalogStatus ?? ""
+            }
+        }
+    }
+    func cancel() { task?.cancel() }
+
+    func show(packages: [PackageCatalog.Package]) {
+        let selected = selectedPackage
+        self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        self.names = self.packages.keys.sorted()
+        catalogStatus = nil
+        updateResults()
+        if let selected, let index = results.firstIndex(of: selected) {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
+    }
+
+    static func matches(_ names: [String], query: String) -> [String] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return [] }
+        return names.filter { $0.contains(query) }.sorted {
+            let left = $0 == query ? 0 : ($0.hasPrefix(query) ? 1 : 2)
+            let right = $1 == query ? 0 : ($1.hasPrefix(query) ? 1 : 2)
+            return left == right ? $0 < $1 : left < right
+        }
+    }
+
+    func controlTextDidChange(_ notification: Notification) { updateResults() }
+    private func updateResults() {
+        results = Self.matches(names, query: search.stringValue)
+        table.deselectAll(nil); table.reloadData()
+        selectionChanged(nil)
+        if let catalogStatus {
+            status.stringValue = catalogStatus
+        } else if search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            status.stringValue = "Type a package name to search Homebrew core."
+        } else {
+            status.stringValue = results.isEmpty ? "No matching packages." : "\(results.count) matching packages"
+        }
+    }
+    func numberOfRows(in tableView: NSTableView) -> Int { results.count }
+    func tableViewSelectionDidChange(_ notification: Notification) { selectionChanged(packageToInstall) }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let identifier = NSUserInterfaceItemIdentifier("result")
+        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PackageSearchCell ?? PackageSearchCell()
+        cell.identifier = identifier
+        cell.title.stringValue = results[row] + (installed.contains(results[row]) ? " · Installed" : "")
+        if let package = packages[results[row]] {
+            cell.information.show(description: package.desc, homepage: package.homepage)
+        }
+        return cell
+    }
+}
+
+@MainActor private final class PackageSearchCell: NSTableCellView {
+    let title = NSTextField(labelWithString: "")
+    let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 490, height: 48), compact: true)
+    override init(frame: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 490, height: 76))
+        title.frame = NSRect(x: 8, y: 52, width: 474, height: 20)
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.autoresizingMask = [.width]
+        information.autoresizingMask = [.width]
+        addSubview(title); addSubview(information)
+        textField = title
+    }
+    convenience init() { self.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}

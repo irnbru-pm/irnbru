@@ -19,7 +19,14 @@ extension InstallationStore {
                 let manifest = try awsManifest(digest, tree: tree)
                 return Catalog(digest: digest, version: manifest.version, size: manifest.files.reduce(0) { $0 + $1.size })
             }
-            return InstallationState(installed: installed, candidate: Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0))
+            var state = InstallationState(installed: installed, candidate: Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0))
+            if let installed {
+                var info = stat()
+                if fstatat(tree, installed.digest, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+                    state.installedAt = Date(timeIntervalSince1970: TimeInterval(info.st_birthtimespec.tv_sec))
+                }
+            }
+            return state
         }
     }
     public func publishAWS(source: URL, manifest data: Data, launcher: Data, replacing previous: String?, isRunning: () throws -> Bool) throws -> String {
