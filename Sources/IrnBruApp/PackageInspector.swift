@@ -34,7 +34,7 @@ private struct PackageInspectorDetails: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Color.accentColor.opacity(0.08)
-                    .frame(height: 180)
+                    .aspectRatio(1200.0 / 630.0, contentMode: .fit)
                     .overlay {
                         if let preview {
                             Image(decorative: preview, scale: 1)
