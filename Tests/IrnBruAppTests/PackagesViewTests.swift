@@ -11,9 +11,16 @@ import Testing
     .init(name: name, version: "1", source: "test", updates: "test", upgrade: upgrade)
 }
 
+@MainActor private func makePackagesView(
+    autosaveName: String? = nil,
+    performUpgrade: ((PackagesView.Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil
+) -> PackagesView {
+    PackagesView(peer: { nil }, enableInstaller: {}, autosaveName: autosaveName, performUpgrade: performUpgrade)
+}
+
 @Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
     _ = NSApplication.shared
-    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let view = makePackagesView()
     view.rows = [row("current"), row("outdated", upgrade: .bottle("outdated"))]
     view.table.reloadData()
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
@@ -35,7 +42,7 @@ import Testing
 
 @Test @MainActor func packageInfoToggleShowsTheCurrentSingleSelection() throws {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentView = packages.view
@@ -73,7 +80,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     var calls: [PackagesView.Upgrade] = []
     let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
     let aws = PackagesView.Upgrade.tool("aws", candidate: "new", replacing: "old")
-    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+    let view = makePackagesView(performUpgrade: { target, reply in
         calls.append(target)
         if fail && target == gh { reply(nil, "Canceled") }
         else { reply("Updated", nil) }
@@ -94,7 +101,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.removeObject(forKey: key)
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentView = packages.view
     packages.view.layoutSubtreeIfNeeded()
@@ -124,7 +131,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     packages.rows = [row("jq")]
     for column in packages.table.tableColumns {
         let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
@@ -138,7 +145,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func cachedPackagesStayVisibleAndUpdatesMatchInstalledVersion() {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     var snapshot = IrnBruCore.PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
@@ -159,7 +166,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper")
     #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
     #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     #expect(packages.installerItem.isHidden)
     packages.installerSetupStarted()
     #expect(!packages.installerItem.isHidden)
@@ -174,7 +181,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func packageHeadersSortBothWaysAndKeepSelectionAcrossRefresh() {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     packages.rows = [
         .init(name: "alpha", version: "2", source: "Z", updates: "Up to date"),
         .init(name: "beta", version: "10", source: "A", updates: "New version available"),
@@ -194,7 +201,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func dependencyFilterDefaultsOnAndKeepsUpgradeAll() throws {
-    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let view = makePackagesView()
     let inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"unknown","version":"1"}],"dependencies":["libuv"]}"#.utf8)
     var snapshot = PackageSnapshot()
     snapshot.inventory = inventory
@@ -207,7 +214,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func explicitlyInstalledDependenciesStayVisible() throws {
-    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let view = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node","libuv"]}"#.utf8)
     view.apply(snapshot)
@@ -226,7 +233,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func upgradeFailureIsPresentedInAToast() async throws {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+    let packages = makePackagesView(performUpgrade: { _, reply in
         reply(nil, "node is running; upgrade deferred.")
     })
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
@@ -256,7 +263,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func upgradeProgressIsImmediateAndSurvivesSnapshots() async throws {
     var finish: (@Sendable (String?, String?) -> Void)?
-    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in finish = reply })
+    let packages = makePackagesView(performUpgrade: { _, reply in finish = reply })
     packages.rows = [row("node", upgrade: .bottle("node"))]
     packages.upgradeSelectedOrAll()
     #expect(packages.toastMessages.contains("Preparing upgrade for node (1 of 1)…"))
@@ -281,7 +288,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 @MainActor func bottleUpgradeStopsQueueWithoutADuplicateErrorSheet(_ failure: String) async throws {
     _ = NSApplication.shared
     var attempted = 0
-    let packages = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { _, reply in
+    let packages = makePackagesView(performUpgrade: { _, reply in
         attempted += 1
         reply(nil, failure)
     })
@@ -302,7 +309,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 @Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
     _ = NSApplication.shared
     var calls: [PackagesView.Upgrade] = []
-    let view = PackagesView(peer: { nil }, enableInstaller: {}, performUpgrade: { target, reply in
+    let view = makePackagesView(performUpgrade: { target, reply in
         calls.append(target); reply("Updated", nil)
     })
     view.rows = [row("a", upgrade: .bottle("a")), row("b"), row("c", upgrade: .bottle("c")), row("d", upgrade: .bottle("d"))]
@@ -323,7 +330,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func outdatedDependenciesStayVisibleUntilCurrent() throws {
-    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let view = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node"]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"2","status":"available"}]}"#.utf8)
@@ -339,7 +346,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 }
 
 @Test @MainActor func packageBadgesAndDismissedToastsSurvivePolling() throws {
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"}],"dependencies":["libuv"]}"#.utf8)
     snapshot.checkedAt = Date()
@@ -381,7 +388,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 
 @Test @MainActor func freshPackagesDoNotReportMissingInstallerAsFailure() {
-    let view = PackagesView(peer: { nil }, enableInstaller: {})
+    let view = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.errors = ["inventory": "Cannot connect to installer", "updates": "Update check failed", "gh": "Helper unavailable"]
     for status in [SMAppService.Status.notRegistered, .notFound] {
@@ -404,7 +411,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func packageDescriptionsDisplayAndSortWithOlderSnapshotSupport() throws {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"2"},{"name":"b","version":"1"},{"name":"c","version":"1"}]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","status":"current","description":"Zebra\ntool"},{"name":"b","installed":"1","status":"current","description":"Apple tool"},{"name":"c","installed":"1","status":"current"}]}"#.utf8)
@@ -419,7 +426,7 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
 
 @Test @MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget() throws {
     _ = NSApplication.shared
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
@@ -438,13 +445,15 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     #expect(packages.rows.first?.updateVersion == nil)
 }
 
-@Test @MainActor func packageHeaderOffersAndRemembersOptionalColumns() throws {
+@Test @MainActor func packageTableRestoresNativeColumnLayoutAndSorting() throws {
     let key = "PackageVisibleColumns"
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
-    UserDefaults.standard.removeObject(forKey: key)
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
-    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size", "Description"])
+    UserDefaults.standard.set(["Package", "Installed", "Source", "Size", "Status"], forKey: key)
+    let autosaveName = UUID().uuidString
+    let packages = makePackagesView(autosaveName: autosaveName)
+    defer { packages.table.autosaveName = nil }
+    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size", "Status"])
     let menu = try #require(packages.table.headerView?.menu)
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.map(\.title) == packages.table.tableColumns.map(\.title))
@@ -453,12 +462,49 @@ func toolbarUpgradesAllOutdatedSourcesAndStopsOnFailure(fail: Bool) async throws
     packages.toggleColumn(license)
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.first { $0.title == "License" }?.state == .on)
-    let reopened = PackagesView(peer: { nil }, enableInstaller: {})
+    let packageColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Package")))
+    packageColumn.width = 180
+    packages.table.moveColumn(packages.table.column(withIdentifier: .init("License")), toColumn: 1)
+    packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed", ascending: false)]
+
+    let reopened = makePackagesView(autosaveName: autosaveName)
     #expect(reopened.table.tableColumns.first { $0.title == "License" }?.isHidden == false)
+    #expect(reopened.table.tableColumns.prefix(2).map(\.title) == ["Package", "License"])
+    #expect(reopened.table.tableColumn(withIdentifier: .init("Package"))?.width == 180)
+    #expect(reopened.table.sortDescriptors == [NSSortDescriptor(key: "Installed", ascending: false)])
+}
+
+@Test @MainActor func packageToolbarRestoresInfoAndDependencyFilter() throws {
+    let autosaveName = UUID().uuidString
+    let packages = makePackagesView(autosaveName: autosaveName)
+    defer {
+        packages.table.autosaveName = nil
+        UserDefaults.standard.removeObject(forKey: "\(autosaveName)HideDependencies")
+        UserDefaults.standard.removeObject(forKey: "\(autosaveName)ShowInfo")
+    }
+    let filter = try #require(packages.filterItem.view as? NSButton)
+    let info = try #require(packages.toolbarItems.last as? NSToolbarItemGroup)
+    #expect(filter.state == .on)
+    #expect(!info.isSelected(at: 0))
+    filter.performClick(nil)
+    info.setSelected(true, at: 0)
+    #expect(NSApp.sendAction(try #require(info.action), to: info.target, from: info))
+
+    let reopened = makePackagesView(autosaveName: autosaveName)
+    let reopenedInfo = try #require(reopened.toolbarItems.last as? NSToolbarItemGroup)
+    #expect((reopened.filterItem.view as? NSButton)?.state == .off)
+    #expect(reopenedInfo.isSelected(at: 0))
+    #expect(reopened.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
+
+    reopenedInfo.setSelected(false, at: 0)
+    #expect(NSApp.sendAction(try #require(reopenedInfo.action), to: reopenedInfo.target, from: reopenedInfo))
+    let closed = makePackagesView(autosaveName: autosaveName)
+    #expect((closed.toolbarItems.last as? NSToolbarItemGroup)?.isSelected(at: 0) == false)
+    #expect(!closed.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
 }
 
 @Test @MainActor func packageMetadataColumnsDecodeDisplayAndSortNumerically() throws {
-    let packages = PackagesView(peer: { nil }, enableInstaller: {})
+    let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10000000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"2000","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)

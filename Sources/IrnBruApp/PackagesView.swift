@@ -103,7 +103,7 @@ import SwiftUI
     private var request = UUID()
     private var pending = 0
 
-    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
+    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
         self.performUpgrade = performUpgrade ?? { target, reply in
             guard let service = peer() else { reply(nil, "Helper disconnected."); return }
@@ -121,7 +121,9 @@ import SwiftUI
             }
         }
         filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
-        filterButton.state = .on; filterButton.target = self; filterButton.action = #selector(toggleDependencies)
+        let hideDependencies = autosaveName.flatMap { UserDefaults.standard.object(forKey: "\($0)HideDependencies") as? Bool } ?? true
+        filterButton.state = hideDependencies ? .on : .off
+        filterButton.target = self; filterButton.action = #selector(toggleDependencies)
         filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide dependencies unless explicitly installed or an update is available"
         filterItem.view = filterButton; filterItem.autovalidates = false
         installItem.label = "Install Package"; installItem.toolTip = "Install a package"
@@ -137,11 +139,12 @@ import SwiftUI
         installer.bezelStyle = .texturedRounded
         installerItem.view = installer; installerItem.autovalidates = false
         updateInstallerItem(visible: false)
+        // Use the old visibility preference as the starting layout for native autosave.
+        let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
         for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 65.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = name == "Size" ? 55 : 85
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
-            let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
             column.isHidden = name != "Package" && !visible.contains(name)
             table.addTableColumn(column)
         }
@@ -183,9 +186,22 @@ import SwiftUI
             toasts.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
             toasts.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
         ])
+        if let autosaveName {
+            infoItem.setSelected(UserDefaults.standard.bool(forKey: "\(autosaveName)ShowInfo"), at: 0)
+            if infoItem.isSelected(at: 0) { updateInspectorVisibility() }
+            table.autosaveName = autosaveName
+            table.autosaveTableColumns = true
+        }
         showToast("Loading installed packages…", key: "status")
     }
     @objc private func toggleInfo() {
+        if let autosaveName = table.autosaveName {
+            UserDefaults.standard.set(infoItem.isSelected(at: 0), forKey: "\(autosaveName)ShowInfo")
+        }
+        updateInspectorVisibility()
+    }
+
+    private func updateInspectorVisibility() {
         if infoItem.isSelected(at: 0), let scroll = table.enclosingScrollView {
             inspector.sizingOptions = []
             inspector.translatesAutoresizingMaskIntoConstraints = false
@@ -277,6 +293,9 @@ import SwiftUI
     }
 
     @objc func toggleDependencies() {
+        if let autosaveName = table.autosaveName {
+            UserDefaults.standard.set(filterButton.state == .on, forKey: "\(autosaveName)HideDependencies")
+        }
         table.deselectAll(nil); table.reloadData()
         if let lastSnapshot { apply(lastSnapshot) }
     }
@@ -486,7 +505,6 @@ import SwiftUI
     @objc func toggleColumn(_ sender: NSMenuItem) {
         guard let column = sender.representedObject as? NSTableColumn, column.identifier.rawValue != "Package" else { return }
         column.isHidden.toggle()
-        UserDefaults.standard.set(table.tableColumns.filter { !$0.isHidden }.map { $0.identifier.rawValue }, forKey: "PackageVisibleColumns")
     }
     @objc private func keepListed(_ item: NSMenuItem) {
         guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
