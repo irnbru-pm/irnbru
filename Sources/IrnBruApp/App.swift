@@ -230,7 +230,7 @@ import ServiceManagement
         NSApp.windowsMenu = windows
 
         let help = submenu("Help")
-        help.addItem(withTitle: "Set Up IrnBru…", action: #selector(showOnboarding), keyEquivalent: "").target = self
+        help.addItem(withTitle: "Show Onboarding Wizard", action: #selector(showOnboarding), keyEquivalent: "").target = self
         help.addItem(withTitle: "IrnBru Help", action: #selector(showHelp), keyEquivalent: "?").target = self
         help.addItem(withTitle: "Report an Issue…", action: #selector(reportIssue), keyEquivalent: "").target = self
         NSApp.helpMenu = help
