@@ -111,3 +111,39 @@ import Testing
     dismiss.performClick(nil)
     #expect(!progress.shouldPresent)
 }
+
+@Test @MainActor func onboardingHelperSwitchTracksRegistrationAndDispatchesBothDirections() throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-helper-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    OnboardingProgress(defaults: defaults).step = .helper
+    var enabled = 0, disabled = 0, refreshed = 0
+    let wizard = Onboarding(peer: { nil }, enableHelper: { enabled += 1 }, reconnect: { refreshed += 1 },
+                            disableHelper: { disabled += 1 }, defaults: defaults,
+                            discovery: .init(tools: [], formulae: [], notes: []), finished: {})
+    wizard.updateHelperControls(status: .notRegistered)
+    #expect(wizard.helperSwitch.state == .off)
+    wizard.helperSwitch.state = .on
+    wizard.helperSwitch.sendAction(wizard.helperSwitch.action, to: wizard.helperSwitch.target)
+    #expect(enabled == 1)
+    wizard.updateHelperControls(status: .requiresApproval)
+    #expect(wizard.helperSwitch.state == .off)
+    wizard.updateHelperControls(status: .enabled)
+    #expect(wizard.helperSwitch.state == .on)
+    wizard.helperSwitch.state = .off
+    wizard.helperSwitch.sendAction(wizard.helperSwitch.action, to: wizard.helperSwitch.target)
+    #expect(disabled == 1)
+    wizard.setHelperBusy(true)
+    #expect(!wizard.helperSwitch.isEnabled)
+    wizard.setHelperBusy(false)
+    #expect(wizard.helperSwitch.isEnabled)
+    let root = try #require(wizard.window.contentView)
+    root.layoutSubtreeIfNeeded()
+    let refresh = try #require(root.subviews.compactMap { $0 as? NSButton }.first)
+    #expect(!refresh.isHidden)
+    #expect(refresh.imagePosition == .imageOnly)
+    #expect(abs(refresh.frame.maxX - (root.bounds.maxX - 28)) < 1)
+    refresh.performClick(nil)
+    #expect(refreshed == 1)
+}

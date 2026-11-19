@@ -160,7 +160,7 @@ import ServiceManagement
     }
     private func presentOnboardingIfNeeded() {
         guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
-        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }, reconnect: { [weak self] in self?.start(recover: true) }) { [weak self] in
+        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }, reconnect: { [weak self] in self?.start(recover: true) }, disableHelper: { [weak self] in self?.disableInstaller() }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
             self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
@@ -364,6 +364,7 @@ import ServiceManagement
     @objc private func enableInstaller() {
         guard !registeringInstaller else { return }
         registeringInstaller = true
+        onboarding?.setHelperBusy(true)
         installerButton.isEnabled = false
         packagesView.installerSetupStarted()
         let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
@@ -376,6 +377,7 @@ import ServiceManagement
         var registrationMessage: String?
         defer {
             registeringInstaller = false; installerButton.isEnabled = true
+            onboarding?.setHelperBusy(false)
             installerButton.title = InstallerRegistration.currentActionTitle
             packagesView.installerSetupFinished(message: registrationMessage)
             onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.")
@@ -418,6 +420,29 @@ import ServiceManagement
             registrationMessage = packageStatus.stringValue
         }
     }
+    }
+    private func disableInstaller() {
+        guard !registeringInstaller else { return }
+        registeringInstaller = true
+        installerButton.isEnabled = false
+        onboarding?.setHelperBusy(true)
+        onboarding?.updateHelperStatus("Disabling privileged helper…")
+        packagesView.installerSetupStarted()
+        Task { @MainActor in
+            var message = "Privileged helper disabled. Enable it again to install or update packages."
+            do {
+                try await SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").unregister()
+            } catch { message = "Could not disable the helper: \(error.localizedDescription)" }
+            registeringInstaller = false
+            installerButton.isEnabled = true
+            installerButton.title = InstallerRegistration.currentActionTitle
+            packageStatus.stringValue = message
+            packagesView.installerSetupFinished(message: message)
+            onboarding?.setHelperBusy(false)
+            onboarding?.updateHelperStatus(message)
+            onboarding?.connected()
+            ghInstallView.refresh(); awsUpdateView.refresh()
+        }
     }
     private func showInstallerApproval() {
         packageStatus.stringValue = "Approve the IrnBru installer in System Settings, then click Refresh."

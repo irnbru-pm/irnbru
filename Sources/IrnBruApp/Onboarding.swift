@@ -1,6 +1,7 @@
 import AppKit
 import IrnBruCore
 import IrnBruInstallation
+import ServiceManagement
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
@@ -69,6 +70,7 @@ struct OnboardingDiscovery {
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
     private let enableHelper: () -> Void
+    private let disableHelper: () -> Void
     private let reconnect: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
@@ -79,6 +81,9 @@ struct OnboardingDiscovery {
     private let back = NSButton(title: "Back", target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
     private let dismissButton = NSButton(title: "Dismiss Setup", target: nil, action: nil)
+    let helperSwitch = NSSwitch()
+    private let helperRefresh = NSButton()
+    private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
     private let migrationStatus = NSTextField(wrappingLabelWithString: "")
@@ -93,7 +98,8 @@ struct OnboardingDiscovery {
     private let credentials: AWSCredentialView
 
     init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
-         reconnect: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
+         reconnect: @escaping () -> Void = {}, disableHelper: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
+        self.disableHelper = disableHelper
         self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
@@ -117,6 +123,13 @@ struct OnboardingDiscovery {
         dismissButton.target = self; dismissButton.action = #selector(dismissSetup)
         ecosystem.state = defaults.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
         ecosystem.target = self; ecosystem.action = #selector(changeEcosystem)
+        helperSwitch.target = self; helperSwitch.action = #selector(changeHelper)
+        helperSwitch.setAccessibilityLabel("Privileged helper")
+        helperRefresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh helper status")
+        helperRefresh.imagePosition = .imageOnly; helperRefresh.isBordered = false
+        helperRefresh.controlSize = .small
+        helperRefresh.toolTip = "Reconnect and refresh helper status"
+        helperRefresh.target = self; helperRefresh.action = #selector(refreshHelper)
         migrate.target = self; migrate.action = #selector(migratePackages)
         choices = discovery.formulae.map { name in
             let button = NSButton(checkboxWithTitle: name, target: nil, action: nil)
@@ -124,9 +137,12 @@ struct OnboardingDiscovery {
             return button
         }
         let footer = NSStackView(views: [dismissButton, NSView(), back, next]); footer.spacing = 12
-        for view in [counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
+        for view in [counter, heading, scroll, footer, helperRefresh] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
+            helperRefresh.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
+            helperRefresh.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
+            helperRefresh.widthAnchor.constraint(equalToConstant: 24), helperRefresh.heightAnchor.constraint(equalToConstant: 24),
             counter.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
             heading.leadingAnchor.constraint(equalTo: counter.leadingAnchor), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
             heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
@@ -151,7 +167,20 @@ struct OnboardingDiscovery {
         keychain.invalidate(); github.invalidate(); aws.invalidate(); credentials.invalidate()
         if migrating { migrationID = UUID(); migrating = false; migrationStatus.stringValue = "Connection lost. An approved installation may have completed. Check Packages before retrying."; setMigrationControls() }
     }
-    func updateHelperStatus(_ message: String) { helperStatus.stringValue = message }
+    func updateHelperStatus(_ message: String) {
+        helperStatus.stringValue = message
+        updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+    }
+    func setHelperBusy(_ busy: Bool) {
+        helperBusy = busy
+        updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+    }
+    func updateHelperControls(status: SMAppService.Status) {
+        helperSwitch.state = status == .enabled ? .on : .off
+        helperSwitch.isEnabled = !helperBusy
+        helperRefresh.isEnabled = !helperBusy
+        if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then refresh." }
+    }
 
     private func add(_ view: NSView) {
         content.addArrangedSubview(view)
@@ -172,6 +201,7 @@ struct OnboardingDiscovery {
     private func render() {
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
+        helperRefresh.isHidden = step != .helper
         heading.stringValue = step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         back.isEnabled = step != .welcome
@@ -183,10 +213,12 @@ struct OnboardingDiscovery {
             note("Choose your settings, then bring your packages and accounts. You can skip migrations; quit midway and we’ll save your place.")
         case .helper:
             note("The menu helper handles requests and credential approvals. Enable the privileged installer to install protected packages. macOS may ask you to approve it in System Settings.")
+            let row = NSStackView(views: [NSTextField(labelWithString: "Privileged helper"), NSView(), helperSwitch])
+            row.spacing = 12
+            helperSwitch.setContentHuggingPriority(.required, for: .horizontal)
+            add(row)
             add(helperStatus)
-            let button = NSButton(title: InstallerRegistration.currentActionTitle, target: self, action: #selector(enable))
-            add(button)
-            let reconnect = NSButton(title: "Reconnect / Refresh Status", target: self, action: #selector(refreshHelper)); add(reconnect)
+            updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
         case .keychain:
             note("Choose the defaults for new secrets before importing accounts. Turn off access while locked to require this Mac to be unlocked whenever a secret is used.")
             add(keychain.view); keychain.refresh()
@@ -236,9 +268,12 @@ struct OnboardingDiscovery {
     }
     @objc private func changeTool() { render() }
     @objc private func changeEcosystem() { progress.defaults.set(ecosystem.state == .on, forKey: "preferEcosystemPackageManagers") }
-    @objc private func enable() { enableHelper() }
+    @objc private func changeHelper() {
+        guard !helperBusy else { return }
+        if helperSwitch.state == .on { enableHelper() } else { disableHelper() }
+    }
     @objc private func refreshHelper() {
-        helperStatus.stringValue = InstallerRegistration.currentActionTitle
+        updateHelperStatus("Refreshing helper status…")
         reconnect()
         connected()
     }
