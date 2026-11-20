@@ -275,7 +275,7 @@ struct OnboardingDiscovery {
             for (title, description) in [
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
-                ("Prefer ecosystem package managers", "Use each language’s familiar tools to manage its packages.")
+                ("Prefer vendor’d packages and ecosystem package managers", "When appropriate, prefer codesigned, vendor’d binaries & delegate to their ecosystem package managers.")
             ] {
                 let title = NSTextField(wrappingLabelWithString: title)
                 title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
@@ -448,7 +448,7 @@ struct OnboardingDiscovery {
                     self.settingsBusy = false; self.updateMigrationControls()
                     let choices = OnboardingSettingsView(current: current, delegate: self.progress.defaults.bool(forKey: "preferEcosystemPackageManagers"))
                     let alert = NSAlert()
-                    alert.messageText = "Configure IrnBru"
+                    alert.messageText = "Customize IrnBru"
                     alert.informativeText = "These are the core settings that control IrnBru’s credential vault and execution control engines."
                     alert.accessoryView = choices
                     alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
