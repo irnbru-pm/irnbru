@@ -133,6 +133,12 @@ deletion and cleanup. No system `/etc` or `/var` publication is planned.
 Automatic Homebrew update policy and same-version rebuild discovery remain
 deferred. Bulk toolbar upgrades keep the existing per-operation review boundaries.
 
+Profile installs and upgrades with already-installed dependencies. Measure elapsed
+time, inventory scans and bytes hashed during review, sealing, activation and
+recovery. Use those measurements to eliminate repeated reads of the same
+protected files within a transaction while preserving approval invalidation,
+tamper detection and independent verification after a crash.
+
 The original first milestone—install jq from Homebrew and gh from its Isotope
 through one protected package manager—is delivered. Expand package compatibility
 and deeper credential/execution integrations independently, one reviewed tool at
