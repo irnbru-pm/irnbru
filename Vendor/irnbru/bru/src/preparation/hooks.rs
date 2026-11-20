@@ -159,7 +159,11 @@ pub(super) fn dependency_inputs(
                 }
             }
             fs::create_dir_all(parent)?;
-            fs::copy(source, input)?;
+            // The sandbox permits reading example bytes, including from sealed kegs.
+            // macOS fs::copy also requests their extended attributes.
+            let mut source = fs::File::open(source)?;
+            let mut target = fs::File::create_new(input)?;
+            std::io::copy(&mut source, &mut target)?;
         }
     }
     Ok(())
@@ -225,6 +229,25 @@ pub(super) fn digest(root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn openssl_imports_certificate_bytes_without_importing_file_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let job = tempfile::tempdir().unwrap();
+        let dep = job.path().canonicalize().unwrap().join("ca-certificates");
+        let source = dep.join("etc.example/ca-certificates/cert.pem");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, b"certificate bundle").unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o555)).unwrap();
+        let root = job.path().join("openssl");
+        let steps = serde_json::from_str::<Vec<PostInstallStep>>(include_str!(
+            "../../fixtures/preparation/openssl@4.json"
+        )).unwrap();
+        dependency_inputs("openssl@4", "4.1.0", &root, &steps, &[dep]).unwrap();
+        let input = root.join("etc/ca-certificates/cert.pem");
+        assert_eq!(fs::read(&input).unwrap(), b"certificate bundle");
+        assert_eq!(fs::metadata(input).unwrap().permissions().mode() & 0o111, 0);
+    }
+
     #[test]
     fn ca_bundle_order_preserves_existing_receipts_but_not_changed_roots() {
         let cert = |s: &str| format!("-----BEGIN CERTIFICATE-----\n{s}\n-----END CERTIFICATE-----\n\n");
