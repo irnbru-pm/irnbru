@@ -164,12 +164,12 @@ import SwiftUI
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
-        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
+        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
             column.minWidth = 85
             column.width = width
-            if name == "Size" { column.headerCell.alignment = .right }
+            if name == "Size" || name == "Size (MiB)" { column.headerCell.alignment = .right }
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             column.isHidden = name != "Package" && !visible.contains(name)
             table.addTableColumn(column)
@@ -644,9 +644,10 @@ import SwiftUI
     private func sortedRows(_ values: [Row]) -> [Row] {
         values.sorted { left, right in
             for descriptor in table.sortDescriptors {
-                if descriptor.key == "Size" || descriptor.key == "Installed on" {
-                    let lhs = descriptor.key == "Size" ? left.size.map(Double.init) : left.installedAt?.timeIntervalSince1970
-                    let rhs = descriptor.key == "Size" ? right.size.map(Double.init) : right.installedAt?.timeIntervalSince1970
+                let sortsSize = descriptor.key == "Size" || descriptor.key == "Size (MiB)"
+                if sortsSize || descriptor.key == "Installed on" {
+                    let lhs = sortsSize ? left.size.map(Double.init) : left.installedAt?.timeIntervalSince1970
+                    let rhs = sortsSize ? right.size.map(Double.init) : right.installedAt?.timeIntervalSince1970
                     if lhs != rhs { return descriptor.ascending ? (lhs ?? -.infinity) < (rhs ?? -.infinity) : (lhs ?? -.infinity) > (rhs ?? -.infinity) }
                     continue
                 }
@@ -709,6 +710,8 @@ import SwiftUI
             let decimals = !inKilobytes && bytes < 10_000_000 ? 1 : 0
             text = amount.formatted(.number.precision(.fractionLength(decimals)))
             sizeUnit = inKilobytes ? "kB" : "MB"
+        case "Size (MiB)":
+            text = item.size.map { (Double($0) / 1_048_576).formatted(.number.precision(.fractionLength(1))) } ?? "—"
         case "Installed on": text = item.installedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—"
         case "Requested by": text = item.requestedBy.isEmpty ? "—" : item.requestedBy
         case "Install type": text = item.installType
@@ -733,7 +736,7 @@ import SwiftUI
             ])
         }
         let paragraph = NSMutableParagraphStyle()
-        let isSize = column.identifier.rawValue == "Size"
+        let isSize = column.identifier.rawValue == "Size" || column.identifier.rawValue == "Size (MiB)"
         if isSize { paragraph.alignment = .right }
         if sizeUnit == "kB" { paragraph.tailIndent = -Self.kilobyteRightMargin }
         let isInstalled = column.identifier.rawValue == "Installed"

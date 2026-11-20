@@ -541,18 +541,18 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.map(\.title) == packages.table.tableColumns.map(\.title))
     #expect(menu.items.first?.isEnabled == false)
-    let license = try #require(menu.items.first { $0.title == "License" })
-    packages.toggleColumn(license)
+    let size = try #require(menu.items.first { $0.title == "Size (MiB)" })
+    packages.toggleColumn(size)
     packages.menuNeedsUpdate(menu)
-    #expect(menu.items.first { $0.title == "License" }?.state == .on)
+    #expect(menu.items.first { $0.title == "Size (MiB)" }?.state == .on)
     let packageColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Package")))
     packageColumn.width = 180
-    packages.table.moveColumn(packages.table.column(withIdentifier: .init("License")), toColumn: 1)
+    packages.table.moveColumn(packages.table.column(withIdentifier: .init("Size (MiB)")), toColumn: 1)
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed", ascending: false)]
 
     let reopened = makePackagesView(autosaveName: autosaveName)
-    #expect(reopened.table.tableColumns.first { $0.title == "License" }?.isHidden == false)
-    #expect(reopened.table.tableColumns.prefix(2).map(\.title) == ["Package", "License"])
+    #expect(reopened.table.tableColumns.first { $0.title == "Size (MiB)" }?.isHidden == false)
+    #expect(reopened.table.tableColumns.prefix(2).map(\.title) == ["Package", "Size (MiB)"])
     #expect(reopened.table.tableColumn(withIdentifier: .init("Package"))?.width == 180)
     #expect(reopened.table.sortDescriptors == [NSSortDescriptor(key: "Installed", ascending: false)])
 }
@@ -623,8 +623,16 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         #expect(paragraph?.alignment == .right)
     }
     #expect(abs(numberEdges[0] - numberEdges[1]) < 1)
-    packages.table.sortDescriptors = [NSSortDescriptor(key: "Size", ascending: true)]
-    #expect(packages.rows.map(\.name) == ["b", "a"])
+    let mib = try #require(packages.table.tableColumn(withIdentifier: .init("Size (MiB)")))
+    let oneDecimal = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
+    for (index, expected) in [(0, 10.0), (1, 0.5)] {
+        let cell = try #require(packages.tableView(packages.table, viewFor: mib, row: index) as? NSTableCellView)
+        #expect(cell.textField?.stringValue == expected.formatted(oneDecimal))
+    }
+    for column in [size, mib] {
+        packages.table.sortDescriptors = [try #require(column.sortDescriptorPrototype)]
+        #expect(packages.rows.map(\.name) == ["b", "a"])
+    }
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed on", ascending: true)]
     #expect(packages.rows.map(\.name) == ["a", "b"])
     snapshot.inventory = Data(#"{"packages":[{"name":"legacy","version":"1"}]}"#.utf8)
