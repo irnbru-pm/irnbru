@@ -212,6 +212,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
+    func installBottleWithProgress(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(name, upgrading: false, showProgressWindow: true, reply: reply)
+    }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         if !reviewPackageInstall, let package = ManagedPackage(installName: name), let candidate = package.candidate {
             installPackage(package.rawValue, candidate: candidate.digest, reply: reply)
@@ -254,7 +257,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         var seen = Set<String>()
         let items = name.components(separatedBy: "\n")
@@ -276,7 +279,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
-                operation = try PackageOperationWindow(name: installing && names.count > 1 ? "\(names.count) packages" : names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall, cancel: { client.close() })
+                operation = try PackageOperationWindow(name: installing && names.count > 1 ? "\(names.count) packages" : names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = []
             var approvalRevision: UUID?
@@ -325,7 +328,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }
-                    let result = try await publishManagedPackage(package)
+                    let result = try await publishManagedPackage(package, window: operation)
                     results.append(result)
                 }
                 let result = results.joined(separator: "\n")
@@ -342,9 +345,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
         }
     }
-    private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false) async throws -> String {
+    private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false, window: PackageOperationWindow? = nil) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            installation.perform(package == .aws ? "aws-install" : "install", foreground: foreground, progress: packageProgress) { result, failure in
+            installation.perform(package == .aws ? "aws-install" : "install", foreground: foreground, progress: { [packageProgress] message in
+                packageProgress(message)
+                if let window { Task { @MainActor in window.progress(message) } }
+            }) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Package installation failed.")) }
             }

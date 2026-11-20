@@ -367,8 +367,7 @@ import SwiftUI
                 self.refresh()
             }
         }
-        peer.installBottle(name, reply: reply)
-
+        peer.installBottleWithProgress(name, reply: reply)
     }
     func installerSetupStarted() {
         request = UUID(); pending = 0

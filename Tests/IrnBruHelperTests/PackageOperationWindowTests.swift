@@ -110,8 +110,9 @@ extension PackageReviewDetailsTests {
     }
     @Test func approvalContinuesInSameWindow() async throws {
         _ = NSApplication.shared
-        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
-        defer { operation.complete() }
+        let operation = try PackageOperationWindow(name: "node", action: "Install", cancel: {})
+        defer { if operation.window.isVisible { operation.complete() } }
+        #expect(operation.window.isVisible)
         let request = Task { try await operation.review(review(), willPresent: {}) }
         while operation.confirmButton.isHidden { await Task.yield() }
         operation.approve()
@@ -120,6 +121,8 @@ extension PackageReviewDetailsTests {
         #expect(operation.status.stringValue == "Publishing packages…")
         #expect(operation.window.isVisible)
         #expect(!operation.cancelButton.isEnabled)
+        operation.complete()
+        #expect(!operation.window.isVisible)
     }
 }
 

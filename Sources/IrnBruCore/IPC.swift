@@ -15,6 +15,7 @@ public enum Identity {
 @objc public protocol EngineService {
     func packageSnapshot(refresh: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
     func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func installBottleWithProgress(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
