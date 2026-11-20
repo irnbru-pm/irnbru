@@ -68,11 +68,11 @@ import IrnBruInstallation
         status.stringValue = message
         spinner.isHidden = false; spinner.startAnimation(nil)
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requestedCount: Int = 1, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
-        let total = managed.count + (review?.packages.count ?? 0)
-        let content = PackageReviewDetails(review: review, managed: managed, batch: confirmButton.title == "Install" && total > 1)
+        let content = PackageReviewDetails(review: review, managed: managed, installing: confirmButton.title == "Install")
+        let total = content.packageCount
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
@@ -85,10 +85,17 @@ import IrnBruInstallation
             window.title = "Install \(subject)"
             title.stringValue = window.title
             if total > 1 { confirmButton.title = "Install \(total) Packages" }
+            let requestedBottles = Set(review?.requested.components(separatedBy: "\n") ?? [])
+            let requestedCount = managed.count + requestedBottles.subtracting(content.installedNames).count
+            let alreadyInstalled = requested.subtracting(managed.map(\.rawValue)).subtracting(review?.packages.map(\.name) ?? [])
+                .union(content.installedNames).count
             let dependencies = total - requestedCount
-            if dependencies > 0 {
+            if dependencies > 0 || alreadyInstalled > 0 {
                 let noun = dependencies == 1 ? "dependency" : "dependencies"
-                status.stringValue = "\(requestedCount) requested, \(dependencies) \(noun). Downloads begin after approval. No credential access is granted."
+                var counts = ["\(requestedCount) requested"]
+                if dependencies > 0 { counts.append("\(dependencies) \(noun)") }
+                if alreadyInstalled > 0 { counts.append("\(alreadyInstalled) already installed") }
+                status.stringValue = "\(counts.joined(separator: ", ")). Downloads begin after approval. No credential access is granted."
             }
         }
         confirmButton.isHidden = false

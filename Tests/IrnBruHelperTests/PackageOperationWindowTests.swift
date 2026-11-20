@@ -5,9 +5,9 @@ import Testing
 
 extension PackageReviewDetailsTests {
 @Suite(.serialized) @MainActor struct PackageOperationWindowTests {
-    private func review(names: [String] = ["node"]) throws -> BottleReview {
+    private func review(names: [String] = ["node"], previous: [[String: String]] = []) throws -> BottleReview {
         try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
-            "current": false, "upgrading": true, "previous": [], "job": UUID().uuidString,
+            "current": false, "upgrading": true, "previous": previous, "job": UUID().uuidString,
             "requested": "node", "packages": names.map { ["name": $0, "version": "2", "generation": "", "bottleDigest": "digest"] },
             "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
         ]))
@@ -34,22 +34,27 @@ extension PackageReviewDetailsTests {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "2 packages", action: "Install", approvalOnly: true, cancel: {})
         defer { operation.complete() }
+        let manifest = try review(names: ["libuv", "ca-certificates", "node"], previous: [
+            ["name": "ca-certificates", "version": "2", "generation": "old", "bottleDigest": ""],
+            ["name": "libuv", "version": "1", "generation": "old", "bottleDigest": ""]
+        ])
         var notices = 0
         let request = Task {
-            try await operation.review(review(names: ["libuv", "node"]), managed: [.gh], requestedCount: 2) { notices += 1 }
+            try await operation.review(manifest, managed: [.gh], requested: ["node", "gh", "ca-certificates", "jq"]) { notices += 1 }
         }
         while operation.confirmButton.isHidden { await Task.yield() }
         #expect(operation.window.title == "Install 3 packages")
         #expect(operation.confirmButton.title == "Install 3 Packages")
-        #expect(operation.status.stringValue.hasPrefix("2 requested, 1 dependency."))
+        #expect(operation.status.stringValue.hasPrefix("2 requested, 1 dependency, 2 already installed."))
         #expect(notices == 1)
-        let details = PackageReviewDetails(review: try review(names: ["libuv", "node"]), managed: [.gh], batch: true)
+        let details = PackageReviewDetails(review: manifest, managed: [.gh], installing: true)
         let rows = (0..<details.table.numberOfRows).compactMap {
             (details.tableView(details.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue
         }
         #expect(rows.first?.contains("GitHub CLI") == true)
         #expect(details.tabs.label(forSegment: 0) == "Packages (3)")
-        #expect(rows.last?.contains("Dependency") == true)
+        #expect(rows.last?.contains("libuv    1 → 2    ·    Dependency") == true)
+        #expect(!rows.contains { $0.contains("ca-certificates") })
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }
     }

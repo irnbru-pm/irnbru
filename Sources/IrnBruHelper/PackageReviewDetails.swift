@@ -7,17 +7,23 @@ import IrnBruUI
     let table = NSTableView()
     let tabs: NSSegmentedControl
     private let packageNames: [String]
+    var packageCount: Int { packageNames.count }
+    let installedNames: Set<String>
     private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 600, height: 100))
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
-    init(review: BottleReview?, managed: [ManagedPackage] = [], batch: Bool = false) {
+    init(review: BottleReview?, managed: [ManagedPackage] = [], installing: Bool = false) {
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
-        let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
-        packageNames = managed.map { $0 == .aws ? "aws-cli" : $0.rawValue } + ordered.map(\.name)
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let packageRows = managed.map { "\($0.name)    \($0.candidate!.version)    ·    \($0.source)" } + ordered.map { package in
+        let installed = installing ? Set(bottles.filter { previous[$0.name]?.version == $0.version }.map(\.name)) : []
+        installedNames = installed
+        let batch = installing && managed.count + bottles.count > 1
+        let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
+        let visible = ordered.filter { !installed.contains($0.name) }
+        packageNames = managed.map { $0 == .aws ? "aws-cli" : $0.rawValue } + visible.map(\.name)
+        let packageRows = managed.map { "\($0.name)    \($0.candidate!.version)    ·    \($0.source)" } + visible.map { package in
             let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
             return "\(package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(role)"
         }

@@ -311,8 +311,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(names.joined(separator: ", ")).", nil); return
                 }
                 let pending = review?.current == false ? review : nil
-                let requestedCount = installing ? candidates.count + (pending?.requested.components(separatedBy: "\n").count ?? 0) : 1
-                try await operation.review(pending, managed: candidates, requestedCount: requestedCount, willPresent: packageApprovalNotice)
+                try await operation.review(pending, managed: candidates, requested: Set(names), willPresent: packageApprovalNotice)
                 packageProgress("Authenticating installation approval…")
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
