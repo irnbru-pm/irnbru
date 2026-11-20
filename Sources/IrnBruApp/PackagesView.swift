@@ -715,12 +715,6 @@ import SwiftUI
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
-        if let sizeUnit {
-            value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
-                .foregroundColor: NSColor.secondaryLabelColor,
-                .paragraphStyle: paragraph,
-            ]))
-        }
         func colorRevisionSuffix(of version: String) {
             guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count
@@ -739,6 +733,13 @@ import SwiftUI
             ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
             : NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
         value.addAttribute(.font, value: font, range: NSRange(location: 0, length: value.length))
+        if let sizeUnit {
+            value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: paragraph,
+            ]))
+        }
         cell.textField?.attributedStringValue = value
         return cell
     }
