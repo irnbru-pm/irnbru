@@ -35,6 +35,7 @@ struct OnboardingDiscovery {
     let formulae: [String]
     let notes: [String]
     var indirectDependencyCount = 0
+    var credentialFormulae: [String] = []
 
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
@@ -43,12 +44,13 @@ struct OnboardingDiscovery {
             paths.filter { $0.hasPrefix("/") }.contains { fm.isExecutableFile(atPath: $0 + "/" + tool) }
         }
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
+        var credentialFormulae = Set<String>()
         for prefix in prefixes {
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
             do {
                 for name in try fm.contentsOfDirectory(atPath: cellar.path).sorted() {
-                    guard BottlePlan.validName(name), !["gh", "awscli", "aws-cli"].contains(name) else { continue }
+                    guard BottlePlan.validName(name) else { continue }
                     let directory = cellar.appendingPathComponent(name)
                     let versions = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                     let receipts = versions.compactMap { version -> [String: Any]? in
@@ -60,7 +62,8 @@ struct OnboardingDiscovery {
                         explicit.insert(name)
                         // Only core receipts can safely map a local name to the core installer.
                         if requested.contains(where: { ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core" }) {
-                            formulae.insert(name)
+                            if ["gh", "awscli", "aws-cli"].contains(name) { credentialFormulae.insert(name == "gh" ? "gh" : "awscli") }
+                            else { formulae.insert(name) }
                         } else { notes.append("\(name): custom tap; migrate manually.") }
                     } else if receipts.contains(where: { $0["installed_as_dependency"] as? Bool == true }) {
                         dependencies.insert(name)
@@ -68,7 +71,7 @@ struct OnboardingDiscovery {
                 }
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
-        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count)
+        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count, credentialFormulae: credentialFormulae.sorted())
     }
 }
 
@@ -93,8 +96,13 @@ struct OnboardingDiscovery {
     private let content = NSStackView()
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
-    private let migrationScope = NSSegmentedControl()
-    private var credentialsOnly: Bool { migrationScope.selectedSegment == 1 }
+    private var accountTools: [String] {
+        progress.defaults.stringArray(forKey: "onboardingSelectedTools") ?? discovery.tools
+    }
+    private var movedCredentialTools = Set<String>()
+    private var remainingCredentialTools: [String] { discovery.credentialFormulae.filter { !movedCredentialTools.contains($0) } }
+    private var movingCredentials = false
+    private weak var pickerAction: NSButton?
     private let toolTabs = NSSegmentedControl()
     private let counter = NSTextField(labelWithString: "")
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
@@ -115,7 +123,7 @@ struct OnboardingDiscovery {
     private var packageCheckboxes: [NSButton] = []
     private var migrating = false
     private var migrationID = UUID()
-    private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !discovery.tools.isEmpty) }
+    private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !accountTools.isEmpty) }
     private let github: PackageInstallView
     private let aws: UpdateView
     private let credentials: AWSCredentialView
@@ -180,15 +188,6 @@ struct OnboardingDiscovery {
             content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: heading.leadingAnchor), footer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
         ])
-        migrationScope.segmentCount = 2
-        migrationScope.setLabel("Homebrew packages", forSegment: 0)
-        migrationScope.setLabel("Credential tools only", forSegment: 1)
-        migrationScope.selectedSegment = 0
-        migrationScope.setAccessibilityLabel("Migration scope")
-        migrationScope.target = self; migrationScope.action = #selector(changeMigrationScope)
-        toolTabs.segmentCount = discovery.tools.count
-        for (index, tool) in discovery.tools.enumerated() { toolTabs.setLabel(tool == "gh" ? "GitHub CLI" : "AWS CLI", forSegment: index) }
-        toolTabs.selectedSegment = 0; toolTabs.trackingMode = .selectOne
         toolTabs.target = self; toolTabs.action = #selector(changeTool)
         toolTabs.setAccessibilityLabel("Account to migrate")
         if !steps.contains(progress.step) { progress.step = .finish }
@@ -213,7 +212,7 @@ struct OnboardingDiscovery {
         github.invalidate(); aws.invalidate(); credentials.invalidate()
         updateHelperStatus("Helper disconnected.")
         if migrating {
-            migrationFailed("Connection lost. An approved installation may have completed. Check Packages before retrying.")
+            migrationFailed(movingCredentials ? "Connection lost. Review the saved credentials before retrying." : "Connection lost. An approved installation may have completed. Check Packages before retrying.")
         } else {
             Self.showError(message, in: window)
         }
@@ -261,7 +260,7 @@ struct OnboardingDiscovery {
         packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
-        heading.stringValue = migrating && step == .homebrew ? "Migrating Homebrew packages" : step.title
+        heading.stringValue = migrating && step == .homebrew ? (movingCredentials ? "Moving credentials" : "Migrating Homebrew packages") : step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
@@ -288,37 +287,15 @@ struct OnboardingDiscovery {
                 add(migrationProgress)
                 break
             }
-            add(migrationScope)
-            if credentialsOnly {
-                let tools = discovery.tools.map { $0 == "gh" ? "GitHub CLI" : "AWS CLI" }
-                if tools.isEmpty {
-                    note("No GitHub CLI or AWS CLI installation was found. You can set up either tool later from the sidebar.")
-                } else {
-                    note("Continue to account setup to choose which tools to install and which accounts to connect. Other Homebrew packages stay in place.")
-                    note("Available on this Mac: " + tools.joined(separator: ", "))
-                }
-                break
-            }
-            note("Choose Homebrew core packages to install under /opt/bru. Review the resolved packages before installation. Installed versions may differ. Casks and custom taps require manual migration.")
-            note("IrnBru bottles look for system configuration in /etc. If you customized a file in /opt/homebrew/etc or /usr/local/etc, compare it with /opt/bru/opt/<package>/etc.example and copy the settings you need into the corresponding file in /etc. Migration leaves your configuration in place.")
-            if packageCheckboxes.isEmpty {
-                note(discovery.formulae.isEmpty ? "No explicitly installed Homebrew core packages found in /opt/homebrew or /usr/local." : "All listed packages have been migrated.")
-            }
-            var actions: [NSView] = []
-            if !packageCheckboxes.isEmpty { actions.append(selectPackages) }
-            if !discovery.notes.isEmpty { actions.append(packageInfo) }
-            if !actions.isEmpty { add(NSStackView(views: actions + [NSView()])) }
-            let dependencyCount = discovery.indirectDependencyCount
-            if !packageCheckboxes.isEmpty && dependencyCount > 0 {
-                note("About \(dependencyCount) indirect \(dependencyCount == 1 ? "dependency" : "dependencies") if you migrate every package.")
-            }
-            for checkbox in packageCheckboxes {
-                add(checkbox)
-                content.setCustomSpacing(4, after: checkbox)
-            }
+            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Homebrew and its installed copies stay in place.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !discovery.credentialFormulae.isEmpty)
+            migrationChoice("Migrate credentials only", "Move saved credentials to IrnBru’s Keychain without installing packages. Homebrew tools lose access to the credentials you move.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingCredentialTools.isEmpty)
+            migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
         case .tools:
-            if discovery.tools.count > 1 { add(toolTabs) }
-            let tool = discovery.tools[toolTabs.selectedSegment]
+            toolTabs.segmentCount = accountTools.count
+            for (index, tool) in accountTools.enumerated() { toolTabs.setLabel(tool == "gh" ? "GitHub CLI" : "AWS CLI", forSegment: index) }
+            if !accountTools.indices.contains(toolTabs.selectedSegment) { toolTabs.selectedSegment = 0 }
+            if accountTools.count > 1 { add(toolTabs) }
+            let tool = accountTools[toolTabs.selectedSegment]
             if tool == "gh" {
                 note("Install IrnBru’s GitHub CLI, then sign in to store your account in protected Keychain custody.")
                 add(migrationSection("1. Install GitHub CLI", [github.view])); github.refresh()
@@ -347,9 +324,102 @@ struct OnboardingDiscovery {
         window.contentView?.layoutSubtreeIfNeeded()
         scroll.contentView.scroll(to: .zero)
         window.recalculateKeyViewLoop()
-        window.makeFirstResponder(next)
+        if !next.isHidden { window.makeFirstResponder(next) }
     }
-    @objc private func changeMigrationScope() { render() }
+    private func migrationChoice(_ title: String, _ detail: String, _ action: String, _ selector: Selector, available: Bool) {
+        let label = NSTextField(wrappingLabelWithString: title)
+        label.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        let note = NSTextField(wrappingLabelWithString: detail)
+        note.textColor = .secondaryLabelColor
+        let text = NSStackView(views: [label, note])
+        text.orientation = .vertical; text.alignment = .leading; text.spacing = 4
+        let button = NSButton(title: action, target: self, action: selector)
+        button.isEnabled = available
+        button.widthAnchor.constraint(equalToConstant: 138).isActive = true
+        let row = NSStackView(views: [text, button])
+        row.spacing = 16
+        note.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
+        add(row)
+    }
+
+    @objc private func skipMigration() {
+        progress.defaults.set([String](), forKey: "onboardingSelectedTools")
+        progress.step = .finish; render()
+    }
+    @objc private func choosePackages() { chooseMigration(credentialsOnly: false) }
+    @objc private func chooseCredentialTools() { chooseMigration(credentialsOnly: true) }
+
+    private func chooseMigration(credentialsOnly: Bool) {
+        guard !migrating, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = credentialsOnly ? "Choose tools to secure" : "Choose packages to migrate"
+        alert.informativeText = credentialsOnly
+            ? "Move saved GitHub CLI tokens or long-lived AWS profile keys. IrnBru verifies each saved credential before removing the original."
+            : "IrnBru installs selected core packages and their dependencies. GitHub CLI and AWS CLI use separate setup on the next page. Casks and custom taps require manual migration."
+        let tools = (credentialsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
+            let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
+            box.state = .on
+            return box
+        }
+        let boxes = credentialsOnly ? tools : packageCheckboxes + tools
+        let originalSelection = boxes.map(\.state)
+        let stack = NSStackView()
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
+        if !credentialsOnly {
+            if !boxes.isEmpty { stack.addArrangedSubview(selectPackages) }
+            stack.addArrangedSubview(packageInfo)
+            if discovery.indirectDependencyCount > 0 {
+                stack.addArrangedSubview(NSTextField(labelWithString: "All packages include about \(discovery.indirectDependencyCount) indirect dependencies."))
+            }
+        }
+        for box in boxes { stack.addArrangedSubview(box) }
+        let height = ceil(stack.fittingSize.height)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: min(260, height)))
+        let document = OnboardingDocument(frame: NSRect(x: 0, y: 0, width: 380, height: height))
+        stack.frame = document.bounds
+        document.addSubview(stack)
+        scroll.drawsBackground = false; scroll.hasVerticalScroller = height > 260
+        scroll.documentView = document
+        alert.accessoryView = scroll
+        let action = alert.addButton(withTitle: credentialsOnly ? "Move Credentials" : "Migrate")
+        alert.addButton(withTitle: "Cancel")
+        pickerAction = action
+        pickerBoxes = boxes
+        updateMigrationControls()
+        alert.beginSheetModal(for: window) { [weak self] result in
+            guard let self else { return }
+            self.pickerBoxes = []; self.pickerAction = nil
+            guard result == .alertFirstButtonReturn else {
+                for (box, state) in zip(boxes, originalSelection) { box.state = state }
+                return
+            }
+            let chosen = tools.filter { $0.state == .on }.map(\.title)
+            if credentialsOnly { self.moveCredentials(chosen[...]); return }
+            self.progress.defaults.set(chosen.map { $0 == "awscli" ? "aws" : "gh" }, forKey: "onboardingSelectedTools")
+            let packages = self.selectedPackages
+            if packages.isEmpty { self.advance() } else { self.migratePackages(packages[...]) }
+        }
+    }
+    private var pickerBoxes: [NSButton] = []
+    private func moveCredentials(_ tools: ArraySlice<String>) {
+        guard !tools.isEmpty, let peer = peer() else { migrationFailed("Reconnect to the helper before moving credentials."); return }
+        beginMigrationProgress(count: tools.count, credentialsOnly: true)
+        let id = migrationID
+        Task {
+            for tool in tools {
+                guard migrationID == id else { return }
+                reportMigrationProgress("Moving credentials for \(tool)…")
+                let error: String? = await withCheckedContinuation { continuation in
+                    peer.moveHomebrewCredentials(tool) { continuation.resume(returning: $0) }
+                }
+                guard migrationID == id else { return }
+                if let error { migrationFailed(error); return }
+                movedCredentialTools.insert(tool)
+                migrationProgress.completePackages(1)
+            }
+            migrating = false; migrationProgress.stop(); skipMigration()
+        }
+    }
     @objc private func changeTool() { render() }
     static func helperConfirmation() -> NSAlert {
         let alert = NSAlert()
@@ -382,9 +452,7 @@ struct OnboardingDiscovery {
             }
             return
         }
-        let packages = selectedPackages
-        if progress.step == .homebrew && !credentialsOnly && !packages.isEmpty { migratePackages(packages[...]) }
-        else { advance() }
+        if progress.step == .homebrew { skipMigration() } else { advance() }
     }
     private func advance() {
         guard !migrating, let index = steps.firstIndex(of: progress.step) else { return }
@@ -399,25 +467,22 @@ struct OnboardingDiscovery {
         packageCheckboxes.filter { $0.state == .on }.map(\.title)
     }
     @objc private func togglePackageSelection() {
-        let state: NSControl.StateValue = selectedPackages.count == packageCheckboxes.count ? .off : .on
-        for checkbox in packageCheckboxes { checkbox.state = state }
+        let state: NSControl.StateValue = pickerBoxes.allSatisfy { $0.state == .on } ? .off : .on
+        for checkbox in pickerBoxes { checkbox.state = state }
         updateMigrationControls()
     }
     @objc private func updateMigrationControls() {
         back.isEnabled = !migrating && progress.step != .welcome
         next.isEnabled = !migrating
         closeButton.isEnabled = !migrating
-        if progress.step == .homebrew {
-            let count = selectedPackages.count
-            next.title = count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"
-            migrationScope.isEnabled = !migrating
-            if credentialsOnly { next.title = discovery.tools.isEmpty ? "Continue" : "Set Up Accounts" }
-            selectPackages.title = count == packageCheckboxes.count ? "Deselect All" : "Select All"
-            selectPackages.isEnabled = !migrating
-            for checkbox in packageCheckboxes { checkbox.isEnabled = !migrating }
-        } else {
-            next.title = progress.step == .finish ? "Finish" : "Continue"
+        next.isHidden = progress.step == .homebrew
+        let selected = pickerBoxes.filter { $0.state == .on }.count
+        pickerAction?.isEnabled = selected > 0
+        if let action = pickerAction, action.title.hasPrefix("Migrate") {
+            action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
+        selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
+        next.title = progress.step == .finish ? "Finish" : "Continue"
         if progress.step == .welcome {
             next.title = helperBusy ? "Enabling…" : helperEnabled ? "Continue" : "Enable Helper"
             next.isEnabled = !helperBusy
@@ -486,7 +551,8 @@ struct OnboardingDiscovery {
         let text = NSTextView(frame: scroll.bounds)
         text.isEditable = false; text.isSelectable = true
         text.font = .systemFont(ofSize: 13)
-        text.string = discovery.notes.joined(separator: "\n")
+        let configuration = "IrnBru bottles read system configuration from /etc. Compare your Homebrew configuration in /opt/homebrew/etc or /usr/local/etc with /opt/bru/opt/<package>/etc.example before copying settings into /etc."
+        text.string = ([configuration] + discovery.notes).joined(separator: "\n\n")
         text.textContainerInset = NSSize(width: 12, height: 12)
         text.isVerticallyResizable = true; text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
@@ -498,9 +564,10 @@ struct OnboardingDiscovery {
         packagePopover.contentViewController = controller
         packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
-    func beginMigrationProgress(count: Int) {
+    func beginMigrationProgress(count: Int, credentialsOnly: Bool = false) {
+        movingCredentials = credentialsOnly
         migrating = true; migrationID = UUID()
-        migrationProgress.begin(count: count)
+        migrationProgress.begin(count: count, credentialsOnly: credentialsOnly)
         render()
     }
     func reportMigrationProgress(_ message: String) {

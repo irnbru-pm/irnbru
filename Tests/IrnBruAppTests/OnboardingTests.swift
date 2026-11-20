@@ -38,6 +38,7 @@ import Testing
     let found = OnboardingDiscovery.scan(prefixes: [root.path], paths: [bin.path])
     #expect(found.tools == ["gh"])
     #expect(found.formulae == ["jq"])
+    #expect(found.credentialFormulae == ["awscli", "gh"])
     #expect(found.notes.count == 1)
     #expect(found.notes.first?.contains("custom") == true)
     #expect(OnboardingDiscovery.scan(prefixes: [], paths: []).tools.isEmpty)
@@ -182,43 +183,25 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let names = (0..<count).map { "package-\($0)" }
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."]), finished: {})
-    let root = try #require(wizard.window.contentView)
-    let footer = try #require(root.subviews.compactMap { $0 as? NSStackView }.first)
-    let next = try #require(footer.arrangedSubviews.last as? NSButton)
-    let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
-    let content = try #require(scroll.documentView?.subviews.first as? NSStackView)
-    let checkboxes = content.arrangedSubviews.compactMap { $0 as? NSButton }
-    let actions = try #require(content.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
-    let bulk = actions.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Deselect All" }
-    #expect(checkboxes.map(\.title) == names)
-    #expect(checkboxes.allSatisfy { $0.state == .on })
-    #expect(actions.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Manual migration details" })
-    #expect(next.title == (count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"))
-    #expect(next.isEnabled)
-    root.layoutSubtreeIfNeeded()
-    #expect(root.frame.height <= 660)
+    let buttons = migrationButtons(wizard.window.contentView!)
+    let choose = try #require(buttons.first { $0.title == "Choose Packages…" })
+    #expect(choose.isEnabled == (count > 0))
+    #expect(buttons.first { $0.title == "Choose Tools…" }?.isEnabled == false)
     if count > 0 {
-        let bulk = try #require(bulk)
-        next.performClick(nil)
-        #expect(progress.step == .homebrew)
+        choose.performClick(nil)
         let sheet = try #require(wizard.window.attachedSheet)
-        #expect(!content.arrangedSubviews.contains { ($0 as? NSTextField)?.stringValue == "Reconnect to the helper before migrating." })
-        wizard.window.endSheet(sheet)
+        let controls = migrationButtons(sheet.contentView!)
+        let boxes = controls.filter { names.contains($0.title) }
+        #expect(boxes.count == count)
+        #expect(boxes.allSatisfy { $0.state == .on })
+        let bulk = try #require(controls.first { $0.title == "Deselect All" })
         bulk.performClick(nil)
-        #expect(checkboxes.allSatisfy { $0.state == .off })
-        #expect(next.title == "Skip")
-        #expect(bulk.title == "Select All")
-        checkboxes[0].performClick(nil)
-        #expect(next.title == "Migrate 1 pkg")
-        #expect(checkboxes.dropFirst().allSatisfy { $0.state == .off })
-        if count > 1 { bulk.performClick(nil) }
-        #expect(checkboxes.allSatisfy { $0.state == .on })
-        #expect(bulk.title == "Deselect All")
-        bulk.performClick(nil)
-    } else {
-        #expect(bulk == nil)
+        #expect(boxes.allSatisfy { $0.state == .off })
+        #expect(controls.first { $0.title == "Migrate 0 Packages" }?.isEnabled == false)
+        wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
     }
-    next.performClick(nil)
+    let skip = try #require(buttons.first { $0.title == "Skip" })
+    skip.performClick(nil)
     #expect(progress.step == .finish)
 }
 
@@ -235,6 +218,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
     let found = OnboardingDiscovery.scan(prefixes: [root.appendingPathComponent("arm").path, root.appendingPathComponent("intel").path], paths: [])
     #expect(found.formulae == ["jq"])
+    #expect(found.credentialFormulae.isEmpty)
     #expect(found.indirectDependencyCount == 2)
     #expect(found.notes.isEmpty)
 }
@@ -247,28 +231,26 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let progress = OnboardingProgress(defaults: defaults)
     progress.step = .homebrew
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
-                            discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: []), finished: {})
-    let root = try #require(wizard.window.contentView)
-    let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
-    let content = try #require(scroll.documentView?.subviews.first as? NSStackView)
-    let boxes = content.arrangedSubviews.compactMap { $0 as? NSButton }
-    let footer = try #require(root.subviews.compactMap { $0 as? NSStackView }.first)
-    let next = try #require(footer.arrangedSubviews.last as? NSButton)
+                            discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialFormulae: ["gh"]), finished: {})
     wizard.reviewMigrationFailures(["poppler": "gnupg: unsupported step"])
-    let sheet = try #require(wizard.window.attachedSheet)
-    #expect(boxes.allSatisfy { $0.state == .on })
-    wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
-    for _ in 0..<20 where boxes.first?.state == .on { try await Task.sleep(for: .milliseconds(25)) }
-    #expect(boxes.filter { $0.state == .on }.map(\.title) == ["ripgrep"])
-    #expect(next.title == "Migrate 1 pkg")
-
-    let scope = try #require(content.arrangedSubviews.compactMap { $0 as? NSSegmentedControl }.first)
-    scope.selectedSegment = 1
-    scope.sendAction(scope.action, to: scope.target)
-    #expect(next.title == "Set Up Accounts")
-    #expect(!content.arrangedSubviews.contains { $0 is NSButton })
-    next.performClick(nil)
-    #expect(progress.step == .tools)
+    let failure = try #require(wizard.window.attachedSheet)
+    wizard.window.endSheet(failure, returnCode: .alertSecondButtonReturn)
+    try await Task.sleep(for: .milliseconds(100))
+    let buttons = migrationButtons(wizard.window.contentView!)
+    try #require(buttons.first { $0.title == "Choose Packages…" }).performClick(nil)
+    let packages = try #require(wizard.window.attachedSheet)
+    let choices = migrationButtons(packages.contentView!)
+    #expect(choices.first { $0.title == "poppler" }?.state == .off)
+    #expect(choices.first { $0.title == "ripgrep" }?.state == .on)
+    wizard.window.endSheet(packages, returnCode: .alertSecondButtonReturn)
+    try await Task.sleep(for: .milliseconds(100))
+    try #require(buttons.first { $0.title == "Choose Tools…" }).performClick(nil)
+    let tools = try #require(wizard.window.attachedSheet)
+    let entries = migrationButtons(tools.contentView!)
+    #expect(entries.contains { $0.title == "gh" && $0.state == .on })
+    #expect(!entries.contains { $0.title == "ripgrep" })
+    wizard.window.endSheet(tools, returnCode: .alertSecondButtonReturn)
+    #expect(progress.step == .homebrew)
 }
 
 @Test func preparationFailureOffersOnlyAffectedSelections() {
@@ -343,4 +325,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(next.isEnabled)
     let error = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(error)
+}
+
+
+@MainActor private func migrationButtons(_ root: NSView) -> [NSButton] {
+    root.subviews.compactMap { $0 as? NSButton } + root.subviews.flatMap { migrationButtons($0) }
 }
