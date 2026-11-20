@@ -110,7 +110,9 @@ public struct BottlePlan: Sendable {
             for entry in item.manifest.entries {
                 let parts = entry.path.components(separatedBy: "/")
                 guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"), parts.count > 1, entry.kind != "directory" else { continue }
-                guard !(parts[0] == "libexec" && parts[1] == "irnbru"),
+                let path = entry.path.lowercased()
+                guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
+                      !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(parts[0] == "bin" && ["bru", "bru-gpg", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
                       links[entry.path] == nil,
                       normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }

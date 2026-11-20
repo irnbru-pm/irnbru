@@ -831,3 +831,17 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         #expect(throws: (any Error).self) { try store.removalPlan(["dependency"]) }
     }
 }
+@Test func pixbufCachePublicationIsReplayableAndPreservesForeignLinks() throws {
+    try fixture { _, store, _, _ in
+        let cache = store.base.appendingPathComponent(PixbufCache.path)
+        let contents = Data("test cache".utf8)
+        for _ in 0..<2 {
+            try store.publishPixbufCache(contents)
+            #expect(try Data(contentsOf: cache) == contents)
+        }
+        for _ in 0..<2 { try store.publishPixbufCache(Data()) }
+        try FileManager.default.createSymbolicLink(atPath: cache.path, withDestinationPath: "/tmp/foreign")
+        #expect(throws: InstallError.self) { try store.publishPixbufCache(contents) }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: cache.path) == "/tmp/foreign")
+    }
+}

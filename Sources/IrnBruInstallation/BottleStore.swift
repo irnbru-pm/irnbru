@@ -78,6 +78,7 @@ extension InstallationStore {
         let requested: String
         let links: [String: String]
         var previous: [Data]? = nil
+        var pixbufCache: Data? = nil
         var upgrading: Bool? = nil
     }
     // A snapshot binds all relevant links. Existing links are reusable only when
@@ -155,6 +156,9 @@ extension InstallationStore {
             guard existing == nil || existing == target else { throw InstallError.message("Immutable relocation alias collision: /opt/bru/\(path)") }
             snapshot[path] = existing ?? "absent"
         }
+        if !PixbufCache.providers.isDisjoint(with: plan.generations.map(\.identity.name)) {
+            for name in PixbufCache.providers { snapshot["opt/" + name] = try publicLink("opt/" + name) ?? "absent" }
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         return Transition(previous: previous, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
     }
@@ -180,8 +184,9 @@ extension InstallationStore {
                 guard running == 0 else { throw InstallError.message("\(item.identity.name) is running or its processes cannot be inspected; upgrade deferred.") }
             }
             _ = try explicitPackages()
+            let cache = try pixbufCache(installing: installed.generations, removing: [])
             let record = Activation(format: 2, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, previous: transition.previous.map(\.data), upgrading: plan.upgrading)
+                                    links: plan.links, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -254,6 +259,7 @@ extension InstallationStore {
             }
             guard fsync(parent) == 0 else { throw Self.failure() }
         }
+        try publishPixbufCache(journal.pixbufCache)
         if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }

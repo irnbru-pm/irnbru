@@ -13,6 +13,7 @@ public struct RemovalPlan: Codable, Sendable {
     let format: Int
     let names: [String]
     let items: [Item]
+    var pixbufCache: Data? = nil
     let state: String
     var links: [String: String] {
         get throws {
@@ -114,7 +115,9 @@ extension InstallationStore {
                 guard try !isRunning(item.name) else { throw InstallError.message("\(item.name) is running or cannot be inspected; uninstall deferred.") }
             }
             _ = try explicitPackages()
-            let data = try JSONEncoder().encode(fresh)
+            var record = fresh
+            record.pixbufCache = try pixbufCache(installing: [], removing: Set(fresh.items.map(\.name)))
+            let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
             let temporary = ".uninstall-" + UUID().uuidString
             try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
@@ -166,6 +169,7 @@ extension InstallationStore {
             guard unlinkat(parent, parts.last!, 0) == 0, fsync(parent) == 0 else { throw Self.failure() }
             try afterUnlink()
         }
+        try publishPixbufCache(plan.pixbufCache)
         explicit.subtract(plan.names)
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".uninstall.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }

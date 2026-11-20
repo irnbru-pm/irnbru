@@ -24,6 +24,16 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if matches!(name, "gdk-pixbuf" | "librsvg") && metadata["post_install_steps"] == serde_json::json!([{
+        "type": "gdk_pixbuf_query_loaders"
+    }]) {
+        return Ok(vec![PostInstallStep {
+            guards: vec![],
+            action: StepAction::Warn {
+                message: "The installer will regenerate the shared GdkPixbuf loader cache in a read-only, offline sandbox.".into(),
+            },
+        }]);
+    }
     // fc-cache only warms runtime state. A cache built as the preparation user
     // cannot represent the installing user's fonts or live in their cache.
     if name == "fontconfig" && metadata["post_install_steps"] == serde_json::json!([{
@@ -269,6 +279,17 @@ mod tests {
         ]});
         let error = validate("gnupg", &recipe).unwrap_err().to_string();
         assert!(error.starts_with("gnupg: step 2 (terminate_process)"), "{error}");
+    }
+
+    #[test]
+    fn only_exact_pixbuf_recipes_are_deferred_to_the_installer() {
+        let recipe = serde_json::json!({"post_install_steps":[{"type":"gdk_pixbuf_query_loaders"}]});
+        for name in ["gdk-pixbuf", "librsvg"] {
+            assert_eq!(notices(&validate(name, &recipe).unwrap()).unwrap().len(), 1);
+        }
+        assert!(validate("other", &recipe).is_err());
+        let changed = serde_json::json!({"post_install_steps":[{"type":"gdk_pixbuf_query_loaders","guards":[]}]});
+        assert!(validate("gdk-pixbuf", &changed).is_err());
     }
 
     #[test]
