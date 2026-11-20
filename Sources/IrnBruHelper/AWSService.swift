@@ -96,6 +96,9 @@ private final class AWSPeer: @unchecked Sendable {
             let client = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .awsLauncher)
             switch try string(message, "op", max: 32) {
             case "register":
+                if AWSInvocation.words(client.arguments).first == "login", !AWSInvocation.isMetadata(client.arguments) {
+                    throw AuthorizationFailure("IrnBru does not yet support browser-based aws login. For an IAM Identity Center profile, use aws sso login --profile <name>.")
+                }
                 authorizations = authorizations.filter { (try? $0.key.validate()) != nil }
                 registrations = registrations.filter { (try? $0.key.validate()) != nil }
                 guard registrations.count < 128, registrations[peer.execution] == nil, !AWSInvocation.isCredentialRequest(client.arguments) else { throw AuthorizationFailure("AWS registration unavailable.") }
