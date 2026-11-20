@@ -601,14 +601,20 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     }
     let size = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
     #expect(size.headerCell.alignment == .right)
-    var suffixWidths: [CGFloat] = []
+    var numberEdges: [CGFloat] = []
     for (index, expected) in [(0, "10 MB"), (1, "524 kB")] {
         let cell = try #require(packages.tableView(packages.table, viewFor: size, row: index) as? NSTableCellView)
         let value = try #require(cell.textField?.attributedStringValue)
-        let line = CTLineCreateWithAttributedString(value)
-        let numberEnd = CTLineGetOffsetForStringIndex(line, value.length - 3, nil)
-        let unitEnd = CTLineGetOffsetForStringIndex(line, value.length, nil)
-        suffixWidths.append(unitEnd - numberEnd)
+        let storage = NSTextStorage(attributedString: value)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 85, height: 40))
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        let space = layout.glyphIndexForCharacter(at: value.length - 3)
+        numberEdges.append(layout.lineFragmentRect(forGlyphAt: space, effectiveRange: nil).minX
+                           + layout.location(forGlyphAt: space).x)
+        #expect(value.attribute(.font, at: value.length - 1, effectiveRange: nil) as? NSFont == .systemFont(ofSize: 13))
         #expect(value.string == expected)
         #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
         #expect(value.attribute(.foregroundColor, at: value.length - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
@@ -616,7 +622,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         let paragraph = value.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         #expect(paragraph?.alignment == .right)
     }
-    #expect(suffixWidths[0] == suffixWidths[1])
+    #expect(abs(numberEdges[0] - numberEdges[1]) < 1)
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Size", ascending: true)]
     #expect(packages.rows.map(\.name) == ["b", "a"])
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed on", ascending: true)]

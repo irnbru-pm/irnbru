@@ -95,6 +95,13 @@ import SwiftUI
     let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
+    private static let sizeUnitFont = NSFont.systemFont(ofSize: 13)
+    private static let kilobyteRightMargin: CGFloat = {
+        let attributes: [NSAttributedString.Key: Any] = [.font: sizeUnitFont]
+        return (" MB" as NSString).size(withAttributes: attributes).width
+             - (" kB" as NSString).size(withAttributes: attributes).width
+    }()
+
     private var installedPeriodOffset: CGFloat = 0
     private var latestPeriodOffset: CGFloat = 0
 
@@ -724,6 +731,7 @@ import SwiftUI
         let paragraph = NSMutableParagraphStyle()
         let isSize = column.identifier.rawValue == "Size"
         if isSize { paragraph.alignment = .right }
+        if sizeUnit == "kB" { paragraph.tailIndent = -Self.kilobyteRightMargin }
         let isInstalled = column.identifier.rawValue == "Installed"
         let isVersion = isInstalled || column.identifier.rawValue == "Latest version"
         if isVersion, let offset = Self.firstPeriodOffset(in: text) {
@@ -754,7 +762,7 @@ import SwiftUI
         value.addAttribute(.font, value: font, range: NSRange(location: 0, length: value.length))
         if let sizeUnit {
             value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
+                .font: Self.sizeUnitFont,
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: paragraph,
             ]))
