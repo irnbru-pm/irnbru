@@ -73,7 +73,8 @@ class FastPathTests(unittest.TestCase):
                 for name in ('IRNBRU_SIGNING_IDENTITY', 'AV5_SIGNING_IDENTITY'):
                     with patch.dict(os.environ, {name: 'different signer'}):
                         self.assertNotEqual(before, cache.fingerprint())
-                for name in ('Tests/AppTests/OnboardingTests.swift', 'docs/development.md', 'scripts/test-build-fast-path.py'):
+                for name in ('Tests/AppTests/OnboardingTests.swift', 'docs/development.md', 'scripts/test-build-fast-path.py',
+                             'Vendor/irnbru/site/src/index.njk', 'Vendor/irnbru/bru/tests/fixtures/version.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('test or documentation')
