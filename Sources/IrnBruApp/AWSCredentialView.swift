@@ -108,7 +108,7 @@ import IrnBruAuthorization
               let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Delete credentials for AWS profile ‘\(profile)’?"
-        alert.informativeText = "This removes the access keys stored in IrnBru’s Keychain. Profiles defined in ~/.aws will still appear in the list."
+        alert.informativeText = "This removes the credentials stored for this profile in IrnBru’s Keychain. Profiles defined in ~/.aws will still appear in the list."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Delete Credentials").hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] result in

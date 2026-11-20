@@ -66,8 +66,8 @@ Custom `AWS_CONFIG_FILE` paths work at execution; the table reads the standard
 
 This implementation supports modern `sso_session` profiles in the commercial
 and GovCloud partitions, with `sso:account:access` scope. Legacy inline SSO,
-China/isolated partitions, bearer-only profiles, additional scopes, and the
-separate console-based `aws login` provider are unsupported. Managed
+China/isolated partitions, bearer-only profiles, and additional scopes are unsupported.
+For console identities, see the [managed AWS login instructions](../README.md#aws). Managed
 `sso login/logout` accepts `--profile`; vendor login flags do not apply.
 
 Reference: [AWS IAM Identity Center configuration](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html).

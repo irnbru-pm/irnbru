@@ -68,14 +68,15 @@ func run() throws -> Int32 {
             config = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).read(upToCount: 256 * 1024 + 1) ?? Data()
         } else if errno != ENOENT { throw AuthorizationFailure("Cannot read AWS config.") }
         guard config.count <= 256 * 1024 else { throw AuthorizationFailure("AWS config is too large.") }
-        let result = try request("register") { message in
+        let consoleAction = try AWSInvocation.consoleAction(arguments)
+        let result = try request(consoleAction == nil ? "register" : "console-session") { message in
             xpc_dictionary_set_bool(message, "irnbru_credentials", true)
             xpc_dictionary_set_string(message, "target", target)
             xpc_dictionary_set_string(message, "profile", profile)
             config.withUnsafeBytes { xpc_dictionary_set_data(message, "config", $0.baseAddress, $0.count) }
         }
         generated = result.0; connection = result.1
-        if try AWSInvocation.ssoAction(arguments) != nil {
+        if try consoleAction != nil || AWSInvocation.ssoAction(arguments) != nil {
             xpc_connection_cancel(result.1)
             print(result.0); return 0
         }

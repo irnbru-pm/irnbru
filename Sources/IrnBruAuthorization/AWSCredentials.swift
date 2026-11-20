@@ -24,12 +24,15 @@ public struct AWSProfile: Equatable, Sendable {
     public let roleARN: String?
     public let mfaSerial: String?
     public let region: String?
+    public let consoleLogin: Bool
+    public let loginIdentity: String?
     public let sso: AWSSSOProfile?
 }
 
 public struct AWSProfileChain: Equatable, Sendable {
     public let profiles: [AWSProfile]
     public var sso: AWSSSOProfile? { profiles.first?.sso }
+    public var consoleLogin: Bool { profiles.first?.consoleLogin == true }
     public var selected: AWSProfile { profiles.last! }
     public var region: String { profiles.reversed().compactMap(\.region).first ?? "us-east-1" }
 
@@ -71,7 +74,7 @@ public struct AWSProfileChain: Equatable, Sendable {
         return AWSCredentials(accessKeyID: access, secretAccessKey: secret)
     }
 
-    public static func parse(_ config: String, selectedProfile: String, storedProfiles: Set<String> = []) throws -> Self {
+    public static func parse(_ config: String, selectedProfile: String, storedProfiles: Set<String> = [], consoleProfiles: Set<String> = []) throws -> Self {
         let sessions = try sections(config, ssoSessions: true)
         let sections = try sections(config)
         var chain: [AWSProfile] = []
@@ -82,12 +85,20 @@ public struct AWSProfileChain: Equatable, Sendable {
                 throw AWSCredentialError.invalidConfig("source_profile cycle at \(name)")
             }
             _ = try AWSProfiles.key(name)
-            guard sections[name] != nil || storedProfiles.contains(name) || (name == "default" && selectedProfile == "default") else {
+            guard sections[name] != nil || consoleProfiles.contains(name) || storedProfiles.contains(name) || (name == "default" && selectedProfile == "default") else {
                 throw AWSCredentialError.unsupportedProfile("missing profile \(name)")
             }
             let values = sections[name] ?? [:]
+            let consoleLogin = consoleProfiles.contains(name)
+            if consoleLogin {
+                guard !storedProfiles.contains(name), ["source_profile", "role_arn", "mfa_serial", "sso_session"].allSatisfy({ values[$0] == nil }) else {
+                    throw AWSCredentialError.unsupportedProfile("select a separate profile for AWS console login")
+                }
+            } else if values["login_session"] != nil {
+                throw AWSCredentialError.unsupportedProfile("run aws login --profile " + name + " to enroll this console session")
+            }
             let unsupported = [
-                "login_session", "credential_process", "credential_source", "mfa_process", "sso_start_url",
+                "credential_process", "credential_source", "mfa_process", "sso_start_url",
                 "sso_region", "web_identity_token_file",
             ].first { values[$0] != nil }
             if let unsupported {
@@ -100,6 +111,7 @@ public struct AWSProfileChain: Equatable, Sendable {
                 roleARN: values["role_arn"],
                 mfaSerial: values["mfa_serial"],
                 region: values["region"],
+                consoleLogin: consoleLogin, loginIdentity: values["login_session"],
                 sso: try AWSSSOProfile.parse(values, sessions: sessions)
             )
             if profile.roleARN != nil && profile.sourceProfile == nil {

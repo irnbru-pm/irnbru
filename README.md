@@ -141,13 +141,17 @@ Verified Launcher policies distinguish reads, writes, and credential disclosure;
 commands that need the original access keys require **Elevated Secret
 Application**.
 
-**Planned:** Support browser-based `aws login`, keeping its refresh token and
-credential cache in protected custody. Refresh automatically within AWS’s session
-lifetime (up to 12 hours), then ask you to sign in again. Refreshing must not bypass
-operation approvals. Retain separately enrolled long-lived keys for exceptional
-operations: browser login cannot recover an original access key, and temporary
-credentials have API-specific limits. Root-user login is supported by AWS, but
-we have not established parity with root access keys for every operation.
+To sign in with an AWS console identity, run `aws login` or
+`aws login --profile personal --region us-east-1`. Complete sign-in in your
+browser and paste the AWS verification code into IrnBru. Subsequent commands
+such as `aws sts get-caller-identity --profile personal` use that session.
+IrnBru keeps the refresh token and signing key in the helper’s Keychain and
+refreshes temporary credentials after command approval. When AWS expires the
+session, run `aws login` again with the same profile.
+
+Use `aws logout --profile personal` to remove the local session. Credentials
+already issued expire on AWS’s schedule. Keep separate profiles for console
+login and long-lived access keys when an operation requires the original keys.
 
 ### `gh`
 

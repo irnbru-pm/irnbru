@@ -2,6 +2,26 @@ import Foundation
 
 // Preserve the av4 allowlist. New upstream commands never gain read authority by prefix.
 public enum AWSInvocation {
+    public struct ConsoleAction: Equatable, Sendable {
+        public let name: String
+        public let region: String?
+    }
+    public static func consoleAction(_ arguments: [String]) throws -> ConsoleAction? {
+        guard let name = words(arguments).first, ["login", "logout"].contains(name), !isMetadata(arguments) else { return nil }
+        var remaining: [String] = []
+        var region: String?
+        var args = arguments.makeIterator()
+        while let arg = args.next() {
+            let option = arg.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            if ["--region", "--profile"].contains(option.first.map(String.init)) {
+                let value = option.count == 2 ? String(option[1]) : args.next()
+                guard let value, !value.isEmpty, !value.hasPrefix("-") else { throw AWSCredentialError.invalidConfig("missing value for AWS login option") }
+                if option[0] == "--region" { region = value }
+            } else { remaining.append(arg) }
+        }
+        guard remaining == [name] else { throw AWSCredentialError.unsupportedRuntime("managed AWS login/logout accepts --profile and --region") }
+        return ConsoleAction(name: name, region: region)
+    }
     public static func ssoAction(_ arguments: [String]) throws -> String? {
         let command = words(arguments)
         guard command.count >= 2, command[0] == "sso", ["login", "logout"].contains(command[1]), !command.contains("help") else { return nil }
@@ -39,7 +59,7 @@ public enum AWSInvocation {
     }
     public static func longLived(_ arguments: [String], chain: AWSProfileChain) -> Bool {
         let words = words(arguments).map { $0.lowercased() }
-        guard chain.sso == nil, chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
+        guard !chain.consoleLogin, chain.sso == nil, chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
         return words[0] == "iam" || (words[0] == "sts" && !["assume-role", "get-caller-identity"].contains(words[1]))
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {

@@ -8,7 +8,7 @@ import Foundation
         if AWSInvocation.longLived(arguments, chain: chain) { return base }
         var credentials = base
         let first = chain.profiles[0]
-        if chain.sso == nil && (first.mfaSerial != nil || chain.profiles.count == 1) {
+        if !chain.consoleLogin && chain.sso == nil && (first.mfaSerial != nil || chain.profiles.count == 1) {
             var parameters = ["Action": "GetSessionToken", "Version": "2011-06-15", "DurationSeconds": "3600"]
             if let serial = first.mfaSerial { parameters["SerialNumber"] = serial; parameters["TokenCode"] = try mfa(serial) }
             try validate()

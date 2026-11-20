@@ -26,13 +26,17 @@ import IrnBruUI
     var machineTouchID: (() -> Bool)?
     var requiresTouchID: Bool { policy.requireTouchID }
     var currentRevision: UUID { policy.revision }
-    func credentialRevision(_ key: String) throws -> UUID? { try load(key)?.revision }
+    let consoleLogin = AWSConsoleLogin()
+    func credentialRevision(_ key: String) throws -> UUID? {
+        if tool == .aws, let profile = AWSProfiles.name(forKey: key), let revision = try consoleLogin.revision(profile) { return revision }
+        return try load(key)?.revision
+    }
     func storedAWSProfiles() throws -> Set<String> {
         Set(try credentials.names().compactMap { AWSProfiles.name(forKey: $0) })
     }
     func awsProfiles() async throws -> Data {
         let profiles = try await Task.detached { try AWSProfiles.load() }.value
-        return try JSONEncoder().encode(profiles.rows(stored: storedAWSProfiles()))
+        return try JSONEncoder().encode(profiles.rows(stored: storedAWSProfiles(), consoleProfiles: consoleLogin.profiles()))
     }
     func importAWS(profile: String, digest: String) async throws {
         let key = try AWSProfiles.key(profile)
@@ -54,7 +58,8 @@ import IrnBruUI
         guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision(key) == revision else {
             throw AuthorizationFailure("AWS credential or authentication settings changed.")
         }
-        try credentials.delete(key)
+        if try consoleLogin.revision(profile) != nil { try consoleLogin.logout(profile) }
+        else { try credentials.delete(key) }
     }
     func storeAWS(_ value: String, profile: String) async throws {
         let key = try AWSProfiles.key(profile)
@@ -62,6 +67,7 @@ import IrnBruUI
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         guard tool == .aws, let data = value.data(using: .utf8) else { throw AuthorizationFailure("Invalid AWS credential.") }
         let revision = try credentialRevision(key)
+        guard try consoleLogin.revision(profile) == nil else { throw AuthorizationFailure("Sign out of the AWS console profile before storing access keys.") }
         let authenticationRevision = machineRevision?()
         let profiles = try await Task.detached { try AWSProfiles.load() }.value
         guard let row = profiles.rows(stored: [profile]).first(where: { $0.name == profile }), row.canStore else {
@@ -110,10 +116,10 @@ import IrnBruUI
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
         guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
-        let value = try load(key)
-        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: value?.revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, sshContext: sshContext)
+        let revision = try credentialRevision(key)
+        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, sshContext: sshContext)
         try cancellation.validate()
-        if operation == .use && value == nil && !(tool == .aws && awsChain?.sso != nil) { throw AuthorizationFailure("not found") }
+        if operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let launchers = tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
         for launcher in launchers { launcherNames[launcher.requirement] = launcher.name }
@@ -248,7 +254,7 @@ import IrnBruUI
         try validate(entry)
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy.revision },
-            currentCredentialRevision: { try self.load(entry.request.key)?.revision },
+            currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
             validateExecution: { try self.validate(entry) },
             persistReviewedPolicy: replacement.map { replacement in {
                 try self.persist(replacement)

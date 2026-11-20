@@ -94,11 +94,9 @@ private final class AWSPeer: @unchecked Sendable {
                 try InstallationStore.validateAWSLauncher(peer.execution.path); verified.insert(peer.execution.path)
             }
             let client = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .awsLauncher)
-            switch try string(message, "op", max: 32) {
-            case "register":
-                if AWSInvocation.words(client.arguments).first == "login", !AWSInvocation.isMetadata(client.arguments) {
-                    throw AuthorizationFailure("IrnBru does not yet support browser-based aws login. For an IAM Identity Center profile, use aws sso login --profile <name>.")
-                }
+            let operation = try string(message, "op", max: 32)
+            switch operation {
+            case "register", "console-session":
                 authorizations = authorizations.filter { (try? $0.key.validate()) != nil }
                 registrations = registrations.filter { (try? $0.key.validate()) != nil }
                 guard registrations.count < 128, registrations[peer.execution] == nil, !AWSInvocation.isCredentialRequest(client.arguments) else { throw AuthorizationFailure("AWS registration unavailable.") }
@@ -113,9 +111,20 @@ private final class AWSPeer: @unchecked Sendable {
                 let bytes = xpc_dictionary_get_data(message, "config", &count)
                 let data = count == 0 ? Data() : Data(bytes: bytes!, count: count)
                 guard let text = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("AWS config must be UTF-8.") }
-                let chain = try AWSProfileChain.parse(text, selectedProfile: profile, storedProfiles: approvals.storedAWSProfiles())
+                let action = try AWSInvocation.consoleAction(client.arguments)
+                var consoleProfiles = try approvals.consoleLogin.profiles()
+                guard (operation == "console-session") == (action != nil) else { throw AuthorizationFailure("Update the managed AWS CLI launcher in IrnBru to use console login.") }
+                if let action {
+                    if action.name == "login" { consoleProfiles.insert(profile) }
+                    else if !consoleProfiles.contains(profile) { throw AuthorizationFailure("No managed console session for this profile.") }
+                }
+                let chain = try AWSProfileChain.parse(text, selectedProfile: profile, storedProfiles: approvals.storedAWSProfiles(), consoleProfiles: consoleProfiles)
                 guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
                 registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
+                if action != nil {
+                    try authorize(client, registration: registrations[peer.execution]!, peer: peer, finish: finish)
+                    return
+                }
                 if try AWSInvocation.ssoAction(client.arguments) != nil {
                     guard chain.sso != nil else { throw AuthorizationFailure("Select an IAM Identity Center profile with --profile.") }
                     try authorize(client, registration: registrations[peer.execution]!, peer: peer, finish: finish)
@@ -153,7 +162,7 @@ private final class AWSPeer: @unchecked Sendable {
                 do {
                     let credentialRevision = try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name))
                     let base: AWSCredentials?
-                    if registration.chain.sso != nil { base = nil }
+                    if registration.chain.sso != nil || registration.chain.consoleLogin { base = nil }
                     else {
                         guard let value, credentialRevision != nil else { throw AuthorizationFailure("AWS credential disappeared.") }
                         base = try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8))
@@ -179,6 +188,20 @@ private final class AWSPeer: @unchecked Sendable {
                           try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
                 }
                 try validate()
+                let source = registration.chain.profiles[0]
+                if let action = try AWSInvocation.consoleAction(evidence.arguments) {
+                    guard registration.chain.consoleLogin, source == registration.chain.selected, evidence.kind == .awsLauncher,
+                          try !approvals.storedAWSProfiles().contains(source.name) else { throw AuthorizationFailure("AWS profile changed. Retry the command.") }
+                    if action.name == "logout" {
+                        try approvals.consoleLogin.logout(source.name)
+                        finish(.success("Signed out of AWS profile ‘\(source.name)’."))
+                    } else {
+                        let identity = try await approvals.consoleLogin.login(name: source.name, region: action.region ?? registration.chain.region,
+                            expectedIdentity: source.loginIdentity, validate: validate, verify: { try self.verifyConsoleLogin($0, profile: source.name) })
+                        finish(.success("Signed in as \(identity) for profile ‘\(source.name)’."))
+                    }
+                    return
+                }
                 let action = try AWSInvocation.ssoAction(evidence.arguments)
                 if action == "logout", let profile = registration.chain.sso {
                     try sso.logout(profile); authorizations.removeAll()
@@ -191,6 +214,9 @@ private final class AWSPeer: @unchecked Sendable {
                 } else {
                     let base: AWSCredentials
                     if let profile = registration.chain.sso { base = try await sso.credentials(profile, validate: validate) }
+                    else if registration.chain.consoleLogin {
+                        base = try await approvals.consoleLogin.credentials(source.name, expectedIdentity: source.loginIdentity, validate: validate)
+                    }
                     else if let stored = authorization.base { base = stored }
                     else { throw AuthorizationFailure("Missing AWS credentials.") }
                     credentials = try await AWSCredentialIssuer.resolve(base, chain: registration.chain, arguments: evidence.arguments, processID: evidence.target.pid, validate: validate, mfa: self.mfa, sts: { try await self.sts(region: $0, parameters: $1, credentials: $2) })
@@ -206,6 +232,22 @@ private final class AWSPeer: @unchecked Sendable {
                 finish(.success(String(decoding: try credentials.credentialProcessJSON(), as: UTF8.self)))
             } catch { finish(.failure(error)) }
         }
+    }
+    private func verifyConsoleLogin(_ url: URL, profile: String) throws -> String {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true,
+              session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("AWS sign-in requires an active user session.") }
+        guard NSWorkspace.shared.open(url) else { throw AuthorizationFailure("Could not open AWS Sign-In.") }
+        let alert = NSAlert()
+        alert.messageText = "Sign in to AWS profile ‘\(profile)’"
+        alert.informativeText = "Complete sign-in in your browser, then paste the verification code from AWS."
+        alert.addButton(withTitle: "Sign In")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        field.setAccessibilityLabel("AWS verification code")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { throw AuthorizationFailure("AWS sign-in canceled.") }
+        return field.stringValue
     }
     private func mfa(_ serial: String) throws -> String {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true, session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("AWS MFA requires an active user session.") }
