@@ -357,8 +357,7 @@ import SwiftUI
                 self.refresh()
             }
         }
-        if name == "gh" { peer.installGH(reply: reply) }
-        else { peer.installBottle(name, reply: reply) }
+        peer.installBottle(name, reply: reply)
 
     }
     func installerSetupStarted() {

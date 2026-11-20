@@ -125,9 +125,6 @@ pub fn run() -> Result<()> {
             for name in names {
                 policy::core_name(name)?;
             }
-            if names.len() > 32 {
-                return Err("select at most 32 packages".into());
-            }
             eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
             let reply = request("bottle-install", &names.join("\n"))?;
             println!("{}", reply["result"].as_str().ok_or("invalid install response")?);

@@ -485,7 +485,7 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     }
 }
 
-@Test func publicPathBudgetAndCanonicalParentCollisions() throws {
+@Test func largePublicPathGraphAndCanonicalParentCollisions() throws {
     func manifest(_ paths: [String], name: String = "example") throws -> Data {
         var value = try JSONSerialization.jsonObject(with: bottle(name)) as! [String: Any]
         let digest = TreeManifest.hash(Data())
@@ -496,12 +496,9 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     // Several valid receipts can fill a batch. Each contributes one opt link.
     let names = ["first", "second", "third", "fourth"]
     let receipts = try names.map { name in
-        try manifest((1..<(BottlePlan.maximumPublicPaths / names.count)).map { "share/\(name)-\($0)" }, name: name)
+        try manifest((1...16_384).map { "share/\(name)-\($0)" }, name: name)
     }
-    #expect(try BottlePlan(requested: names.joined(separator: "\n"), manifests: receipts).links.count == BottlePlan.maximumPublicPaths)
-    #expect(throws: (any Error).self) {
-        try BottlePlan(requested: (names + ["extra"]).joined(separator: "\n"), manifests: receipts + [bottle("extra")])
-    }
+    #expect(try BottlePlan(requested: names.joined(separator: "\n"), manifests: receipts).links.count == 65_540)
     #expect(throws: (any Error).self) {
         try BottlePlan(requested: "example", manifests: [manifest(["share/Parent", "share/parent/child"])])
     }

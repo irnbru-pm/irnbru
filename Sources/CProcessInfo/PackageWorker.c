@@ -25,17 +25,25 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
     // Construct all data before fork; the child uses only async-signal-safe operations.
     char names[8193];
     if (strlcpy(names, formula, sizeof(names)) >= sizeof(names)) return -1;
-    char *args[3 + 32 + 1] = {(char *)executable, "--isolated", (char *)job};
+    size_t name_count = 1;
+    for (const char *p = names; *p; ++p) if (*p == '\n') ++name_count;
+    char **args = calloc(3 + name_count + 1, sizeof(*args));
+    if (!args) return -1;
+    args[0] = (char *)executable;
+    args[1] = "--isolated";
+    args[2] = (char *)job;
     char *remaining = names;
     size_t count = 3;
     while (remaining) {
-        if (count == 3 + 32) return -1;
         args[count++] = strsep(&remaining, "\n");
     }
     char *const env[] = {"PATH=/Library/Developer/CommandLineTools/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin", "HOME=/var/empty", "LANG=C", NULL};
     int maximum_fd = getdtablesize();
     pid_t child = fork();
-    if (child != 0) return child;
+    if (child != 0) {
+        free(args);
+        return child;
+    }
     struct rlimit file = {IRNBRU_MAX_BOTTLE_FILE_BYTES, IRNBRU_MAX_BOTTLE_FILE_BYTES};
     struct rlimit children = {32, 32};
     struct rlimit cpu = {300, 300}, descriptors = {256, 256}, core = {0, 0};

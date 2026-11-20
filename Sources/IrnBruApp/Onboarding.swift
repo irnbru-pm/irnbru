@@ -395,51 +395,26 @@ struct OnboardingDiscovery {
                 return
             }
             let chosen = tools.filter { $0.state == .on }.map(\.title)
-            if credentialToolsOnly { self.migrateCredentialTools(chosen); return }
-            self.progress.defaults.removeObject(forKey: "onboardingProtectedCommands")
-            self.progress.defaults.set(chosen.map { $0 == "awscli" ? "aws" : "gh" }, forKey: "onboardingSelectedTools")
-            let packages = self.selectedPackages
-            if packages.isEmpty { self.advance() } else { self.migratePackages(packages[...]) }
+            if !credentialToolsOnly {
+                self.progress.defaults.removeObject(forKey: "onboardingProtectedCommands")
+                self.progress.defaults.set(chosen.map { $0 == "awscli" ? "aws" : "gh" }, forKey: "onboardingSelectedTools")
+            }
+            self.migratePackages(boxes.filter { $0.state == .on }.map(\.title), moveCredentials: credentialToolsOnly)
         }
     }
     private var pickerBoxes: [NSButton] = []
-    private func migrateCredentialTools(_ tools: [String]) {
-        guard !tools.isEmpty, let peer = peer() else { migrationFailed("Reconnect to the helper before moving credentials."); return }
-        beginMigrationProgress(count: tools.count, credentialToolsOnly: true)
-        let id = migrationID
+    private func moveCredentials(for tools: [String], id: UUID) {
+        guard let peer = peer() else { migrationFailed("Reconnect to the helper before moving credentials."); return }
         Task {
             for tool in tools {
                 guard migrationID == id else { return }
-                guard let package = ManagedPackage(installName: tool), let candidate = package.candidate else {
-                    migrationFailed("Unsupported credential tool."); return
-                }
-                reportMigrationProgress("Checking the protected version of \(package.name)…")
-                let (data, failure): (Data?, String?) = await withCheckedContinuation { continuation in
-                    peer.packageInstallationState(package.rawValue) { continuation.resume(returning: ($0, $1)) }
-                }
-                guard migrationID == id else { return }
-                guard failure == nil, let data, data.count <= 8192,
-                      let state = try? JSONDecoder().decode(InstallationState.self, from: data),
-                      state.candidate == candidate else {
-                    migrationFailed(failure ?? "Could not verify the installer for \(package.name)."); return
-                }
-                if state.installed == nil {
-                    reportMigrationProgress("Installing \(package.name)…")
-                    let (result, error): (String?, String?) = await withCheckedContinuation { continuation in
-                        peer.installPackage(package.rawValue, candidate: candidate.digest) { continuation.resume(returning: ($0, $1)) }
-                    }
-                    guard migrationID == id else { return }
-                    guard result != nil, error == nil else {
-                        migrationFailed(error ?? "Could not install \(package.name)."); return
-                    }
-                }
                 reportMigrationProgress("Moving credentials for \(tool)…")
                 let error: String? = await withCheckedContinuation { continuation in
                     peer.moveHomebrewCredentials(tool) { continuation.resume(returning: $0) }
                 }
                 guard migrationID == id else { return }
                 if let error {
-                    migrationFailed("\(package.name) is installed. Credential migration did not finish: \(error)")
+                    migrationFailed("\(tool) is installed. Credential migration did not finish: \(error)")
                     return
                 }
                 movedCredentialTools.insert(tool)
@@ -491,9 +466,6 @@ struct OnboardingDiscovery {
     @objc private func dismissSetup() {
         guard !migrating else { return }
         progress.dismiss(); window.sheetParent?.endSheet(window); finished()
-    }
-    private var selectedPackages: [String] {
-        packageCheckboxes.filter { $0.state == .on }.map(\.title)
     }
     @objc private func togglePackageSelection() {
         let state: NSControl.StateValue = pickerBoxes.allSatisfy { $0.state == .on } ? .off : .on
@@ -603,31 +575,31 @@ struct OnboardingDiscovery {
         guard migrating else { return }
         migrationProgress.report(message)
     }
-    private func migratePackages(_ packages: ArraySlice<String>) {
-        packagePopover.close()
-        scroll.contentView.scroll(to: .zero)
-        if peer() == nil {
-            migrationFailed("Reconnect to the helper before migrating.")
-            return
-        }
-        beginMigrationProgress(count: packages.count)
+    private func migratePackages(_ names: [String], moveCredentials: Bool) {
+        guard !names.isEmpty else { return }
+        guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
+        beginMigrationProgress(count: names.count, credentialToolsOnly: moveCredentials)
         let id = migrationID
-        Task {
-            var remaining = packages
-            var failures: [String: String] = [:]
-            do {
-                while !remaining.isEmpty {
-                    let batch = remaining.prefix(32)
-                    let rejected = try await MigrationCheck.failures(for: Array(batch))
-                    guard migrationID == id else { return }
-                    failures.merge(rejected) { first, _ in first }
-                    remaining = remaining.dropFirst(batch.count)
+        peer.installBottle(names.joined(separator: "\n")) { [weak self] result, failure in
+            Task { @MainActor in
+                guard let self, self.migrationID == id else { return }
+                guard result != nil, failure == nil else {
+                    if let failure, let report = MigrationCheck.preparationFailures(failure, requested: names[...]) {
+                        self.reviewMigrationFailures(report)
+                    } else {
+                        self.migrationFailed(failure ?? "Installation did not complete.")
+                    }
+                    return
                 }
-                if failures.isEmpty { install(packages, id: id) }
-                else { reviewMigrationFailures(failures) }
-            } catch {
-                guard migrationID == id else { return }
-                migrationFailed(error.localizedDescription)
+                if moveCredentials {
+                    self.moveCredentials(for: names, id: id)
+                } else {
+                    self.migrationProgress.completePackages(names.count)
+                    self.packageCheckboxes.removeAll { names.contains($0.title) }
+                    self.migrating = false
+                    self.migrationProgress.stop()
+                    self.advance()
+                }
             }
         }
     }
@@ -642,7 +614,9 @@ struct OnboardingDiscovery {
         let details = NSTextView()
         details.isEditable = false
         details.font = .systemFont(ofSize: NSFont.systemFontSize)
-        details.string = failures.sorted { $0.key < $1.key }.map { "\($0.key) — \($0.value)" }.joined(separator: "\n\n")
+        details.string = Dictionary(grouping: failures.keys, by: { failures[$0]! }).map { reason, names in
+            names.sorted().joined(separator: ", ") + " — " + reason
+        }.sorted().joined(separator: "\n\n")
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: min(240, 72 * failures.count)))
         scroll.hasVerticalScroller = true
         details.frame = scroll.contentView.bounds
@@ -656,42 +630,6 @@ struct OnboardingDiscovery {
             guard response == .alertSecondButtonReturn, let self else { return }
             for box in self.packageCheckboxes where failures[box.title] != nil { box.state = .off }
             self.updateMigrationControls()
-        }
-    }
-    private func install(_ names: ArraySlice<String>, id: UUID, batchSize: Int = 32) {
-        guard let first = names.first else {
-            migrating = false; migrationProgress.stop(); advance(); return
-        }
-        guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
-        let batch = names.prefix(batchSize)
-        let subject = batch.count == 1 ? first : "\(batch.count) packages"
-        reportMigrationProgress("Preparing \(subject) for approval…")
-        peer.installBottle(batch.joined(separator: "\n")) { [weak self] result, failure in
-            Task { @MainActor in
-                guard let self, self.migrationID == id else { return }
-                guard result != nil, failure == nil else {
-                    if failure == BottlePlan.publicPathLimitMessage {
-                        if batch.count > 1 {
-                            self.reportMigrationProgress("This group has too many public paths. Retrying in smaller groups…")
-                            self.install(names, id: id, batchSize: batch.count / 2)
-                        } else {
-                            self.reviewMigrationFailures([first: "This package and its dependencies exceed the installer’s public path limit."])
-                        }
-                    } else if let failure, let report = MigrationCheck.preparationFailures(failure, requested: batch) {
-                        self.reviewMigrationFailures(report)
-                    } else {
-                        self.migrationFailed(failure ?? "Installation did not complete. Retry when ready.")
-                    }
-                    return
-                }
-                self.migrationProgress.completePackages(batch.count)
-                for checkbox in self.packageCheckboxes where batch.contains(checkbox.title) {
-                    checkbox.removeFromSuperview()
-                }
-                self.packageCheckboxes.removeAll { batch.contains($0.title) }
-                self.updateMigrationControls()
-                self.install(names.dropFirst(batch.count), id: id, batchSize: batchSize)
-            }
         }
     }
 }

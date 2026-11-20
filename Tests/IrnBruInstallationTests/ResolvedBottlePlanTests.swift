@@ -71,5 +71,5 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     let review = try plan.review(requested: names.suffix(28).joined(separator: "\n"), upgrading: false,
                                  job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
     #expect(review.packages.count == 280)
-    #expect(throws: (any Error).self) { try BottlePlan.requestedNames(names.joined(separator: "\n")) }
+    #expect(try plan.review(requested: names.joined(separator: "\n"), upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)).packages.count == names.count)
 }

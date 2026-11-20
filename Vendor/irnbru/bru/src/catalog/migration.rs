@@ -1,4 +1,4 @@
-//! Read-only onboarding preflight. The installer resolves and reviews the actual install again.
+//! Read-only diagnostics for package-specific resolution failures.
 use super::*;
 use futures::stream;
 
@@ -7,8 +7,8 @@ impl Catalog {
         &self,
         roots: &[String],
     ) -> Result<BTreeMap<String, String>, String> {
-        if roots.is_empty() || roots.len() > 32 {
-            return Err("Check between 1 and 32 selected packages at a time.".into());
+        if roots.is_empty() || roots.len() > 2048 {
+            return Err("Check between 1 and 2048 selected packages at a time.".into());
         }
         let mut pending: BTreeSet<_> = roots.iter().cloned().collect();
         let mut formulas = BTreeMap::new();

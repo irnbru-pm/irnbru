@@ -213,7 +213,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        if let package = ManagedPackage(installName: name), let candidate = package.candidate {
+        if !reviewPackageInstall, let package = ManagedPackage(installName: name), let candidate = package.candidate {
             installPackage(package.rawValue, candidate: candidate.digest, reply: reply)
             return
         }
@@ -265,7 +265,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let managed = installing ? names.compactMap(ManagedPackage.init(rawValue:)).filter { $0.candidate != nil } : []
         let managedNames = Set(managed.map(\.rawValue))
         let bottles = names.filter { !managedNames.contains($0) }
-        guard items.count <= 32,
+        guard installing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || name != "gh"),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {

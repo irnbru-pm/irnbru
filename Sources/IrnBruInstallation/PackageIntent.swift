@@ -38,7 +38,7 @@ extension InstallationStore {
     }
 
     public func missingBottles(_ names: [String], keepingInstalledListed: Bool) throws -> [String] {
-        guard !names.isEmpty, names.count <= 32, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
+        guard !names.isEmpty, names.count <= BottlePlan.maximumResolvedPackages, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
         return try locked {
             try recoverBottles()
             let inventory = try installedBottles()

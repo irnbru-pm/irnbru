@@ -97,11 +97,29 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
-    let mut packages = Catalog::new()?.resolve(names).await?;
-    // Reject the entire closure before downloading or preparing anything.
-    for package in &mut packages {
-        validate_package(package)?;
-    }
+    let catalog = Catalog::new()?;
+    let packages = match catalog.resolve(names).await.and_then(|mut packages| {
+        for package in &mut packages {
+            validate_package(package).map_err(|error| error.to_string())?;
+        }
+        Ok(packages)
+    }) {
+        Ok(packages) => packages,
+        Err(error) => {
+            // Diagnose rejected roots only on a failed bulk resolution. All clients
+            // get the same report, and successful installs resolve exactly once.
+            if names.len() > 1
+                && let Ok(failures) = catalog.migration_failures(names).await
+                && !failures.is_empty()
+            {
+                let roots = failures.keys().cloned().collect::<Vec<_>>().join(", ");
+                let details = failures.iter().map(|(name, reason)| format!("{name}: {reason}"))
+                    .collect::<Vec<_>>().join("\n");
+                return Err(format!("Affected packages: {roots}\n{details}").into());
+            }
+            return Err(error.into());
+        }
+    };
     if crate::preparation_sandbox::active() {
         let selection = packages.iter().map(|package| {
             let bottle = policy::core_bottle(&package.formula)?;

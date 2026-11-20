@@ -40,7 +40,7 @@ public struct BottlePlan: Sendable {
     public static func requestedNames(_ request: String, upgrading: Bool = false) throws -> [String] {
         guard request.utf8.count <= 8192 else { throw invalid() }
         let names = request.components(separatedBy: "\n")
-        guard names.count <= (upgrading ? 1 : 32), Set(names).count == names.count,
+        guard names.count <= (upgrading ? 1 : maximumResolvedPackages), Set(names).count == names.count,
               names.allSatisfy({ validName($0) && !["bru", "gh", "awscli", "aws-cli"].contains($0) }) else { throw invalid() }
         return names
     }
@@ -96,18 +96,15 @@ public struct BottlePlan: Sendable {
         }
         self.aliases = aliases
     }
-    // Match the preparation resolver in bru/src/catalog.rs. Requested roots are limited separately.
+    // Match the preparation resolver in bru/src/catalog.rs.
     static let maximumResolvedPackages = 2048
     static let maximumManifestBytes = 32 * 1024 * 1024
-    static let maximumPublicPaths = 65_536
-    public static let publicPathLimitMessage = "Bottle plan has too many public paths for this installer."
     static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Supplied defaults stay in keg-local etc.example/var.example directories.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
         for item in ordered {
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
-            guard links.count < maximumPublicPaths else { throw InstallError.message(publicPathLimitMessage) }
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.keg_only == true { continue }
             for entry in item.manifest.entries {
@@ -117,7 +114,6 @@ public struct BottlePlan: Sendable {
                       !(parts[0] == "bin" && ["bru", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
                       links[entry.path] == nil,
                       normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
-                guard links.count < maximumPublicPaths else { throw InstallError.message(publicPathLimitMessage) }
                 links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path
             }
         }

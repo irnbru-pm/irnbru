@@ -32,7 +32,6 @@ public struct RemovalPlan: Codable, Sendable {
                     guard links.updateValue(target, forKey: path) == nil else { throw BottlePlan.invalid() }
                 }
             }
-            guard links.count <= BottlePlan.maximumPublicPaths else { throw BottlePlan.invalid() }
             return links
         }
     }
