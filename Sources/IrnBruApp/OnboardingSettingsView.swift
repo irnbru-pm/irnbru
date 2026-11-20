@@ -15,9 +15,9 @@ import IrnBruAuthorization
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
         self.ecosystem.state = delegate ? .on : .off
         for (button, text) in [
-            (sync, "Sync new secrets across your devices using iCloud Keychain."),
-            (unlocked, "Keep new secrets available after the first unlock, even when this Mac is locked."),
-            (self.ecosystem, "Use tools such as rustup, uv, and npm where supported. Coming soon; saved but not yet active.")
+            (sync, "Sync new credentials across your devices using iCloud Keychain."),
+            (unlocked, "Keep new credentials available after the first unlock, even when this Mac is locked."),
+            (self.ecosystem, "Use tools such as rustup, uv, and npm where supported.")
         ] {
             addArrangedSubview(button)
             let note = NSTextField(wrappingLabelWithString: text)

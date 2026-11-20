@@ -5,7 +5,7 @@ import IrnBruAuthorization
 @MainActor final class SecretsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     private let table = NSTableView()
-    private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
+    private let status = NSTextField(wrappingLabelWithString: "Loading credentials…")
     private let peer: () -> EngineService?
     private var records: [SecretSummary] = []
     private var request = UUID()
@@ -17,8 +17,8 @@ import IrnBruAuthorization
         let refresh = NSButton(title: "Refresh", target: self, action: #selector(refresh))
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
-        table.setAccessibilityLabel("Saved secrets")
-        for (id, title, width) in [("name", "Secret", 250.0), ("sync", "iCloud Sync", 100.0),
+        table.setAccessibilityLabel("Saved credentials")
+        for (id, title, width) in [("name", "Credential", 250.0), ("sync", "iCloud Sync", 100.0),
                                    ("locked", "Available When Locked", 180.0), ("created", "Created", 110.0), ("modified", "Modified", 110.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 80
@@ -37,13 +37,13 @@ import IrnBruAuthorization
 
     func invalidate() {
         request = UUID(); loading = false; records = []; table.reloadData()
-        status.stringValue = "Secrets unavailable. Reconnect the helper to refresh."
+        status.stringValue = "Credentials unavailable. Reconnect the helper to refresh."
     }
 
     @objc func refresh() {
         guard !loading, let peer = peer() else { return }
         let id = UUID(); request = id; loading = true
-        status.stringValue = "Loading secrets…"
+        status.stringValue = "Loading credentials…"
         peer.secretSummaries { [weak self] data, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -51,10 +51,10 @@ import IrnBruAuthorization
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
                     self.records = records
-                    self.status.stringValue = records.isEmpty ? "No saved secrets." : "Settings for saved secrets. Locked access requires the first unlock after restarting your Mac."
+                    self.status.stringValue = records.isEmpty ? "No saved credentials." : "Settings for saved credentials. Locked access requires the first unlock after restarting your Mac."
                 } else {
                     self.records = []
-                    self.status.stringValue = error ?? "Secrets unavailable."
+                    self.status.stringValue = error ?? "Credentials unavailable."
                 }
                 self.table.reloadData()
             }

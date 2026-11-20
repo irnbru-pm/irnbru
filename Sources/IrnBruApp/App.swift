@@ -56,7 +56,7 @@ import ServiceManagement
         preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
         preferEcosystemPackageManagers.target = self
         preferEcosystemPackageManagers.action = #selector(changePreferEcosystemPackageManagers)
-        let ecosystemNote = NSTextField(wrappingLabelWithString: "Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages instead of Homebrew where supported. Coming soon; this setting has no effect yet.")
+        let ecosystemNote = NSTextField(wrappingLabelWithString: "Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages instead of Homebrew where supported.")
         ecosystemNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         ecosystemNote.textColor = .secondaryLabelColor
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
@@ -109,8 +109,8 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
-            ("Secrets", "key.horizontal", [secretsView.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New secrets", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("Credentials", "key.horizontal", [secretsView.view]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         window.contentViewController = navigation
         navigation.packageToolbarItems = packagesView.toolbarItems

@@ -4,7 +4,7 @@ import IrnBruAuthorization
 
 @MainActor final class KeychainSettingsView: NSObject {
     let view = NSStackView()
-    private let sync = NSButton(checkboxWithTitle: "Sync new secrets with iCloud Keychain", target: nil, action: nil)
+    private let sync = NSButton(checkboxWithTitle: "Sync new credentials with iCloud Keychain", target: nil, action: nil)
     private let unlocked = NSButton(checkboxWithTitle: "Allow access while locked after the first unlock", target: nil, action: nil)
     let status = SetupStatusField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
@@ -19,7 +19,7 @@ import IrnBruAuthorization
             button.state = .on; button.isEnabled = false
             view.addArrangedSubview(button)
         }
-        let note = NSTextField(wrappingLabelWithString: "Applies only to newly created secrets. Changing these settings does not affect existing Keychain items.")
+        let note = NSTextField(wrappingLabelWithString: "Applies only to newly created credentials. Changing these settings does not affect existing Keychain items.")
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize); note.textColor = .secondaryLabelColor
         view.addArrangedSubview(note); view.addArrangedSubview(status)
     }
