@@ -92,8 +92,10 @@ v2 identities. Swift validates v3's supported package names and binds the CA
 bundle digest to its manifest entry. Existing v2 generations remain readable
 and upgradeable; no automatic removal or mutation is introduced.
 
-The public-link budget is 16,384 paths per reviewed graph (the tested Node graph
-has 10,835, chiefly OpenSSL documentation and Node assets). Canonical parent/leaf
+The initial public-link budget was 16,384 paths per reviewed graph (the tested Node graph
+has 10,835, chiefly OpenSSL documentation and Node assets). Bulk Homebrew migration
+raised that budget to 65,536 to accommodate larger packages and shared dependency
+graphs. Onboarding retries oversized groups with fewer requested packages per approval. Canonical parent/leaf
 collision checks use set membership, avoiding quadratic work. The manifest byte,
 package-count, payload-size, path-safety and approval-binding limits remain in
 force; exceeding the public-link budget still rejects the entire plan.

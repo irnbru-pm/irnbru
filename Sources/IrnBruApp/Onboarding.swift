@@ -359,7 +359,7 @@ struct OnboardingDiscovery {
     private func chooseMigration(credentialToolsOnly: Bool) {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = credentialToolsOnly ? "Choose tools to secure" : "Choose packages to migrate"
+        alert.messageText = credentialToolsOnly ? "Choose packages to migrate & harden" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
             ? "Select packages to install immutably to `/opt/bru`. Credential migration happens in the next step."
             : "Select packages to install immutably to `/opt/bru`. Casks and custom taps require manual migration. Credential migration (if any) happens in the next step."
@@ -658,19 +658,26 @@ struct OnboardingDiscovery {
             self.updateMigrationControls()
         }
     }
-    private func install(_ names: ArraySlice<String>, id: UUID) {
+    private func install(_ names: ArraySlice<String>, id: UUID, batchSize: Int = 32) {
         guard let first = names.first else {
             migrating = false; migrationProgress.stop(); advance(); return
         }
         guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
-        let batch = names.prefix(32)
+        let batch = names.prefix(batchSize)
         let subject = batch.count == 1 ? first : "\(batch.count) packages"
         reportMigrationProgress("Preparing \(subject) for approval…")
         peer.installBottle(batch.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
-                    if let failure, let report = MigrationCheck.preparationFailures(failure, requested: batch) {
+                    if failure == BottlePlan.publicPathLimitMessage {
+                        if batch.count > 1 {
+                            self.reportMigrationProgress("This group has too many public paths. Retrying in smaller groups…")
+                            self.install(names, id: id, batchSize: batch.count / 2)
+                        } else {
+                            self.reviewMigrationFailures([first: "This package and its dependencies exceed the installer’s public path limit."])
+                        }
+                    } else if let failure, let report = MigrationCheck.preparationFailures(failure, requested: batch) {
                         self.reviewMigrationFailures(report)
                     } else {
                         self.migrationFailed(failure ?? "Installation did not complete. Retry when ready.")
@@ -683,7 +690,7 @@ struct OnboardingDiscovery {
                 }
                 self.packageCheckboxes.removeAll { batch.contains($0.title) }
                 self.updateMigrationControls()
-                self.install(names.dropFirst(batch.count), id: id)
+                self.install(names.dropFirst(batch.count), id: id, batchSize: batchSize)
             }
         }
     }

@@ -486,17 +486,21 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
 }
 
 @Test func publicPathBudgetAndCanonicalParentCollisions() throws {
-    func manifest(_ paths: [String]) throws -> Data {
-        var value = try JSONSerialization.jsonObject(with: bottle()) as! [String: Any]
+    func manifest(_ paths: [String], name: String = "example") throws -> Data {
+        var value = try JSONSerialization.jsonObject(with: bottle(name)) as! [String: Any]
+        let digest = TreeManifest.hash(Data())
         value["entries"] = [["path": "share", "kind": "directory"]] + paths.map { ["path": $0, "kind": "file", "size": 0,
-            "digest": TreeManifest.hash(Data()), "executable": false] as [String: Any] }
+            "digest": digest, "executable": false] as [String: Any] }
         return try JSONSerialization.data(withJSONObject: value)
     }
-    // One additional public path is the package's opt link.
-    let paths = (0..<(BottlePlan.maximumPublicPaths - 1)).map { "share/file-\($0)" }
-    #expect(try BottlePlan(requested: "example", manifests: [manifest(paths)]).links.count == BottlePlan.maximumPublicPaths)
+    // Several valid receipts can fill a batch. Each contributes one opt link.
+    let names = ["first", "second", "third", "fourth"]
+    let receipts = try names.map { name in
+        try manifest((1..<(BottlePlan.maximumPublicPaths / names.count)).map { "share/\(name)-\($0)" }, name: name)
+    }
+    #expect(try BottlePlan(requested: names.joined(separator: "\n"), manifests: receipts).links.count == BottlePlan.maximumPublicPaths)
     #expect(throws: (any Error).self) {
-        try BottlePlan(requested: "example", manifests: [manifest(paths + ["share/overflow"])])
+        try BottlePlan(requested: (names + ["extra"]).joined(separator: "\n"), manifests: receipts + [bottle("extra")])
     }
     #expect(throws: (any Error).self) {
         try BottlePlan(requested: "example", manifests: [manifest(["share/Parent", "share/parent/child"])])
