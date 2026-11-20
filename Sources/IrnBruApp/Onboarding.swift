@@ -8,7 +8,7 @@ struct OnboardingProgress {
         case welcome, keychain, ecosystems, homebrew, tools, finish
         var title: String {
             switch self {
-            case .welcome: "Welcome to IrnBru"
+            case .welcome: "IrnBru: A New Kind of Package Manager"
             case .keychain: "Your Keychain preferences"
             case .ecosystems: "Choose your package managers"
             case .homebrew: "Bring your Homebrew packages"
@@ -262,9 +262,9 @@ struct OnboardingDiscovery {
         updateMigrationControls()
         switch step {
         case .welcome:
-            add(OnboardingArt())
-            note("IrnBru needs a helper to install and update protected packages, keep credentials in Keychain, and handle access approvals.")
-            note("Enable it to get started. macOS may ask you to approve the helper in System Settings.")
+            add(OnboardingArt(mural: true))
+            note("IrnBru is a new kind of package manager for a new kind of user. Protected installs, Installation Control & Granular Execution Control.")
+            note("Before we can get started please enable the IrnBru Privileged Helper.")
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
@@ -540,13 +540,13 @@ struct OnboardingDiscovery {
 }
 
 @MainActor private final class OnboardingArt: NSImageView {
-    init() {
+    init(mural: Bool = false) {
         super.init(frame: .zero)
-        image = NSImage(contentsOf: Bundle.module.url(forResource: "Onboarding", withExtension: "png")!)
+        image = NSImage(contentsOf: Bundle.module.url(forResource: mural ? "OnboardingMural" : "Onboarding", withExtension: "png")!)
         imageScaling = .scaleProportionallyUpOrDown
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        heightAnchor.constraint(equalToConstant: 150).isActive = true
+        heightAnchor.constraint(equalToConstant: mural ? 170 : 150).isActive = true
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }
