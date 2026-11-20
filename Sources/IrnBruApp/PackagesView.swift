@@ -19,6 +19,7 @@ import SwiftUI
         var description: String = ""
         var updateVersion: String? = nil
         var size: Int64? = nil
+        var totalSize: Int64? = nil
         var installedAt: Date? = nil
         var requestedBy: String = ""
         var installType: String = ""
@@ -33,6 +34,30 @@ import SwiftUI
         let packages: [Package]
         let dependencies: [String]?
         let explicit: [String]?
+
+        func totalSizes() -> [String: Int64] {
+            var sizes: [String: Int64] = [:]
+            var children: [String: [String]] = [:]
+            for package in packages {
+                sizes[package.name] = package.size.flatMap(Int64.init)
+                for parent in (package.requestedBy ?? "").split(separator: ", ") {
+                    children[String(parent), default: []].append(package.name)
+                }
+            }
+            func total(for name: String) -> Int64? {
+                var pending = [name]
+                var counted = Set<String>()
+                var sum: Int64 = 0
+                while let next = pending.popLast() {
+                    guard counted.insert(next).inserted else { continue }
+                    guard let size = sizes[next], size >= 0, size <= Int64.max - sum else { return nil }
+                    sum += size
+                    pending.append(contentsOf: children[next] ?? [])
+                }
+                return sum
+            }
+            return packages.reduce(into: [:]) { $0[$1.name] = total(for: $1.name) }
+        }
     }
     private struct UpdateResult: Decodable {
         let name: String; let installed: String; let latest: String?; let status: String; let error: String?
@@ -95,6 +120,7 @@ import SwiftUI
     let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
+    private static let sizeColumns = ["Size", "Size (MiB)", "Total Size"]
     private static let sizeUnitFont = NSFont.systemFont(ofSize: 13)
     private static let kilobyteRightMargin: CGFloat = {
         let attributes: [NSAttributedString.Key: Any] = [.font: sizeUnitFont]
@@ -146,12 +172,12 @@ import SwiftUI
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
-        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
+        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
             column.minWidth = name == "Size" ? 55 : 85
             column.width = width
-            if name == "Size" || name == "Size (MiB)" { column.headerCell.alignment = .right }
+            if Self.sizeColumns.contains(name) { column.headerCell.alignment = .right }
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             column.isHidden = name != "Package" && !visible.contains(name)
             table.addTableColumn(column)
@@ -438,6 +464,7 @@ import SwiftUI
         if let inventory {
             dependencies = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) } ?? Set(inventory.dependencies ?? [])
             next.removeAll { $0.source == "Homebrew core" }
+            let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
                 return Row(name: package.name, version: package.version, source: "Homebrew core",
@@ -446,7 +473,7 @@ import SwiftUI
                     description: String((checked[package.name]?.description ?? "").prefix(2048))
                         .components(separatedBy: .controlCharacters).joined(separator: " "),
                     updateVersion: update?.status == "available" ? update?.latest : nil,
-                    size: package.size.flatMap(Int64.init),
+                    size: package.size.flatMap(Int64.init), totalSize: totalSizes[package.name],
                     installedAt: package.installedAt.flatMap(TimeInterval.init).map { Date(timeIntervalSince1970: $0) },
                     requestedBy: package.requestedBy ?? "",
                     installType: dependencies.contains(package.name) ? "Dependency" : "Explicit",
@@ -468,7 +495,7 @@ import SwiftUI
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
                     description: tool == "aws" ? "Manage AWS services from the command line." : "GitHub’s command-line tool.",
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
-                    size: Int64(installed.size), installedAt: state.installedAt,
+                    size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "aws" ? "Apache-2.0" : "MIT",
                     latestVersion: state.candidate.version))
             }
@@ -625,10 +652,15 @@ import SwiftUI
     private func sortedRows(_ values: [Row]) -> [Row] {
         values.sorted { left, right in
             for descriptor in table.sortDescriptors {
-                let sortsSize = descriptor.key == "Size" || descriptor.key == "Size (MiB)"
-                if sortsSize || descriptor.key == "Installed on" {
-                    let lhs = sortsSize ? left.size.map(Double.init) : left.installedAt?.timeIntervalSince1970
-                    let rhs = sortsSize ? right.size.map(Double.init) : right.installedAt?.timeIntervalSince1970
+                if let key = descriptor.key, Self.sizeColumns.contains(key) {
+                    let lhs = (key == "Total Size" ? left.totalSize : left.size) ?? -1
+                    let rhs = (key == "Total Size" ? right.totalSize : right.size) ?? -1
+                    if lhs != rhs { return descriptor.ascending ? lhs < rhs : lhs > rhs }
+                    continue
+                }
+                if descriptor.key == "Installed on" {
+                    let lhs = left.installedAt?.timeIntervalSince1970
+                    let rhs = right.installedAt?.timeIntervalSince1970
                     if lhs != rhs { return descriptor.ascending ? (lhs ?? -.infinity) < (rhs ?? -.infinity) : (lhs ?? -.infinity) > (rhs ?? -.infinity) }
                     continue
                 }
@@ -684,8 +716,8 @@ import SwiftUI
         case "Installed": text = item.version
         case "Source": text = item.source
         case "Description": text = item.description
-        case "Size":
-            guard let bytes = item.size else { text = "—"; break }
+        case "Size", "Total Size":
+            guard let bytes = column.identifier.rawValue == "Total Size" ? item.totalSize : item.size else { text = "—"; break }
             let inKilobytes = bytes < 1_000_000
             let amount = Double(bytes) / (inKilobytes ? 1_000 : 1_000_000)
             let decimals = !inKilobytes && bytes < 10_000_000 ? 1 : 0
@@ -719,7 +751,7 @@ import SwiftUI
             ])
         }
         let paragraph = NSMutableParagraphStyle()
-        let isSize = column.identifier.rawValue == "Size" || column.identifier.rawValue == "Size (MiB)"
+        let isSize = Self.sizeColumns.contains(column.identifier.rawValue)
         if isSize { paragraph.alignment = .right }
         if sizeUnit == "kB" { paragraph.tailIndent = -Self.kilobyteRightMargin }
         paragraph.lineBreakMode = .byTruncatingTail

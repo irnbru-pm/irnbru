@@ -666,3 +666,24 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         #expect(cell.textField?.stringValue == expected)
     }
 }
+
+@Test @MainActor func packageTotalSizeCountsSharedAndHiddenDependenciesOnce() throws {
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"""
+        {"packages":[
+          {"name":"app","version":"1","size":"1000"},
+          {"name":"left","version":"1","size":"2000","requestedBy":"app"},
+          {"name":"right","version":"1","size":"3000","requestedBy":"app"},
+          {"name":"shared","version":"1","size":"4000","requestedBy":"left, right"},
+          {"name":"standalone","version":"1","size":"8000"}
+        ],"explicit":["app","standalone"]}
+        """#.utf8)
+    packages.apply(snapshot)
+    let column = try #require(packages.table.tableColumn(withIdentifier: .init("Total Size")))
+    #expect(column.isHidden)
+    let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+    #expect(cell.textField?.stringValue == "10 kB")
+    packages.table.sortDescriptors = [try #require(column.sortDescriptorPrototype)]
+    #expect(packages.displayedRows.map(\.name) == ["standalone", "app"])
+}
