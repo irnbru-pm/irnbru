@@ -546,6 +546,8 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.first { $0.title == "Size (MiB)" }?.state == .on)
     let packageColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Package")))
+    let sizeColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
+    sizeColumn.width = 55
     packageColumn.width = 180
     packages.table.moveColumn(packages.table.column(withIdentifier: .init("Size (MiB)")), toColumn: 1)
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Installed", ascending: false)]
@@ -553,6 +555,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     let reopened = makePackagesView(autosaveName: autosaveName)
     #expect(reopened.table.tableColumns.first { $0.title == "Size (MiB)" }?.isHidden == false)
     #expect(reopened.table.tableColumns.prefix(2).map(\.title) == ["Package", "Size (MiB)"])
+    #expect(reopened.table.tableColumn(withIdentifier: .init("Size"))?.width == 55)
     #expect(reopened.table.tableColumn(withIdentifier: .init("Package"))?.width == 180)
     #expect(reopened.table.sortDescriptors == [NSSortDescriptor(key: "Installed", ascending: false)])
 }

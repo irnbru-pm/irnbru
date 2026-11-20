@@ -149,7 +149,7 @@ import SwiftUI
         for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
-            column.minWidth = 85
+            column.minWidth = name == "Size" ? 55 : 85
             column.width = width
             if name == "Size" || name == "Size (MiB)" { column.headerCell.alignment = .right }
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
