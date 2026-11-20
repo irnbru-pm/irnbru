@@ -97,9 +97,10 @@ struct OnboardingDiscovery {
     private var credentialsOnly: Bool { migrationScope.selectedSegment == 1 }
     private let toolTabs = NSSegmentedControl()
     private let counter = NSTextField(labelWithString: "")
-    private let back = NSButton(title: "Back", target: nil, action: nil)
+    private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
-    private let dismissButton = NSButton(title: "Dismiss", target: nil, action: nil)
+    private let standardClose = NSWindow.standardWindowButton(.closeButton, for: [.titled, .closable])
+    private lazy var closeButton = standardClose ?? NSButton(title: "Close", target: nil, action: nil)
     private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
     private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
     private var helperBusy = false
@@ -142,9 +143,11 @@ struct OnboardingDiscovery {
         document.addSubview(content)
         heading.font = .systemFont(ofSize: 24, weight: .semibold)
         counter.font = .systemFont(ofSize: 12, weight: .medium); counter.textColor = .secondaryLabelColor
+        back.toolTip = "Back"; back.setAccessibilityLabel("Back")
+        closeButton.toolTip = "Close setup"; closeButton.setAccessibilityLabel("Close setup")
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
-        dismissButton.target = self; dismissButton.action = #selector(dismissSetup)
+        closeButton.target = self; closeButton.action = #selector(dismissSetup)
         configure.target = self; configure.action = #selector(configureSettings)
         selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
         packageCheckboxes = discovery.formulae.map { name in
@@ -154,12 +157,14 @@ struct OnboardingDiscovery {
         }
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
-        let footer = NSStackView(views: [dismissButton, NSView(), back, configure, next]); footer.spacing = 12
-        for view in [counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
+        let footer = NSStackView(views: [back, NSView(), configure, next]); footer.spacing = 12
+        for view in [closeButton, counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            counter.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
-            heading.leadingAnchor.constraint(equalTo: counter.leadingAnchor), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
+            closeButton.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
+            standardClose == nil ? closeButton.trailingAnchor.constraint(equalTo: heading.trailingAnchor) : closeButton.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
+            standardClose == nil ? counter.leadingAnchor.constraint(equalTo: heading.leadingAnchor) : counter.leadingAnchor.constraint(equalTo: closeButton.trailingAnchor, constant: 10), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
+            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
             heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
             scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 18), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -20),
@@ -395,7 +400,7 @@ struct OnboardingDiscovery {
     @objc private func updateMigrationControls() {
         back.isEnabled = !migrating && progress.step != .welcome
         next.isEnabled = !migrating
-        dismissButton.isEnabled = !migrating
+        closeButton.isEnabled = !migrating
         if progress.step == .homebrew {
             let count = selectedPackages.count
             next.title = count == 0 ? "Skip" : count == 1 ? "Migrate 1 pkg" : "Migrate \(count) pkgs"
@@ -414,7 +419,7 @@ struct OnboardingDiscovery {
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy
         if progress.step == .keychain { next.title = settingsBusy ? "Saving…" : "Use IrnBru Defaults" }
-        if settingsBusy { next.isEnabled = false; back.isEnabled = false; dismissButton.isEnabled = false }
+        if settingsBusy { next.isEnabled = false; back.isEnabled = false; closeButton.isEnabled = false }
         if migrating { next.title = "Migrating…" }
     }
     @objc private func configureSettings() { chooseSettings(configuring: true) }

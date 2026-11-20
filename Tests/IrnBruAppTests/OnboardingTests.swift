@@ -97,7 +97,7 @@ import Testing
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
     let next = try #require(buttons.first { $0.title == "Continue" })
-    let back = try #require(buttons.first { $0.title == "Back" })
+    let back = try #require(buttons.first { $0.accessibilityLabel() == "Back" })
     next.performClick(nil)
     #expect(progress.step == .keychain)
     back.performClick(nil)
@@ -110,7 +110,7 @@ import Testing
     #expect(finished)
     #expect(!progress.shouldPresent)
     defaults.set(false, forKey: "onboardingDismissed")
-    let dismiss = try #require(buttons.first { $0.title == "Dismiss" })
+    let dismiss = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Close setup" })
     dismiss.performClick(nil)
     #expect(!progress.shouldPresent)
 }
@@ -129,7 +129,7 @@ import Testing
     wizard.updateHelperControls(status: .notRegistered)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let next = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Enable Helper" })
-    #expect(wizard.window.contentView?.subviews.contains { $0 is NSButton } == false)
+    #expect(wizard.window.contentView?.subviews.compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() } == ["Close setup"])
     let confirmation = Onboarding.helperConfirmation()
     let link = try #require(confirmation.accessoryView as? NSTextField)
     #expect(link.attributedStringValue.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://github.com/irnbru-pm/irnbru#readme"))
