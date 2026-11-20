@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IrnBruAuthorization
 import Testing
 @testable import IrnBruApp
 
@@ -16,7 +17,7 @@ import Testing
     #expect(reopened.step == .homebrew)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .keychain, .ecosystems, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .keychain, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -101,7 +102,8 @@ import Testing
     #expect(progress.step == .keychain)
     back.performClick(nil)
     #expect(progress.step == .welcome)
-    for _ in 0..<4 { next.performClick(nil) }
+    progress.step = .homebrew
+    next.performClick(nil)
     #expect(progress.step == .finish)
     #expect(progress.shouldPresent)
     next.performClick(nil)
@@ -305,4 +307,40 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.reportMigrationProgress("Stale update")
     #expect(!progress.log.string.contains("Stale update"))
     if let alert = wizard.window.attachedSheet { wizard.window.endSheet(alert) }
+}
+
+@Test @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice() {
+    _ = NSApplication.shared
+    let revision = UUID()
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), delegate: false)
+    #expect(view.sync.state == .off)
+    #expect(view.unlocked.state == .off)
+    #expect(view.ecosystem.state == .off)
+    view.sync.state = .on
+    #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, revision: revision))
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 3)
+}
+
+@Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-settings-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("ecosystems", forKey: "onboardingStep")
+    defaults.set(false, forKey: "preferEcosystemPackageManagers")
+    let progress = OnboardingProgress(defaults: defaults)
+    #expect(progress.step == .keychain)
+    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: [], formulae: [], notes: []), finished: {})
+    let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
+    let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
+    let configure = try #require(buttons.first { $0.title == "Configure" })
+    #expect(!configure.isHidden)
+    let next = try #require(buttons.first { $0.title == "Use IrnBru Defaults" })
+    next.performClick(nil)
+    #expect(progress.step == .keychain)
+    #expect(!defaults.bool(forKey: "preferEcosystemPackageManagers"))
+    #expect(next.isEnabled)
+    let error = try #require(wizard.window.attachedSheet)
+    wizard.window.endSheet(error)
 }

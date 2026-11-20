@@ -1,16 +1,16 @@
 import AppKit
 import IrnBruCore
+import IrnBruAuthorization
 import IrnBruInstallation
 import ServiceManagement
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
-        case welcome, keychain, ecosystems, homebrew, tools, finish
+        case welcome, keychain, homebrew, tools, finish
         var title: String {
             switch self {
             case .welcome: "IrnBru: A New Kind of Package Manager"
-            case .keychain: "Your Keychain preferences"
-            case .ecosystems: "Choose your package managers"
+            case .keychain: "Choose your settings"
             case .homebrew: "Bring your Homebrew packages"
             case .tools: "Bring your accounts"
             case .finish: "Make yourself at home"
@@ -20,7 +20,10 @@ struct OnboardingProgress {
     let defaults: UserDefaults
     var shouldPresent: Bool { !defaults.bool(forKey: "onboardingDismissed") }
     var step: Step {
-        get { Step(rawValue: defaults.string(forKey: "onboardingStep") ?? "") ?? .welcome }
+        get {
+            let stored = defaults.string(forKey: "onboardingStep") ?? ""
+            return stored == "ecosystems" ? .keychain : Step(rawValue: stored) ?? .welcome
+        }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "onboardingStep") }
     }
     func dismiss() { defaults.set(true, forKey: "onboardingDismissed") }
@@ -101,7 +104,9 @@ struct OnboardingDiscovery {
     private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
-    private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
+    private let configure = NSButton(title: "Configure", target: nil, action: nil)
+    private var settingsBusy = false
+    private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
     private let selectPackages = NSButton(title: "", target: nil, action: nil)
     private let packageInfo = NSButton(title: "Manual migration details", target: nil, action: nil)
@@ -110,7 +115,6 @@ struct OnboardingDiscovery {
     private var migrating = false
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !discovery.tools.isEmpty) }
-    private let keychain: KeychainSettingsView
     private let github: PackageInstallView
     private let aws: UpdateView
     private let credentials: AWSCredentialView
@@ -120,12 +124,11 @@ struct OnboardingDiscovery {
         self.peer = peer; self.enableHelper = enableHelper; self.finished = finished
         defaults.register(defaults: ["preferEcosystemPackageManagers": true])
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
-        keychain = KeychainSettingsView(peer: peer)
         github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
         aws = UpdateView(tool: "aws", compact: true, peer: peer)
         credentials = AWSCredentialView(compact: true, peer: peer)
         super.init()
-        for field in [keychain.status, github.status, aws.status, credentials.status] {
+        for field in [github.status, aws.status, credentials.status] {
             field.usesAlerts = true
         }
         window.title = "Set up IrnBru"; window.isReleasedWhenClosed = false
@@ -142,8 +145,7 @@ struct OnboardingDiscovery {
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
         dismissButton.target = self; dismissButton.action = #selector(dismissSetup)
-        ecosystem.state = defaults.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
-        ecosystem.target = self; ecosystem.action = #selector(changeEcosystem)
+        configure.target = self; configure.action = #selector(configureSettings)
         selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
         packageCheckboxes = discovery.formulae.map { name in
             let checkbox = NSButton(checkboxWithTitle: name, target: self, action: #selector(updateMigrationControls))
@@ -152,7 +154,7 @@ struct OnboardingDiscovery {
         }
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
-        let footer = NSStackView(views: [dismissButton, NSView(), back, next]); footer.spacing = 12
+        let footer = NSStackView(views: [dismissButton, NSView(), back, configure, next]); footer.spacing = 12
         for view in [counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -181,7 +183,7 @@ struct OnboardingDiscovery {
         render()
     }
 
-    func connected() { keychain.refresh(); github.refresh(); aws.refresh(); credentials.refresh() }
+    func connected() { github.refresh(); aws.refresh(); credentials.refresh() }
     static func showError(_ message: String, in window: NSWindow) {
         let alert = NSAlert()
         alert.messageText = "Setup couldn’t complete this action"
@@ -194,7 +196,9 @@ struct OnboardingDiscovery {
         Self.showError(message, in: window)
     }
     func disconnected(_ message: String) {
-        keychain.invalidate(); github.invalidate(); aws.invalidate(); credentials.invalidate()
+        settingsRequest = UUID(); settingsBusy = false
+        updateMigrationControls()
+        github.invalidate(); aws.invalidate(); credentials.invalidate()
         updateHelperStatus("Helper disconnected.")
         if migrating {
             migrationFailed("Connection lost. An approved installation may have completed. Check Packages before retrying.")
@@ -256,12 +260,12 @@ struct OnboardingDiscovery {
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
-            note("Choose the defaults for new secrets before importing accounts. Turn off access while locked to require this Mac to be unlocked whenever a secret is used.")
-            add(keychain.view); keychain.refresh()
-        case .ecosystems:
-            add(ecosystem)
-            note("Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages where supported.")
-            note("Coming soon: this preference is saved, but delegation has no effect yet. Leave it off to keep using IrnBru’s package sources.")
+            note("Start with our defaults, or choose what works for you.")
+            let summary = NSTextField(wrappingLabelWithString: "Sync new secrets with iCloud Keychain.\nAllow access after first unlock, even while locked.\nPrefer ecosystem package managers (coming soon).")
+            summary.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            summary.textColor = .secondaryLabelColor
+            add(summary)
+            note("Keychain settings apply only to new secrets.")
         case .homebrew:
             if migrating {
                 add(migrationProgress)
@@ -330,7 +334,6 @@ struct OnboardingDiscovery {
     }
     @objc private func changeMigrationScope() { render() }
     @objc private func changeTool() { render() }
-    @objc private func changeEcosystem() { progress.defaults.set(ecosystem.state == .on, forKey: "preferEcosystemPackageManagers") }
     static func helperConfirmation() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Enable the IrnBru helper?"
@@ -352,7 +355,8 @@ struct OnboardingDiscovery {
         progress.step = steps[index - 1]; render()
     }
     @objc private func goNext() {
-        guard !migrating, !helperBusy else { return }
+        guard !migrating, !helperBusy, !settingsBusy else { return }
+        if progress.step == .keychain { chooseSettings(configuring: false); return }
         if progress.step == .welcome && !helperEnabled {
             guard window.attachedSheet == nil else { return }
             Self.helperConfirmation().beginSheetModal(for: window) { [weak self] response in
@@ -401,7 +405,61 @@ struct OnboardingDiscovery {
             next.title = helperBusy ? "Enabling…" : helperEnabled ? "Continue" : "Enable Helper"
             next.isEnabled = !helperBusy
         }
+        configure.isHidden = progress.step != .keychain
+        configure.isEnabled = !settingsBusy
+        if progress.step == .keychain { next.title = settingsBusy ? "Saving…" : "Use IrnBru Defaults" }
+        if settingsBusy { next.isEnabled = false; back.isEnabled = false; dismissButton.isEnabled = false }
         if migrating { next.title = "Migrating…" }
+    }
+    @objc private func configureSettings() { chooseSettings(configuring: true) }
+    private func settingsFailed(_ message: String) {
+        settingsBusy = false; updateMigrationControls()
+        Self.showError(message, in: window)
+    }
+    private func chooseSettings(configuring: Bool) {
+        guard !settingsBusy, window.attachedSheet == nil else { return }
+        guard let peer = peer() else { settingsFailed("Reconnect to the helper to save your settings."); return }
+        settingsBusy = true; settingsRequest = UUID(); updateMigrationControls()
+        let id = settingsRequest
+        peer.keychainDefaults { [weak self] data, error in
+            Task { @MainActor in
+                guard let self, self.settingsRequest == id else { return }
+                guard let data, data.count <= 4096, let current = try? JSONDecoder().decode(KeychainDefaults.self, from: data) else {
+                    self.settingsFailed(error ?? "Could not load Keychain settings."); return
+                }
+                if configuring {
+                    self.settingsBusy = false; self.updateMigrationControls()
+                    let choices = OnboardingSettingsView(current: current, delegate: self.progress.defaults.bool(forKey: "preferEcosystemPackageManagers"))
+                    let alert = NSAlert()
+                    alert.messageText = "Configure IrnBru"
+                    alert.informativeText = "Keychain choices apply to new secrets. Existing secrets stay unchanged."
+                    alert.accessoryView = choices
+                    alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
+                    alert.beginSheetModal(for: self.window) { [weak self] response in
+                        guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
+                        self.saveSettings(choices.configuration, delegate: choices.ecosystem.state == .on)
+                    }
+                } else {
+                    self.saveSettings(KeychainDefaults(revision: current.revision), delegate: true)
+                }
+            }
+        }
+    }
+    private func saveSettings(_ settings: KeychainDefaults, delegate: Bool) {
+        guard let peer = peer(), let data = try? JSONEncoder().encode(settings) else {
+            settingsFailed("Reconnect to the helper to save your settings."); return
+        }
+        settingsBusy = true; updateMigrationControls()
+        let id = settingsRequest
+        peer.setKeychainDefaults(data) { [weak self] error in
+            Task { @MainActor in
+                guard let self, self.settingsRequest == id else { return }
+                if let error { self.settingsFailed(error); return }
+                self.progress.defaults.set(delegate, forKey: "preferEcosystemPackageManagers")
+                self.settingsBusy = false
+                self.advance()
+            }
+        }
     }
     @objc private func showManualMigrationDetails() {
         if packagePopover.isShown { packagePopover.close(); return }
