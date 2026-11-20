@@ -243,8 +243,9 @@ is shipped.
 Integrated Cargo builds therefore require Xcode/Swift and this repository’s Swift
 sources; their separate cache lives in `.build/script-runner`.
 Rebuild and install the app before using the updated release builder, then bless
-its changed contents again. Git configurations pointing at the former IrnBru
-`av-gpg` path should use `bru-gpg` in the same directory. The inherited Isotope manifest filename,
+its changed contents again. Git configurations pointing inside the IrnBru helper bundle
+should set `gpg.program` to `/Applications/IrnBru.app/Contents/MacOS/bru-gpg`.
+The inherited Isotope manifest filename,
 predecessor cleanup identifiers, AV4 import checks, historical decisions and
 upstream attribution remain intentional. This completes the internal naming
 work deferred by ADR 0040; it does not import predecessor credentials or policy.

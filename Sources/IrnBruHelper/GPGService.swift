@@ -18,6 +18,7 @@ private final class GPGPeer: @unchecked Sendable {
 
 @MainActor final class GPGService {
     let approvals = ToolApprovals(tool: .gpg)
+    private let signerPath: String
     private let authentication: ToolApprovals
     private let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration")
     private let credentials = VaultStore()
@@ -28,7 +29,8 @@ private final class GPGPeer: @unchecked Sendable {
     private var mutating = false
     private var active = 0
     var openDetails: () -> Void = {}
-    init(authentication: ToolApprovals) {
+    init(authentication: ToolApprovals, appURL: URL) {
+        signerPath = appURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
         self.authentication = authentication
         approvals.machineAuthentication = { try await authentication.authenticate() }
         approvals.machineRevision = { authentication.currentRevision }
@@ -144,8 +146,7 @@ private final class GPGPeer: @unchecked Sendable {
                   let value = xpc_dictionary_get_value(message, "payload"), xpc_get_type(value) == XPC_TYPE_DATA,
                   xpc_data_get_length(value) <= 16 * 1024 * 1024,
                   let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid or excessive GPG request.") }
-            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
-            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: expected, kind: .gpg)
+            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: signerPath, kind: .gpg)
             guard evidence.target == peer.execution, isGPGSigningInvocation(evidence.arguments) else { throw AuthorizationFailure("Invalid GPG client.") }
             let payload = Data(bytes: bytes, count: xpc_data_get_length(value))
             let generation = configuration.generation, revision = authentication.currentRevision

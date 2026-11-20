@@ -10,9 +10,10 @@ import sys
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-helper_bin = pathlib.Path(sys.argv[1]).resolve() / 'Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS'
-adapter = helper_bin / 'bru-gpg'
-for legacy in ['av', 'av-gpg']:
+contents = pathlib.Path(sys.argv[1]).resolve() / 'Contents'
+helper_bin = contents / 'Library/LoginItems/IrnBru Helper.app/Contents/MacOS'
+adapter = contents / 'MacOS/bru-gpg'
+for legacy in ['av', 'av-gpg', 'bru-gpg']:
     assert not os.path.lexists(helper_bin / legacy), f'Unexpected legacy helper command: {legacy}'
 with tempfile.TemporaryDirectory(prefix='irnbru-gpg-test.') as temporary:
     repo = pathlib.Path(temporary) / 'repo'

@@ -28,7 +28,7 @@ import IrnBruAuthorization
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
-        let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/bru-gpg").path
+        let path = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
         let command = NSTextField(wrappingLabelWithString: "Git signing program: \(path)"); command.isSelectable = true
         let note = NSTextField(wrappingLabelWithString: "Git receives a detached signature, never the private key. Configure gpg.program explicitly in the repositories you want to use with IrnBru. Your current Git configuration is unchanged.")
         let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers use the first signing key unless you assign another. Signing approval applies to every key.")

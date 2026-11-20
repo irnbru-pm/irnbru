@@ -43,7 +43,7 @@ import Security
         let ssh = SSHService(authentication: approvals)
         self.ssh = ssh
         ssh.openDetails = { [weak self] in self?.server.showTool("ssh"); self?.openApp() }
-        let gpg = GPGService(authentication: approvals)
+        let gpg = GPGService(authentication: approvals, appURL: appURL)
         self.gpg = gpg
         gpg.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
