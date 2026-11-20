@@ -666,22 +666,24 @@ import SwiftUI
         let indexes = visible.indices.filter { selected.contains(RowID(name: visible[$0].name, source: visible[$0].source)) }
         table.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
     }
-    private static func formattedSize(_ bytes: Int64) -> String {
-        let megabytes = Double(bytes) / 1_000_000
-        return megabytes.formatted(.number.precision(.fractionLength(megabytes < 1 ? 2 : 0)))
-    }
-
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayedRows.indices.contains(row), let column = tableColumn else { return nil }
         let item = displayedRows[row]
         let text: String
+        var sizeUnit: String?
         switch column.identifier.rawValue {
         case "Package": text = item.name
         case "Installed": text = item.version
         case "Source": text = item.source
         case "Description": text = item.description
-        case "Size": text = item.size.map(Self.formattedSize) ?? "—"
+        case "Size":
+            guard let bytes = item.size else { text = "—"; break }
+            let inKilobytes = bytes < 1_000_000
+            let amount = Double(bytes) / (inKilobytes ? 1_000 : 1_000_000)
+            let decimals = !inKilobytes && bytes < 10_000_000 ? 1 : 0
+            text = amount.formatted(.number.precision(.fractionLength(decimals)))
+            sizeUnit = inKilobytes ? "kB" : "MB"
         case "Installed on": text = item.installedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—"
         case "Requested by": text = item.requestedBy.isEmpty ? "—" : item.requestedBy
         case "Install type": text = item.installType
@@ -713,8 +715,8 @@ import SwiftUI
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
-        if isSize, item.size != nil {
-            value.append(NSAttributedString(string: " MB", attributes: [
+        if let sizeUnit {
+            value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: paragraph,
             ]))

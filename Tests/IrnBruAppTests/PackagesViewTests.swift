@@ -601,10 +601,10 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     }
     let size = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
     #expect(size.headerCell.alignment == .right)
-    for (index, expected) in [(0, "10"), (1, 0.52.formatted(.number.precision(.fractionLength(2))))] {
+    for (index, expected) in [(0, "10 MB"), (1, "524 kB")] {
         let cell = try #require(packages.tableView(packages.table, viewFor: size, row: index) as? NSTableCellView)
         let value = try #require(cell.textField?.attributedStringValue)
-        #expect(value.string == expected + " MB")
+        #expect(value.string == expected)
         #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
         #expect(value.attribute(.foregroundColor, at: value.length - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
         #expect(value.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == .monospacedDigitSystemFont(ofSize: 13, weight: .regular))
@@ -619,4 +619,19 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     packages.apply(snapshot)
     #expect(packages.rows.first?.size == nil)
     #expect(packages.rows.first?.installedAt == nil)
+}
+
+@Test @MainActor func packageSizePrecisionChangesAtDecimalMegabyteThresholds() throws {
+    let packages = makePackagesView()
+    let column = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
+    let oneDecimal = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
+    for (bytes, expected) in [(1_000_000, 1.0.formatted(oneDecimal) + " MB"),
+                              (9_860_000, 9.9.formatted(oneDecimal) + " MB"),
+                              (10_000_000, "10 MB")] {
+        var package = row("test")
+        package.size = Int64(bytes)
+        packages.rows = [package]
+        let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+        #expect(cell.textField?.stringValue == expected)
+    }
 }
