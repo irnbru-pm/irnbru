@@ -361,8 +361,8 @@ struct OnboardingDiscovery {
         let alert = NSAlert()
         alert.messageText = credentialToolsOnly ? "Choose tools to secure" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
-            ? "Install the protected versions of the tools you select, then move their saved GitHub CLI tokens or long-lived AWS keys. IrnBru verifies each saved credential before removing the original."
-            : "IrnBru installs selected core packages and their dependencies. GitHub CLI and AWS CLI use separate setup on the next page. Casks and custom taps require manual migration."
+            ? "Select packages to install immutably to `/opt/bru`. Credential migration happens in the next step."
+            : "Select packages to install immutably to `/opt/bru`. Casks and custom taps require manual migration. Credential migration (if any) happens in the next step."
         let tools = (credentialToolsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
