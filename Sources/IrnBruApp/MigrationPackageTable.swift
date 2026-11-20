@@ -1,6 +1,10 @@
 import AppKit
 
 @MainActor final class MigrationPackageTable: NSStackView, NSTableViewDataSource, NSTableViewDelegate {
+    // Give the sheet a visible initial focus target. Focusing the tall document
+    // table on presentation makes AppKit scroll toward its center.
+    override var acceptsFirstResponder: Bool { true }
+
     private let boxes: [NSButton]
     private static let descriptions: [String: String] = {
         var result: [String: String] = [:]
