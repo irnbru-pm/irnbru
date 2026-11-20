@@ -1,0 +1,57 @@
+import AppKit
+
+@MainActor final class MigrationPackageTable: NSStackView, NSTableViewDataSource, NSTableViewDelegate {
+    private let boxes: [NSButton]
+    private static let descriptions: [String: String] = {
+        var result: [String: String] = [:]
+        for package in (try? PackageCatalog.local().packages) ?? [] { result[package.name] = package.desc }
+        return result
+    }()
+
+    init(boxes: [NSButton], footer: NSStackView) {
+        self.boxes = boxes
+        let height = min(260, 28 + 24 * boxes.count)
+        super.init(frame: NSRect(x: 0, y: 0, width: 480, height: height + 32))
+        orientation = .vertical
+        spacing = 0
+        let table = NSTableView()
+        table.rowHeight = 22
+        table.usesAlternatingRowBackgroundColors = true
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.setAccessibilityLabel("Packages to migrate")
+        for (title, width) in [("Package", 150.0), ("Description", 310.0)] {
+            let column = NSTableColumn(identifier: .init(title))
+            column.title = title
+            column.width = width
+            table.addTableColumn(column)
+        }
+        table.delegate = self
+        table.dataSource = self
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+        scroll.documentView = table
+        addArrangedSubview(scroll)
+        addArrangedSubview(footer)
+        footer.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
+        NSLayoutConstraint.activate([
+            scroll.widthAnchor.constraint(equalTo: widthAnchor),
+            scroll.heightAnchor.constraint(equalToConstant: CGFloat(height)),
+            footer.widthAnchor.constraint(equalTo: widthAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+    func numberOfRows(in tableView: NSTableView) -> Int { boxes.count }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let box = boxes[row]
+        if tableColumn === tableView.tableColumns.first { return box }
+        let description = Self.descriptions[box.title] ?? "Description unavailable"
+        let cell = NSTextField(labelWithString: description)
+        cell.lineBreakMode = .byTruncatingTail
+        cell.toolTip = description
+        return cell
+    }
+}

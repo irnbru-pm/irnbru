@@ -118,7 +118,7 @@ struct OnboardingDiscovery {
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
     private let selectPackages = NSButton(title: "", target: nil, action: nil)
-    private let packageInfo = NSButton(title: "Manual migration details", target: nil, action: nil)
+    private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
     private let packagePopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
     private var migrating = false
@@ -168,6 +168,9 @@ struct OnboardingDiscovery {
             checkbox.state = .on
             return checkbox
         }
+        packageInfo.isBordered = false; packageInfo.controlSize = .small
+        packageInfo.toolTip = "Manual migration details"
+        packageInfo.setAccessibilityLabel("Manual migration details")
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
         let footer = NSStackView(views: [back, NSView(), configure, next]); footer.spacing = 12
@@ -367,24 +370,18 @@ struct OnboardingDiscovery {
         }
         let boxes = credentialToolsOnly ? tools : packageCheckboxes + tools
         let originalSelection = boxes.map(\.state)
-        let stack = NSStackView()
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
+        let footer = NSStackView(views: [selectPackages, NSView()])
+        selectPackages.controlSize = .small
         if !credentialToolsOnly {
-            if !boxes.isEmpty { stack.addArrangedSubview(selectPackages) }
-            stack.addArrangedSubview(packageInfo)
             if discovery.indirectDependencyCount > 0 {
-                stack.addArrangedSubview(NSTextField(labelWithString: "All packages include about \(discovery.indirectDependencyCount) indirect dependencies."))
+                let count = NSTextField(labelWithString: "About \(discovery.indirectDependencyCount) indirect dependencies with all packages")
+                count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+                count.textColor = .secondaryLabelColor
+                footer.addArrangedSubview(count)
             }
+            footer.addArrangedSubview(packageInfo)
         }
-        for box in boxes { stack.addArrangedSubview(box) }
-        let height = ceil(stack.fittingSize.height)
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: min(260, height)))
-        let document = OnboardingDocument(frame: NSRect(x: 0, y: 0, width: 380, height: height))
-        stack.frame = document.bounds
-        document.addSubview(stack)
-        scroll.drawsBackground = false; scroll.hasVerticalScroller = height > 260
-        scroll.documentView = document
-        alert.accessoryView = scroll
+        alert.accessoryView = MigrationPackageTable(boxes: boxes, footer: footer)
         let action = alert.addButton(withTitle: credentialToolsOnly ? "Install Tools and Move Credentials" : "Migrate")
         alert.addButton(withTitle: "Cancel")
         pickerAction = action

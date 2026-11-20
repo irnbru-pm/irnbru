@@ -192,7 +192,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
         let boxes = controls.filter { names.contains($0.title) }
-        #expect(boxes.count == count)
+        let table = try #require(migrationTable(sheet.contentView!))
+        #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
+        #expect(table.numberOfRows == count)
+        #expect(!boxes.isEmpty)
+        #expect(controls.contains { $0.accessibilityLabel() == "Manual migration details" })
         #expect(boxes.allSatisfy { $0.state == .on })
         let bulk = try #require(controls.first { $0.title == "Deselect All" })
         bulk.performClick(nil)
@@ -331,4 +335,10 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 
 @MainActor private func migrationButtons(_ root: NSView) -> [NSButton] {
     root.subviews.compactMap { $0 as? NSButton } + root.subviews.flatMap { migrationButtons($0) }
+}
+
+
+@MainActor private func migrationTable(_ root: NSView) -> NSTableView? {
+    if let table = root as? NSTableView { return table }
+    return root.subviews.lazy.compactMap { migrationTable($0) }.first
 }
