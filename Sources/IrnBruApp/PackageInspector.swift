@@ -41,7 +41,7 @@ private struct PackageInspectorDetails: View {
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
                 }
-                if let homepage = metadata?.homepage {
+                if let homepage = metadata?.homepage, homepage != metadata?.repository {
                     Link(destination: homepage) { linkLabel("Homepage", systemImage: "globe") }
                 }
                 if let repository = metadata?.repository {
