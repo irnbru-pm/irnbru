@@ -194,7 +194,9 @@ import SwiftUI
         let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false; table.menu = menu
         table.setAccessibilityLabel("Installed packages")
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
+        scroll.contentView = PackagesClipView()
+        scroll.hasVerticalScroller = true
+        scroll.horizontalScrollElasticity = .none
         scroll.borderType = .bezelBorder; scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.borderType = .noBorder
@@ -819,6 +821,18 @@ private final class VersionCell: NSTableCellView {
         selected.addAttribute(.foregroundColor, value: NSColor.alternateSelectedControlTextColor,
                               range: NSRange(location: 0, length: selected.length))
         textField?.attributedStringValue = selected
+    }
+}
+
+private final class PackagesClipView: NSClipView {
+    override func scroll(to newOrigin: NSPoint) {
+        super.scroll(to: NSPoint(x: 0, y: newOrigin.y))
+    }
+
+    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+        var bounds = super.constrainBoundsRect(proposedBounds)
+        bounds.origin.x = 0
+        return bounds
     }
 }
 
