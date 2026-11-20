@@ -95,7 +95,21 @@ import SwiftUI
     let installer = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private let peer: () -> EngineService?
     private let enableInstaller: () -> Void
-    var rows: [Row] = []
+    private var installedPeriodOffset: CGFloat = 0
+    private var latestPeriodOffset: CGFloat = 0
+
+    private static func firstPeriodOffset(in version: String) -> CGFloat? {
+        guard let period = version.firstIndex(of: ".") else { return nil }
+        let text = NSAttributedString(string: version, attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        return CTLineGetOffsetForStringIndex(CTLineCreateWithAttributedString(text), period.utf16Offset(in: version), nil)
+    }
+
+    var rows: [Row] = [] {
+        didSet {
+            installedPeriodOffset = rows.compactMap { Self.firstPeriodOffset(in: $0.version) }.max() ?? 0
+            latestPeriodOffset = rows.compactMap { Self.firstPeriodOffset(in: $0.latestVersion) }.max() ?? 0
+        }
+    }
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
     }
@@ -710,6 +724,11 @@ import SwiftUI
         let paragraph = NSMutableParagraphStyle()
         let isSize = column.identifier.rawValue == "Size"
         if isSize { paragraph.alignment = .right }
+        let isInstalled = column.identifier.rawValue == "Installed"
+        let isVersion = isInstalled || column.identifier.rawValue == "Latest version"
+        if isVersion, let offset = Self.firstPeriodOffset(in: text) {
+            paragraph.firstLineHeadIndent = (isInstalled ? installedPeriodOffset : latestPeriodOffset) - offset
+        }
         paragraph.lineBreakMode = .byTruncatingTail
         let value = NSMutableAttributedString(string: text, attributes: [
             .foregroundColor: NSColor.labelColor,
@@ -721,10 +740,10 @@ import SwiftUI
             value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                range: NSRange(location: value.length - length, length: length))
         }
-        if column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version" {
+        if isVersion {
             colorRevisionSuffix(of: text)
         }
-        if column.identifier.rawValue == "Installed", let version = item.updateVersion {
+        if isInstalled, let version = item.updateVersion {
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
             colorRevisionSuffix(of: version)

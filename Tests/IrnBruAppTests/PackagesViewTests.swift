@@ -641,3 +641,30 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         #expect(cell.textField?.stringValue == expected)
     }
 }
+
+@Test @MainActor func versionColumnsAlignTheirFirstPeriods() throws {
+    let packages = makePackagesView()
+    packages.rows = [
+        .init(name: "a", version: "1.23_2", source: "", updates: "", updateVersion: "2.0", latestVersion: "2.0"),
+        .init(name: "b", version: "2026.1", source: "", updates: "", latestVersion: "12.34"),
+    ]
+    for title in ["Installed", "Latest version"] {
+        let column = try #require(packages.table.tableColumn(withIdentifier: .init(title)))
+        var positions: [CGFloat] = []
+        for index in packages.rows.indices {
+            let cell = try #require(packages.tableView(packages.table, viewFor: column, row: index) as? NSTableCellView)
+            let text = try #require(cell.textField?.attributedStringValue)
+            let storage = NSTextStorage(attributedString: text)
+            let layout = NSLayoutManager()
+            let container = NSTextContainer(size: NSSize(width: 200, height: 40))
+            storage.addLayoutManager(layout)
+            layout.addTextContainer(container)
+            layout.ensureLayout(for: container)
+            let period = (text.string as NSString).range(of: ".").location
+            let glyph = layout.glyphIndexForCharacter(at: period)
+            positions.append(layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX
+                             + layout.location(forGlyphAt: glyph).x)
+        }
+        #expect(abs(positions[0] - positions[1]) < 1)
+    }
+}
