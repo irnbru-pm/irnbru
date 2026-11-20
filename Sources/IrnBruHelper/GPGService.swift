@@ -144,7 +144,7 @@ private final class GPGPeer: @unchecked Sendable {
                   let value = xpc_dictionary_get_value(message, "payload"), xpc_get_type(value) == XPC_TYPE_DATA,
                   xpc_data_get_length(value) <= 16 * 1024 * 1024,
                   let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid or excessive GPG request.") }
-            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/av-gpg").path
+            let expected = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
             let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: expected, kind: .gpg)
             guard evidence.target == peer.execution, isGPGSigningInvocation(evidence.arguments) else { throw AuthorizationFailure("Invalid GPG client.") }
             let payload = Data(bytes: bytes, count: xpc_data_get_length(value))

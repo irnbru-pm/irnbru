@@ -136,7 +136,7 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
     }
 }
 @Test func rejectsReservedCommandPublication() throws {
-    for path in ["bin/bru", "bin/gh", "bin/aws"] {
+    for path in ["bin/bru", "bin/bru-gpg", "bin/gh", "bin/aws"] {
         let data = try bottle()
         var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var entries = try #require(json["entries"] as? [[String: Any]])

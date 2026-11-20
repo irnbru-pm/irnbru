@@ -10,7 +10,10 @@ import sys
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-adapter = pathlib.Path(sys.argv[1]).resolve() / 'Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/av-gpg'
+helper_bin = pathlib.Path(sys.argv[1]).resolve() / 'Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS'
+adapter = helper_bin / 'bru-gpg'
+for legacy in ['av', 'av-gpg']:
+    assert not os.path.lexists(helper_bin / legacy), f'Unexpected legacy helper command: {legacy}'
 with tempfile.TemporaryDirectory(prefix='irnbru-gpg-test.') as temporary:
     repo = pathlib.Path(temporary) / 'repo'
     subprocess.run(['git', 'init', '-q', str(repo)], check=True)
@@ -22,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='irnbru-gpg-test.') as temporary:
     subprocess.run(['gpg', '--homedir', str(home), '--import', str(root / 'build/gpg-fixture/public.asc')], check=True)
     subprocess.run(['git', '-C', str(repo), '-c', 'gpg.program=gpg', 'verify-commit', 'HEAD'],
                    env={**os.environ, 'GNUPGHOME': str(home)}, check=True)
-    copied = pathlib.Path(temporary) / 'av-gpg'
+    copied = pathlib.Path(temporary) / 'bru-gpg'
     shutil.copy2(adapter, copied)
     result = subprocess.run([str(copied), '-bsau', 'IrnBru'], input=b'wrong-path probe', capture_output=True, timeout=15)
     assert result.returncode != 0 and not result.stdout, 'Out-of-bundle client must not receive a signature'

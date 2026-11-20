@@ -26,6 +26,7 @@ else
     python3 scripts/build-cache.py write "$app" "$fingerprint"
 fi
 codesign --verify --strict --deep "$app"
+if [[ -L build/bin/av && $(readlink build/bin/av) == bru ]]; then unlink build/bin/av; fi
 if ! $install_app; then exit 0; fi
 destination=/Applications/IrnBru.app
 if [[ -L "$destination" ]]; then echo "Refusing symlink: $destination" >&2; exit 1; fi
@@ -95,7 +96,6 @@ fi
 rm -rf "$staging/previous.app"
 mkdir -p build/bin
 ln -sfn "$destination/Contents/MacOS/bru" build/bin/bru
-ln -sfn bru build/bin/av
 bash scripts/install-cli.sh
 if $run; then open -n "$destination"; fi
 printf '%s\n' "$destination"

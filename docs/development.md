@@ -239,11 +239,12 @@ match `automic-vault-*` need updating before deployment.
 
 Script commands run inside `bru` from PATH. Its Cargo build statically links the
 existing Swift snapshot runner through `IrnBruScriptRunner`; no runner executable
-is shipped. The bundled `av` path remains a symlink to the same `bru` binary.
+is shipped.
 Integrated Cargo builds therefore require Xcode/Swift and this repository’s Swift
 sources; their separate cache lives in `.build/script-runner`.
 Rebuild and install the app before using the updated release builder, then bless
-its changed contents again. The `av-gpg` command, inherited Isotope manifest filename,
+its changed contents again. Git configurations pointing at the former IrnBru
+`av-gpg` path should use `bru-gpg` in the same directory. The inherited Isotope manifest filename,
 predecessor cleanup identifiers, AV4 import checks, historical decisions and
 upstream attribution remain intentional. This completes the internal naming
 work deferred by ADR 0040; it does not import predecessor credentials or policy.

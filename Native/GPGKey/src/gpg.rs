@@ -183,7 +183,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("av-gpg-{label}-{}-{nanos}", std::process::id()))
+        std::env::temp_dir().join(format!("bru-gpg-{label}-{}-{nanos}", std::process::id()))
     }
 
     fn signing_key() -> SignedSecretKey {
@@ -199,7 +199,7 @@ mod tests {
             .can_certify(true)
             .can_sign(false)
             .can_encrypt(EncryptionCaps::None)
-            .primary_user_id("av-gpg test <av-gpg@example.invalid>".into())
+            .primary_user_id("bru-gpg test <bru-gpg@example.invalid>".into())
             .subkeys(vec![signing_subkey.build().unwrap()]);
         parameters
             .build()
@@ -212,7 +212,7 @@ mod tests {
     fn signs_with_an_explicit_signing_subkey() {
         let key = signing_key();
         let armored = key.to_armored_string(ArmorOptions::default()).unwrap();
-        let payload = b"tree 0000000000000000000000000000000000000000\n\nav-gpg test\n";
+        let payload = b"tree 0000000000000000000000000000000000000000\n\nbru-gpg test\n";
 
         let signature = sign_openpgp(&armored, "", payload).unwrap();
         let (signature, _) = DetachedSignature::from_armor_single(signature.as_bytes()).unwrap();
@@ -266,7 +266,7 @@ mod tests {
             .arg(&public_key_path)
             .status()
             .unwrap();
-        let payload = b"tree 0000000000000000000000000000000000000000\n\nav-gpg test\n";
+        let payload = b"tree 0000000000000000000000000000000000000000\n\nbru-gpg test\n";
         let signature = sign_openpgp(&private_key, "", payload).unwrap();
 
         let payload_path = home.join("payload");

@@ -37,4 +37,4 @@ func run() throws -> Int32 {
     fputs("[GNUPG:] SIG_CREATED D 1 10 00 0 0 0 0\n", stderr)
     return 0
 }
-do { exit(try run()) } catch { fputs("av-gpg: \(error.localizedDescription)\n", stderr); exit(1) }
+do { exit(try run()) } catch { fputs("bru-gpg: \(error.localizedDescription)\n", stderr); exit(1) }
