@@ -55,11 +55,13 @@ import SwiftUI
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
-    private var hideDependencies: Bool
-    private var dependencies = Set<String>()
+    private var hideDependencies: Bool { didSet { updateDisplayedRows() } }
+    private var dependencies = Set<String>() {
+        didSet { if dependencies != oldValue { updateDisplayedRows() } }
+    }
     private var lastSnapshot: PackageSnapshot?
     private var hasCurrentInventory = false
-    var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
+    private(set) var displayedRows: [Row] = []
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
@@ -111,12 +113,14 @@ import SwiftUI
         return CTLineGetOffsetForStringIndex(CTLineCreateWithAttributedString(text), period.utf16Offset(in: version), nil)
     }
 
-    var rows: [Row] = [] {
-        didSet {
-            installedPeriodOffset = rows.compactMap { Self.firstPeriodOffset(in: $0.version) }.max() ?? 0
-            latestPeriodOffset = rows.compactMap { Self.firstPeriodOffset(in: $0.latestVersion) }.max() ?? 0
-        }
+    var rows: [Row] = [] { didSet { updateDisplayedRows() } }
+
+    private func updateDisplayedRows() {
+        displayedRows = hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows
+        installedPeriodOffset = displayedRows.compactMap { Self.firstPeriodOffset(in: $0.version) }.max() ?? 0
+        latestPeriodOffset = displayedRows.compactMap { Self.firstPeriodOffset(in: $0.latestVersion) }.max() ?? 0
     }
+
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
     }
