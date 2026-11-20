@@ -19,13 +19,9 @@ enum PackageCatalog {
     }
 
     static func local(cacheURL: URL = cacheURL, now: Date = Date()) throws -> (packages: [Package], needsRefresh: Bool) {
-        if let size = try? cacheURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-           size > 0, size <= 8 * 1024 * 1024,
-           let data = try? Data(contentsOf: cacheURL), data.count <= 8 * 1024 * 1024,
-           let packages = try? decode(data) {
-            let modified = try? cacheURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-            let age = modified.map { now.timeIntervalSince($0) } ?? .infinity
-            return (packages, age < 0 || age >= 24 * 60 * 60)
+        if let cached = cachedData(at: cacheURL, limit: 8 * 1024 * 1024, now: now),
+           let packages = try? decode(cached.data) {
+            return (packages, cached.needsRefresh)
         }
         guard let bundled = Bundle.module.url(forResource: "PackageCatalog", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
@@ -33,33 +29,50 @@ enum PackageCatalog {
         return (try decode(Data(contentsOf: bundled)), true)
     }
 
+    static func cachedData(at url: URL, limit: Int, now: Date = Date()) -> (data: Data, needsRefresh: Bool)? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize, size > 0, size <= limit,
+              let data = try? Data(contentsOf: url), data.count <= limit else { return nil }
+        let age = values.contentModificationDate.map { now.timeIntervalSince($0) } ?? .infinity
+        return (data, age < 0 || age >= 24 * 60 * 60)
+    }
+
     static func save(_ packages: [Package], to url: URL) throws {
         let data = try JSONEncoder().encode(packages)
         guard !packages.isEmpty, data.count <= 8 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
+        try writeCache(data, to: url)
+    }
+
+    static func writeCache(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
     }
 
     @concurrent static func update(cacheURL: URL = cacheURL) async throws -> [Package] {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForRequest = 15
-        configuration.timeoutIntervalForResource = 60
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(from: URL(string: "https://formulae.brew.sh/api/formula.json")!)
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              response.url?.host == "formulae.brew.sh", response.url?.scheme == "https",
-              response.expectedContentLength <= 64 * 1024 * 1024 else { throw URLError(.badServerResponse) }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < 64 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
-        }
+        let url = URL(string: "https://formulae.brew.sh/api/formula.json")!
+        let data = try await download(url, limit: 64 * 1024 * 1024)
         let packages = try decode(data)
         try Task.checkCancellation()
         try save(packages, to: cacheURL)
         return packages
     }
 
+    @concurrent static func download(_ url: URL, limit: Int) async throws -> Data {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 60
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              response.url?.host == url.host, response.url?.scheme == "https",
+              response.expectedContentLength <= limit else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return data
+    }
 }

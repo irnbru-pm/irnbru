@@ -123,3 +123,33 @@ import Testing
     #expect(picker.selectedPackage == "awscli")
     #expect(picker.packageToInstall == nil)
 }
+
+@Test @MainActor func packageDiscoveryYieldsToSearchAndReturnsWhenCleared() throws {
+    _ = NSApplication.shared
+    let feed = Data("""
+        {"schema":1,"recentlyDiscovered":[{"provider":"brew","packageKey":"brew:new"}],
+         "trending":[{"provider":"brew","packageKey":"brew:node"},
+                     {"provider":"brew","packageKey":"brew:new"},
+                     {"provider":"cask","packageKey":"cask:app"},
+                     {"provider":"brew","packageKey":"brew:tapped","tap":"example/tools"},
+                     {"provider":"brew","packageKey":"brew:missing"}]}
+        """.utf8)
+    let names = try PackageDiscovery.names(in: feed)
+    #expect(names == ["new", "node", "missing"])
+    let picker = PackageSearchView(installed: ["new"])
+    picker.show(suggestions: names)
+    picker.show(packages: ["node", "new", "python"].map { .init(name: $0, desc: nil, homepage: nil) })
+    #expect(picker.results == ["new", "node"])
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(picker.packageToInstall == nil)
+    picker.search.stringValue = "py"
+    picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    picker.show(suggestions: ["node"])
+    #expect(picker.results == ["python"])
+    #expect(picker.packageToInstall == "python")
+    picker.search.stringValue = ""
+    picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    #expect(picker.results == ["node"])
+    #expect(picker.selectedPackage == nil)
+}

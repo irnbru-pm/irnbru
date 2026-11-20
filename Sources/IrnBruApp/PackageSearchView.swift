@@ -10,6 +10,9 @@ import IrnBruUI
     private var catalogStatus: String? = "Loading package catalog…"
     private(set) var results: [String] = []
     private var task: Task<Void, Never>?
+    private var discoveryTask: Task<Void, Never>?
+    private var suggestions: [String] = []
+    private var queryIsEmpty: Bool { search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var selectionChanged: (String?) -> Void = { _ in }
     var selectedPackage: String? {
         table.selectedRow >= 0 && results.indices.contains(table.selectedRow) ? results[table.selectedRow] : nil
@@ -54,10 +57,18 @@ import IrnBruUI
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { task?.cancel() }
+    deinit { task?.cancel(); discoveryTask?.cancel() }
 
     func load() {
-        task?.cancel()
+        cancel()
+        let cached = PackageDiscovery.local()
+        suggestions = cached?.names ?? []
+        if cached?.needsRefresh != false {
+            discoveryTask = Task { [weak self] in
+                guard let names = try? await PackageDiscovery.update(), !Task.isCancelled else { return }
+                self?.show(suggestions: names)
+            }
+        }
         do {
             let local = try PackageCatalog.local()
             show(packages: local.packages)
@@ -80,12 +91,21 @@ import IrnBruUI
             }
         }
     }
-    func cancel() { task?.cancel() }
+    func cancel() { task?.cancel(); discoveryTask?.cancel() }
 
     func show(packages: [PackageCatalog.Package]) {
-        let selected = selectedPackage
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         catalogStatus = nil
+        refreshKeepingSelection()
+    }
+
+    func show(suggestions: [String]) {
+        self.suggestions = suggestions
+        if queryIsEmpty { refreshKeepingSelection() }
+    }
+
+    private func refreshKeepingSelection() {
+        let selected = selectedPackage
         updateResults()
         if let selected, let index = results.firstIndex(of: selected) {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
@@ -114,13 +134,13 @@ import IrnBruUI
 
     func controlTextDidChange(_ notification: Notification) { updateResults() }
     private func updateResults() {
-        results = Self.matches(Array(packages.values), query: search.stringValue)
+        results = queryIsEmpty ? suggestions.filter { packages[$0] != nil } : Self.matches(Array(packages.values), query: search.stringValue)
         table.deselectAll(nil); table.reloadData()
         selectionChanged(nil)
         if let catalogStatus {
             status.stringValue = catalogStatus
-        } else if search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            status.stringValue = "Type a package name to search Homebrew core."
+        } else if queryIsEmpty {
+            status.stringValue = results.isEmpty ? "Type a package name to search Homebrew core." : "New & trending on pkg.so"
         } else {
             status.stringValue = results.isEmpty ? "No matching packages." : "\(results.count) matching packages"
         }
