@@ -13,11 +13,14 @@ public struct RemovalPlan: Codable, Sendable {
     let format: Int
     let names: [String]
     let items: [Item]
-    var magick: MagickSelection? = nil
+    var magick: LegacyMagickSelection? = nil
+    var selections: [CommandSelection]? = nil
+    var commandChanges: [CommandSelection] { get throws { try CommandSelection.restoring(selections, legacy: magick) } }
     var pixbufCache: Data? = nil
     let state: String
     var links: [String: String] {
         get throws {
+            let changes = try commandChanges
             var links: [String: String] = [:]
             for item in items {
                 let next: [String: String]
@@ -31,7 +34,7 @@ public struct RemovalPlan: Codable, Sendable {
                     next = ["bin/aws": "../pkg/aws-cli/\(item.generation)/bin/aws"]
                 } else { throw BottlePlan.invalid() }
                 for (path, target) in next {
-                    if path == MagickSelection.path && magick != nil { continue }
+                    if changes.contains(where: { $0.family.paths.contains(path) }) { continue }
                     guard links.updateValue(target, forKey: path) == nil else { throw BottlePlan.invalid() }
                 }
             }
@@ -43,9 +46,9 @@ public struct RemovalPlan: Codable, Sendable {
         struct Binding: Encodable { let operation = "uninstall"; let job: UUID; let plan: RemovalPlan }
         var removed = try links.keys.sorted().map { "/opt/bru/" + $0 }
         var destinations: [String] = []
-        if let magick, magick.changed {
-            if let destination = magick.destination { destinations.append(destination) }
-            else { removed.append("/opt/bru/bin/magick") }
+        for selection in try commandChanges where selection.changed {
+            if let winner = selection.winner { destinations += selection.family.destinations(winner) }
+            else { removed += selection.family.paths.map { "/opt/bru/" + $0 } }
         }
         return BottleReview(removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
@@ -98,13 +101,14 @@ extension InstallationStore {
             all.append(.init(name: "aws-cli", generation: digest, version: value.version, receipt: nil))
         }
         let selected = all.filter { names.contains($0.name) }
-        let magick = try magickSelection(adding: [], requesting: [], removing: Set(selected.map(\.name)))
-        let provisional = RemovalPlan(format: 1, names: names, items: selected, magick: magick, state: "")
+        let selections = try commandSelections(adding: [], requesting: [], removing: Set(selected.map(\.name)))
+        let format = selections.isEmpty ? 1 : 2
+        let provisional = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: "")
         for (path, target) in try provisional.links {
             guard try publicLink(path) == target else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return RemovalPlan(format: 1, names: names, items: selected, magick: magick, state: TreeManifest.hash(try encoder.encode(all)))
+        return RemovalPlan(format: format, names: names, items: selected, selections: selections, state: TreeManifest.hash(try encoder.encode(all)))
     }
     public func uninstall(_ plan: RemovalPlan, connected: () -> Bool) throws -> String {
         try uninstall(plan, connected: connected, isRunning: { name in
@@ -115,7 +119,7 @@ extension InstallationStore {
                    afterUnlink: () throws -> Void = {}) throws -> String {
         try locked {
             let fresh = try removalSnapshot(plan.names)
-            guard connected(), fresh.state == plan.state, fresh.magick == plan.magick, try fresh.links == plan.links else {
+            guard connected(), fresh.state == plan.state, try fresh.commandChanges == plan.commandChanges, try fresh.links == plan.links else {
                 throw InstallError.message("Uninstall state changed or requester disconnected; review again.")
             }
             if fresh.items.isEmpty { return "Already uninstalled." }
@@ -136,7 +140,8 @@ extension InstallationStore {
         }
     }
     private func verifyRemoval(_ plan: RemovalPlan) throws {
-        guard plan.format == 1, !plan.items.isEmpty, plan.items.count <= 32, plan.names.count <= 32,
+        guard [1, 2].contains(plan.format), (plan.format == 2) == !(plan.selections ?? []).isEmpty,
+              !plan.items.isEmpty, plan.items.count <= 32, plan.names.count <= 32,
               Set(plan.items.map(\.name)).count == plan.items.count,
               plan.names.allSatisfy(BottlePlan.validName), !plan.names.contains("bru") else { throw BottlePlan.invalid() }
         for item in plan.items {
@@ -169,6 +174,7 @@ extension InstallationStore {
             let existing = try publicLink(path)
             guard existing == nil || existing == target else { throw InstallError.message("Uninstall recovery found a replaced link: \(path)") }
         }
+        try publishCommands(plan.commandChanges)
         // opt entries disappear last; the journal repairs partial removals before inventory reads.
         let ordered = links.keys.sorted { ($0.hasPrefix("opt/") ? "1" : "0") + $0 < ($1.hasPrefix("opt/") ? "1" : "0") + $1 }
         for path in ordered {
@@ -178,7 +184,6 @@ extension InstallationStore {
             guard unlinkat(parent, parts.last!, 0) == 0, fsync(parent) == 0 else { throw Self.failure() }
             try afterUnlink()
         }
-        try publishMagick(plan.magick)
         try publishPixbufCache(plan.pixbufCache)
         explicit.subtract(plan.names)
         try saveExplicitPackages(explicit)

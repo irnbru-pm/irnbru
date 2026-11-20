@@ -45,10 +45,10 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let snapshot = try JSONDecoder().decode(Inventory.self, from: inventory)
         let installed = snapshot.packages
         var destinations: [String] = []
-        if !MagickSelection.variants.isDisjoint(with: names.keys) {
+        for family in CommandFamily.allCases where !family.variants.isDisjoint(with: names.keys) {
             let explicit = Set(snapshot.explicit ?? []).union(upgrading ? [] : try BottlePlan.requestedNames(requested))
-            if let winner = MagickSelection.winner(installed: Set(installed.map(\.name)).union(names.keys), explicit: explicit) {
-                destinations = ["/opt/bru/bin/magick → /opt/bru/opt/" + winner + "/bin/magick"]
+            if let winner = family.winner(installed: Set(installed.map(\.name)).union(names.keys), explicit: explicit) {
+                destinations += family.destinations(winner)
             }
         }
         let previous = installed.filter { names[$0.name] != nil }.map {

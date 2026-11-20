@@ -846,31 +846,51 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
-@Test(arguments: ["imagemagick", "imagemagick-full"])
-func magickSelectsFullInEitherInstallOrderAndFallsBack(first: String) throws {
+private func stageVariant(_ name: String, commands: [String], source: URL) throws -> Data {
+    let bytes = Data(name.utf8)
+    let data = try versionedBottle(name, content: bytes, kegOnly: name.hasSuffix("-full"), command: commands[0])
+    var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var entries = try #require(object["entries"] as? [[String: Any]])
+    let file = try #require(entries.first { $0["kind"] as? String == "file" })
+    let bin = source.appendingPathComponent("pkg/\(name)/1.0/bin")
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    for command in commands {
+        try bytes.write(to: bin.appendingPathComponent(command))
+    }
+    for command in commands.dropFirst() {
+        var entry = file
+        entry["path"] = "bin/" + command
+        entries.append(entry)
+    }
+    object["entries"] = entries
+    return try JSONSerialization.data(withJSONObject: object)
+}
+
+@Test(arguments: ["imagemagick", "ffmpeg"], [true, false])
+func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) throws {
     try fixture { _, store, source, _ in
-        let second = first == "imagemagick" ? "imagemagick-full" : "imagemagick"
-        for name in [first, second] {
-            let content = Data(name.utf8)
-            let data = try versionedBottle(name, content: content, kegOnly: name == "imagemagick-full", command: "magick")
-            let plan = try BottlePlan(requested: name, manifests: [data])
-            let bin = source.appendingPathComponent("pkg/" + name + "/1.0/bin")
-            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-            try content.write(to: bin.appendingPathComponent("magick"))
-            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
-            let expected = name == first ? first : "imagemagick-full"
-            #expect(try Data(contentsOf: store.base.appendingPathComponent("bin/magick")) == Data(expected.utf8))
+        let full = regular + "-full"
+        let commands = regular == "ffmpeg" ? ["ffmpeg", "ffprobe", "ffplay"] : ["magick"]
+        func expectWinner(_ name: String) throws {
+            for command in commands {
+                #expect(try Data(contentsOf: store.base.appendingPathComponent("bin/" + command)) == Data(name.utf8))
+            }
         }
-        let removal = try store.removalPlan(["imagemagick-full"])
-        #expect(try !removal.review(job: UUID()).destinations.isEmpty)
+        for (index, name) in (fullFirst ? [full, regular] : [regular, full]).enumerated() {
+            let data = try stageVariant(name, commands: commands, source: source)
+            let plan = try BottlePlan(requested: name, manifests: [data])
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            try expectWinner(index == 0 ? name : full)
+        }
+        let removal = try store.removalPlan([full])
+        #expect(try removal.review(job: UUID()).destinations.count == commands.count)
         #expect(throws: InstallError.self) {
             try store.uninstall(removal, connected: { true }, isRunning: { _ in false }, afterUnlink: { throw InstallError.message("interrupted") })
         }
         try store.locked { }
-        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick/bin/magick")
-        #expect(try Data(contentsOf: store.base.appendingPathComponent("bin/magick")) == Data("imagemagick".utf8))
-        _ = try store.uninstall(store.removalPlan(["imagemagick"]), connected: { true })
-        #expect(try store.publicLink("bin/magick") == nil)
+        try expectWinner(regular)
+        _ = try store.uninstall(store.removalPlan([regular]), connected: { true })
+        for command in commands { #expect(try store.publicLink("bin/" + command) == nil) }
     }
 }
 
@@ -909,5 +929,53 @@ func magickSelectsFullInEitherInstallOrderAndFallsBack(first: String) throws {
         try store.replacePublicLink("bin/magick", target: "/tmp/unmanaged")
         #expect(throws: InstallError.self) { try store.removalPlan(["imagemagick"]) }
         #expect(try store.publicLink("bin/magick") == "/tmp/unmanaged")
+    }
+}
+
+@Test func ffmpegDependencyAndLegacyLinksFollowReviewedPromotion() throws {
+    try fixture { _, store, source, _ in
+        let commands = ["ffmpeg", "ffprobe", "ffplay"]
+        let regular = try stageVariant("ffmpeg", commands: commands, source: source)
+        let full = try stageVariant("ffmpeg-full", commands: commands, source: source)
+        let parent = try bottle("consumer", dependency: ("ffmpeg-full", PreparedGeneration.decode(full).generation))
+        let bin = source.appendingPathComponent("pkg/consumer/\(try PreparedGeneration.decode(parent).directory)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("consumer"))
+        func install(_ name: String, _ data: [Data]) throws {
+            let plan = try BottlePlan(requested: name, manifests: data)
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        }
+        try install("ffmpeg", [regular])
+        for command in commands {
+            try store.replacePublicLink("bin/" + command, target: "../pkg/ffmpeg/1.0/bin/" + command)
+        }
+        try store.replacePublicLink(".irnbru-ffmpeg", target: nil)
+        try install("consumer", [parent, full])
+        #expect(try store.publicLink(".irnbru-ffmpeg") == "opt/ffmpeg")
+        for command in commands {
+            #expect(try store.publicLink("bin/" + command) == "../.irnbru-ffmpeg/bin/" + command)
+        }
+        #expect(try store.missingBottles(["ffmpeg-full"], keepingInstalledListed: false) == ["ffmpeg-full"])
+        try install("ffmpeg-full", [full])
+        #expect(try store.publicLink(".irnbru-ffmpeg") == "opt/ffmpeg-full")
+        try store.replacePublicLink("bin/ffprobe", target: "/tmp/unmanaged")
+        #expect(throws: InstallError.self) { try store.removalPlan(["ffmpeg"]) }
+        #expect(try store.publicLink("bin/ffprobe") == "/tmp/unmanaged")
+    }
+}
+
+@Test func ffmpegRecoversHalfMigratedLegacyBinLinks() throws {
+    try fixture { _, store, _, _ in
+        let paths = ["bin/ffmpeg", "bin/ffprobe", "bin/ffplay"]
+        let legacy = Dictionary(uniqueKeysWithValues: paths.map { ($0, "../pkg/ffmpeg/1.0/" + $0) })
+        let selection = CommandSelection(family: .ffmpeg, before: legacy, winner: "ffmpeg-full")
+        for (path, target) in legacy { try store.replacePublicLink(path, target: target) }
+        try store.replacePublicLink(".irnbru-ffmpeg", target: "opt/ffmpeg")
+        try store.replacePublicLink("bin/ffprobe", target: "../.irnbru-ffmpeg/bin/ffprobe")
+        for _ in 0..<2 {
+            try store.publishCommands([selection])
+            #expect(try store.publicLink(".irnbru-ffmpeg") == "opt/ffmpeg-full")
+            for path in paths { #expect(try store.publicLink(path) == "../.irnbru-ffmpeg/" + path) }
+        }
     }
 }

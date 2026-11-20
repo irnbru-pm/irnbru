@@ -45,15 +45,15 @@ extension InstallationStore {
             let installed = Set(inventory.packages.compactMap { $0["name"] })
             let promoting = installed.intersection(names)
             let explicit = try explicitPackages()
-            let selection = try magickSelection(adding: [], requesting: promoting)
+            let selections = try commandSelections(adding: [], requesting: promoting)
             if !keepingInstalledListed {
                 // A command switch goes through normal install review, including already-installed variants.
-                let variants = MagickSelection.variants.intersection(names)
-                let reviewVariants = selection?.changed == true || !explicit.isSuperset(of: variants)
+                let variants = Set(names.filter(BottlePlan.managesVariantCommands))
+                let reviewVariants = selections.contains(where: \.changed) || !explicit.isSuperset(of: variants)
                 return names.filter { !installed.contains($0) || (reviewVariants && variants.contains($0)) }
             }
-            if selection?.changed == true {
-                throw InstallError.message("Run bru install " + promoting.intersection(MagickSelection.variants).sorted().joined(separator: " ") + " to review the magick command change.")
+            if selections.contains(where: \.changed) {
+                throw InstallError.message("Run bru install " + promoting.filter(BottlePlan.managesVariantCommands).sorted().joined(separator: " ") + " to review the command change.")
             }
             let updated = explicit.union(promoting)
             if explicit != updated { try saveExplicitPackages(updated) }

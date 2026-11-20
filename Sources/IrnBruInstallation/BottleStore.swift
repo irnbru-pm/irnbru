@@ -25,7 +25,7 @@ extension InstallationStore {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
                 for (path, target) in try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)]) {
-                    if path == MagickSelection.path && MagickSelection.variants.contains(name) { continue }
+                    if CommandFamily.allCases.contains(where: { $0.variants.contains(name) && $0.paths.contains(path) }) { continue }
                     guard try publicLink(path) == target else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
                 }
                 guard av_process_running_under(base.appendingPathComponent("pkg/" + name).path) == 0 else {
@@ -78,7 +78,8 @@ extension InstallationStore {
         let manifests: [Data]
         let requested: String
         let links: [String: String]
-        var magick: MagickSelection? = nil
+        var magick: LegacyMagickSelection? = nil
+        var selections: [CommandSelection]? = nil
         var previous: [Data]? = nil
         var pixbufCache: Data? = nil
         var upgrading: Bool? = nil
@@ -94,7 +95,7 @@ extension InstallationStore {
     }
     private struct Transition {
         let previous: [BottlePlan.Generation]
-        let magick: MagickSelection?
+        let selections: [CommandSelection]
         let oldLinks: [String: String]
         let state: String
     }
@@ -102,7 +103,7 @@ extension InstallationStore {
         try locked {
             try recoverBottles()
             let transition = try bottleTransition(plan)
-            let current = plan.upgrading && transition.oldLinks == plan.links && transition.magick?.changed != true
+            let current = plan.upgrading && transition.oldLinks == plan.links && !transition.selections.contains(where: \.changed)
             if current {
                 guard try plan.generations.allSatisfy({ item in
                     guard let old = transition.previous.first(where: { $0.identity.name == item.identity.name }) else { return false }
@@ -114,14 +115,14 @@ extension InstallationStore {
             return try plan.review(job: job, state: transition.state, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
-            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, magickDestination: transition.magick?.destination)
+            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, selectedCommands: transition.selections.selectedCommands)
         }
     }
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }
     private func bottleTransition(_ plan: BottlePlan) throws -> Transition {
         var previous: [BottlePlan.Generation] = []
         do {
-            for item in plan.generations where plan.upgrading || MagickSelection.variants.contains(item.identity.name) || !plan.requestedNames.contains(item.identity.name) {
+            for item in plan.generations where plan.upgrading || BottlePlan.managesVariantCommands(item.identity.name) || !plan.requestedNames.contains(item.identity.name) {
                 let name = item.identity.name
                 guard let link = try publicLink("opt/" + name) else {
                     guard !plan.upgrading || name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
@@ -142,11 +143,11 @@ extension InstallationStore {
             }
         }
         let adding = Set(plan.generations.map(\.identity.name))
-        let magick = try magickSelection(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
+        let selections = try commandSelections(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
         let oldLinks = try BottlePlan.publicLinks(previous)
         var snapshot: [String: String] = [:]
         for path in Set(plan.links.keys).union(oldLinks.keys) {
-            if path == MagickSelection.path && magick != nil { continue }
+            if selections.contains(where: { $0.family.paths.contains(path) }) { continue }
             let existing = try publicLink(path)
             if let old = oldLinks[path] {
                 guard existing == old else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
@@ -162,15 +163,15 @@ extension InstallationStore {
             guard existing == nil || existing == target else { throw InstallError.message("Immutable relocation alias collision: /opt/bru/\(path)") }
             snapshot[path] = existing ?? "absent"
         }
-        if let magick {
-            snapshot[MagickSelection.path] = magick.before ?? "absent"
-            snapshot["selected-magick"] = magick.after ?? "absent"
+        for selection in selections {
+            snapshot["selected-" + selection.family.rawValue] = selection.winner ?? "absent"
+            for (path, target) in selection.before { snapshot[path] = target }
         }
         if !PixbufCache.providers.isDisjoint(with: plan.generations.map(\.identity.name)) {
             for name in PixbufCache.providers { snapshot["opt/" + name] = try publicLink("opt/" + name) ?? "absent" }
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return Transition(previous: previous, magick: magick, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
+        return Transition(previous: previous, selections: selections, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
     }
     public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
@@ -195,8 +196,8 @@ extension InstallationStore {
             }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
-            let record = Activation(format: 2, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, magick: transition.magick, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading)
+            let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
+                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -224,11 +225,13 @@ extension InstallationStore {
         let data = try treeRead(".bottle-activation.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
         let journal = try JSONDecoder().decode(Activation.self, from: data)
         let plan = try BottlePlan(requested: journal.requested, manifests: journal.manifests, upgrading: journal.upgrading ?? false)
-        guard [1, 2].contains(journal.format), journal.links == plan.links,
-              journal.format == 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
+        guard [1, 2, 3].contains(journal.format), journal.links == plan.links,
+              (journal.format == 3) == !(journal.selections ?? []).isEmpty,
+              journal.format >= 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
+        let selections = try CommandSelection.restoring(journal.selections, legacy: journal.magick)
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard (plan.upgrading || !plan.requestedNames.contains(identity.name) || (journal.magick != nil && MagickSelection.variants.contains(identity.name))), plan.generations.contains(where: { $0.identity.name == identity.name }),
+            guard (plan.upgrading || !plan.requestedNames.contains(identity.name) || selections.contains(where: { $0.family.variants.contains(identity.name) })), plan.generations.contains(where: { $0.identity.name == identity.name }),
                   ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", identity.name, try manifest.directory, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
@@ -247,7 +250,7 @@ extension InstallationStore {
             let parent = try treeParent(parts, root: root, create: true, protected: true); defer { close(parent) }
             guard symlinkat(target, parent, parts.last!) == 0, fsync(parent) == 0 else { throw Self.failure() }
         }
-        let paths = Set(plan.links.keys).union(oldLinks.keys).filter { $0 != MagickSelection.path || journal.magick == nil }.sorted()
+        let paths = Set(plan.links.keys).union(oldLinks.keys).filter { path in !selections.contains(where: { $0.family.paths.contains(path) }) }.sorted()
         // Recovery accepts only the approved old target or the exact committed new one.
         for path in paths {
             let existing = try publicLink(path)
@@ -258,7 +261,7 @@ extension InstallationStore {
             if try publicLink(path) == target { continue }
             try replacePublicLink(path, target: target)
         }
-        try publishMagick(journal.magick)
+        try publishCommands(selections)
         try publishPixbufCache(journal.pixbufCache)
         if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)

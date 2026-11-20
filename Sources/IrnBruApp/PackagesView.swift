@@ -564,7 +564,7 @@ import SwiftUI
         guard displayedRows.indices.contains(table.selectedRow) else { return }
         let row = displayedRows[table.selectedRow]
         if dependencies.contains(row.name) {
-            let item = menu.addItem(withTitle: BottlePlan.managesMagick(row.name) ? "Keep Listed…" : "Keep Listed", action: #selector(keepListed(_:)), keyEquivalent: "")
+            let item = menu.addItem(withTitle: BottlePlan.managesVariantCommands(row.name) ? "Keep Listed…" : "Keep Listed", action: #selector(keepListed(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
             menu.addItem(.separator())
         }
@@ -584,7 +584,7 @@ import SwiftUI
     }
     @objc private func keepListed(_ item: NSMenuItem) {
         guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
-        if BottlePlan.managesMagick(name) {
+        if BottlePlan.managesVariantCommands(name) {
             reviewInstallation(named: name)
             return
         }
