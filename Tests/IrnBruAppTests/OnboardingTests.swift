@@ -334,7 +334,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
-    let configure = try #require(buttons.first { $0.title == "Configure" })
+    let configure = try #require(buttons.first { $0.title == "Configure…" })
     #expect(!configure.isHidden)
     let next = try #require(buttons.first { $0.title == "Use IrnBru Defaults" })
     next.performClick(nil)
