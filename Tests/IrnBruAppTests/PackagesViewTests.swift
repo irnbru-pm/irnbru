@@ -536,7 +536,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     let autosaveName = UUID().uuidString
     let packages = makePackagesView(autosaveName: autosaveName)
     defer { packages.table.autosaveName = nil }
-    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size (MiB)", "Status"])
+    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size", "Status"])
     let menu = try #require(packages.table.headerView?.menu)
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.map(\.title) == packages.table.tableColumns.map(\.title))
@@ -601,10 +601,12 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     }
     let size = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
     #expect(size.headerCell.alignment == .right)
-    for (index, expected) in [(0, "10"), (1, 0.5.formatted(.number.precision(.fractionLength(2))))] {
+    for (index, expected) in [(0, "10"), (1, 0.52.formatted(.number.precision(.fractionLength(2))))] {
         let cell = try #require(packages.tableView(packages.table, viewFor: size, row: index) as? NSTableCellView)
         let value = try #require(cell.textField?.attributedStringValue)
-        #expect(value.string == expected)
+        #expect(value.string == expected + " MB")
+        #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
+        #expect(value.attribute(.foregroundColor, at: value.length - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
         #expect(value.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == .monospacedDigitSystemFont(ofSize: 13, weight: .regular))
         let paragraph = value.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         #expect(paragraph?.alignment == .right)

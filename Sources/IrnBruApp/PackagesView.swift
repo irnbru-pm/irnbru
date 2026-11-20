@@ -141,7 +141,7 @@ import SwiftUI
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
         for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
-            column.title = name == "Size" ? "Size (MiB)" : name
+            column.title = name
             column.minWidth = 85
             column.width = width
             if name == "Size" { column.headerCell.alignment = .right }
@@ -667,8 +667,8 @@ import SwiftUI
         table.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
     }
     private static func formattedSize(_ bytes: Int64) -> String {
-        let mebibytes = Double(bytes) / 1_048_576
-        return mebibytes.formatted(.number.precision(.fractionLength(mebibytes < 1 ? 2 : 0)))
+        let megabytes = Double(bytes) / 1_000_000
+        return megabytes.formatted(.number.precision(.fractionLength(megabytes < 1 ? 2 : 0)))
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
@@ -713,6 +713,12 @@ import SwiftUI
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
+        if isSize, item.size != nil {
+            value.append(NSAttributedString(string: " MB", attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: paragraph,
+            ]))
+        }
         func colorRevisionSuffix(of version: String) {
             guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count
