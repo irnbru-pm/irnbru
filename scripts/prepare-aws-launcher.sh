@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release --arch arm64 --product IrnBruAWS
-bin=$(swift build -c release --arch arm64 --show-bin-path)
+swift build --scratch-path build/swift-release -c release --arch arm64 --product IrnBruAWS
+bin=$(swift build --scratch-path build/swift-release -c release --arch arm64 --show-bin-path)
 mkdir -p build/catalog
 candidate=$(mktemp -d build/aws-launcher.XXXXXX)
 trap 'rm -rf "$candidate"' EXIT

@@ -23,8 +23,8 @@ bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
 MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
-swift build -c release --arch arm64
-bin=$(swift build -c release --arch arm64 --show-bin-path)
+swift build --scratch-path build/swift-release -c release --arch arm64
+bin=$(swift build --scratch-path build/swift-release -c release --arch arm64 --show-bin-path)
 output="$PWD/build"
 if $stage; then output=$(mktemp -d "$PWD/build/staged.XXXXXX"); fi
 app="$output/IrnBru.app"
