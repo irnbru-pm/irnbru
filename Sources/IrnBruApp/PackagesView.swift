@@ -701,7 +701,9 @@ import SwiftUI
         case "Status": text = item.updates
         default: text = ""
         }
-        let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
+        let isVersion = column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version"
+        let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView
+            ?? (isVersion ? VersionCell() : NSTableCellView())
         if cell.textField == nil {
             cell.identifier = column.identifier
             let label = NSTextField(labelWithString: "")
@@ -731,7 +733,7 @@ import SwiftUI
             value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                range: NSRange(location: value.length - length, length: length))
         }
-        if column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version" {
+        if isVersion {
             colorRevisionSuffix(of: text)
         }
         if column.identifier.rawValue == "Installed", let version = item.updateVersion {
@@ -750,8 +752,33 @@ import SwiftUI
                 .paragraphStyle: paragraph,
             ]))
         }
-        cell.textField?.attributedStringValue = value
+        if let versionCell = cell as? VersionCell {
+            versionCell.version = value
+        } else {
+            cell.textField?.attributedStringValue = value
+        }
         return cell
+    }
+}
+
+private final class VersionCell: NSTableCellView {
+    var version = NSAttributedString() {
+        didSet { updateText() }
+    }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { updateText() }
+    }
+
+    private func updateText() {
+        guard backgroundStyle == .emphasized else {
+            textField?.attributedStringValue = version
+            return
+        }
+        let selected = NSMutableAttributedString(attributedString: version)
+        selected.addAttribute(.foregroundColor, value: NSColor.alternateSelectedControlTextColor,
+                              range: NSRange(location: 0, length: selected.length))
+        textField?.attributedStringValue = selected
     }
 }
 

@@ -516,6 +516,14 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     for index in [1, 2, 7, 8, 9] {
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     }
+    cell.backgroundStyle = .emphasized
+    let selected = try #require(cell.textField?.attributedStringValue)
+    #expect(selected.string == value.string)
+    for index in 0..<selected.length {
+        #expect(selected.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .alternateSelectedControlTextColor)
+    }
+    cell.backgroundStyle = .normal
+    #expect(cell.textField?.attributedStringValue == value)
     let latestColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Latest version")))
     let latestCell = try #require(packages.tableView(packages.table, viewFor: latestColumn, row: 0) as? NSTableCellView)
     let latest = try #require(latestCell.textField?.attributedStringValue)
