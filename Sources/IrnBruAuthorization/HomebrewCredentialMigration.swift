@@ -39,7 +39,6 @@ public enum HomebrewCredentialMigration {
             }
             replacements.append(lines.joined(separator: "\n"))
         }
-        guard !moved.isEmpty else { throw AuthorizationFailure("No long-lived AWS access keys found in the standard AWS profile files.") }
         for name in moved.sorted() {
             try save(String(decoding: encoder.encode(profiles.credential(name)), as: UTF8.self), AWSProfiles.key(name))
         }
@@ -108,7 +107,6 @@ public enum HomebrewCredentialMigration {
                 sources += try copyGitHubService(service, to: store)
             }
         }
-        guard !sources.isEmpty || !file.tokens.isEmpty else { throw AuthorizationFailure("No saved GitHub CLI tokens found.") }
         if original != file.cleaned {
             guard try AWSProfiles.read(path) == original else { throw AuthorizationFailure("GitHub accounts changed. Retry migration.") }
             try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)

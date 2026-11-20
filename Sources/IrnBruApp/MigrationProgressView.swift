@@ -32,11 +32,11 @@ import AppKit
     }
     required init?(coder: NSCoder) { nil }
 
-    func begin(count: Int, credentialsOnly: Bool = false) {
+    func begin(count: Int, credentialToolsOnly: Bool = false) {
         total = count; completed = 0; log.string = ""
         activity.isHidden = false; activity.startAnimation(nil)
         updateCount()
-        report(credentialsOnly ? "Preparing to move credentials…" : "Checking packages and their dependencies…")
+        report(credentialToolsOnly ? "Preparing to install protected tools and move their credentials…" : "Checking packages and their dependencies…")
     }
     func report(_ message: String) {
         let message = String(message.prefix(4096))

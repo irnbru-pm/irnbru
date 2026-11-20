@@ -162,6 +162,7 @@ import ServiceManagement
         UserDefaults.standard.set(false, forKey: "onboardingDismissed")
         UserDefaults.standard.removeObject(forKey: "onboardingStep")
         UserDefaults.standard.removeObject(forKey: "onboardingSelectedTools")
+        UserDefaults.standard.removeObject(forKey: "onboardingProtectedCommands")
         presentOnboardingIfNeeded()
     }
     private func presentOnboardingIfNeeded() {

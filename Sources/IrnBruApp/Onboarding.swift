@@ -11,9 +11,9 @@ struct OnboardingProgress {
             switch self {
             case .welcome: "A New Kind of Package Manager"
             case .keychain: "Customize IrnBru"
-            case .homebrew: "Bring your Homebrew packages"
-            case .tools: "Bring your accounts"
-            case .finish: "Make yourself at home"
+            case .homebrew: "Migrate from Homebrew"
+            case .tools: "Bring your Accounts"
+            case .finish: "Onboarding Complete"
             }
         }
     }
@@ -101,7 +101,7 @@ struct OnboardingDiscovery {
     }
     private var movedCredentialTools = Set<String>()
     private var remainingCredentialTools: [String] { discovery.credentialFormulae.filter { !movedCredentialTools.contains($0) } }
-    private var movingCredentials = false
+    private var migratingCredentialTools = false
     private weak var pickerAction: NSButton?
     private let toolTabs = NSSegmentedControl()
     private let counter = NSTextField(labelWithString: "")
@@ -212,7 +212,7 @@ struct OnboardingDiscovery {
         github.invalidate(); aws.invalidate(); credentials.invalidate()
         updateHelperStatus("Helper disconnected.")
         if migrating {
-            migrationFailed(movingCredentials ? "Connection lost. Review the saved credentials before retrying." : "Connection lost. An approved installation may have completed. Check Packages before retrying.")
+            migrationFailed(migratingCredentialTools ? "Connection lost. Review the saved credentials before retrying." : "Connection lost. An approved installation may have completed. Check Packages before retrying.")
         } else {
             Self.showError(message, in: window)
         }
@@ -260,7 +260,7 @@ struct OnboardingDiscovery {
         packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
-        heading.stringValue = migrating && step == .homebrew ? (movingCredentials ? "Moving credentials" : "Migrating Homebrew packages") : step.title
+        heading.stringValue = migrating && step == .homebrew ? (migratingCredentialTools ? "Migrating tools and credentials" : "Migrating Homebrew packages") : step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
@@ -288,7 +288,7 @@ struct OnboardingDiscovery {
                 break
             }
             migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Homebrew and its installed copies stay in place.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !discovery.credentialFormulae.isEmpty)
-            migrationChoice("Migrate credentials only", "Move saved credentials to IrnBru’s Keychain without installing packages. Homebrew tools lose access to the credentials you move.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingCredentialTools.isEmpty)
+            migrationChoice("Migrate credential tools and their credentials", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingCredentialTools.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
         case .tools:
             toolTabs.segmentCount = accountTools.count
@@ -315,7 +315,11 @@ struct OnboardingDiscovery {
         case .finish:
             add(OnboardingArt())
             note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
-            note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys. Revisit setup from Help → Set Up IrnBru.")
+            if let commands = progress.defaults.stringArray(forKey: "onboardingProtectedCommands"), !commands.isEmpty {
+                note("Run " + commands.joined(separator: " or ") + " to use IrnBru’s protected tools. Your usual brew commands still manage the rest.")
+            } else {
+                note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys. Revisit setup from Help → Set Up IrnBru.")
+            }
         }
         window.contentView?.layoutSubtreeIfNeeded()
         let chromeHeight = window.contentLayoutRect.height - scroll.frame.height
@@ -346,26 +350,26 @@ struct OnboardingDiscovery {
         progress.defaults.set([String](), forKey: "onboardingSelectedTools")
         progress.step = .finish; render()
     }
-    @objc private func choosePackages() { chooseMigration(credentialsOnly: false) }
-    @objc private func chooseCredentialTools() { chooseMigration(credentialsOnly: true) }
+    @objc private func choosePackages() { chooseMigration(credentialToolsOnly: false) }
+    @objc private func chooseCredentialTools() { chooseMigration(credentialToolsOnly: true) }
 
-    private func chooseMigration(credentialsOnly: Bool) {
+    private func chooseMigration(credentialToolsOnly: Bool) {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = credentialsOnly ? "Choose tools to secure" : "Choose packages to migrate"
-        alert.informativeText = credentialsOnly
-            ? "Move saved GitHub CLI tokens or long-lived AWS profile keys. IrnBru verifies each saved credential before removing the original."
+        alert.messageText = credentialToolsOnly ? "Choose tools to secure" : "Choose packages to migrate"
+        alert.informativeText = credentialToolsOnly
+            ? "Install the protected versions of the tools you select, then move their saved GitHub CLI tokens or long-lived AWS keys. IrnBru verifies each saved credential before removing the original."
             : "IrnBru installs selected core packages and their dependencies. GitHub CLI and AWS CLI use separate setup on the next page. Casks and custom taps require manual migration."
-        let tools = (credentialsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
+        let tools = (credentialToolsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
             return box
         }
-        let boxes = credentialsOnly ? tools : packageCheckboxes + tools
+        let boxes = credentialToolsOnly ? tools : packageCheckboxes + tools
         let originalSelection = boxes.map(\.state)
         let stack = NSStackView()
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
-        if !credentialsOnly {
+        if !credentialToolsOnly {
             if !boxes.isEmpty { stack.addArrangedSubview(selectPackages) }
             stack.addArrangedSubview(packageInfo)
             if discovery.indirectDependencyCount > 0 {
@@ -381,7 +385,7 @@ struct OnboardingDiscovery {
         scroll.drawsBackground = false; scroll.hasVerticalScroller = height > 260
         scroll.documentView = document
         alert.accessoryView = scroll
-        let action = alert.addButton(withTitle: credentialsOnly ? "Move Credentials" : "Migrate")
+        let action = alert.addButton(withTitle: credentialToolsOnly ? "Install Tools and Move Credentials" : "Migrate")
         alert.addButton(withTitle: "Cancel")
         pickerAction = action
         pickerBoxes = boxes
@@ -394,20 +398,44 @@ struct OnboardingDiscovery {
                 return
             }
             let chosen = tools.filter { $0.state == .on }.map(\.title)
-            if credentialsOnly { self.moveCredentials(chosen[...]); return }
+            if credentialToolsOnly { self.migrateCredentialTools(chosen); return }
+            self.progress.defaults.removeObject(forKey: "onboardingProtectedCommands")
             self.progress.defaults.set(chosen.map { $0 == "awscli" ? "aws" : "gh" }, forKey: "onboardingSelectedTools")
             let packages = self.selectedPackages
             if packages.isEmpty { self.advance() } else { self.migratePackages(packages[...]) }
         }
     }
     private var pickerBoxes: [NSButton] = []
-    private func moveCredentials(_ tools: ArraySlice<String>) {
+    private func migrateCredentialTools(_ tools: [String]) {
         guard !tools.isEmpty, let peer = peer() else { migrationFailed("Reconnect to the helper before moving credentials."); return }
-        beginMigrationProgress(count: tools.count, credentialsOnly: true)
+        beginMigrationProgress(count: tools.count, credentialToolsOnly: true)
         let id = migrationID
         Task {
             for tool in tools {
                 guard migrationID == id else { return }
+                guard let package = ManagedPackage(installName: tool), let candidate = package.candidate else {
+                    migrationFailed("Unsupported credential tool."); return
+                }
+                reportMigrationProgress("Checking the protected version of \(package.name)…")
+                let (data, failure): (Data?, String?) = await withCheckedContinuation { continuation in
+                    peer.packageInstallationState(package.rawValue) { continuation.resume(returning: ($0, $1)) }
+                }
+                guard migrationID == id else { return }
+                guard failure == nil, let data, data.count <= 8192,
+                      let state = try? JSONDecoder().decode(InstallationState.self, from: data),
+                      state.candidate == candidate else {
+                    migrationFailed(failure ?? "Could not verify the installer for \(package.name)."); return
+                }
+                if state.installed == nil {
+                    reportMigrationProgress("Installing \(package.name)…")
+                    let (result, error): (String?, String?) = await withCheckedContinuation { continuation in
+                        peer.installPackage(package.rawValue, candidate: candidate.digest) { continuation.resume(returning: ($0, $1)) }
+                    }
+                    guard migrationID == id else { return }
+                    guard result != nil, error == nil else {
+                        migrationFailed(error ?? "Could not install \(package.name)."); return
+                    }
+                }
                 reportMigrationProgress("Moving credentials for \(tool)…")
                 let error: String? = await withCheckedContinuation { continuation in
                     peer.moveHomebrewCredentials(tool) { continuation.resume(returning: $0) }
@@ -417,6 +445,7 @@ struct OnboardingDiscovery {
                 movedCredentialTools.insert(tool)
                 migrationProgress.completePackages(1)
             }
+            progress.defaults.set(movedCredentialTools.sorted().compactMap { ManagedPackage(installName: $0)?.command }, forKey: "onboardingProtectedCommands")
             migrating = false; migrationProgress.stop(); skipMigration()
         }
     }
@@ -564,10 +593,10 @@ struct OnboardingDiscovery {
         packagePopover.contentViewController = controller
         packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
-    func beginMigrationProgress(count: Int, credentialsOnly: Bool = false) {
-        movingCredentials = credentialsOnly
+    func beginMigrationProgress(count: Int, credentialToolsOnly: Bool = false) {
+        migratingCredentialTools = credentialToolsOnly
         migrating = true; migrationID = UUID()
-        migrationProgress.begin(count: count, credentialsOnly: credentialsOnly)
+        migrationProgress.begin(count: count, credentialToolsOnly: credentialToolsOnly)
         render()
     }
     func reportMigrationProgress(_ message: String) {
