@@ -119,6 +119,7 @@ import ServiceManagement
         window.minSize = NSSize(width: 920, height: 620)
         window.setContentSize(NSSize(width: 1040, height: 780))
         window.center()
+        window.setFrameAutosaveName("MainWindow")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         start(recover: false)
