@@ -143,6 +143,8 @@ struct OnboardingDiscovery {
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(content)
+        counter.setContentHuggingPriority(.required, for: .horizontal)
+        counter.setContentCompressionResistancePriority(.required, for: .horizontal)
         heading.font = .systemFont(ofSize: 24, weight: .semibold)
         counter.font = .systemFont(ofSize: 12, weight: .medium); counter.textColor = .secondaryLabelColor
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
@@ -164,12 +166,13 @@ struct OnboardingDiscovery {
         for view in [closeButton, counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            closeButton.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
-            standardClose == nil ? closeButton.trailingAnchor.constraint(equalTo: heading.trailingAnchor) : closeButton.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            standardClose == nil ? counter.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -10) : counter.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-            counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
-            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
-            heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
+            closeButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
+            standardClose == nil ? closeButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12) : closeButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
+            counter.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
+            counter.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
+            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28),
+            heading.topAnchor.constraint(equalTo: closeButton.bottomAnchor, constant: 14),
+            heading.trailingAnchor.constraint(equalTo: counter.leadingAnchor, constant: -12),
             scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 18), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -32),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
