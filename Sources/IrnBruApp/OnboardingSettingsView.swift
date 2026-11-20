@@ -9,8 +9,9 @@ import IrnBruAuthorization
 
     init(current: KeychainDefaults, delegate: Bool) {
         self.current = current
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 220))
-        orientation = .vertical; alignment = .leading; spacing = 8
+        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 0))
+        orientation = .vertical; alignment = .leading; spacing = 4
+        edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         sync.state = current.syncEnabled ? .on : .off
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
         self.ecosystem.state = delegate ? .on : .off
@@ -23,10 +24,18 @@ import IrnBruAuthorization
             let note = NSTextField(wrappingLabelWithString: text)
             note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             note.textColor = .secondaryLabelColor
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.firstLineHeadIndent = 22
+            paragraph.headIndent = 22
+            note.attributedStringValue = NSAttributedString(string: text, attributes: [
+                .paragraphStyle: paragraph, .font: note.font!, .foregroundColor: NSColor.secondaryLabelColor
+            ])
+            note.preferredMaxLayoutWidth = frame.width - edgeInsets.left - edgeInsets.right
             addArrangedSubview(note)
-            note.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+            note.widthAnchor.constraint(equalTo: widthAnchor, constant: -edgeInsets.left - edgeInsets.right).isActive = true
             setCustomSpacing(18, after: note)
         }
+        setFrameSize(NSSize(width: frame.width, height: fittingSize.height))
     }
     required init?(coder: NSCoder) { nil }
     var configuration: KeychainDefaults {

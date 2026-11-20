@@ -446,7 +446,7 @@ struct OnboardingDiscovery {
                     let choices = OnboardingSettingsView(current: current, delegate: self.progress.defaults.bool(forKey: "preferEcosystemPackageManagers"))
                     let alert = NSAlert()
                     alert.messageText = "Configure IrnBru"
-                    alert.informativeText = "These choices apply only to newly saved credentials and tokens."
+                    alert.informativeText = "These are the core settings that control IrnBru’s credential vault and execution control engines."
                     alert.accessoryView = choices
                     alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
                     alert.beginSheetModal(for: self.window) { [weak self] response in
