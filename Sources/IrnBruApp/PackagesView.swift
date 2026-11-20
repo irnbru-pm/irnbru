@@ -710,12 +710,6 @@ import SwiftUI
         }
         value.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular), range: NSRange(location: 0, length: value.length))
         cell.textField?.attributedStringValue = value
-        switch column.identifier.rawValue {
-        case "Installed": cell.toolTip = item.updates
-        case "Size": cell.toolTip = "Installed payload size; excludes dependencies and retained older versions."
-        case "Installed on": cell.toolTip = "Date this installed generation was created."
-        default: cell.toolTip = text
-        }
         return cell
     }
 }
