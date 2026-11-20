@@ -6,7 +6,7 @@ import IrnBruAuthorization
     private let credentials = VaultStore()
     private let authentication: ToolApprovals
     private var configuration = SSHAgentConfiguration()
-    private var gates: [String: ToolApprovals] = [:]
+    private(set) var gates: [String: ToolApprovals] = [:]
     private var socket: SSHSocket?
     private var failure: String?
     private var startupFailure: Error?

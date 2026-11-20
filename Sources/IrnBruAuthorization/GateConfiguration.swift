@@ -45,12 +45,16 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         }
         for launcher in candidates {
             guard let rule = launchers[launcher.requirement] else { continue }
-            guard (request.evidence.launchers.contains(launcher) || rule.allowDetachedProcesses), rule.runtime.allows(launcher.runtime) else { return .approvalRequired }
+            guard (request.evidence.launchers.contains(launcher) || permitsDetached(launcher, evidence: request.evidence)), rule.runtime.allows(launcher.runtime) else { return .approvalRequired }
             return (rule.access ?? defaultAccess).allows(classification) ? .allow : .approvalRequired
         }
-        guard request.evidence.launchers.contains(where: { $0.runtime == .hardened }) else { return .approvalRequired }
+        guard candidates.contains(where: { $0.runtime == .hardened && (request.evidence.launchers.contains($0) || permitsDetached($0, evidence: request.evidence)) }) else { return .approvalRequired }
         return defaultAccess.allows(classification) ? .allow : .approvalRequired
     }
+    public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {
+        evidence.kind != .sshClient && (evidence.settings.launchers[launcher.requirement]?.detached ?? launchers[launcher.requirement]?.allowDetachedProcesses ?? false)
+    }
+
     public static func denies(_ classification: SecretGateRequestClassification, threshold: SecretGateProtection) -> Bool {
         if threshold == .unknownOnly { return classification == .unknown }
         guard let index = levels.firstIndex(of: threshold), index > 0 else { return true }

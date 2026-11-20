@@ -5,7 +5,6 @@ import IrnBruAuthorization
     public let window: NSPanel
     private let access = NSPopUpButton()
     private let denial = NSPopUpButton()
-    private let detached = NSButton(checkboxWithTitle: "Allow detached processes with retained provenance", target: nil, action: nil)
     private let libraries = NSButton(checkboxWithTitle: "Allow this Launcher with library validation disabled", target: nil, action: nil)
     private let policy: GateConfiguration
     private let launcher: String?
@@ -30,7 +29,6 @@ import IrnBruAuthorization
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
         denial.setAccessibilityLabel("Denied operations")
         denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
-        detached.state = rule.allowDetachedProcesses ? .on : .off
         libraries.state = rule.runtime == .hardenedAllowingLibraryValidationDisabled ? .on : .off
         let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for \(tool.title)" : "Rule for \(name)")
         heading.font = .boldSystemFont(ofSize: 15)
@@ -39,7 +37,7 @@ import IrnBruAuthorization
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
-        if launcher != nil { views += (tool == .ssh ? [] : [detached]) + [libraries, warning] }
+        if launcher != nil { views += [libraries, warning] }
         if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         views.append(NSStackView(views: [cancel, confirm]))
         let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
@@ -62,8 +60,7 @@ import IrnBruAuthorization
     @objc private func commit() {
         let edit = GateEdit(revision: policy.revision, launcher: launcher,
             rule: LauncherRule(access: accessValues[access.indexOfSelectedItem], denial: denialValues[denial.indexOfSelectedItem],
-                runtime: launcher != nil && libraries.state == .on ? .hardenedAllowingLibraryValidationDisabled : .hardened,
-                allowDetachedProcesses: tool != .ssh && launcher != nil && detached.state == .on))
+                runtime: launcher != nil && libraries.state == .on ? .hardenedAllowingLibraryValidationDisabled : .hardened))
         dismiss(); save(edit)
     }
 }

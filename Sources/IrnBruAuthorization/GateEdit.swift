@@ -14,7 +14,11 @@ public struct GateEdit: Codable, Sendable {
             throw AuthorizationFailure("The gate or reviewed Launcher changed.")
         }
         var rules = policy.launchers
-        if let launcher { rules[launcher] = rule }
+        if let launcher {
+            var next = rule
+            next.allowDetachedProcesses = rules[launcher]?.allowDetachedProcesses ?? false
+            rules[launcher] = next
+        }
         else {
             guard rule.access != nil, !rule.allowDetachedProcesses, rule.runtime == .hardened else {
                 throw AuthorizationFailure("Invalid default policy.")

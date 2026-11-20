@@ -3,8 +3,10 @@ import Foundation
 // Memory-only provenance. It cannot be recreated from paths, task IDs, or an IPC claim.
 public struct RetainedProvenance {
     private var records: [ProcessExecution: [VerifiedLauncher]] = [:]
+    private var revision: UUID?
     public init() {}
     public mutating func remember(_ evidence: ExecutionEvidence, launchers: [VerifiedLauncher], isLive: (ProcessExecution) -> Bool = { (try? $0.validate()) != nil }) {
+        if revision != evidence.settings.revision { records.removeAll(); revision = evidence.settings.revision }
         records = records.filter { isLive($0.key) }
         guard let origin = launchers.first else { return }
         for execution in [evidence.target] + evidence.ancestors {
@@ -13,6 +15,7 @@ public struct RetainedProvenance {
         }
     }
     public mutating func resolve(_ evidence: ExecutionEvidence, isLive: (ProcessExecution) -> Bool = { (try? $0.validate()) != nil }) -> [VerifiedLauncher] {
+        if revision != evidence.settings.revision { records.removeAll(); revision = evidence.settings.revision }
         records = records.filter { isLive($0.key) }
         var result = evidence.launchers
         for execution in [evidence.target] + evidence.ancestors {

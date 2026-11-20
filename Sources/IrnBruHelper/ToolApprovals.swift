@@ -87,7 +87,7 @@ import IrnBruUI
     var launcherNames: [String: String] = [:]
     private var stopped = false
     var grantsChanged: ([GrantSummary]) -> Void = { _ in }
-    private var policy = GateConfiguration()
+    private(set) var policy = GateConfiguration()
     private var startupError: Error?
     private var pending: [UUID: Pending] = [:]
     private var order: [UUID] = []
@@ -140,7 +140,7 @@ import IrnBruUI
             finish(.success(result), false); return
         }
         if scriptDecision == .ordinaryPolicy, tool != .ssh, operation == .use, let launcher = launchers.first, let task,
-           evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true {
+           evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: evidence) {
             var result: String?
             if try grants.withActiveLease(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,
                 launcherRuntimeProtection: launcher.runtime, agentTaskContext: task, classification: request.classification, { _ in
@@ -244,7 +244,7 @@ import IrnBruUI
     private func grantScope(_ entry: Pending) -> TemporaryAccessGrantScope? {
         guard !entry.scriptScoped, tool != .ssh, entry.request.operation == .use, let launcher = entry.launchers.first,
               let runtime = launcher.runtime.secretGateAdmissionRequirement, let task = entry.task,
-              entry.request.evidence.launchers.contains(launcher) || policy.launchers[launcher.requirement]?.allowDetachedProcesses == true,
+              entry.request.evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: entry.request.evidence),
               temporaryAccessGrantUnavailableReason(hasToolSpecificGate: true, classification: entry.request.classification,
                   launcherRuntimeProtection: launcher.runtime, agentTaskContext: task) == nil else { return nil }
         return TemporaryAccessGrantScope(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,

@@ -61,6 +61,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
     public let arguments: [String]
     public let workingDirectory: String
 
+    public internal(set) var settings = LauncherSettings()
+
     public static func capture(pid: Int32, requiredTarget: String, kind: ManagedTarget = .github) throws -> Self {
         let target = try ProcessExecution.capture(pid)
         let hash: Data
@@ -80,6 +82,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
             hash = targetHash
         }
+        let settings = try LauncherSettings.load()
         var child = AVProcessIdentity()
         guard av_process_identity(pid, &child) else { throw AuthorizationFailure("Target exited.") }
         var ancestors: [ProcessExecution] = []
@@ -97,16 +100,17 @@ public struct ExecutionEvidence: Equatable, Sendable {
             let execution = ProcessExecution(parent)
             guard execution.uid == target.uid, execution.session == target.session else { break }
             ancestors.append(execution)
-            if let launcher = try verifiedLauncher(execution) { launchers.append(launcher) }
+            launchers += try verifiedLaunchers(execution, settings: settings)
             child = parent
         }
         if kind == .sshClient, launchers.isEmpty { throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.") }
         let arguments = try processArguments(pid)
         var cwd = [CChar](repeating: 0, count: 4096)
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
-        let result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
+        var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: launchers, arguments: arguments,
                           workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
+        result.settings = settings
         try target.validate()
         return result
     }
@@ -118,7 +122,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
 }
 
 private let ghRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gh\""
-private func requirement(_ text: String) throws -> SecRequirement {
+func requirement(_ text: String) throws -> SecRequirement {
     var result: SecRequirement?
     guard SecRequirementCreateWithString(text as CFString, [], &result) == errSecSuccess, let result else {
         throw AuthorizationFailure("Invalid code requirement.")
@@ -126,34 +130,37 @@ private func requirement(_ text: String) throws -> SecRequirement {
     return result
 }
 
-private func verifiedLauncher(_ execution: ProcessExecution) throws -> VerifiedLauncher? {
+let launcherAnchor = "anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)"
+func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
     guard let live = liveProcessSigningInformation(pid: execution.pid,
-        requirement: try requirement("anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)")),
-          live.matchesRequirement else { return nil }
+        requirement: try requirement(launcherAnchor)),
+          live.matchesRequirement else { return [] }
     let info = live.information
     let runtime = launcherRuntimeProtection(signingInformation: info)
     guard runtime.allowsSecretGateAccess,
+          let liveHash = info[kSecCodeInfoUnique] as? Data,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
-          let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
-    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli", "dev.mxcl.irnbru.bru"].contains(identifier) else { return nil }
+          let value = info[kSecCodeInfoDesignatedRequirement] else { return [] }
+    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli", "dev.mxcl.irnbru.bru"].contains(identifier) else { return [] }
     let designated = value as! SecRequirement
     var text: CFString?
-    guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }
+    guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
     let url = URL(fileURLWithPath: execution.path)
+    let parents = try settings.parent(for: execution, helper: text as String, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
     if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled
         // Launchers. In particular, spawning /usr/bin/env must not create authority.
         var appURL = url.deletingLastPathComponent()
         while appURL.path != "/" && appURL.pathExtension != "app" { appURL.deleteLastPathComponent() }
         guard appURL.pathExtension == "app", let bundle = Bundle(url: appURL),
-              bundle.executableURL?.standardizedFileURL == url.standardizedFileURL else { return nil }
+              bundle.executableURL?.standardizedFileURL == url.standardizedFileURL else { return parents }
     }
     // A shell is ancestry, not a Launcher. App main executables and standalone
     // Developer ID executables qualify independently; no implicit helper associations.
-    if identifier == "com.apple.zsh" || identifier == "com.apple.bash" || identifier == "com.apple.sh" || identifier == "com.apple.login" { return nil }
-    return VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
-                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent)
+    if identifier == "com.apple.zsh" || identifier == "com.apple.bash" || identifier == "com.apple.sh" || identifier == "com.apple.login" { return [] }
+    return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
+                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent)]
 }
 
 public func processArguments(_ pid: Int32) throws -> [String] {

@@ -84,6 +84,37 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         do { reply(try JSONEncoder().encode(VaultStore().secretSummaries()), nil) }
         catch { reply(nil, error.localizedDescription) }
     }
+    func launcherSettings(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do {
+            var known: [String: String] = [:]
+            var legacy: Set<String> = []
+            for gate in [approvals, awsApprovals, gpg.approvals] + ssh.gates.values {
+                for (id, rule) in gate.policy.launchers {
+                    if known[id] == nil { known[id] = id }
+                    if rule.allowDetachedProcesses { legacy.insert(id) }
+                }
+                known.merge(gate.launcherNames) { _, name in name }
+            }
+            reply(try JSONEncoder().encode(LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)), nil)
+        } catch { reply(nil, error.localizedDescription) } }
+    }
+
+    func setLauncherSettings(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard data.count <= 1024 * 1024 else { throw IPCError.invalidSnapshot }
+            var next = try JSONDecoder().decode(LauncherSettings.self, from: data)
+            let auth = approvals.currentRevision
+            try await approvals.authenticate()
+            guard connected.withLock({ $0 }), auth == approvals.currentRevision,
+                  try LauncherSettings.load().revision == next.revision else {
+                throw AuthorizationFailure("Launcher settings changed. Review the current settings.")
+            }
+            next.revision = UUID()
+            try LauncherSettings.store.write(JSONEncoder().encode(next), account: "settings")
+            reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
+
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try JSONEncoder().encode(KeychainDefaults.load()), nil) } catch { reply(nil, error.localizedDescription) } }
     }
