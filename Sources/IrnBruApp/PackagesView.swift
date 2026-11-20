@@ -713,9 +713,19 @@ import SwiftUI
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
+        func colorRevisionSuffix(of version: String) {
+            guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
+            let length = version[suffix].utf16.count
+            value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+                               range: NSRange(location: value.length - length, length: length))
+        }
+        if column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version" {
+            colorRevisionSuffix(of: text)
+        }
         if column.identifier.rawValue == "Installed", let version = item.updateVersion {
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
+            colorRevisionSuffix(of: version)
         }
         let font = isSize
             ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
