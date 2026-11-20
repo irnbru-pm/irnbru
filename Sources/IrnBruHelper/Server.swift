@@ -270,7 +270,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let bottles = names.filter { !managedNames.contains($0) }
         guard installing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
-              names.allSatisfy(BottlePlan.validName), (removing || name != "gh"),
+              names.allSatisfy(BottlePlan.validName), (removing || !bottles.contains("gh")),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Invalid bottle request or installation already in progress."); return
         }
