@@ -139,9 +139,11 @@ import SwiftUI
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
-        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 65.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
+        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
-            column.title = name; column.width = width; column.minWidth = name == "Size" ? 55 : 85
+            column.title = name == "Size" ? "Size (MiB)" : name
+            column.minWidth = 85
+            column.width = width
             if name == "Size" { column.headerCell.alignment = .right }
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             column.isHidden = name != "Package" && !visible.contains(name)
@@ -665,15 +667,8 @@ import SwiftUI
         table.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
     }
     private static func formattedSize(_ bytes: Int64) -> String {
-        var value = Double(bytes)
-        var unit = "B"
-        for nextUnit in ["KB", "MB", "GB", "TB", "PB", "EB"] {
-            // At three significant figures, 999.5 rounds into the next unit.
-            guard abs(value) >= 999.5 else { break }
-            value /= 1000
-            unit = nextUnit
-        }
-        return "\(value.formatted(.number.precision(.significantDigits(3)))) \(unit)"
+        let mebibytes = Double(bytes) / 1_048_576
+        return mebibytes.formatted(.number.precision(.fractionLength(mebibytes < 1 ? 2 : 0)))
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
@@ -711,7 +706,8 @@ import SwiftUI
             ])
         }
         let paragraph = NSMutableParagraphStyle()
-        if column.identifier.rawValue == "Size" { paragraph.alignment = .right }
+        let isSize = column.identifier.rawValue == "Size"
+        if isSize { paragraph.alignment = .right }
         paragraph.lineBreakMode = .byTruncatingTail
         let value = NSMutableAttributedString(string: text, attributes: [
             .foregroundColor: NSColor.labelColor,
@@ -721,7 +717,10 @@ import SwiftUI
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
         }
-        value.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular), range: NSRange(location: 0, length: value.length))
+        let font = isSize
+            ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+            : NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
+        value.addAttribute(.font, value: font, range: NSRange(location: 0, length: value.length))
         cell.textField?.attributedStringValue = value
         return cell
     }

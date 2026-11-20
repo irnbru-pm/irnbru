@@ -528,7 +528,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     let autosaveName = UUID().uuidString
     let packages = makePackagesView(autosaveName: autosaveName)
     defer { packages.table.autosaveName = nil }
-    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size", "Status"])
+    #expect(packages.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Package", "Installed", "Source", "Size (MiB)", "Status"])
     let menu = try #require(packages.table.headerView?.menu)
     packages.menuNeedsUpdate(menu)
     #expect(menu.items.map(\.title) == packages.table.tableColumns.map(\.title))
@@ -581,7 +581,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 @Test @MainActor func packageMetadataColumnsDecodeDisplayAndSortNumerically() throws {
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
-    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10456000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"2000","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
+    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10456000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"524288","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(packages.rows.first?.size == 10456000)
@@ -593,10 +593,11 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     }
     let size = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
     #expect(size.headerCell.alignment == .right)
-    for (index, expected) in [(0, "\(10.5.formatted()) MB"), (1, "\(2.0.formatted(.number.precision(.fractionLength(2)))) KB")] {
+    for (index, expected) in [(0, "10"), (1, 0.5.formatted(.number.precision(.fractionLength(2))))] {
         let cell = try #require(packages.tableView(packages.table, viewFor: size, row: index) as? NSTableCellView)
         let value = try #require(cell.textField?.attributedStringValue)
         #expect(value.string == expected)
+        #expect(value.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == .monospacedDigitSystemFont(ofSize: 13, weight: .regular))
         let paragraph = value.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         #expect(paragraph?.alignment == .right)
     }
