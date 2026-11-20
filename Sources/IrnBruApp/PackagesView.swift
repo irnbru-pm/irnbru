@@ -142,6 +142,7 @@ import SwiftUI
         for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 65.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name; column.width = width; column.minWidth = name == "Size" ? 55 : 85
+            if name == "Size" { column.headerCell.alignment = .right }
             column.sortDescriptorPrototype = NSSortDescriptor(key: name, ascending: true)
             column.isHidden = name != "Package" && !visible.contains(name)
             table.addTableColumn(column)
@@ -663,6 +664,18 @@ import SwiftUI
         let indexes = visible.indices.filter { selected.contains(RowID(name: visible[$0].name, source: visible[$0].source)) }
         table.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
     }
+    private static func formattedSize(_ bytes: Int64) -> String {
+        var value = Double(bytes)
+        var unit = "B"
+        for nextUnit in ["KB", "MB", "GB", "TB", "PB", "EB"] {
+            // At three significant figures, 999.5 rounds into the next unit.
+            guard abs(value) >= 999.5 else { break }
+            value /= 1000
+            unit = nextUnit
+        }
+        return "\(value.formatted(.number.precision(.significantDigits(3)))) \(unit)"
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int { displayedRows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayedRows.indices.contains(row), let column = tableColumn else { return nil }
@@ -673,7 +686,7 @@ import SwiftUI
         case "Installed": text = item.version
         case "Source": text = item.source
         case "Description": text = item.description
-        case "Size": text = item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—"
+        case "Size": text = item.size.map(Self.formattedSize) ?? "—"
         case "Installed on": text = item.installedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—"
         case "Requested by": text = item.requestedBy.isEmpty ? "—" : item.requestedBy
         case "Install type": text = item.installType
@@ -698,6 +711,7 @@ import SwiftUI
             ])
         }
         let paragraph = NSMutableParagraphStyle()
+        if column.identifier.rawValue == "Size" { paragraph.alignment = .right }
         paragraph.lineBreakMode = .byTruncatingTail
         let value = NSMutableAttributedString(string: text, attributes: [
             .foregroundColor: NSColor.labelColor,

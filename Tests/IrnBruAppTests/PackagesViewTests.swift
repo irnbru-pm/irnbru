@@ -581,15 +581,24 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 @Test @MainActor func packageMetadataColumnsDecodeDisplayAndSortNumerically() throws {
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
-    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10000000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"2000","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
+    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10456000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"2000","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)
     packages.apply(snapshot)
-    #expect(packages.rows.first?.size == 10000000)
+    #expect(packages.rows.first?.size == 10456000)
     #expect(packages.rows.first?.installedAt == Date(timeIntervalSince1970: 100000))
     for (title, text) in [("Requested by", "parent"), ("Install type", "Explicit"), ("License", "MIT"), ("Latest version", "2"), ("Status", "2 available")] {
         let column = try #require(packages.table.tableColumns.first { $0.title == title })
         let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
         #expect(cell.textField?.stringValue == text)
+    }
+    let size = try #require(packages.table.tableColumn(withIdentifier: .init("Size")))
+    #expect(size.headerCell.alignment == .right)
+    for (index, expected) in [(0, "\(10.5.formatted()) MB"), (1, "\(2.0.formatted(.number.precision(.fractionLength(2)))) KB")] {
+        let cell = try #require(packages.tableView(packages.table, viewFor: size, row: index) as? NSTableCellView)
+        let value = try #require(cell.textField?.attributedStringValue)
+        #expect(value.string == expected)
+        let paragraph = value.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        #expect(paragraph?.alignment == .right)
     }
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Size", ascending: true)]
     #expect(packages.rows.map(\.name) == ["b", "a"])
