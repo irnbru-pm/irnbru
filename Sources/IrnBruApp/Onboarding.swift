@@ -9,7 +9,7 @@ struct OnboardingProgress {
         case welcome, keychain, homebrew, tools, finish
         var title: String {
             switch self {
-            case .welcome: "IrnBru: A New Kind of Package Manager"
+            case .welcome: "A New Kind of Package Manager"
             case .keychain: "Choose your settings"
             case .homebrew: "Bring your Homebrew packages"
             case .tools: "Bring your accounts"
@@ -99,12 +99,12 @@ struct OnboardingDiscovery {
     private let counter = NSTextField(labelWithString: "")
     private let back = NSButton(title: "Back", target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
-    private let dismissButton = NSButton(title: "Dismiss Setup", target: nil, action: nil)
+    private let dismissButton = NSButton(title: "Dismiss", target: nil, action: nil)
     private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
     private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
-    private let configure = NSButton(title: "Configure…", target: nil, action: nil)
+    private let configure = NSButton(title: "Configure", target: nil, action: nil)
     private var settingsBusy = false
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
@@ -256,12 +256,16 @@ struct OnboardingDiscovery {
         case .welcome:
             add(OnboardingArt(mural: true))
             note("IrnBru is a new kind of package manager for a new kind of user. Protected installs, Installation Control & Granular Execution Control.")
-            note("Before we can get started please enable the IrnBru Privileged Helper.")
+            note("To get started we need to first enable the IrnBru Privileged Helper.")
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
             note("Start with our defaults, or choose what works for you.")
-            note("Sync new secrets with iCloud Keychain.\nAllow access after first unlock, even while locked.\nPrefer ecosystem package managers (coming soon).")
+            let summary = NSTextField(wrappingLabelWithString: "Sync new secrets with iCloud Keychain.\nAllow access after first unlock, even while locked.\nPrefer ecosystem package managers (coming soon).")
+            summary.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            summary.textColor = .secondaryLabelColor
+            add(summary)
+            note("Keychain settings apply only to new secrets.")
         case .homebrew:
             if migrating {
                 add(migrationProgress)

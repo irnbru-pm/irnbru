@@ -110,7 +110,7 @@ import Testing
     #expect(finished)
     #expect(!progress.shouldPresent)
     defaults.set(false, forKey: "onboardingDismissed")
-    let dismiss = try #require(buttons.first { $0.title == "Dismiss Setup" })
+    let dismiss = try #require(buttons.first { $0.title == "Dismiss" })
     dismiss.performClick(nil)
     #expect(!progress.shouldPresent)
 }
