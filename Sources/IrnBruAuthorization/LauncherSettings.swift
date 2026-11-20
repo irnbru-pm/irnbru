@@ -17,7 +17,6 @@ private let validateSealedResource: ValidateSealedResource? = {
     return unsafeBitCast(symbol, to: ValidateSealedResource.self)
 }()
 
-
 // The resource must be sealed by this particular parent, including at each policy checkpoint.
 private func sealed(_ code: SecStaticCode, resource: URL) -> Bool {
     validateSealedResource?(code, resource as CFURL, kSecCSStrictValidate, nil) == errSecSuccess
@@ -62,6 +61,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
                   let parent = LauncherScan.identity(at: app),
                   let selected = launchers[parent.requirement], selected.helpers[relative] == helper,
                   sealed(parent.code, resource: file),
+                  liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(helper))?.matchesRequirement == true,
                   liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { continue }
             try execution.validate()
             return VerifiedLauncher(execution: execution, identifier: parent.identifier, requirement: parent.requirement,
@@ -78,8 +78,13 @@ public struct LauncherScan: Sendable {
     @concurrent public static func inspect(_ selected: URL) async throws -> Self {
         let url = selected.standardizedFileURL.resolvingSymlinksInPath()
         let isApp = url.pathExtension == "app"
-        guard isApp || isLauncherHelperExecutable(at: url), let parent = identity(at: url) else {
+        guard isApp || ((try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                        && FileManager.default.isExecutableFile(atPath: url.path) && isLauncherHelperExecutable(at: url)),
+              let parent = identity(at: url) else {
             throw AuthorizationFailure("Choose a signed application or executable with an eligible runtime.")
+        }
+        if !isApp, SecStaticCodeCheckValidity(parent.code, [], try IrnBruAuthorization.requirement("anchor apple")) == errSecSuccess {
+            throw AuthorizationFailure("Choose the application bundle for an Apple platform launcher.")
         }
         var preferences = LauncherPreferences(name: url.deletingPathExtension().lastPathComponent, path: url.path)
         if isApp, let files = FileManager.default.enumerator(at: url.appendingPathComponent("Contents"), includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) {
@@ -108,12 +113,14 @@ public struct LauncherScan: Sendable {
               SecStaticCodeCheckValidity(code, flags, anchor) == errSecSuccess,
               SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSRequirementInformation), &raw) == errSecSuccess,
               let info = raw as? [CFString: Any], launcherRuntimeProtection(signingInformation: info).allowsSecretGateAccess,
-              let id = info[kSecCodeInfoIdentifier] as? String,
+              let id = info[kSecCodeInfoIdentifier] as? String, !excludedLauncherIdentifiers.contains(id),
               let dr = info[kSecCodeInfoDesignatedRequirement],
+              SecStaticCodeCheckValidity(code, flags, (dr as! SecRequirement)) == errSecSuccess,
               SecRequirementCopyString(dr as! SecRequirement, [], &text) == errSecSuccess, let text else { return nil }
         return (code, id, text as String)
     }
 }
+
 // Execute permission also appears on dylibs and loadable bundles. Only MH_EXECUTE
 // images can independently launch and represent a Launcher.
 func isLauncherHelperExecutable(at url: URL) -> Bool {

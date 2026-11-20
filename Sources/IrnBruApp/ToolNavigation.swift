@@ -4,6 +4,7 @@ import AppKit
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
+    var didSelectPage: ((String) -> Void)?
     var packageToolbarItems: [NSToolbarItem] = []
     private lazy var credentialToolbarIdentifiers = pages.lazy.compactMap { $0.views.first as? CredentialToolPage }
         .first?.toolbarItems.map(\.itemIdentifier) ?? []
@@ -45,7 +46,7 @@ import AppKit
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "Verified Launchers": "Choose which signed helpers can use their parent application’s policies.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: (page.views.first is CredentialToolPage ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
@@ -175,6 +176,7 @@ import AppKit
                 toolbar.insertItem(withItemIdentifier: identifier, at: index)
             }
         }
+        didSelectPage?(pages[row].title)
         UserDefaults.standard.set(pages[row].title, forKey: "selectedNavigationPage")
         view.window?.recalculateKeyViewLoop()
     }

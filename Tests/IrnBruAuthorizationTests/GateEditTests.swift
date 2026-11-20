@@ -64,3 +64,30 @@ import Testing
     #expect(!denials.denies(launchers: [], classification: .mutating, now: 1))
     #expect(!denials.denies(launchers: [origin], classification: .mutating, now: 120))
 }
+
+@Test func launcherWideDetachedChoiceOverridesLegacyGateAndExpiresProvenance() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let origin = VerifiedLauncher(execution: process, identifier: "app", requirement: "app", runtime: .hardened, name: "App")
+    var detached = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [], launchers: [], arguments: ["pr", "list"], workingDirectory: "/")
+    let legacy = GateConfiguration(launchers: ["app": LauncherRule(access: .readOnly, runtime: .hardened, allowDetachedProcesses: true)])
+    var choice = LauncherPreferences(name: "App", path: "/Applications/App.app")
+    choice.detached = false
+    detached.settings.launchers["app"] = choice
+    func request(_ evidence: ExecutionEvidence) throws -> CredentialRequest {
+        try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    }
+    #expect(try legacy.decision(for: request(detached), launchers: [origin]) == .approvalRequired)
+    detached.settings.launchers["app"]?.detached = true
+    #expect(try GateConfiguration().decision(for: request(detached), launchers: [origin]) == .allow)
+    #expect(try GateConfiguration().decision(for: request(detached), launchers: []) == .approvalRequired)
+    var provenance = RetainedProvenance()
+    provenance.remember(detached, launchers: [origin], isLive: { _ in true })
+    detached.settings.revision = UUID()
+    #expect(provenance.resolve(detached, isLive: { _ in true }).isEmpty)
+}
+
+@Test func ordinaryGateEditsCannotSetDetachedPreference() throws {
+    let policy = GateConfiguration()
+    let edit = GateEdit(revision: policy.revision, launcher: "app", rule: LauncherRule(access: nil, runtime: .hardened, allowDetachedProcesses: true))
+    #expect(try edit.applying(to: policy).launchers["app"]?.allowDetachedProcesses == false)
+}

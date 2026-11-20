@@ -131,6 +131,11 @@ func requirement(_ text: String) throws -> SecRequirement {
 }
 
 let launcherAnchor = "anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)"
+let excludedLauncherIdentifiers: Set<String> = [
+    "dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli", "dev.mxcl.irnbru.bru",
+    "com.apple.zsh", "com.apple.bash", "com.apple.sh", "com.apple.login",
+]
+
 func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
     guard let live = liveProcessSigningInformation(pid: execution.pid,
@@ -142,7 +147,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
           let liveHash = info[kSecCodeInfoUnique] as? Data,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
           let value = info[kSecCodeInfoDesignatedRequirement] else { return [] }
-    guard !["dev.mxcl.irnbru.aws-launcher", "dev.mxcl.irnbru.cli", "dev.mxcl.irnbru.bru"].contains(identifier) else { return [] }
+    guard !excludedLauncherIdentifiers.contains(identifier) else { return [] }
     let designated = value as! SecRequirement
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
@@ -158,7 +163,6 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     }
     // A shell is ancestry, not a Launcher. App main executables and standalone
     // Developer ID executables qualify independently; no implicit helper associations.
-    if identifier == "com.apple.zsh" || identifier == "com.apple.bash" || identifier == "com.apple.sh" || identifier == "com.apple.login" { return [] }
     return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
                             runtime: runtime, name: url.deletingPathExtension().lastPathComponent)]
 }

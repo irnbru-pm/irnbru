@@ -27,6 +27,7 @@ import ServiceManagement
     private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
     private var secretsView: SecretsView!
+    private var verifiedLaunchers: VerifiedLaunchersView!
     private var keychainSettings: KeychainSettingsView!
     private var awsCredentialView: AWSCredentialView!
     private var gpgView: GPGView!
@@ -75,6 +76,7 @@ import ServiceManagement
         awsUpdateView = UpdateView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         secretsView = SecretsView { [weak self] in self?.managementPeer() }
+        verifiedLaunchers = VerifiedLaunchersView { [weak self] in self?.managementPeer() }
         keychainSettings = KeychainSettingsView { [weak self] in self?.managementPeer() }
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
@@ -110,8 +112,12 @@ import ServiceManagement
             ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
             ("Credentials", "key.horizontal", [secretsView.view]),
+            ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
+        navigation.didSelectPage = { [weak self] page in
+            if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
+        }
         window.contentViewController = navigation
         navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)
@@ -351,7 +357,7 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        secretsView.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+        secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
@@ -359,7 +365,7 @@ import ServiceManagement
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate()
-        secretsView.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
+        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -434,7 +440,7 @@ import ServiceManagement
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
-                secretsView.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+                secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
             } else {
                 registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
