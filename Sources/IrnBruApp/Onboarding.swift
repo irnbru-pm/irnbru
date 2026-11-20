@@ -441,7 +441,10 @@ struct OnboardingDiscovery {
                     peer.moveHomebrewCredentials(tool) { continuation.resume(returning: $0) }
                 }
                 guard migrationID == id else { return }
-                if let error { migrationFailed(error); return }
+                if let error {
+                    migrationFailed("\(package.name) is installed. Credential migration did not finish: \(error)")
+                    return
+                }
                 movedCredentialTools.insert(tool)
                 migrationProgress.completePackages(1)
             }

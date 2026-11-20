@@ -97,3 +97,10 @@ import Testing
         try HomebrewCredentialMigration.githubFile("github.com:\n    oauth_token: |\n        EXAMPLE")
     }
 }
+
+@Test func onboardingCanFinishToolMigrationWithoutSavedAWSKeys() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try HomebrewCredentialMigration.moveAWS(directory: directory.path) { _, _ in
+        Issue.record("An unconfigured tool has no keys to move.")
+    }
+}

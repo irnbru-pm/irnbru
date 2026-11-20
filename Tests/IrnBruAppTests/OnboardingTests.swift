@@ -247,6 +247,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(buttons.first { $0.title == "Choose Tools…" }).performClick(nil)
     let tools = try #require(wizard.window.attachedSheet)
     let entries = migrationButtons(tools.contentView!)
+    #expect(entries.contains { $0.title == "Install Tools and Move Credentials" && $0.isEnabled })
     #expect(entries.contains { $0.title == "gh" && $0.state == .on })
     #expect(!entries.contains { $0.title == "ripgrep" })
     wizard.window.endSheet(tools, returnCode: .alertSecondButtonReturn)
