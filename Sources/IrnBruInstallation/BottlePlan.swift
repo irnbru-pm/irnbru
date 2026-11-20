@@ -32,6 +32,8 @@ public struct BottlePlan: Sendable {
     let generations: [Generation]
     let links: [String: String]
     let aliases: [String: String]
+    public static func managesMagick(_ name: String) -> Bool { MagickSelection.variants.contains(name) }
+
     public static func validName(_ name: String) -> Bool {
         name.utf8.first.map({ (97...122).contains($0) || (48...57).contains($0) }) == true && name.utf8.count <= 128 && name.utf8.allSatisfy {
             (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
@@ -104,6 +106,7 @@ public struct BottlePlan: Sendable {
         // Supplied defaults stay in keg-local etc.example/var.example directories.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
         for item in ordered {
+            if MagickSelection.variants.contains(item.identity.name), !item.manifest.containsMagick { throw Self.invalid() }
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.keg_only == true { continue }
@@ -111,6 +114,9 @@ public struct BottlePlan: Sendable {
                 let parts = entry.path.components(separatedBy: "/")
                 guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"), parts.count > 1, entry.kind != "directory" else { continue }
                 let path = entry.path.lowercased()
+                if path == MagickSelection.path || path.hasPrefix(MagickSelection.path + "/") {
+                    guard entry.path == MagickSelection.path, MagickSelection.variants.contains(item.identity.name) else { throw Self.invalid() }
+                }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(parts[0] == "bin" && ["bru", "bru-gpg", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
@@ -130,11 +136,15 @@ public struct BottlePlan: Sendable {
         }
         return links
     }
-    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false) throws -> BottleReview {
+    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, magickDestination: String? = nil) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
-        let destinations = (Array(links.keys) + Array(aliases.keys)).sorted().map { "/opt/bru/" + $0 }
+        var destinations = (Array(links.keys) + Array(aliases.keys)).sorted().map { "/opt/bru/" + $0 }
+        if let magickDestination {
+            destinations.removeAll { $0 == "/opt/bru/bin/magick" }
+            destinations.append(magickDestination)
+        }
         // Hash exact prepared manifests as well as identities, state and public links.
         struct Binding: Encodable {
             let upgrading: Bool; let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String

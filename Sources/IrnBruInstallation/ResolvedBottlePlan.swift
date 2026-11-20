@@ -41,8 +41,16 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             if closure.insert(name).inserted { pending += package.dependencies }
         }
         guard closure.count == packages.count else { throw BottlePlan.invalid() }
-        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String }; let packages: [Item] }
-        let installed = try JSONDecoder().decode(Inventory.self, from: inventory).packages
+        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String }; let packages: [Item]; let explicit: [String]? }
+        let snapshot = try JSONDecoder().decode(Inventory.self, from: inventory)
+        let installed = snapshot.packages
+        var destinations: [String] = []
+        if !MagickSelection.variants.isDisjoint(with: names.keys) {
+            let explicit = Set(snapshot.explicit ?? []).union(upgrading ? [] : try BottlePlan.requestedNames(requested))
+            if let winner = MagickSelection.winner(installed: Set(installed.map(\.name)).union(names.keys), explicit: explicit) {
+                destinations = ["/opt/bru/bin/magick → /opt/bru/opt/" + winner + "/bin/magick"]
+            }
+        }
         let previous = installed.filter { names[$0.name] != nil }.map {
             BottleReview.Package(name: $0.name, version: $0.version, generation: URL(fileURLWithPath: $0.path).lastPathComponent, bottleDigest: "")
         }
@@ -52,7 +60,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
             packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", bottleDigest: $0.bottle_digest) },
             preparationNotices: packages.flatMap { package in package.notices.map { "\(package.name): \($0)" } },
-            removedDestinations: [], destinations: [], state: state,
+            removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))
         review.resolved = true
         return review

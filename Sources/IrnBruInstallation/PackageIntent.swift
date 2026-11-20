@@ -43,11 +43,20 @@ extension InstallationStore {
             try recoverBottles()
             let inventory = try installedBottles()
             let installed = Set(inventory.packages.compactMap { $0["name"] })
-            if keepingInstalledListed {
-                let explicit = try explicitPackages()
-                let updated = explicit.union(installed.intersection(names))
-                if explicit != updated { try saveExplicitPackages(updated) }
+            let promoting = installed.intersection(names)
+            let explicit = try explicitPackages()
+            let selection = try magickSelection(adding: [], requesting: promoting)
+            if !keepingInstalledListed {
+                // A command switch goes through normal install review, including already-installed variants.
+                let variants = MagickSelection.variants.intersection(names)
+                let reviewVariants = selection?.changed == true || !explicit.isSuperset(of: variants)
+                return names.filter { !installed.contains($0) || (reviewVariants && variants.contains($0)) }
             }
+            if selection?.changed == true {
+                throw InstallError.message("Run bru install " + promoting.intersection(MagickSelection.variants).sorted().joined(separator: " ") + " to review the magick command change.")
+            }
+            let updated = explicit.union(promoting)
+            if explicit != updated { try saveExplicitPackages(updated) }
             return names.filter { !installed.contains($0) }
         }
     }

@@ -380,6 +380,10 @@ import SwiftUI
 
     func installPackage(named name: String) {
         guard canChangePackages, !rows.contains(where: { $0.name == name }) else { return }
+        reviewInstallation(named: name)
+    }
+
+    private func reviewInstallation(named name: String) {
         guard BottlePlan.validName(name) else { showToast("Enter a valid Homebrew core package name.", key: "status"); return }
         guard let peer = peer() else { invalidate(); return }
         let id = request
@@ -560,7 +564,7 @@ import SwiftUI
         guard displayedRows.indices.contains(table.selectedRow) else { return }
         let row = displayedRows[table.selectedRow]
         if dependencies.contains(row.name) {
-            let item = menu.addItem(withTitle: "Keep Listed", action: #selector(keepListed(_:)), keyEquivalent: "")
+            let item = menu.addItem(withTitle: BottlePlan.managesMagick(row.name) ? "Keep Listed…" : "Keep Listed", action: #selector(keepListed(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = row.name; item.isEnabled = canChangePackages
             menu.addItem(.separator())
         }
@@ -580,6 +584,10 @@ import SwiftUI
     }
     @objc private func keepListed(_ item: NSMenuItem) {
         guard canChangePackages, let name = item.representedObject as? String, let peer = peer() else { return }
+        if BottlePlan.managesMagick(name) {
+            reviewInstallation(named: name)
+            return
+        }
         let id = request
         upgrading = true; operationResult = nil; updateUpgradeButton()
         peer.keepPackageListed(name) { [weak self] result, failure in

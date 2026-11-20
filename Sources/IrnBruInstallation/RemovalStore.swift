@@ -13,6 +13,7 @@ public struct RemovalPlan: Codable, Sendable {
     let format: Int
     let names: [String]
     let items: [Item]
+    var magick: MagickSelection? = nil
     var pixbufCache: Data? = nil
     let state: String
     var links: [String: String] {
@@ -30,6 +31,7 @@ public struct RemovalPlan: Codable, Sendable {
                     next = ["bin/aws": "../pkg/aws-cli/\(item.generation)/bin/aws"]
                 } else { throw BottlePlan.invalid() }
                 for (path, target) in next {
+                    if path == MagickSelection.path && magick != nil { continue }
                     guard links.updateValue(target, forKey: path) == nil else { throw BottlePlan.invalid() }
                 }
             }
@@ -39,11 +41,17 @@ public struct RemovalPlan: Codable, Sendable {
     public func review(job: UUID) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         struct Binding: Encodable { let operation = "uninstall"; let job: UUID; let plan: RemovalPlan }
+        var removed = try links.keys.sorted().map { "/opt/bru/" + $0 }
+        var destinations: [String] = []
+        if let magick, magick.changed {
+            if let destination = magick.destination { destinations.append(destination) }
+            else { removed.append("/opt/bru/bin/magick") }
+        }
         return BottleReview(removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
                 .init(name: $0.name, version: $0.version, generation: $0.generation, bottleDigest: $0.generation)
-            }, preparationNotices: ["Only public links are removed. Protected files and dependency generations remain on disk and can still run by absolute path. Credentials, policies and configuration are unchanged. Services are not stopped and lifecycle scripts are not run."],
-            removedDestinations: try links.keys.sorted().map { "/opt/bru/" + $0 }, destinations: [], state: state,
+            }, preparationNotices: ["Public command links are updated. Protected files and dependency generations remain on disk and can still run by absolute path. Credentials, policies and configuration are unchanged. Services are not stopped and lifecycle scripts are not run."],
+            removedDestinations: removed, destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, plan: self))))
     }
 }
@@ -90,12 +98,13 @@ extension InstallationStore {
             all.append(.init(name: "aws-cli", generation: digest, version: value.version, receipt: nil))
         }
         let selected = all.filter { names.contains($0.name) }
-        let provisional = RemovalPlan(format: 1, names: names, items: selected, state: "")
+        let magick = try magickSelection(adding: [], requesting: [], removing: Set(selected.map(\.name)))
+        let provisional = RemovalPlan(format: 1, names: names, items: selected, magick: magick, state: "")
         for (path, target) in try provisional.links {
             guard try publicLink(path) == target else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return RemovalPlan(format: 1, names: names, items: selected, state: TreeManifest.hash(try encoder.encode(all)))
+        return RemovalPlan(format: 1, names: names, items: selected, magick: magick, state: TreeManifest.hash(try encoder.encode(all)))
     }
     public func uninstall(_ plan: RemovalPlan, connected: () -> Bool) throws -> String {
         try uninstall(plan, connected: connected, isRunning: { name in
@@ -106,7 +115,7 @@ extension InstallationStore {
                    afterUnlink: () throws -> Void = {}) throws -> String {
         try locked {
             let fresh = try removalSnapshot(plan.names)
-            guard connected(), fresh.state == plan.state, try fresh.links == plan.links else {
+            guard connected(), fresh.state == plan.state, fresh.magick == plan.magick, try fresh.links == plan.links else {
                 throw InstallError.message("Uninstall state changed or requester disconnected; review again.")
             }
             if fresh.items.isEmpty { return "Already uninstalled." }
@@ -169,6 +178,7 @@ extension InstallationStore {
             guard unlinkat(parent, parts.last!, 0) == 0, fsync(parent) == 0 else { throw Self.failure() }
             try afterUnlink()
         }
+        try publishMagick(plan.magick)
         try publishPixbufCache(plan.pixbufCache)
         explicit.subtract(plan.names)
         try saveExplicitPackages(explicit)

@@ -9,7 +9,7 @@ import CProcessInfo
     #expect(av_package_worker_footprint(-1) == -1)
 }
 
-private func bottle(_ name: String = "example", dependency: (String, String)? = nil,
+private func bottle(_ name: String = "example", dependency: (String, String)? = nil, command: String? = nil,
                     content: Data = Data("hello".utf8)) throws -> Data {
     let hash = String(repeating: "a", count: 64)
     let identity = try JSONSerialization.data(withJSONObject: [
@@ -18,7 +18,7 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
         "metadata_digest": hash, "dependencies": dependency.map { [["name": $0.0, "generation": $0.1]] } ?? []
     ], options: [.sortedKeys])
     return try JSONSerialization.data(withJSONObject: ["format": 1, "identity": String(decoding: identity, as: UTF8.self),
-        "entries": [["path": "bin", "kind": "directory"], ["path": "bin/\(name)", "kind": "file",
+        "entries": [["path": "bin", "kind": "directory"], ["path": "bin/\(command ?? name)", "kind": "file",
             "size": content.count, "digest": TreeManifest.hash(content), "executable": true]]])
 }
 @Test func approvalBindsContentsStateJobAndConnectionAndIsOneUse() throws {
@@ -703,8 +703,8 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     }
 }
 
-private func versionedBottle(_ name: String = "example", version: String = "1.0", content: Data = Data("hello".utf8), kegOnly: Bool = false, metadataDigest: String = String(repeating: "a", count: 64)) throws -> Data {
-    var object = try #require(JSONSerialization.jsonObject(with: bottle(name, content: content)) as? [String: Any])
+private func versionedBottle(_ name: String = "example", version: String = "1.0", content: Data = Data("hello".utf8), kegOnly: Bool = false, command: String? = nil, metadataDigest: String = String(repeating: "a", count: 64)) throws -> Data {
+    var object = try #require(JSONSerialization.jsonObject(with: bottle(name, command: command, content: content)) as? [String: Any])
     var identity = try #require(JSONSerialization.jsonObject(with: Data((object["identity"] as! String).utf8)) as? [String: Any])
     identity["recipe"] = "full-bottle-v7"
     identity["version"] = version
@@ -843,5 +843,71 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         try FileManager.default.createSymbolicLink(atPath: cache.path, withDestinationPath: "/tmp/foreign")
         #expect(throws: InstallError.self) { try store.publishPixbufCache(contents) }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: cache.path) == "/tmp/foreign")
+    }
+}
+
+@Test(arguments: ["imagemagick", "imagemagick-full"])
+func magickSelectsFullInEitherInstallOrderAndFallsBack(first: String) throws {
+    try fixture { _, store, source, _ in
+        let second = first == "imagemagick" ? "imagemagick-full" : "imagemagick"
+        for name in [first, second] {
+            let content = Data(name.utf8)
+            let data = try versionedBottle(name, content: content, kegOnly: name == "imagemagick-full", command: "magick")
+            let plan = try BottlePlan(requested: name, manifests: [data])
+            let bin = source.appendingPathComponent("pkg/" + name + "/1.0/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try content.write(to: bin.appendingPathComponent("magick"))
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+            let expected = name == first ? first : "imagemagick-full"
+            #expect(try Data(contentsOf: store.base.appendingPathComponent("bin/magick")) == Data(expected.utf8))
+        }
+        let removal = try store.removalPlan(["imagemagick-full"])
+        #expect(try !removal.review(job: UUID()).destinations.isEmpty)
+        #expect(throws: InstallError.self) {
+            try store.uninstall(removal, connected: { true }, isRunning: { _ in false }, afterUnlink: { throw InstallError.message("interrupted") })
+        }
+        try store.locked { }
+        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick/bin/magick")
+        #expect(try Data(contentsOf: store.base.appendingPathComponent("bin/magick")) == Data("imagemagick".utf8))
+        _ = try store.uninstall(store.removalPlan(["imagemagick"]), connected: { true })
+        #expect(try store.publicLink("bin/magick") == nil)
+    }
+}
+
+@Test func explicitMagickBeatsImplicitFullUntilReviewedPromotion() throws {
+    try fixture { _, store, source, _ in
+        func stage(_ name: String, _ data: Data, command: String) throws {
+            let version = try PreparedGeneration.decode(data).directory
+            let bin = source.appendingPathComponent("pkg/\(name)/\(version)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: bin.appendingPathComponent(command))
+        }
+        let regular = try versionedBottle("imagemagick", command: "magick")
+        let full = try versionedBottle("imagemagick-full", kegOnly: true, command: "magick")
+        let parent = try bottle("consumer", dependency: ("imagemagick-full", PreparedGeneration.decode(full).generation))
+        try stage("imagemagick", regular, command: "magick")
+        try stage("imagemagick-full", full, command: "magick")
+        try stage("consumer", parent, command: "consumer")
+        func install(_ name: String, _ manifests: [Data]) throws {
+            let plan = try BottlePlan(requested: name, manifests: manifests)
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        }
+        try install("imagemagick", [regular])
+        // Simulate the direct link written by the previous installer.
+        try store.replacePublicLink("bin/magick", target: "../pkg/imagemagick/1.0/bin/magick")
+        try install("consumer", [parent, full])
+        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick/bin/magick")
+        // Removing the explicit regular build also falls back to a dependency-only full build.
+        _ = try store.uninstall(store.removalPlan(["imagemagick"]), connected: { true })
+        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick-full/bin/magick")
+        try install("imagemagick", [regular])
+        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick/bin/magick")
+        #expect(try store.missingBottles(["imagemagick-full"], keepingInstalledListed: false) == ["imagemagick-full"])
+        #expect(throws: InstallError.self) { try store.promoteInstalledBottle("imagemagick-full") }
+        try install("imagemagick-full", [full])
+        #expect(try store.publicLink("bin/magick") == "../opt/imagemagick-full/bin/magick")
+        try store.replacePublicLink("bin/magick", target: "/tmp/unmanaged")
+        #expect(throws: InstallError.self) { try store.removalPlan(["imagemagick"]) }
+        #expect(try store.publicLink("bin/magick") == "/tmp/unmanaged")
     }
 }
