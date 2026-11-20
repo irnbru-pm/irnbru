@@ -127,6 +127,7 @@ import Testing
     wizard.updateHelperControls(status: .notRegistered)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let next = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Enable Helper" })
+    #expect(wizard.window.contentView?.subviews.contains { $0 is NSButton } == false)
     let confirmation = Onboarding.helperConfirmation()
     let link = try #require(confirmation.accessoryView as? NSTextField)
     #expect(link.attributedStringValue.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://github.com/irnbru-pm/irnbru#readme"))

@@ -86,7 +86,6 @@ struct OnboardingDiscovery {
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
     private let enableHelper: () -> Void
-    private let reconnect: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
     private let heading = NSTextField(wrappingLabelWithString: "")
@@ -100,7 +99,6 @@ struct OnboardingDiscovery {
     private let dismissButton = NSButton(title: "Dismiss Setup", target: nil, action: nil)
     private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
     private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
-    private let helperRefresh = NSButton()
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let ecosystem = NSButton(checkboxWithTitle: "Delegate to ecosystem package managers where supported", target: nil, action: nil)
@@ -118,8 +116,8 @@ struct OnboardingDiscovery {
     private let credentials: AWSCredentialView
 
     init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
-         reconnect: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
-        self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
+         defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
+        self.peer = peer; self.enableHelper = enableHelper; self.finished = finished
         defaults.register(defaults: ["preferEcosystemPackageManagers": true])
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         keychain = KeychainSettingsView(peer: peer)
@@ -146,11 +144,6 @@ struct OnboardingDiscovery {
         dismissButton.target = self; dismissButton.action = #selector(dismissSetup)
         ecosystem.state = defaults.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
         ecosystem.target = self; ecosystem.action = #selector(changeEcosystem)
-        helperRefresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh helper status")
-        helperRefresh.imagePosition = .imageOnly; helperRefresh.isBordered = false
-        helperRefresh.controlSize = .small
-        helperRefresh.toolTip = "Reconnect and refresh helper status"
-        helperRefresh.target = self; helperRefresh.action = #selector(refreshHelper)
         selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
         packageCheckboxes = discovery.formulae.map { name in
             let checkbox = NSButton(checkboxWithTitle: name, target: self, action: #selector(updateMigrationControls))
@@ -160,12 +153,9 @@ struct OnboardingDiscovery {
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
         let footer = NSStackView(views: [dismissButton, NSView(), back, next]); footer.spacing = 12
-        for view in [counter, heading, scroll, footer, helperRefresh] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
+        for view in [counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            helperRefresh.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
-            helperRefresh.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
-            helperRefresh.widthAnchor.constraint(equalToConstant: 24), helperRefresh.heightAnchor.constraint(equalToConstant: 24),
             counter.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
             heading.leadingAnchor.constraint(equalTo: counter.leadingAnchor), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
             heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
@@ -229,9 +219,8 @@ struct OnboardingDiscovery {
     }
     func updateHelperControls(status: SMAppService.Status) {
         helperRegistrationStatus = status
-        helperRefresh.isEnabled = !helperBusy
         helperStatus.isHidden = status != .requiresApproval && !helperBusy
-        if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then refresh." }
+        if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then return to IrnBru." }
         else if helperBusy { helperStatus.stringValue = "Enabling helper…" }
         updateMigrationControls()
     }
@@ -256,7 +245,6 @@ struct OnboardingDiscovery {
         packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
-        helperRefresh.isHidden = step != .welcome
         heading.stringValue = migrating && step == .homebrew ? "Migrating Homebrew packages" : step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
@@ -358,11 +346,6 @@ struct OnboardingDiscovery {
         link.sizeToFit()
         alert.accessoryView = link
         return alert
-    }
-    @objc private func refreshHelper() {
-        updateHelperStatus("Refreshing helper status…")
-        reconnect()
-        connected()
     }
     @objc private func goBack() {
         guard !migrating, let index = steps.firstIndex(of: progress.step), index > 0 else { return }

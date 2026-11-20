@@ -125,6 +125,12 @@ import ServiceManagement
         presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
     }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard let onboarding else { return }
+        onboarding.updateHelperStatus("")
+        if connection == nil { start(recover: false) }
+        else { onboarding.connected() }
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil)
         start(recover: false)
@@ -159,7 +165,7 @@ import ServiceManagement
     }
     private func presentOnboardingIfNeeded() {
         guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
-        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }, reconnect: { [weak self] in self?.start(recover: true) }) { [weak self] in
+        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
             self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
