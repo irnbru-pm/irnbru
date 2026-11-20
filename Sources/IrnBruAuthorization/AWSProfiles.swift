@@ -82,7 +82,7 @@ public struct AWSProfiles: Sendable {
     public static func load(directory: String = NSHomeDirectory() + "/.aws") throws -> Self {
         try Self(config: read(directory + "/config"), credentials: read(directory + "/credentials"))
     }
-    private static func read(_ path: String) throws -> String {
+    static func read(_ path: String) throws -> String {
         let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard fd >= 0 else {
             if errno == ENOENT { return "" }

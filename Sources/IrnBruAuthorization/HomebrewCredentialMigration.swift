@@ -1,0 +1,162 @@
+import Foundation
+import Security
+
+public enum HomebrewCredentialMigration {
+    public static func moveAWS() throws {
+        try moveAWS(directory: NSHomeDirectory() + "/.aws", save: VaultStore().insertCredential)
+    }
+
+    static func moveAWS(directory: String, save: (String, String) throws -> Void) throws {
+        let paths = [directory + "/config", directory + "/credentials"]
+        let originals = try paths.map(AWSProfiles.read)
+        let profiles = try AWSProfiles(config: originals[0], credentials: originals[1])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var moved = Set<String>()
+        var replacements: [String] = []
+        for (index, source) in originals.enumerated() {
+            let sections = try AWSProfileChain.sections(source, credentialsFile: index == 1)
+            let fields = ["aws_access_key_id", "aws_secret_access_key", "aws_session_token", "aws_security_token"]
+            var names = Set<String>()
+            for (name, values) in sections where fields.contains(where: { values[$0] != nil }) {
+                let pair = try AWSProfileChain.importCredentials(values)
+                guard try profiles.credential(name) == pair else {
+                    throw AuthorizationFailure("Conflicting keys for AWS profile \(name). Review your AWS files before migrating.")
+                }
+                names.insert(name)
+                moved.insert(name)
+            }
+            var section = ""
+            let lines = source.components(separatedBy: "\n").filter { raw in
+                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.hasPrefix("[") && line.hasSuffix("]") {
+                    section = String(line.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+                    if index == 0 && section.hasPrefix("profile ") { section = String(section.dropFirst(8)) }
+                    else if index == 0 && section != "default" { section = "" }
+                }
+                guard names.contains(section), let equal = line.firstIndex(of: "=") else { return true }
+                return !fields.contains(line[..<equal].trimmingCharacters(in: .whitespaces).lowercased())
+            }
+            replacements.append(lines.joined(separator: "\n"))
+        }
+        guard !moved.isEmpty else { throw AuthorizationFailure("No long-lived AWS access keys found in the standard AWS profile files.") }
+        for name in moved.sorted() {
+            try save(String(decoding: encoder.encode(profiles.credential(name)), as: UTF8.self), AWSProfiles.key(name))
+        }
+        for index in paths.indices where originals[index] != replacements[index] {
+            guard try AWSProfiles.read(paths[index]) == originals[index] else {
+                throw AuthorizationFailure("The AWS profile file changed during migration. Review it and retry.")
+            }
+            try Data(replacements[index].utf8).write(to: URL(fileURLWithPath: paths[index]), options: .atomic)
+        }
+    }
+
+    // gh writes a mapping of hosts, with tokens at the host or users.<login> level.
+    // Reject other YAML token shapes instead of guessing which credential they belong to.
+    static func githubFile(_ source: String) throws -> (hosts: Set<String>, tokens: [String: String], cleaned: String) {
+        var hosts = Set<String>(), tokens: [String: String] = [:], kept: [String] = []
+        var parents: [(indent: Int, key: String)] = []
+        for line in source.components(separatedBy: "\n") {
+            let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if field.isEmpty || field.hasPrefix("#") { kept.append(line); continue }
+            guard !line.contains("\t"), let colon = field.firstIndex(of: ":") else {
+                throw AuthorizationFailure("Unsupported GitHub CLI hosts file. Review the account configuration before moving tokens.")
+            }
+            let indent = line.prefix { $0 == " " }.count
+            while let last = parents.last, last.indent >= indent { parents.removeLast() }
+            let key = String(field[..<colon])
+            let value = field[field.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if parents.isEmpty {
+                guard value.isEmpty, key.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil else {
+                    throw AuthorizationFailure("Unsupported GitHub CLI host entry.")
+                }
+                hosts.insert(key)
+            }
+            if key == "oauth_token" {
+                let path = parents.map(\.key)
+                guard let host = path.first, path.count == 1 || (path.count == 3 && path[1] == "users"),
+                      value.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else {
+                    throw AuthorizationFailure("Unsupported file-based GitHub credential.")
+                }
+                let account = githubKey(service: host, account: path.count == 3 ? path[2] : "")
+                guard tokens.updateValue(value, forKey: account) == nil else { throw AuthorizationFailure("Ambiguous GitHub account.") }
+                continue
+            }
+            guard !field.contains("oauth_token") else { throw AuthorizationFailure("Unsupported file-based GitHub credential.") }
+            if value.isEmpty { parents.append((indent, key)) }
+            kept.append(line)
+        }
+        return (hosts, tokens, kept.joined(separator: "\n"))
+    }
+
+    private static func githubKey(service: String, account: String) -> String {
+        func part(_ text: String) -> String {
+            text.uppercased().split { !$0.isASCII || !($0.isLetter || $0.isNumber) }.joined(separator: "_")
+        }
+        return "GH_TOKEN_" + part(service) + (account.isEmpty ? "" : "_" + part(account))
+    }
+
+    public static func moveGitHub() throws {
+        let path = NSHomeDirectory() + "/.config/gh/hosts.yml"
+        let original = try AWSProfiles.read(path)
+        let file = try githubFile(original)
+        var sources: [(Data, Data)] = []
+        let store = VaultStore()
+        for (key, token) in file.tokens { try store.insertCredential(token, account: key) }
+        for host in file.hosts.union(["github.com"]) {
+            for service in [host, "_refreshable:" + host] {
+                sources += try copyGitHubService(service, to: store)
+            }
+        }
+        guard !sources.isEmpty || !file.tokens.isEmpty else { throw AuthorizationFailure("No saved GitHub CLI tokens found.") }
+        if original != file.cleaned {
+            guard try AWSProfiles.read(path) == original else { throw AuthorizationFailure("GitHub accounts changed. Retry migration.") }
+            try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        }
+        for (reference, expected) in sources {
+            let exact = [kSecValuePersistentRef as String: reference]
+            var read: [String: Any] = exact
+            read[kSecReturnData as String] = true
+            var current: CFTypeRef?
+            guard SecItemCopyMatching(read as CFDictionary, &current) == errSecSuccess,
+                  current as? Data == expected, SecItemDelete(exact as CFDictionary) == errSecSuccess else {
+                throw AuthorizationFailure("A GitHub credential changed or could not be removed. Review the source and retry.")
+            }
+        }
+    }
+
+    private static func copyGitHubService(_ service: String, to store: VaultStore) throws -> [(Data, Data)] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + service,
+            kSecReturnData as String: true, kSecReturnAttributes as String: true,
+            kSecReturnPersistentRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else {
+            throw AuthorizationFailure("Could not read GitHub CLI credentials (\(status)).")
+        }
+        var sources: [(Data, Data)] = []
+        for row in rows {
+            guard let account = row[kSecAttrAccount as String] as? String,
+                  let reference = row[kSecValuePersistentRef as String] as? Data,
+                  let data = row[kSecValueData as String] as? Data,
+                  let raw = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("Invalid GitHub Keychain item.") }
+            let key = githubKey(service: service, account: account)
+            let value: String
+            if raw.hasPrefix("go-keyring-base64:") {
+                guard let bytes = Data(base64Encoded: String(raw.dropFirst("go-keyring-base64:".count))),
+                      let decoded = String(data: bytes, encoding: .utf8) else { throw AuthorizationFailure("Invalid GitHub token encoding.") }
+                value = decoded
+            } else {
+                guard !raw.hasPrefix("go-keyring-encoded:") else { throw AuthorizationFailure("Legacy GitHub token encoding. Sign in with GitHub CLI again before migrating.") }
+                value = raw
+            }
+            guard !value.isEmpty else { throw AuthorizationFailure("Empty GitHub credential.") }
+            try store.insertCredential(value, account: key)
+            sources.append((reference, data))
+        }
+        return sources
+    }
+}

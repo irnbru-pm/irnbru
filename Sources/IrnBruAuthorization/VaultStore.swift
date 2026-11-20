@@ -43,6 +43,18 @@ public struct VaultStore: Sendable {
             try check(SecItemUpdate(existing as CFDictionary, Self.valueUpdate(data) as CFDictionary))
         } else { try check(status) }
     }
+    func insertCredential(_ value: String, account: String) throws {
+        let encoded = try JSONEncoder().encode(CredentialValue(value: value))
+        var attributes = query(account)
+        attributes.merge(try KeychainDefaults.load().creationAttributes) { _, new in new }
+        attributes[kSecValueData as String] = encoded
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecDuplicateItem { try check(status) }
+        guard let data = try read(account),
+              try JSONDecoder().decode(CredentialValue.self, from: data).value == value else {
+            throw AuthorizationFailure("IrnBru already has different credentials for this account. The original was kept.")
+        }
+    }
     // Updating a value must never change the item's original sync or lock policy.
     static func valueUpdate(_ data: Data) -> [String: Any] { [kSecValueData as String: data] }
     private func existingQuery(_ account: String) throws -> [String: Any]? {

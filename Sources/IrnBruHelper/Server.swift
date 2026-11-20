@@ -105,6 +105,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await awsApprovals.awsProfiles(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard tool == "awscli" || tool == "gh" else { throw IPCError.invalidSnapshot }
+            let revision = approvals.currentRevision
+            try await approvals.authenticate()
+            guard connected.withLock({ $0 }), approvals.currentRevision == revision else { throw IPCError.invalidSnapshot }
+            if tool == "gh" { try HomebrewCredentialMigration.moveGitHub() }
+            else { try HomebrewCredentialMigration.moveAWS() }
+            reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await awsApprovals.importAWS(profile: profile, digest: digest); reply(nil) } catch { reply(error.localizedDescription) } }
     }

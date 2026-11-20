@@ -40,6 +40,7 @@ public enum Identity {
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void)
     func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
     func saveAWSCredential(_ value: Data, profile: String, reply: @escaping @Sendable (String?) -> Void)
     func updateState(reply: @escaping @Sendable (Data?, String?) -> Void)
