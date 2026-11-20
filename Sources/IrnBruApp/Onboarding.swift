@@ -144,6 +144,7 @@ struct OnboardingDiscovery {
         heading.font = .systemFont(ofSize: 24, weight: .semibold)
         counter.font = .systemFont(ofSize: 12, weight: .medium); counter.textColor = .secondaryLabelColor
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
+        standardClose?.controlSize = .small
         closeButton.toolTip = "Close setup"; closeButton.setAccessibilityLabel("Close setup")
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
