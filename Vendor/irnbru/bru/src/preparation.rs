@@ -123,7 +123,8 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         await_approval(std::io::stdin())?;
     }
     let mut current = None;
-    prepare_packages(names, output, &packages, &mut current).await.map_err(|error| {
+    let installed = crate::preparation_sandbox::active().then_some(Path::new("/opt/bru/pkg"));
+    prepare_packages(names, output, &packages, installed, &mut current).await.map_err(|error| {
         let Some(failed) = current else { return error };
         // Catalog resolution orders dependencies before their dependants.
         let mut affected = std::collections::BTreeSet::from([failed]);
@@ -137,12 +138,40 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     })
 }
 
+// Only the isolated installer accepts manifest-only output. Its sealer independently
+// compares the protected receipt and verifies the installed tree before activation.
+fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadata: bool) -> Result<Option<Vec<u8>>> {
+    let path = installed.join(".irnbru-receipt.json");
+    let file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let mut bytes = Vec::new();
+    file.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > 8 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
+    let mut receipt: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let encoded = receipt["identity"].as_str().ok_or("missing installed identity")?;
+    let mut identity: serde_json::Value = serde_json::from_str(encoded)?;
+    let mut wanted = serde_json::to_value(expected)?;
+    wanted["preparation_digest"] = identity["preparation_digest"].clone();
+    if !require_same_metadata { wanted["metadata_digest"] = identity["metadata_digest"].clone(); }
+    if identity != wanted || !identity["preparation_digest"].is_string() { return Ok(None); }
+    if identity["metadata_digest"] != expected.metadata_digest {
+        identity["metadata_digest"] = expected.metadata_digest.clone().into();
+        receipt["identity"] = serde_json::to_string(&identity)?.into();
+        bytes = serde_json::to_vec(&receipt)?;
+    }
+    Ok(Some(bytes))
+}
+
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              current: &mut Option<&'a str>) -> Result<()> {
+                              installed: Option<&Path>, current: &mut Option<&'a str>) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
     let mut identities = BTreeMap::new();
+    let mut reused = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut prepared_bytes = 0u64;
     for package in packages {
@@ -160,6 +189,41 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 Ok(Dependency { name })
             })
             .collect::<Result<Vec<_>>>()?;
+        let mut identity = Identity {
+            recipe: "full-bottle-v7".into(),
+            name: package.formula.name.clone(),
+            version: package.formula.effective_version(),
+            bottle_url: bottle.url.clone(),
+            bottle_digest: bottle.sha256.clone(),
+            bottle_tag: bottle.tag.clone(),
+            metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
+            dependencies,
+            preparation_notices: hooks::notices(&package.formula.post_install_steps)?,
+            preparation_digest: None,
+            keg_only: package.formula.is_keg_only(),
+        };
+        if let Some(store) = installed {
+            crate::catalog::component(&identity.version)?;
+            // Hooks can derive output from a dependency's example configuration.
+            let installed = store.join(&identity.name).join(&identity.version);
+            let steps = &package.formula.post_install_steps;
+            let reads_dependencies = !identity.dependencies.is_empty() && steps.iter().any(|step| {
+                matches!(step.action, zb_core::StepAction::Symlink { source_glob: false, .. })
+            });
+            let reviewed_script = steps.len() == 1 && script_exemptions::find(&identity.name, &steps[0]).is_ok();
+            let require_same_metadata = !steps.is_empty() && !reviewed_script;
+            if !reads_dependencies
+                && let Some(bytes) = reusable_manifest(&installed, &identity, require_same_metadata)?
+            {
+                let rack = output.join("pkg").join(&identity.name);
+                fs::create_dir_all(&rack)?;
+                fs::write(rack.join(format!("{}.json", identity.version)), bytes)?;
+                progress(&output, &format!("Using installed {} {}", identity.name, identity.version));
+                reused.insert(identity.name.clone(), installed);
+                identities.insert(identity.name.clone(), identity);
+                continue;
+            }
+        }
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
         let extracted = zb_io::network::download::StreamingDownloader::default()
             .with_bottle_limits()
@@ -189,9 +253,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             &package.formula.effective_version(),
             &staged,
             &package.formula.post_install_steps,
-            &dependencies
+            &identity.dependencies
                 .iter()
-                .map(|d| output.join(format!("prepare-{}", d.name)))
+                .map(|d| reused.get(&d.name).cloned().unwrap_or_else(|| output.join(format!("prepare-{}", d.name))))
                 .collect::<Vec<_>>(),
         )?;
         hooks::prepare_files(
@@ -213,20 +277,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if prepared_bytes > 4 * 1024 * 1024 * 1024 {
             return Err("preparation job exceeds storage budget".into());
         }
-        let preparation_digest = Some(hooks::digest(&staged)?);
-        let identity = Identity {
-            recipe: "full-bottle-v7".into(),
-            name: package.formula.name.clone(),
-            version: package.formula.effective_version(),
-            bottle_url: bottle.url,
-            bottle_digest: bottle.sha256,
-            bottle_tag: bottle.tag,
-            metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
-            dependencies,
-            preparation_notices: hooks::notices(&package.formula.post_install_steps)?,
-            preparation_digest,
-            keg_only: package.formula.is_keg_only(),
-        };
+        identity.preparation_digest = Some(hooks::digest(&staged)?);
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
             return Err("generation identity exceeds size limit".into());
@@ -240,6 +291,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         *current = Some(&package.formula.name);
         crate::cancel::check()?;
         let name = &package.formula.name;
+        if reused.contains_key(name) { continue; }
         let identity = &identities[name];
         let version = &identity.version;
         let bottle = policy::core_bottle(&package.formula)?;
@@ -537,6 +589,45 @@ mod tests {
         assert!(super::await_approval(&b""[..]).is_err());
         assert!(super::await_approval(&b"0"[..]).is_err());
         assert!(super::await_approval(&[1u8][..]).is_ok());
+    }
+
+    #[tokio::test]
+    async fn matching_installed_bottles_complete_without_downloading_or_staging() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("installed");
+        let output = tmp.path().join("output");
+        let digest = "a".repeat(64);
+        let mut packages = Vec::new();
+        for (name, deps) in [("dep", vec![]), ("app", vec!["dep"])] {
+            let url = format!("https://ghcr.io/v2/homebrew/core/{name}/blobs/sha256:{digest}");
+            let metadata = json!({"name": name, "tap":"homebrew/core", "versions":{"stable":"1"},
+                "dependencies": deps, "bottle":{"stable":{"files":{"all":{"cellar":":any_skip_relocation",
+                "sha256":digest, "url":url}}}}});
+            let identity = json!({"recipe":"full-bottle-v7", "name":name, "version":"1", "bottle_url":url,
+                "bottle_digest":digest, "bottle_tag":"all", "metadata_digest":"b".repeat(64),
+                "dependencies":deps.iter().map(|d| json!({"name":d})).collect::<Vec<_>>(),
+                "preparation_digest":digest, "keg_only":false});
+            let dir = store.join(name).join("1");
+            fs::create_dir_all(&dir).unwrap();
+            let receipt = json!({"format":1, "identity":identity.to_string(), "entries":[]});
+            fs::write(dir.join(".irnbru-receipt.json"), receipt.to_string()).unwrap();
+            let mut mismatch: Identity = serde_json::from_value(identity).unwrap();
+            mismatch.bottle_digest = "c".repeat(64);
+            assert!(reusable_manifest(&dir, &mismatch, false).unwrap().is_none());
+            packages.push(crate::catalog::Package { formula: serde_json::from_value(metadata.clone()).unwrap(),
+                metadata, source: PackageSource::Homebrew });
+        }
+        prepare_packages(&["app".into()], &output, &packages, Some(&store), &mut None).await.unwrap();
+        let plan: serde_json::Value = serde_json::from_slice(&fs::read(output.join("plan.json")).unwrap()).unwrap();
+        assert_eq!(plan["generations"], json!({"dep":"1", "app":"1"}));
+        for package in packages {
+            let rack = output.join("pkg").join(package.formula.name);
+            assert!(!rack.join("1").exists());
+            let manifest: Manifest = serde_json::from_slice(&fs::read(rack.join("1.json")).unwrap()).unwrap();
+            let id: Identity = serde_json::from_str(&manifest.identity).unwrap();
+            assert_eq!(id.metadata_digest, hash(&serde_json::to_vec(&package.metadata).unwrap()));
+        }
     }
 
     #[test]
