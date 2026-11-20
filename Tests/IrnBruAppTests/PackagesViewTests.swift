@@ -514,13 +514,13 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
     #expect(value.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .systemOrange)
     for index in [1, 2, 7, 8, 9] {
-        #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+        #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     }
     let latestColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Latest version")))
     let latestCell = try #require(packages.tableView(packages.table, viewFor: latestColumn, row: 0) as? NSTableCellView)
     let latest = try #require(latestCell.textField?.attributedStringValue)
     #expect(latest.string == "2_12")
-    #expect(latest.attribute(.foregroundColor, at: 1, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+    #expect(latest.attribute(.foregroundColor, at: 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"2_12"}]}"#.utf8)
     packages.apply(snapshot)
     let updated = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)

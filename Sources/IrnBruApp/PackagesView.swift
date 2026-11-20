@@ -716,7 +716,7 @@ import SwiftUI
         func colorRevisionSuffix(of version: String) {
             guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count
-            value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+            value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                range: NSRange(location: value.length - length, length: length))
         }
         if column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version" {
