@@ -359,10 +359,10 @@ struct OnboardingDiscovery {
     private func chooseMigration(credentialToolsOnly: Bool) {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = credentialToolsOnly ? "Choose packages to migrate & harden" : "Choose packages to migrate"
+        alert.messageText = credentialToolsOnly ? "Choose insecure packages to migrate" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
             ? "Select packages to install immutably to `/opt/bru`. Credential migration happens in the next step."
-            : "Select packages to install immutably to `/opt/bru`. Casks and custom taps require manual migration. Credential migration (if any) happens in the next step."
+            : "Select packages to install immutably to `/opt/bru`. Casks and custom taps require manual migration. Credential migration (if any) happens in the next step. All packages are downloaded *fresh* for providence."
         let tools = (credentialToolsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
