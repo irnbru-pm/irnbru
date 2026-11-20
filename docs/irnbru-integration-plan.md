@@ -114,6 +114,37 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    > configuration from `/etc`. For shell completions, you can configure Bash
    > or another shell to load its completion scripts directly from `/opt/bru/etc`.
 
+## Required installer review before release
+
+Before go-live, record the decision and test result for each case. For any
+retained limit, document what resource it protects and when the installer can
+first tell the request will exceed it.
+
+- [ ] **Explicit package count.** Start with 2,048 explicitly installed packages
+  and request one more. Review the store-wide ceiling. Verify that any rejection
+  happens before public links change and that restarting the installer leaves
+  recovery able to finish.
+- [ ] **Timeouts and completion reporting.** Exercise a delayed approval, a
+  healthy install making progress beyond ten minutes, and a stalled worker.
+  Reconcile the worker and installer deadlines with the helper’s 620-second
+  request timeout. Verify what the caller sees if publication commits just as
+  the reply times out.
+- [ ] **Reused dependency size.** Install a small package whose existing
+  dependencies take the resolved graph over 4 GiB. Distinguish bytes newly
+  extracted or staged from installed bytes that only need verification.
+- [ ] **Recovery journal size.** Exercise an upgrade whose new manifests fit
+  the 32 MiB allowance but whose old and new receipts, base64 encoding and link
+  map take the journal over 64 MiB. Review the journal format and when its size
+  is checked. Verify that every committed journal can be replayed after a crash.
+- [ ] **Running dependencies.** Start a process from a reused dependency after
+  approval and before publication. Check that an unchanged generation can stay
+  in use, and separately test the policy when its active generation will change.
+- [ ] **Approval invalidation.** Change an unrelated package’s explicit-install
+  status during preparation, then repeat with a conflicting destination link.
+  Review whether the whole-inventory comparison is needed. Verify that changes
+  to approved bottle contents, protected files or affected link ownership are
+  still detected before activation.
+
 ## Independent Isotope maintenance
 
 Start with gh under irnbru-pm without moving Automic Vault repositories. Follow
