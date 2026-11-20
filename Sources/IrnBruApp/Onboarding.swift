@@ -104,7 +104,7 @@ struct OnboardingDiscovery {
     private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
-    private let configure = NSButton(title: "Configure", target: nil, action: nil)
+    private let configure = NSButton(title: "Configure…", target: nil, action: nil)
     private var settingsBusy = false
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
@@ -261,11 +261,17 @@ struct OnboardingDiscovery {
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
             note("Start with our defaults, or choose what works for you.")
-            let summary = NSTextField(wrappingLabelWithString: "Sync new secrets with iCloud Keychain.\nAllow access after first unlock, even while locked.\nPrefer ecosystem package managers (coming soon).")
-            summary.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            summary.textColor = .secondaryLabelColor
-            add(summary)
-            note("Keychain settings apply only to new secrets.")
+            for (title, description) in [
+                ("Sync with iCloud Keychain", "Use your new secrets on your other Macs without setting them up again."),
+                ("Allow access while locked", "Keep tasks that need your secrets running when you lock your Mac, after its first unlock."),
+                ("Prefer ecosystem package managers", "Use each language’s familiar tools to manage its packages. Coming soon; this choice has no effect yet.")
+            ] {
+                let title = NSTextField(wrappingLabelWithString: title)
+                title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+                add(title)
+                content.setCustomSpacing(4, after: title)
+                note(description)
+            }
         case .homebrew:
             if migrating {
                 add(migrationProgress)
