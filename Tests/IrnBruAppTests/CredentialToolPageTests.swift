@@ -49,3 +49,35 @@ import Testing
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
 }
+
+@Test @MainActor func sidebarWidthSurvivesPageSelection() {
+    _ = NSApplication.shared
+    let key = "selectedNavigationPage"
+    let saved = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(saved, forKey: key) }
+    UserDefaults.standard.set("Packages", forKey: key)
+    let navigation = ToolNavigation(pages: [
+        ("Packages", "shippingbox", [NSView()]),
+        ("GitHub CLI", "terminal", [NSView()]),
+    ])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1316, height: 800),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    window.setContentSize(NSSize(width: 1316, height: 800))
+    navigation.installToolbar(on: window)
+    let split = navigation.splitView
+    split.layoutSubtreeIfNeeded()
+    split.setPosition(225, ofDividerAt: 0)
+    split.layoutSubtreeIfNeeded()
+    let sidebar = split.arrangedSubviews[0]
+    #expect(abs(sidebar.frame.width - 225) <= 1)
+    navigation.selectTool("gh")
+    split.layoutSubtreeIfNeeded()
+    #expect(abs(sidebar.frame.width - 225) <= 1)
+    split.setPosition(250, ofDividerAt: 0)
+    split.layoutSubtreeIfNeeded()
+    #expect(abs(sidebar.frame.width - 250) <= 1)
+    navigation.selectPackages()
+    split.layoutSubtreeIfNeeded()
+    #expect(abs(sidebar.frame.width - 250) <= 1)
+}

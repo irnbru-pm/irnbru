@@ -37,6 +37,8 @@ import AppKit
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
+        // Divider drags (490) take precedence over the sidebar width, then the page width.
+        item.holdingPriority = NSLayoutConstraint.Priority(489)
         splitView.autosaveName = "MainSidebar"
         addSplitViewItem(item)
         detail.view = NSView()
@@ -60,7 +62,7 @@ import AppKit
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])
             let preferredWidth = stack.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
-            preferredWidth.priority = .defaultHigh; preferredWidth.isActive = true
+            preferredWidth.priority = NSLayoutConstraint.Priority(488); preferredWidth.isActive = true
             Self.fitContents(stack)
             return scroll
         }
