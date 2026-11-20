@@ -44,19 +44,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "irnbru-ssh-key"
-version = "0.1.0"
-dependencies = [
- "rand",
- "ring",
- "serde",
- "serde_json",
- "signature",
- "ssh-key",
- "zeroize",
-]
-
-[[package]]
 name = "base16ct"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -389,6 +376,19 @@ checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
  "block-padding",
  "generic-array",
+]
+
+[[package]]
+name = "irnbru-ssh-key"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "ring",
+ "serde",
+ "serde_json",
+ "signature",
+ "ssh-key",
+ "zeroize",
 ]
 
 [[package]]

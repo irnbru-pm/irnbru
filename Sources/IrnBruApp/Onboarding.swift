@@ -263,7 +263,7 @@ struct OnboardingDiscovery {
         packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
-        heading.stringValue = migrating && step == .homebrew ? (migratingCredentialTools ? "Migrating tools and credentials" : "Migrating Homebrew packages") : step.title
+        heading.stringValue = migrating && step == .homebrew ? "Migrating Packages" : step.title
         counter.stringValue = "ONBOARDING  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
