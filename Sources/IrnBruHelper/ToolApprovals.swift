@@ -43,6 +43,19 @@ import IrnBruUI
         }
         try await storeAWS(String(decoding: JSONEncoder().encode(profiles.credential(profile)), as: UTF8.self), profile: profile)
     }
+    func deleteAWS(profile: String) async throws {
+        let key = try AWSProfiles.key(profile)
+        if let startupError { throw startupError }
+        guard tool == .aws, !stopped, let revision = try credentialRevision(key) else {
+            throw AuthorizationFailure("Protected AWS credentials unavailable.")
+        }
+        let authenticationRevision = machineRevision?()
+        try await authenticate()
+        guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision(key) == revision else {
+            throw AuthorizationFailure("AWS credential or authentication settings changed.")
+        }
+        try credentials.delete(key)
+    }
     func storeAWS(_ value: String, profile: String) async throws {
         let key = try AWSProfiles.key(profile)
         if let startupError { throw startupError }

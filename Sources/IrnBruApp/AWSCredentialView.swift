@@ -2,10 +2,10 @@ import AppKit
 import IrnBruCore
 import IrnBruAuthorization
 
-@MainActor final class AWSCredentialView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class AWSCredentialView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSStackView()
     let status = SetupStatusField(wrappingLabelWithString: "")
-    private let table = NSTableView()
+    private let table = ContextMenuTableView()
     private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
     private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
     private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
@@ -24,6 +24,9 @@ import IrnBruAuthorization
         }
         table.delegate = self; table.dataSource = self; table.rowHeight = 30
         table.usesAlternatingRowBackgroundColors = true
+        let menu = NSMenu()
+        menu.delegate = self
+        table.menu = menu
         table.setAccessibilityLabel("AWS profiles")
         let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -91,6 +94,31 @@ import IrnBruAuthorization
             guard let self, self.request == id, self.busy else { return }
             self.request = UUID(); self.busy = false; self.rows = []; self.table.reloadData(); self.updateButtons()
             self.status.reportError("AWS profile discovery timed out. Try Refresh.")
+        }
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard !busy, let row = selected, row.hasStoredCredentials == true else { return }
+        let item = menu.addItem(withTitle: "Delete Credentials…", action: #selector(deleteCredentials(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = row.name
+    }
+    @objc private func deleteCredentials(_ sender: NSMenuItem) {
+        guard !busy, let profile = sender.representedObject as? String, let peer = peer(),
+              let window = view.window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete credentials for AWS profile ‘\(profile)’?"
+        alert.informativeText = "This removes the access keys stored in IrnBru’s Keychain. Profiles defined in ~/.aws will still appear in the list."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Delete Credentials").hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] result in
+            guard result == .alertSecondButtonReturn, let self else { return }
+            self.busy = true
+            self.updateButtons()
+            self.status.stringValue = "Deleting credentials for \(profile)…"
+            peer.deleteAWSCredential(profile) { [weak self] error in
+                Task { @MainActor in self?.completed(error) }
+            }
         }
     }
     @objc private func importProfile() {

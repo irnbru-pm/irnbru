@@ -119,6 +119,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await awsApprovals.importAWS(profile: profile, digest: digest); reply(nil) } catch { reply(error.localizedDescription) } }
     }
+    func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do { try await awsApprovals.deleteAWS(profile: profile); reply(nil) } catch { reply(error.localizedDescription) } }
+    }
     func saveAWSCredential(_ value: Data, profile: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard value.count <= 16384, let text = String(data: value, encoding: .utf8) else { throw IPCError.invalidSnapshot }

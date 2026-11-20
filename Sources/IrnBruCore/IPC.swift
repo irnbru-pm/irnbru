@@ -43,6 +43,7 @@ public enum Identity {
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
     func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
+    func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void)
     func saveAWSCredential(_ value: Data, profile: String, reply: @escaping @Sendable (String?) -> Void)
     func updateState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func configureUpdates(_ data: Data, expected: String, reply: @escaping @Sendable (String?) -> Void)

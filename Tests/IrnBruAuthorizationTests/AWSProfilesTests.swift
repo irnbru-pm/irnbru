@@ -20,6 +20,7 @@ import Testing
     #expect(try profiles.credential("default").accessKeyID == "DEFAULT")
     #expect(try profiles.digest("work") != profiles.digest("default"))
     let rows = profiles.rows(stored: ["work"])
+    #expect(rows.filter { $0.hasStoredCredentials == true }.map(\.name) == ["work"])
     #expect(rows.map(\.name) == ["default", "production", "work"])
     #expect(rows.first { $0.name == "production" }?.status == "Uses protected work")
     #expect(rows.first { $0.name == "production" }?.importDigest == nil)

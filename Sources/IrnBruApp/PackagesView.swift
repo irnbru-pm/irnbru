@@ -86,7 +86,7 @@ import SwiftUI
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
-    let table = PackageTableView()
+    let table = ContextMenuTableView()
     private let toasts = NSStackView()
     private var toastValues: [String: String] = [:]
     private var toastCards: [String: NSView] = [:]
@@ -756,7 +756,7 @@ import SwiftUI
 }
 
 // Context actions target the row under the pointer, not an unrelated selection.
-@MainActor final class PackageTableView: NSTableView {
+@MainActor final class ContextMenuTableView: NSTableView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0 else { return nil }
