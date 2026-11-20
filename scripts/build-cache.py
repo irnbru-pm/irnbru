@@ -11,12 +11,27 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / 'build/build-cache.json'
 
 
+# Inputs consumed by build-app.sh and its preparation scripts. Some Rust fixtures
+# are embedded in the shipped executable via include_str!, so keep them here.
+APP_INPUTS = (
+    'Package*.swift', 'Sources', 'Isotopes/gh-release.json',
+    'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
+    '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
+    'Vendor/irnbru/Cargo.*', 'Vendor/irnbru/.cargo', 'Vendor/irnbru/rust-toolchain*',
+    'Vendor/irnbru/*/Cargo.toml', 'Vendor/irnbru/*/build.rs', 'Vendor/irnbru/*/src/*',
+    'Vendor/irnbru/*/fixtures/*',
+    'scripts/build.sh', 'scripts/build-cache.py', 'scripts/build-app.sh',
+    'scripts/prepare-helper-signing.py', 'scripts/prepare-gh.sh', 'scripts/prepare-gh.py',
+    'scripts/prepare-aws.py', 'scripts/prepare-aws-launcher.sh', 'scripts/signed-code-identity.sh',
+)
+
+
 def fingerprint(details=None):
     digest = hashlib.sha256()
     def add(name, data):
         if details is not None: details[name] = hashlib.sha256(data).hexdigest()
         digest.update(name.encode() + b'\0' + str(len(data)).encode() + b'\0' + data)
-    paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).split(b'\0')
+    paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *APP_INPUTS], cwd=ROOT).split(b'\0')
     for raw in sorted(set(paths)):
         if not raw: continue
         if os.fsdecode(raw) in ('Sources/IrnBruInstallation/GeneratedCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSLauncher.swift'): continue
@@ -30,7 +45,6 @@ def fingerprint(details=None):
             add(str(path), path.read_bytes())
         elif not path.exists():
             add(str(path), b'missing')
-        # The gh submodule is not built: prepare-gh consumes its pinned release.
     for key, value in sorted(os.environ.items()):
         if key.startswith(('IRNBRU_', 'AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('PATH', 'DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
             add(key, value.encode())

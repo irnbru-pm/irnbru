@@ -52,11 +52,14 @@ class FastPathTests(unittest.TestCase):
     def test_source_content_additions_deletions_and_environment_invalidate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            source = root / 'source.rs'
+            subprocess.run(['git', 'init', '-q', temp], check=True)
+            source = root / 'Sources/App.swift'
+            source.parent.mkdir()
             source.write_text('one')
+            check_output = subprocess.check_output
             def output(command, **kwargs):
                 if command[0] == 'git':
-                    return b'\0'.join(os.fsencode(p.relative_to(root)) for p in sorted(root.rglob('*')) if p.is_file())
+                    return check_output(command, **kwargs)
                 return b'toolchain'
             with patch.object(cache, 'ROOT', root), patch.object(cache.subprocess, 'check_output', side_effect=output):
                 before = cache.fingerprint()
@@ -70,7 +73,18 @@ class FastPathTests(unittest.TestCase):
                 for name in ('IRNBRU_SIGNING_IDENTITY', 'AV5_SIGNING_IDENTITY'):
                     with patch.dict(os.environ, {name: 'different signer'}):
                         self.assertNotEqual(before, cache.fingerprint())
-                other = root / 'new.rs'; other.write_text('new')
+                for name in ('Tests/AppTests/OnboardingTests.swift', 'docs/development.md', 'scripts/test-build-fast-path.py'):
+                    other = root / name
+                    other.parent.mkdir(parents=True, exist_ok=True)
+                    other.write_text('test or documentation')
+                self.assertEqual(before, cache.fingerprint())
+                for name in ('Isotopes/gh-release.json', 'scripts/prepare-gh.py', 'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json'):
+                    other = root / name
+                    other.parent.mkdir(parents=True, exist_ok=True)
+                    other.write_text('production input')
+                    self.assertNotEqual(before, cache.fingerprint(), name)
+                    other.unlink()
+                other = source.with_name('New.swift'); other.write_text('new')
                 self.assertNotEqual(before, cache.fingerprint())
                 other.unlink(); source.unlink()
                 self.assertNotEqual(before, cache.fingerprint())
