@@ -10,7 +10,7 @@ struct OnboardingProgress {
         var title: String {
             switch self {
             case .welcome: "A New Kind of Package Manager"
-            case .keychain: "Choose your settings"
+            case .keychain: "Customize IrnBru"
             case .homebrew: "Bring your Homebrew packages"
             case .tools: "Bring your accounts"
             case .finish: "Make yourself at home"
@@ -266,7 +266,6 @@ struct OnboardingDiscovery {
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
-            note("Start with our defaults, or choose what works for you.")
             for (title, description) in [
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
