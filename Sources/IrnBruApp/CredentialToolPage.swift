@@ -49,15 +49,16 @@ import SwiftUI
     @objc private func openSource() { NSWorkspace.shared.open(source) }
 }
 
-struct GitHubLoginSnippet: View {
-    private let command = "gh auth login"
+struct TerminalSnippet: View {
+    let command: String
 
     var body: some View {
         Text("$ " + command)
             .font(.system(.body, design: .monospaced))
             .textSelection(.enabled)
-            .padding(.horizontal, 14)
-            .frame(width: 240, height: 64, alignment: .leading)
+            .padding(.leading, 14)
+            .padding(.trailing, 36)
+            .frame(minWidth: 240, minHeight: 64, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 Button {
                     NSPasteboard.general.clearContents()
@@ -66,8 +67,8 @@ struct GitHubLoginSnippet: View {
                     Image(systemName: "doc.on.doc")
                 }
                 .buttonStyle(CopyButtonStyle())
-                .accessibilityLabel("Copy login command")
-                .help("Copy login command")
+                .accessibilityLabel("Copy command")
+                .help("Copy command")
                 .padding(8)
             }
             .foregroundStyle(.white)
