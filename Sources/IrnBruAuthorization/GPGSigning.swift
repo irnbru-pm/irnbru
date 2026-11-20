@@ -8,11 +8,51 @@ public struct GPGCredential: Codable, Sendable {
 }
 public struct GPGConfiguration: Codable, Sendable {
     public var generation = UUID()
-    public var alternateLaunchers: Set<String> = []
+    public var keyCount = 0
+    public var launcherSlots: [String: Int] = [:]
     public var publicKeys: [String: String] = [:]
     public init() {}
-    public func key(for requirements: [String]) -> String {
-        requirements.contains(where: alternateLaunchers.contains) ? "AV_GPG_AGENT_PRIVATE_KEY" : "AV_GPG_PRIVATE_KEY"
+
+    private enum CodingKeys: CodingKey { case generation, keyCount, launcherSlots, publicKeys }
+    private enum LegacyKeys: CodingKey { case alternateLaunchers }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        generation = try values.decode(UUID.self, forKey: .generation)
+        publicKeys = try values.decode([String: String].self, forKey: .publicKeys)
+        if values.contains(.keyCount) {
+            keyCount = try values.decode(Int.self, forKey: .keyCount)
+            launcherSlots = try values.decode([String: Int].self, forKey: .launcherSlots)
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            let alternate = try legacy.decode(Set<String>.self, forKey: .alternateLaunchers)
+            launcherSlots = Dictionary(uniqueKeysWithValues: alternate.map { ($0, 2) })
+            keyCount = alternate.isEmpty ? 1 : 2
+        }
+        guard keyCount >= 0, keyCount < Int.max, launcherSlots.values.allSatisfy({ $0 >= 1 && $0 <= keyCount }) else {
+            throw DecodingError.dataCorruptedError(forKey: .keyCount, in: values, debugDescription: "Invalid GPG key slots.")
+        }
+    }
+    public static func account(_ slot: Int) -> String {
+        switch slot {
+        case 1: "AV_GPG_PRIVATE_KEY"
+        case 2: "AV_GPG_AGENT_PRIVATE_KEY"
+        default: "AV_GPG_PRIVATE_KEY_\(slot)"
+        }
+    }
+    public static func slot(forAccount name: String) -> Int? {
+        if name == account(1) { return 1 }
+        if name == account(2) { return 2 }
+        let prefix = "AV_GPG_PRIVATE_KEY_"
+        guard name.hasPrefix(prefix), let slot = Int(name.dropFirst(prefix.count)),
+              slot >= 3, slot < Int.max, name == account(slot) else { return nil }
+        return slot
+    }
+    public func slot(for requirements: [String]) -> Int {
+        for requirement in requirements {
+            if let slot = launcherSlots[requirement] { return slot }
+        }
+        return 1
     }
 }
 public struct GPGSnapshot: Codable, Sendable {
@@ -26,13 +66,13 @@ public struct GPGSnapshot: Codable, Sendable {
 public struct GPGEdit: Codable, Sendable {
     public var generation: UUID
     public var action: String
-    public var alternate: Bool
+    public var slot: Int
     public var name: String
     public var email: String
     public var credential: GPGCredential?
     public var launcher: String?
-    public init(generation: UUID, action: String, alternate: Bool, name: String = "", email: String = "", credential: GPGCredential? = nil, launcher: String? = nil) {
-        self.generation = generation; self.action = action; self.alternate = alternate
+    public init(generation: UUID, action: String, slot: Int, name: String = "", email: String = "", credential: GPGCredential? = nil, launcher: String? = nil) {
+        self.generation = generation; self.action = action; self.slot = slot
         self.name = name; self.email = email; self.credential = credential; self.launcher = launcher
     }
 }

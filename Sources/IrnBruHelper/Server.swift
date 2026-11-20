@@ -41,8 +41,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             try await BlessingService.shared.revoke(path: path, revision: revision); reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
-    func gpgState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try gpg.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    func gpgState(_ slot: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { @MainActor in do { reply(try gpg.snapshot(slot: slot), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func changeGPG(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await gpg.change(data); reply(nil) } catch { reply(error.localizedDescription) } }

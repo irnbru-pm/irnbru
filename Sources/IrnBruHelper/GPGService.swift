@@ -39,12 +39,16 @@ private final class GPGPeer: @unchecked Sendable {
                 guard data.count <= 2 * 1024 * 1024 else { throw AuthorizationFailure("Oversized GPG configuration.") }
                 configuration = try JSONDecoder().decode(GPGConfiguration.self, from: data)
             }
+            // Recover legacy keys and additions interrupted before metadata was published.
+            let storedSlots = try credentials.names().compactMap(GPGConfiguration.slot(forAccount:))
+            configuration.keyCount = max(configuration.keyCount, storedSlots.max() ?? 0)
         } catch { startupError = error }
     }
-    func snapshot() throws -> Data {
+    func snapshot(slot: Int) throws -> Data {
         var presented = configuration
         presented.publicKeys = [:]
-        for key in ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"] {
+        if slot >= 1 && slot <= configuration.keyCount {
+            let key = GPGConfiguration.account(slot)
             if let data = try credentials.read(key) {
                 guard data.count <= 2 * 1024 * 1024 else { throw AuthorizationFailure("Oversized GPG credential.") }
                 let value = try JSONDecoder().decode(CredentialValue.self, from: data)
@@ -64,12 +68,14 @@ private final class GPGPeer: @unchecked Sendable {
         try await authentication.authenticate()
         try validate(edit.generation, revision)
         var next = configuration
-        let key = edit.alternate ? "AV_GPG_AGENT_PRIVATE_KEY" : "AV_GPG_PRIVATE_KEY"
+        guard edit.slot >= 1, edit.slot <= next.keyCount + 1 else { throw AuthorizationFailure("Invalid GPG key slot.") }
+        let key = GPGConfiguration.account(edit.slot)
         switch edit.action {
         case "launcher":
-            guard let launcher = edit.launcher, approvals.launcherNames[launcher] != nil || next.alternateLaunchers.contains(launcher) else { throw AuthorizationFailure("Unknown Verified Launcher.") }
-            if edit.alternate { next.alternateLaunchers.insert(launcher) } else { next.alternateLaunchers.remove(launcher) }
+            guard edit.slot <= next.keyCount, let launcher = edit.launcher, approvals.launcherNames[launcher] != nil || next.launcherSlots[launcher] != nil else { throw AuthorizationFailure("Unknown Verified Launcher.") }
+            next.launcherSlots[launcher] = edit.slot
         case "generate", "import":
+            next.keyCount = max(next.keyCount, edit.slot)
             var credential: GPGCredential
             if edit.action == "generate" {
                 let generated = try await GPGKeyTool.run("generate", name: edit.name, email: edit.email)
@@ -145,7 +151,8 @@ private final class GPGPeer: @unchecked Sendable {
             let generation = configuration.generation, revision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             try validate(generation, revision)
-            let key = configuration.key(for: evidence.launchers.map(\.requirement))
+            let slot = configuration.slot(for: evidence.launchers.map(\.requirement))
+            let key = GPGConfiguration.account(slot)
             peer.active = true; active += 1
             Task { @MainActor in
                 defer { peer.active = false; active -= 1 }
@@ -157,7 +164,7 @@ private final class GPGPeer: @unchecked Sendable {
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                                sshContext: "GPG credential: \(key == "AV_GPG_PRIVATE_KEY" ? "Default" : "Alternate")\nPayload: \(payload.count) bytes\nSHA256: \(digest)", validateContext: check, notify: {}, finish: { result, _ in
+                                sshContext: "GPG credential: Key \(slot)\nPayload: \(payload.count) bytes\nSHA256: \(digest)", validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })
                         } catch { continuation.resume(throwing: error) }

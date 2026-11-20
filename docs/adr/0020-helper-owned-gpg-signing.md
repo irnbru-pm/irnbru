@@ -16,11 +16,11 @@ payload size and SHA256, binds the immutable payload, selected credential revisi
 configuration generation, gate policy, machine authentication policy, and live
 execution. Disconnection or stale authority prevents signature release.
 
-The default and alternate OpenPGP credentials each store their private key,
+Each OpenPGP credential stores its private key,
 passphrase, and public key together in one atomic private Keychain value. The
-helper's management interface returns only public metadata. Alternate selection
-requires an exact configured Verified Launcher requirement in the live ancestry;
-a missing alternate credential fails rather than selecting the default. Selection
+helper's management interface returns only public metadata. The first key is the default. The closest Verified Launcher in
+the live ancestry with an explicit assignment selects the signing key. If that
+credential is missing, signing fails. Selection
 is separate from authorization. There is one signing gate: Approval Required by
 default, Allow Signing for automatic local-write authorization, and explicit Deny.
 Existing task-scoped temporary access and per-machine biometric policy apply.

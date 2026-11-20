@@ -8,8 +8,7 @@ import Foundation
         let key = "AV_GPG_PRIVATE_KEY"
         let action = CommandLine.arguments[1]
         if action == "seed" {
-            guard try store.read("configuration") == nil, try secrets.read(key) == nil,
-                  try secrets.read("AV_GPG_AGENT_PRIVATE_KEY") == nil, try policies.read("gpg") == nil else { throw AuthorizationFailure("Refusing to overwrite existing GPG state.") }
+            guard try store.read("configuration") == nil, try secrets.names().allSatisfy({ GPGConfiguration.slot(forAccount: $0) == nil }), try policies.read("gpg") == nil else { throw AuthorizationFailure("Refusing to overwrite existing GPG state.") }
             let input = try JSONDecoder().decode([String: String].self, from: FileHandle.standardInput.readToEnd() ?? Data())
             var credential = GPGCredential(privateKey: input["private"]!)
             credential.publicKey = input["public"]!

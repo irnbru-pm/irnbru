@@ -158,7 +158,7 @@ import IrnBruUI
     }
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
-        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? ["AV_GPG_PRIVATE_KEY", "AV_GPG_AGENT_PRIVATE_KEY"].contains($0) : $0 == credentialKey }
+        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
         var presented = policy
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)

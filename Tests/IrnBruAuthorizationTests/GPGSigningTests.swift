@@ -2,21 +2,30 @@ import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
-@Test func gpgAlternateSelectionIsExactAndDoesNotFallback() {
-    var config = GPGConfiguration()
-    config.alternateLaunchers = ["designated requirement A"]
-    #expect(config.key(for: []) == "AV_GPG_PRIVATE_KEY")
-    #expect(config.key(for: ["designated requirement A suffix"]) == "AV_GPG_PRIVATE_KEY")
-    #expect(config.key(for: ["other", "designated requirement A"]) == "AV_GPG_AGENT_PRIVATE_KEY")
-    // No alternate public key has been configured: selection still requires it.
+@Test func gpgLauncherAssignmentsSurviveMigrationAndRoundTrip() throws {
+    let legacy = Data(#"{"generation":"91498AF3-D0E0-4961-8BFA-3479AA77A293","alternateLaunchers":["agent"],"publicKeys":{}}"#.utf8)
+    var config = try JSONDecoder().decode(GPGConfiguration.self, from: legacy)
+    #expect(config.keyCount == 2)
+    config.keyCount = 12
+    config.launcherSlots["editor"] = 12
+    config.launcherSlots["terminal"] = 1
+    config = try JSONDecoder().decode(GPGConfiguration.self, from: JSONEncoder().encode(config))
+    #expect(config.slot(for: []) == 1)
+    #expect(config.slot(for: ["agent suffix"]) == 1)
+    #expect(config.slot(for: ["other", "agent"]) == 2)
+    #expect(config.slot(for: ["editor", "agent"]) == 12)
+    #expect(config.slot(for: ["terminal", "editor"]) == 1)
     #expect(config.publicKeys.isEmpty)
+    for slot in 1...12 { #expect(GPGConfiguration.slot(forAccount: GPGConfiguration.account(slot)) == slot) }
+    #expect(GPGConfiguration.slot(forAccount: "AV_GPG_PRIVATE_KEY_02") == nil)
+    #expect(GPGConfiguration.slot(forAccount: "AV_GPG_PRIVATE_KEY_2") == nil)
 }
 
 @Test func gpgGateIsSigningOnlyAndDenialWins() throws {
     let process = try ProcessExecution.capture(getpid())
     let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     let evidence = ExecutionEvidence(kind: .gpg, target: process, targetCodeHash: Data(), ancestors: [], launchers: [launcher], arguments: ["--status-fd=2", "-bsau", "ignored"], workingDirectory: "/")
-    let request = try CredentialRequest(operation: .use, key: "AV_GPG_PRIVATE_KEY", credentialRevision: UUID(), evidence: evidence, tool: .gpg, sshContext: "payload-sha256=fixture")
+    let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(12), credentialRevision: UUID(), evidence: evidence, tool: .gpg, sshContext: "payload-sha256=fixture")
     #expect(request.classification == .localWrite)
     #expect(GateConfiguration(defaultAccess: .noAccess).decision(for: request) == .approvalRequired)
     #expect(GateConfiguration(defaultAccess: .readOnlyAndLocalWrites).decision(for: request) == .allow)

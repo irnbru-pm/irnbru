@@ -6,10 +6,10 @@ flow described in [ADR 0020](adr/0020-helper-owned-gpg-signing.md).
 
 ## Delivered
 
-- Default and alternate signing credentials; generate an Ed25519 signing key or
+- Multiple signing credentials. Generate an Ed25519 signing key or
   import an armored private key with an optional passphrase. Public-key copy.
-- Exact Verified Launcher selection of the alternate key, independent of signing
-  policy. Missing selected credentials fail closed.
+- Verified Launchers use the first key by default. An exact launcher rule can
+  select another key independently of signing policy. Missing selected credentials fail closed.
 - Shared approval notifications, details, gate settings, per-machine Touch ID,
   and existing task-scoped temporary grants. Approval Required is the default.
 - Live signed XPC peer verification, exact bundled adapter path, bounded payload,
