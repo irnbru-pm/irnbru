@@ -16,7 +16,7 @@ import Testing
     #expect(reopened.step == .homebrew)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .helper, .keychain, .ecosystems, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .keychain, .ecosystems, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -92,15 +92,16 @@ import Testing
     var finished = false
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: { finished = true })
+    wizard.updateHelperControls(status: .enabled)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
     let next = try #require(buttons.first { $0.title == "Continue" })
     let back = try #require(buttons.first { $0.title == "Back" })
     next.performClick(nil)
-    #expect(progress.step == .helper)
+    #expect(progress.step == .keychain)
     back.performClick(nil)
     #expect(progress.step == .welcome)
-    for _ in 0..<5 { next.performClick(nil) }
+    for _ in 0..<4 { next.performClick(nil) }
     #expect(progress.step == .finish)
     #expect(progress.shouldPresent)
     next.performClick(nil)
@@ -112,40 +113,46 @@ import Testing
     #expect(!progress.shouldPresent)
 }
 
-@Test @MainActor func onboardingHelperSwitchTracksRegistrationAndDispatchesBothDirections() throws {
+@Test @MainActor func onboardingWelcomeConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    OnboardingProgress(defaults: defaults).step = .helper
-    var enabled = 0, disabled = 0, refreshed = 0
-    let wizard = Onboarding(peer: { nil }, enableHelper: { enabled += 1 }, reconnect: { refreshed += 1 },
-                            disableHelper: { disabled += 1 }, defaults: defaults,
+    defaults.set("helper", forKey: "onboardingStep")
+    let progress = OnboardingProgress(defaults: defaults)
+    #expect(progress.step == .welcome)
+    var enabled = 0
+    let wizard = Onboarding(peer: { nil }, enableHelper: { enabled += 1 }, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     wizard.updateHelperControls(status: .notRegistered)
-    #expect(wizard.helperSwitch.state == .off)
-    wizard.helperSwitch.state = .on
-    wizard.helperSwitch.sendAction(wizard.helperSwitch.action, to: wizard.helperSwitch.target)
+    let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
+    let next = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Enable Helper" })
+    let confirmation = Onboarding.helperConfirmation()
+    let link = try #require(confirmation.accessoryView as? NSTextField)
+    #expect(link.attributedStringValue.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://github.com/irnbru-pm/irnbru#readme"))
+    next.performClick(nil)
+    #expect(enabled == 0)
+    var sheet = try #require(wizard.window.attachedSheet)
+    wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+    for _ in 0..<20 where wizard.window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(enabled == 0)
+    #expect(progress.step == .welcome)
+    next.performClick(nil)
+    sheet = try #require(wizard.window.attachedSheet)
+    wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+    for _ in 0..<20 where enabled == 0 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(enabled == 1)
-    wizard.updateHelperControls(status: .requiresApproval)
-    #expect(wizard.helperSwitch.state == .off)
-    wizard.updateHelperControls(status: .enabled)
-    #expect(wizard.helperSwitch.state == .on)
-    wizard.helperSwitch.state = .off
-    wizard.helperSwitch.sendAction(wizard.helperSwitch.action, to: wizard.helperSwitch.target)
-    #expect(disabled == 1)
     wizard.setHelperBusy(true)
-    #expect(!wizard.helperSwitch.isEnabled)
+    #expect(!next.isEnabled)
     wizard.setHelperBusy(false)
-    #expect(wizard.helperSwitch.isEnabled)
-    let root = try #require(wizard.window.contentView)
-    root.layoutSubtreeIfNeeded()
-    let refresh = try #require(root.subviews.compactMap { $0 as? NSButton }.first)
-    #expect(!refresh.isHidden)
-    #expect(refresh.imagePosition == .imageOnly)
-    #expect(abs(refresh.frame.maxX - (root.bounds.maxX - 28)) < 1)
-    refresh.performClick(nil)
-    #expect(refreshed == 1)
+    wizard.updateHelperControls(status: .requiresApproval)
+    #expect(next.title == "Enable Helper")
+    wizard.updateHelperControls(status: .enabled)
+    #expect(next.title == "Continue")
+    next.performClick(nil)
+    #expect(progress.step == .keychain)
+    #expect(wizard.window.attachedSheet == nil)
+    #expect(enabled == 1)
 }
 
 @Test @MainActor func onboardingDefaultsDelegationOnAndPreservesExplicitOptOut() throws {

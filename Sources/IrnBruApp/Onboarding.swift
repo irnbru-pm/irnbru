@@ -5,11 +5,10 @@ import ServiceManagement
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
-        case welcome, helper, keychain, ecosystems, homebrew, tools, finish
+        case welcome, keychain, ecosystems, homebrew, tools, finish
         var title: String {
             switch self {
             case .welcome: "Welcome to IrnBru"
-            case .helper: "Enable the helper"
             case .keychain: "Your Keychain preferences"
             case .ecosystems: "Choose your package managers"
             case .homebrew: "Bring your Homebrew packages"
@@ -87,7 +86,6 @@ struct OnboardingDiscovery {
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
     private let enableHelper: () -> Void
-    private let disableHelper: () -> Void
     private let reconnect: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
@@ -100,7 +98,8 @@ struct OnboardingDiscovery {
     private let back = NSButton(title: "Back", target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
     private let dismissButton = NSButton(title: "Dismiss Setup", target: nil, action: nil)
-    let helperSwitch = NSSwitch()
+    private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
+    private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
     private let helperRefresh = NSButton()
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
@@ -119,8 +118,7 @@ struct OnboardingDiscovery {
     private let credentials: AWSCredentialView
 
     init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
-         reconnect: @escaping () -> Void = {}, disableHelper: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
-        self.disableHelper = disableHelper
+         reconnect: @escaping () -> Void = {}, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
         self.peer = peer; self.enableHelper = enableHelper; self.reconnect = reconnect; self.finished = finished
         defaults.register(defaults: ["preferEcosystemPackageManagers": true])
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
@@ -148,8 +146,6 @@ struct OnboardingDiscovery {
         dismissButton.target = self; dismissButton.action = #selector(dismissSetup)
         ecosystem.state = defaults.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
         ecosystem.target = self; ecosystem.action = #selector(changeEcosystem)
-        helperSwitch.target = self; helperSwitch.action = #selector(changeHelper)
-        helperSwitch.setAccessibilityLabel("Privileged helper")
         helperRefresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh helper status")
         helperRefresh.imagePosition = .imageOnly; helperRefresh.isBordered = false
         helperRefresh.controlSize = .small
@@ -232,10 +228,12 @@ struct OnboardingDiscovery {
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
     }
     func updateHelperControls(status: SMAppService.Status) {
-        helperSwitch.state = status == .enabled ? .on : .off
-        helperSwitch.isEnabled = !helperBusy
+        helperRegistrationStatus = status
         helperRefresh.isEnabled = !helperBusy
+        helperStatus.isHidden = status != .requiresApproval && !helperBusy
         if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then refresh." }
+        else if helperBusy { helperStatus.stringValue = "Enabling helper…" }
+        updateMigrationControls()
     }
 
     private func add(_ view: NSView) {
@@ -258,23 +256,17 @@ struct OnboardingDiscovery {
         packagePopover.close()
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
-        helperRefresh.isHidden = step != .helper
+        helperRefresh.isHidden = step != .welcome
         heading.stringValue = migrating && step == .homebrew ? "Migrating Homebrew packages" : step.title
         counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
         case .welcome:
             add(OnboardingArt())
-            note("A home for your command-line tools, with protected packages and credentials kept in Keychain.")
-            note("Choose your settings, then bring your packages and accounts. You can skip migrations; quit midway and we’ll save your place.")
-        case .helper:
-            note("The menu helper handles requests and credential approvals. Enable the privileged installer to install protected packages. macOS may ask you to approve it in System Settings.")
-            let row = NSStackView(views: [NSTextField(labelWithString: "Privileged helper"), NSView(), helperSwitch])
-            row.spacing = 12
-            helperSwitch.setContentHuggingPriority(.required, for: .horizontal)
-            add(row)
+            note("IrnBru needs a helper to install and update protected packages, keep credentials in Keychain, and handle access approvals.")
+            note("Enable it to get started. macOS may ask you to approve the helper in System Settings.")
             add(helperStatus)
-            updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+            helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
             note("Choose the defaults for new secrets before importing accounts. Turn off access while locked to require this Mac to be unlocked whenever a secret is used.")
             add(keychain.view); keychain.refresh()
@@ -351,9 +343,21 @@ struct OnboardingDiscovery {
     @objc private func changeMigrationScope() { render() }
     @objc private func changeTool() { render() }
     @objc private func changeEcosystem() { progress.defaults.set(ecosystem.state == .on, forKey: "preferEcosystemPackageManagers") }
-    @objc private func changeHelper() {
-        guard !helperBusy else { return }
-        if helperSwitch.state == .on { enableHelper() } else { disableHelper() }
+    static func helperConfirmation() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = "Enable the IrnBru helper?"
+        alert.informativeText = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. macOS may ask you to approve it in System Settings."
+        alert.addButton(withTitle: "Enable Helper")
+        alert.addButton(withTitle: "Cancel")
+        let link = NSTextField(labelWithString: "")
+        link.attributedStringValue = NSAttributedString(string: "Read more in the GitHub README", attributes: [
+            .link: URL(string: "https://github.com/irnbru-pm/irnbru#readme")!,
+            .foregroundColor: NSColor.linkColor
+        ])
+        link.isSelectable = true; link.allowsEditingTextAttributes = true
+        link.sizeToFit()
+        alert.accessoryView = link
+        return alert
     }
     @objc private func refreshHelper() {
         updateHelperStatus("Refreshing helper status…")
@@ -365,7 +369,15 @@ struct OnboardingDiscovery {
         progress.step = steps[index - 1]; render()
     }
     @objc private func goNext() {
-        guard !migrating else { return }
+        guard !migrating, !helperBusy else { return }
+        if progress.step == .welcome && !helperEnabled {
+            guard window.attachedSheet == nil else { return }
+            Self.helperConfirmation().beginSheetModal(for: window) { [weak self] response in
+                guard response == .alertFirstButtonReturn, let self, !self.helperBusy else { return }
+                self.enableHelper()
+            }
+            return
+        }
         let packages = selectedPackages
         if progress.step == .homebrew && !credentialsOnly && !packages.isEmpty { migratePackages(packages[...]) }
         else { advance() }
@@ -401,6 +413,10 @@ struct OnboardingDiscovery {
             for checkbox in packageCheckboxes { checkbox.isEnabled = !migrating }
         } else {
             next.title = progress.step == .finish ? "Finish" : "Continue"
+        }
+        if progress.step == .welcome {
+            next.title = helperBusy ? "Enabling…" : helperEnabled ? "Continue" : "Enable Helper"
+            next.isEnabled = !helperBusy
         }
         if migrating { next.title = "Migrating…" }
     }
