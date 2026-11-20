@@ -135,6 +135,8 @@ struct OnboardingDiscovery {
         window.title = "Set up IrnBru"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         content.orientation = .vertical; content.alignment = .leading; content.spacing = 14
         let document = OnboardingDocument()
@@ -164,11 +166,12 @@ struct OnboardingDiscovery {
         NSLayoutConstraint.activate([
             closeButton.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
             standardClose == nil ? closeButton.trailingAnchor.constraint(equalTo: heading.trailingAnchor) : closeButton.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            standardClose == nil ? counter.leadingAnchor.constraint(equalTo: heading.leadingAnchor) : counter.leadingAnchor.constraint(equalTo: closeButton.trailingAnchor, constant: 10), counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
+            standardClose == nil ? counter.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -10) : counter.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
+            counter.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
             heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 28), heading.topAnchor.constraint(equalTo: counter.bottomAnchor, constant: 12),
             heading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
             scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 18), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 18), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -32),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             content.leadingAnchor.constraint(equalTo: document.leadingAnchor), content.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
