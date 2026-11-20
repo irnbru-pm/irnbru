@@ -165,6 +165,48 @@ pub(super) fn dependency_inputs(
     Ok(())
 }
 
+// System Keychain enumeration order varies. Preserve an existing keg's byte order
+// only when its complete PEM blocks (including multiplicity) match the fresh output.
+fn ordered_ca_bundle(fresh: &str, installed: Option<&str>) -> Result<String> {
+    fn blocks(bundle: &str) -> Option<Vec<&str>> {
+        let mut result = Vec::new();
+        let mut remaining = bundle;
+        while !remaining.is_empty() {
+            let body = remaining.strip_prefix("-----BEGIN CERTIFICATE-----\n")?;
+            let (_, tail) = body.split_once("-----END CERTIFICATE-----\n\n")?;
+            result.push(&remaining[..remaining.len() - tail.len()]);
+            remaining = tail;
+        }
+        result.sort_unstable();
+        (!result.is_empty()).then_some(result)
+    }
+    let sorted = blocks(fresh).ok_or("unexpected generated CA bundle format")?;
+    if let Some(old) = installed {
+        if blocks(old).as_ref() == Some(&sorted) {
+            return Ok(old.to_owned());
+        }
+    }
+    Ok(sorted.concat())
+}
+
+pub(super) fn order_ca_bundle(root: &Path, version: &str) -> Result<()> {
+    const BUNDLE: &str = "etc.example/ca-certificates/cert.pem";
+    let output = root.join(BUNDLE);
+    if output.canonicalize()? != output || !output.is_file() {
+        return Err("invalid generated CA bundle path".into());
+    }
+    let fresh = fs::read_to_string(&output)?;
+    let installed = Path::new("/opt/bru/pkg/ca-certificates").join(version).join(BUNDLE);
+    let previous = if fs::symlink_metadata(&installed)
+        .is_ok_and(|m| m.is_file() && m.len() == fresh.len() as u64) {
+        Some(fs::read_to_string(installed)?)
+    } else {
+        None
+    };
+    fs::write(output, ordered_ca_bundle(&fresh, previous.as_deref())?)?;
+    Ok(())
+}
+
 /// Bind generated file contents, including machine trust inputs, into generation identity.
 pub(super) fn digest(root: &Path) -> Result<String> {
     let mut tree = super::manifest(root, "{}")?;
@@ -183,6 +225,19 @@ pub(super) fn digest(root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ca_bundle_order_preserves_existing_receipts_but_not_changed_roots() {
+        let cert = |s: &str| format!("-----BEGIN CERTIFICATE-----\n{s}\n-----END CERTIFICATE-----\n\n");
+        let (a, b) = (cert("AAA"), cert("BBB"));
+        let ab = a.clone() + &b;
+        let ba = b.clone() + &a;
+        assert_eq!(ordered_ca_bundle(&ab, Some(&ba)).unwrap(), ba);
+        assert_eq!(ordered_ca_bundle(&ba, None).unwrap(), ab);
+        for different in [a.clone(), a.clone() + &a, ab.clone() + &b, ab.clone() + "# extra"] {
+            assert_eq!(ordered_ca_bundle(&ba, Some(&different)).unwrap(), ab);
+        }
+    }
+
     #[test]
     fn rejected_dependency_identifies_formula_and_recipe_step() {
         let recipe = serde_json::json!({"post_install_steps": [

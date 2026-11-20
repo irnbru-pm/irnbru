@@ -48,6 +48,7 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 (deny default)
 (allow sysctl-read)
 (allow file-read-metadata)
+(allow file-read-data (regex #"^/opt/bru/pkg/ca-certificates/[-0-9_]+/etc\.example/ca-certificates/cert\.pem$"))
 (allow file-read* file-map-executable
     (literal "/")
     (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")

@@ -201,6 +201,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             &package.formula.post_install_steps,
         )?;
         normalize_examples(&staged)?;
+        if package.formula.name == "ca-certificates" {
+            hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;
+        }
         let prepared = manifest(&staged, "{}")?;
         prepared_bytes += prepared
             .entries
