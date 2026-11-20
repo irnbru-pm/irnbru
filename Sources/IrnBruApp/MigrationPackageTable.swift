@@ -10,7 +10,7 @@ import AppKit
 
     init(boxes: [NSButton], footer: NSStackView) {
         self.boxes = boxes
-        let height = min(260, 28 + 24 * boxes.count)
+        let height = min(260, 18 + 24 * boxes.count)
         super.init(frame: NSRect(x: 0, y: 0, width: 480, height: height + 32))
         orientation = .vertical
         spacing = 0
@@ -27,6 +27,7 @@ import AppKit
             column.width = width
             table.addTableColumn(column)
         }
+        table.headerView?.frame.size.height = 18
         table.delegate = self
         table.dataSource = self
         let scroll = NSScrollView()

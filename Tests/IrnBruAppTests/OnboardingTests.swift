@@ -194,6 +194,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
+        sheet.contentView?.layoutSubtreeIfNeeded()
+        #expect(table.headerView?.visibleRect.height == 18)
         #expect(table.numberOfRows == count)
         #expect(!boxes.isEmpty)
         #expect(controls.contains { $0.accessibilityLabel() == "Manual migration details" })
