@@ -140,7 +140,7 @@ struct OnboardingDiscovery {
         for field in [github.status, aws.status, credentials.status] {
             field.usesAlerts = true
         }
-        window.title = "Set up IrnBru"; window.isReleasedWhenClosed = false
+        window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
         scroll.verticalScrollElasticity = .none
@@ -261,7 +261,7 @@ struct OnboardingDiscovery {
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
         heading.stringValue = migrating && step == .homebrew ? (migratingCredentialTools ? "Migrating tools and credentials" : "Migrating Homebrew packages") : step.title
-        counter.stringValue = "SET UP IRNBRU  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
+        counter.stringValue = "ONBOARDING  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
         case .welcome:

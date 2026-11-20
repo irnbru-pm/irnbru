@@ -82,7 +82,7 @@ import Testing
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     #expect(progress.step == .finish)
-    #expect(wizard.window.title == "Set up IrnBru")
+    #expect(wizard.window.title == "IrnBru Onboarding")
 }
 
 @Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {
