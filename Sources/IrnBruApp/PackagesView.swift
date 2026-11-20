@@ -55,13 +55,11 @@ import SwiftUI
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
-    private var hideDependencies: Bool { didSet { updateDisplayedRows() } }
-    private var dependencies = Set<String>() {
-        didSet { if dependencies != oldValue { updateDisplayedRows() } }
-    }
+    private var hideDependencies: Bool
+    private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
     private var hasCurrentInventory = false
-    private(set) var displayedRows: [Row] = []
+    var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
@@ -104,23 +102,7 @@ import SwiftUI
              - (" kB" as NSString).size(withAttributes: attributes).width
     }()
 
-    private var installedPeriodOffset: CGFloat = 0
-    private var latestPeriodOffset: CGFloat = 0
-
-    private static func firstPeriodOffset(in version: String) -> CGFloat? {
-        guard let period = version.firstIndex(of: ".") else { return nil }
-        let text = NSAttributedString(string: version, attributes: [.font: NSFont.systemFont(ofSize: 13)])
-        return CTLineGetOffsetForStringIndex(CTLineCreateWithAttributedString(text), period.utf16Offset(in: version), nil)
-    }
-
-    var rows: [Row] = [] { didSet { updateDisplayedRows() } }
-
-    private func updateDisplayedRows() {
-        displayedRows = hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows
-        installedPeriodOffset = displayedRows.compactMap { Self.firstPeriodOffset(in: $0.version) }.max() ?? 0
-        latestPeriodOffset = displayedRows.compactMap { Self.firstPeriodOffset(in: $0.latestVersion) }.max() ?? 0
-    }
-
+    var rows: [Row] = []
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
     }
@@ -739,11 +721,6 @@ import SwiftUI
         let isSize = column.identifier.rawValue == "Size" || column.identifier.rawValue == "Size (MiB)"
         if isSize { paragraph.alignment = .right }
         if sizeUnit == "kB" { paragraph.tailIndent = -Self.kilobyteRightMargin }
-        let isInstalled = column.identifier.rawValue == "Installed"
-        let isVersion = isInstalled || column.identifier.rawValue == "Latest version"
-        if isVersion, let offset = Self.firstPeriodOffset(in: text) {
-            paragraph.firstLineHeadIndent = (isInstalled ? installedPeriodOffset : latestPeriodOffset) - offset
-        }
         paragraph.lineBreakMode = .byTruncatingTail
         let value = NSMutableAttributedString(string: text, attributes: [
             .foregroundColor: NSColor.labelColor,
@@ -755,10 +732,10 @@ import SwiftUI
             value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                range: NSRange(location: value.length - length, length: length))
         }
-        if isVersion {
+        if column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version" {
             colorRevisionSuffix(of: text)
         }
-        if isInstalled, let version = item.updateVersion {
+        if column.identifier.rawValue == "Installed", let version = item.updateVersion {
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
             colorRevisionSuffix(of: version)

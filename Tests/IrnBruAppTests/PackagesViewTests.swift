@@ -655,33 +655,3 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
         #expect(cell.textField?.stringValue == expected)
     }
 }
-
-@Test @MainActor func versionColumnsAlignTheirFirstPeriods() throws {
-    let packages = makePackagesView()
-    var snapshot = PackageSnapshot()
-    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"4.0.0_2"},{"name":"b","version":"22.1.1_1"},{"name":"dep","version":"20261120.1"}],"dependencies":["dep"]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"4.0.0_2","latest":"4.1.1","status":"available"},{"name":"b","installed":"22.1.1_1","latest":"22.1.1_1","status":"current"},{"name":"dep","installed":"20261120.1","latest":"20261120.1","status":"current"}]}"#.utf8)
-    packages.apply(snapshot)
-    #expect(packages.displayedRows.map(\.name) == ["a", "b"])
-    for title in ["Installed", "Latest version"] {
-        let column = try #require(packages.table.tableColumn(withIdentifier: .init(title)))
-        var positions: [CGFloat] = []
-        for index in packages.displayedRows.indices {
-            let cell = try #require(packages.tableView(packages.table, viewFor: column, row: index) as? NSTableCellView)
-            let text = try #require(cell.textField?.attributedStringValue)
-            let storage = NSTextStorage(attributedString: text)
-            let layout = NSLayoutManager()
-            let container = NSTextContainer(size: NSSize(width: 105, height: 40))
-            storage.addLayoutManager(layout)
-            layout.addTextContainer(container)
-            layout.ensureLayout(for: container)
-            let period = (text.string as NSString).range(of: ".").location
-            let glyph = layout.glyphIndexForCharacter(at: period)
-            #expect(layout.truncatedGlyphRange(inLineFragmentForGlyphAt: glyph).location == NSNotFound)
-            positions.append(layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX
-                             + layout.location(forGlyphAt: glyph).x)
-        }
-        #expect(positions[0] < 25)
-        #expect(abs(positions[0] - positions[1]) < 1)
-    }
-}
