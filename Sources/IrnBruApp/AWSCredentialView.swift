@@ -81,7 +81,7 @@ import IrnBruAuthorization
                     if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
                         self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                     }
-                    self.status.stringValue = rows.isEmpty ? "No profiles found in ~/.aws/config or ~/.aws/credentials. Add credentials to create a protected profile." : ""
+                    self.status.stringValue = rows.isEmpty ? "No AWS profiles found. Run aws login to sign in through your browser, or add access keys." : ""
                 } else {
                     self.rows = []; self.table.reloadData()
                     self.status.reportError(failure ?? "AWS profiles unavailable.")

@@ -65,11 +65,12 @@ import Foundation
     struct Response: Decodable {
         struct Access: Decodable { let accessKeyId, secretAccessKey, sessionToken: String }
         let accessToken: Access
+        let tokenType: String
         let expiresIn: Int
         let refreshToken: String
         let idToken: String?
         func credentials() throws -> AWSCredentials {
-            guard (1...86400).contains(expiresIn), !refreshToken.isEmpty, !accessToken.accessKeyId.isEmpty,
+            guard tokenType == "aws_sigv4", (1...900).contains(expiresIn), !refreshToken.isEmpty, !accessToken.accessKeyId.isEmpty,
                   !accessToken.secretAccessKey.isEmpty, !accessToken.sessionToken.isEmpty else { throw AWSCredentialError.invalidResponse("incomplete AWS sign-in credentials") }
             return AWSCredentials(accessKeyID: accessToken.accessKeyId, secretAccessKey: accessToken.secretAccessKey, sessionToken: accessToken.sessionToken, expiration: Date().addingTimeInterval(Double(expiresIn)))
         }

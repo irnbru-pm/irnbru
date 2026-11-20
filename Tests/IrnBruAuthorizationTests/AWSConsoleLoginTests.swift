@@ -36,7 +36,7 @@ import Testing
             #expect(body["refreshToken"] == "refresh-1")
         }
         let payload = try JSONEncoder().encode(["sub": identity]).base64EncodedString()
-        return try JSONSerialization.data(withJSONObject: ["expiresIn": requests == 1 ? 60 : 900, "refreshToken": "refresh-\(requests)",
+        return try JSONSerialization.data(withJSONObject: ["tokenType": "aws_sigv4", "expiresIn": requests == 1 ? 60 : 900, "refreshToken": "refresh-\(requests)",
             "accessToken": ["accessKeyId": "ASIA", "secretAccessKey": "test", "sessionToken": "temporary-\(requests)"], "idToken": "header.\(payload).signature"])
     }
     let subject = try await provider.login(name: "work", region: "us-east-2", expectedIdentity: nil, validate: {}) { url in
@@ -75,4 +75,41 @@ import Testing
     let rows = try AWSProfiles(config: config, credentials: "").rows(stored: [], consoleProfiles: ["work"])
     #expect(rows.first { $0.name == "work" }?.kind == "Console login")
     #expect(rows.first { $0.name == "prod" }?.status == "Uses protected work")
+}
+
+@Test @MainActor func revokedConsoleRefreshCannotRestoreSession() async throws {
+    var stored: Data?
+    var revoked = false
+    let provider = AWSConsoleLogin(read: { _ in stored }, write: { _, value in stored = value }, names: { [] }) { _ in
+        stored = nil
+        revoked = true
+        return Data(#"{"accessToken":{"accessKeyId":"ASIA","secretAccessKey":"test","sessionToken":"temporary"},"refreshToken":"rotated","expiresIn":900,"tokenType":"aws_sigv4"}"#.utf8)
+    }
+    let expired = AWSCredentials(accessKeyID: "old", secretAccessKey: "test", sessionToken: "expired", expiration: .distantPast)
+    let session = AWSConsoleLogin.Session(revision: UUID(), identity: "arn:aws:iam::123456789012:user/test", region: "us-east-1",
+                                          key: P256.Signing.PrivateKey().rawRepresentation, refreshToken: "test", credentials: expired)
+    stored = try JSONEncoder().encode(session)
+    await #expect(throws: AuthorizationFailure.self) {
+        try await provider.credentials("work", expectedIdentity: nil) {
+            if revoked { throw AuthorizationFailure("AWS authority changed during issuance.") }
+        }
+    }
+    #expect(revoked)
+    #expect(stored == nil)
+}
+
+@Test @MainActor func consoleCredentialsSkipGetSessionTokenAndCanAssumeRoles() async throws {
+    let temporary = AWSCredentials(accessKeyID: "ASIA", secretAccessKey: "test", sessionToken: "temporary", expiration: Date().addingTimeInterval(900))
+    let config = "[profile prod]\nsource_profile=work\nrole_arn=production"
+    for name in ["work", "prod"] {
+        let chain = try AWSProfileChain.parse(config, selectedProfile: name, consoleProfiles: ["work"])
+        var actions: [String] = []
+        _ = try await AWSCredentialIssuer.resolve(temporary, chain: chain, arguments: ["sts", "get-caller-identity"], processID: 1,
+            validate: {}, mfa: { _ in throw AuthorizationFailure("unexpected MFA") }, sts: { _, params, base in
+                #expect(base == temporary)
+                actions.append(try #require(params["Action"]))
+                return temporary
+            })
+        #expect(actions == (name == "work" ? [] : ["AssumeRole"]))
+    }
 }
