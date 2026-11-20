@@ -22,6 +22,8 @@ import AppKit
         for (title, width) in [("Package", 150.0), ("Description", 310.0)] {
             let column = NSTableColumn(identifier: .init(title))
             column.title = title
+            column.headerCell.controlSize = .small
+            column.headerCell.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
             column.width = width
             table.addTableColumn(column)
         }
