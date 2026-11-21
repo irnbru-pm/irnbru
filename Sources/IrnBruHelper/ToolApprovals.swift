@@ -168,6 +168,11 @@ import IrnBruUI
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
         snapshot.grants = grants.snapshots().map(GrantSummary.init)
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
+        let settings = try LauncherSettings.load()
+        let listed = settings.launchers.filter { $0.value.toolReferences.contains(gateID) }
+        snapshot.launcherSettingsRevision = settings.revision
+        snapshot.listedLaunchers = Set(listed.keys)
+        snapshot.launcherNames.merge(listed.mapValues(\.name)) { _, name in name }
         return try JSONEncoder().encode(snapshot)
     }
     private func summary(_ entry: Pending) -> ApprovalSummary {
@@ -305,15 +310,21 @@ import IrnBruUI
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
         grants.cancelAll(); grantsChanged([])
     }
-    func editGate(_ data: Data) async throws {
+    func editGate(_ data: Data, removeReference: ((String, UUID?, () throws -> Void) throws -> Void)? = nil) async throws {
         if let startupError { throw startupError }
         guard data.count <= 128 * 1024, !stopped else { throw AuthorizationFailure("Invalid gate edit.") }
         let edit = try JSONDecoder().decode(GateEdit.self, from: data)
         let replacement = try edit.applying(to: policy)
-        guard edit.launcher == nil || launcherNames[edit.launcher!] != nil || policy.launchers[edit.launcher!] != nil else { throw AuthorizationFailure("Unknown Launcher.") }
+        let listed = try edit.launcher.flatMap { try LauncherSettings.load().launchers[$0] }?.toolReferences.contains(gateID) == true
+        guard edit.launcher == nil || listed || launcherNames[edit.launcher!] != nil || policy.launchers[edit.launcher!] != nil else { throw AuthorizationFailure("Unknown Launcher.") }
         try await authenticate()
         guard !stopped, policy.revision == edit.revision else { throw AuthorizationFailure("The gate changed during review.") }
-        try persist(replacement)
+        if edit.remove == true, let id = edit.launcher {
+            guard let removeReference else { throw AuthorizationFailure("Use the tool’s gate settings to remove a launcher.") }
+            guard listed || policy.launchers[id] != nil else { throw AuthorizationFailure("The launcher is no longer referenced by this gate.") }
+            try removeReference(id, edit.launcherSettingsRevision) { try self.persist(replacement) }
+            launcherNames.removeValue(forKey: id); launcherPaths.removeValue(forKey: id)
+        } else { try persist(replacement) }
     }
     func setTouchID(_ enabled: Bool, revision: UUID) async throws {
         if let startupError { throw startupError }

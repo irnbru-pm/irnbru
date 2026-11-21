@@ -153,7 +153,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
     let url = URL(fileURLWithPath: execution.path)
-    let parents = try settings.parent(for: execution, helper: text as String, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    let parents = try settings.parent(for: execution, helper: text as String, signer: HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String), liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
     var app = url.deletingLastPathComponent()
     while app.path != "/" && app.pathExtension != "app" { app.deleteLastPathComponent() }
     let bundlePath = app.pathExtension == "app" && Bundle(url: app)?.executableURL?.standardizedFileURL == url.standardizedFileURL ? app.path : nil

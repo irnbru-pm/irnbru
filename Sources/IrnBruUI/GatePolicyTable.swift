@@ -27,7 +27,7 @@ import IrnBruAuthorization
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     public func dismiss() { closeReview(); editor?.dismiss(); editor = nil }
     public func update(_ value: ApprovalSnapshot) {
-        guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames else { return }
+        guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
         if let old = snapshot, old.policy.revision != value.policy.revision {
             if let expected, expected.defaultAccess == value.policy.defaultAccess,
                expected.defaultDenial == value.policy.defaultDenial, expected.launchers == value.policy.launchers,
@@ -165,7 +165,13 @@ import IrnBruAuthorization
             let settings = button("⚙") { [weak self] in self?.configure(launcher) }
             settings.setAccessibilityLabel("Launcher settings for \(name(launcher))"); settings.isEnabled = !busy && drafts.isEmpty
             let text = label(rule.access == nil ? "Auto-allow uses gate default" : "", secondary: true)
-            addFull(NSStackView(views: [text, NSView(), settings]), to: controls)
+            let actions = NSStackView(views: [text, NSView(), settings])
+            if snapshot?.policy.launchers[launcher] != nil || snapshot?.listedLaunchers?.contains(launcher) == true {
+                let remove = button("Remove…") { [weak self] in self?.removeReference(launcher) }
+                remove.isEnabled = !busy && drafts.isEmpty
+                actions.addArrangedSubview(remove)
+            }
+            addFull(actions, to: controls)
         }
         if tool == .gh || tool == .aws {
             let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
@@ -181,6 +187,19 @@ import IrnBruAuthorization
         if change.applying(to: baseRule(launcher)) != baseRule(launcher) { drafts.append(draft) }
         message = ""; render()
     }
+    private func removeReference(_ launcher: String) {
+        guard let snapshot, let window else { return }
+        var edit = GateEdit(revision: snapshot.policy.revision, launcher: launcher, rule: baseRule(launcher))
+        edit.remove = true; edit.launcherSettingsRevision = snapshot.launcherSettingsRevision
+        let alert = NSAlert()
+        alert.messageText = "Remove \(name(launcher)) from this gate?"
+        alert.informativeText = "The gate’s remaining rules will apply. Removing the last reference also removes this launcher’s saved helper settings."
+        alert.addButton(withTitle: "Remove"); alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.submit(edit, draft: nil) }
+        }
+    }
+
     private func configure(_ launcher: String) {
         guard let snapshot, let window, window.attachedSheet == nil else { return }
         editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), combined: false, tool: tool) { [weak self] edit in

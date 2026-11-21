@@ -65,8 +65,29 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals, gpg.approvals] + ssh.gates.values }
+
+    @MainActor private func applyGateEdit(_ data: Data, tool: String) async throws {
+        let target = try gate(tool)
+        try await target.editGate(data) { id, revision, persistGate in
+            var settings = try LauncherSettings.load()
+            guard self.connected.withLock({ $0 }), settings.revision == revision, self.launcherGates.allSatisfy(\.isAvailable) else {
+                throw AuthorizationFailure("Gate or launcher settings changed or are unavailable. Refresh before removing the launcher.")
+            }
+            let previous = settings
+            settings.removeReference(id, from: target.gateID, hasOtherRule: self.launcherGates.contains {
+                $0 !== target && $0.policy.launchers[id] != nil
+            })
+            try LauncherSettings.store.write(JSONEncoder().encode(settings), account: "settings")
+            do { try persistGate() } catch {
+                try LauncherSettings.store.write(JSONEncoder().encode(previous), account: "settings")
+                throw error
+            }
+        }
+    }
+
     func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void) {
-        Task { @MainActor in do { try await gate(tool).editGate(data); reply(nil) } catch { reply(error.localizedDescription) } }
+        Task { @MainActor in do { try await applyGateEdit(data, tool: tool); reply(nil) } catch { reply(error.localizedDescription) } }
     }
     func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
@@ -90,14 +111,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             var paths: [String: String] = [:]
             var legacyLibraries: Set<String> = []
             var legacy: Set<String> = []
-            for gate in [approvals, awsApprovals, gpg.approvals] + ssh.gates.values {
+            for gate in launcherGates {
                 for (id, rule) in gate.policy.launchers {
-                    if known[id] == nil { known[id] = id }
+                    known[id] = gate.launcherNames[id] ?? known[id] ?? id
                     if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
                     if rule.allowDetachedProcesses { legacy.insert(id) }
                 }
                 paths.merge(gate.launcherPaths) { _, path in path }
-                known.merge(gate.launcherNames) { _, name in name }
             }
             var snapshot = try LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)
             snapshot.observedPaths = paths; snapshot.legacyLibraries = legacyLibraries
@@ -181,7 +201,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in
-            do { try await approvals.editGate(data); reply(nil) } catch { reply(error.localizedDescription) }
+            do { try await applyGateEdit(data, tool: "gh"); reply(nil) } catch { reply(error.localizedDescription) }
         }
     }
     func setApprovalTouchID(_ enabled: Bool, revision: String, reply: @escaping @Sendable (String?) -> Void) {

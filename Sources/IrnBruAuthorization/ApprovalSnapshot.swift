@@ -20,6 +20,8 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
 public struct ApprovalSnapshot: Codable, Sendable {
     public var grants: [GrantSummary] = []
     public var denials: [TemporaryDenial] = []
+    public var listedLaunchers: Set<String>?
+    public var launcherSettingsRevision: UUID?
     public var launcherNames: [String: String] = [:]
     public let requests: [ApprovalSummary]
     public let credentials: [String]

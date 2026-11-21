@@ -5,6 +5,7 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     var didSelectPage: ((String) -> Void)?
+    var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
     private lazy var credentialToolbarIdentifiers = pages.lazy.compactMap { $0.views.first as? CredentialToolPage }
         .first?.toolbarItems.map(\.itemIdentifier) ?? []
@@ -14,11 +15,12 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
+        if page.title == "Verified Launchers" { return launcherToolbarItems }
         return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers
+        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -46,7 +48,7 @@ import AppKit
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "Verified Launchers": "Choose which signed helpers can use their parent application’s policies.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "Verified Launchers": "Verified Launchers are signed apps and executables that IrnBru recognizes at each tool’s authorization gate. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.\n\nSelect the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: (page.views.first is CredentialToolPage ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22

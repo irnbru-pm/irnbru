@@ -6,12 +6,18 @@ import Testing
 @Test @MainActor func launcherRowsShowIconsAndIndependentInlineControls() throws {
     _ = NSApplication.shared
     let page = VerifiedLaunchersView { nil }
+    #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher"])
+    let add = try #require(page.toolbarItems.last as? NSMenuToolbarItem)
+    #expect(!add.showsIndicator && add.menu.items.map(\.title).contains("herdr"))
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for name in ["Safari", "Terminal"] {
         let path = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple." + name)?.path)
         let id = "identifier \"com.apple.\(name)\""
         var prefs = LauncherPreferences(name: name, path: path)
-        if name == "Safari" { prefs.helpers = ["Contents/MacOS/Example Helper": "example"] }
+        if name == "Safari" {
+            prefs.helpers = ["Contents/MacOS/Example Helper": "example"]
+            prefs.helperSigners = ["Contents/MacOS/Example Helper": HelperSigner(identifier: "example", team: "TESTTEAM")]
+        }
         snapshot.settings.launchers[id] = prefs
     }
     page.present(snapshot)
@@ -45,6 +51,8 @@ import Testing
     let helpers = try #require(buttons(first).first { $0.title.hasPrefix("Nested helpers") })
     helpers.performClick(nil)
     #expect(fields(first).contains { $0.stringValue == safari + "/Contents/MacOS/Example Helper" && $0.isSelectable })
+    #expect(fields(first).contains { $0.stringValue.contains("TESTTEAM") && $0.stringValue.contains("example") })
+    #expect(buttons(first).contains { $0.title == "Allow helpers outside parent bundle" })
     let toggle = try #require(buttons(first).first { $0.title == "Allow with library validation disabled" })
     toggle.performClick(nil)
     page.present(snapshot)

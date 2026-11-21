@@ -6,13 +6,16 @@ import IrnBruUI
 @MainActor final class VerifiedLaunchersView: NSObject {
     let view = NSStackView()
     private let list = NSStackView()
-    private let choose = NSButton(title: "Add Launcher…", target: nil, action: nil)
+    private let choose = NSMenuToolbarItem(itemIdentifier: .init("AddVerifiedLauncher"))
+    private let reload = NSToolbarItem(itemIdentifier: .init("RefreshVerifiedLaunchers"))
+    var toolbarItems: [NSToolbarItem] { [reload, choose] }
     private let status = SetupStatusField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
     private var snapshot: LauncherSettingsSnapshot?
     private var rows: [String: LauncherSettingsRow] = [:]
     private var scan: Task<Void, Never>?
     private var generation = UUID()
+    private var rescanRequested = false
     private var loading = false
     private var saving = false
 
@@ -23,16 +26,25 @@ import IrnBruUI
             stack.orientation = .vertical; stack.alignment = .leading
         }
         list.spacing = 0; view.spacing = 12
-        choose.target = self; choose.action = #selector(addLauncher)
-        view.addArrangedSubview(choose); view.addArrangedSubview(list); view.addArrangedSubview(status)
+        for (item, title, symbol) in [(choose as NSToolbarItem, "Add Launcher", "plus"), (reload, "Refresh Launchers", "arrow.clockwise")] {
+            item.label = title; item.toolTip = title; item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            item.autovalidates = false
+        }
+        reload.target = self; reload.action = #selector(refreshLaunchers)
+        choose.showsIndicator = false
+        for name in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] {
+            let item = choose.menu.addItem(withTitle: name, action: #selector(selectPreset(_:)), keyEquivalent: "")
+            item.target = self
+        }
+        view.addArrangedSubview(list); view.addArrangedSubview(status)
         list.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         invalidate()
     }
 
     func invalidate() {
-        generation = UUID(); scan?.cancel(); loading = false; saving = false; snapshot = nil
+        generation = UUID(); scan?.cancel(); rescanRequested = false; loading = false; saving = false; snapshot = nil
         for row in rows.values { row.removeFromSuperview() }
-        rows.removeAll(); choose.isEnabled = false
+        rows.removeAll(); reload.isEnabled = false; choose.isEnabled = false
         message("Connect to the menu helper to manage launchers.")
     }
 
@@ -52,15 +64,16 @@ import IrnBruUI
                     self.message(error ?? "Launcher settings unavailable."); return
                 }
                 self.present(next)
+                if self.rescanRequested { self.rescanRequested = false; self.rescanRows() }
             }
         }
     }
 
     func present(_ next: LauncherSettingsSnapshot) {
         let previous = snapshot
-        snapshot = next; choose.isEnabled = true
+        snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         let ids = Set(next.known.keys).union(next.settings.launchers.keys)
-        for (id, row) in rows where !ids.contains(id) && !row.hasEdits {
+        for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.settings.launchers[id] != nil || previous?.known[id] != nil) {
             row.removeFromSuperview(); rows[id] = nil
         }
         for id in ids {
@@ -78,7 +91,10 @@ import IrnBruUI
 
     @discardableResult private func install(_ id: String, _ prefs: LauncherPreferences) -> LauncherSettingsRow {
         rows[id]?.removeFromSuperview()
-        let row = LauncherSettingsRow(id: id, preferences: prefs, legacy: snapshot?.legacyDetached.contains(id) == true,
+        let isNew = snapshot?.settings.launchers[id] == nil && snapshot?.known[id] == nil
+        var prefs = prefs
+        if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
+        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew, legacy: snapshot?.legacyDetached.contains(id) == true,
                                       legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
@@ -91,17 +107,54 @@ import IrnBruUI
         return row
     }
 
-    @objc private func addLauncher() { chooseFile(expecting: nil) }
+    @objc private func refreshLaunchers() {
+        rescanRequested = true
+        refresh()
+    }
 
-    private func chooseFile(expecting id: String?) {
-        guard let window = view.window else { return }
-        let panel = NSOpenPanel(); panel.prompt = "Review Launcher"
-        panel.beginSheetModal(for: window) { [weak self] result in
-            if result == .OK, let url = panel.url { self?.inspect(url, expecting: id) }
+    private func rescanRows() {
+        scan?.cancel()
+        scan = Task {
+            var errors: [String] = []
+            for (id, row) in rows.sorted(by: { $0.key < $1.key }) {
+                guard let url = row.rescanURL else { continue }
+                do {
+                    let result = try await LauncherScan.inspect(url)
+                    try Task.checkCancellation()
+                    guard result.requirement == id else { throw AuthorizationFailure("Signing identity changed.") }
+                    if rows[id] === row { row.show(result.preferences, expand: false) }
+                } catch {
+                    if Task.isCancelled { return }
+                    errors.append("\(row.name): \(error.localizedDescription)")
+                }
+            }
+            message(errors.joined(separator: "\n"))
         }
     }
 
-    private func inspect(_ url: URL, expecting id: String?) {
+    @objc private func selectPreset(_ item: NSMenuItem) {
+        let url: URL?
+        switch item.title {
+        case "ChatGPT": url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
+        case "Claude": url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
+        case "herdr": url = ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
+            .first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
+        default: chooseFile(expecting: nil); return
+        }
+        if let url { inspect(url, expecting: nil, preset: item.title) }
+        else { chooseFile(expecting: nil, preset: item.title) }
+    }
+
+    private func chooseFile(expecting id: String?, preset: String? = nil) {
+        guard let window = view.window else { return }
+        let panel = NSOpenPanel(); panel.prompt = "Review Launcher"
+        panel.beginSheetModal(for: window) { [weak self] result in
+            if result == .OK, let url = panel.url { self?.inspect(url, expecting: id, preset: preset) }
+        }
+    }
+
+    private func inspect(_ url: URL, expecting id: String?, preset: String? = nil) {
         scan?.cancel()
         message("Checking signed executables in \(url.lastPathComponent)…")
         scan = Task {
@@ -109,9 +162,18 @@ import IrnBruUI
                 let result = try await LauncherScan.inspect(url)
                 try Task.checkCancellation()
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s signing identity changed.") }
+                switch preset {
+                case "ChatGPT":
+                    guard ["com.openai.chat", "com.openai.codex"].contains(result.signer.identifier), result.signer.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
+                case "Claude":
+                    guard result.signer.identifier == "com.anthropic.claudefordesktop", result.signer.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
+                case "herdr":
+                    guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the signed herdr executable or app.") }
+                default: break
+                }
                 let key = result.requirement
                 let row = rows[key] ?? install(key, LauncherPreferences(name: result.preferences.name, path: ""))
-                row.show(result.preferences)
+                row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
                 message("")
             } catch {
@@ -126,7 +188,7 @@ import IrnBruUI
         guard let data = try? JSONEncoder().encode(next) else { return }
         saving = true; loading = false; generation = UUID()
         let token = generation
-        choose.isEnabled = false; scan?.cancel()
+        reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
         for row in rows.values { row.isEditable = false }
         message("Saving…")
         peer.setLauncherSettings(data) { [weak self] error in
@@ -143,6 +205,11 @@ import IrnBruUI
 @MainActor private final class LauncherSettingsRow: NSView {
     private let baseline: LauncherPreferences
     private var draft: LauncherPreferences
+    private var scannedSigners: [String: HelperSigner] = [:]
+    private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
+    private let info = NSButton()
+    private let initialGate = NSPopUpButton()
+    var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
     private var candidates: [String: String]?
     private var appURL: URL?
     private let icon = NSImageView()
@@ -159,15 +226,16 @@ import IrnBruUI
     var commit: ((LauncherPreferences) -> Void)?
     var isEditable = true {
         didSet {
-            for control in [disclosure, detached, libraries, save] + helperList.arrangedSubviews.compactMap({ ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
+            for control in [disclosure, detached, libraries, outside, initialGate] + helperList.arrangedSubviews.compactMap({ ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
                 control.isEnabled = isEditable
             }
+            updateControls()
         }
     }
     var hasEdits: Bool { draft != baseline }
     var name: String { draft.name }
 
-    init(id: String, preferences: LauncherPreferences, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
+    init(id: String, preferences: LauncherPreferences, newEntry: Bool, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
         baseline = preferences; draft = preferences
         let bundleID = launcherBundleIdentifier(id)
         if let path = preferences.path.isEmpty ? observedPath : preferences.path {
@@ -204,7 +272,17 @@ import IrnBruUI
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
-        for item in [header, identity, libraries, libraryNote, disclosure, helperList, save] { details.addArrangedSubview(item) }
+        outside.target = self; outside.action = #selector(editOutside)
+        outside.state = draft.allowOutsideBundle == true ? .on : .off
+        info.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About helpers outside the parent bundle")
+        info.isBordered = false; info.target = self; info.action = #selector(showOutsideInfo)
+        let outsideControls = NSStackView(views: [outside, info])
+        initialGate.addItems(withTitles: ["GitHub CLI", "AWS CLI", "GPG Signing"])
+        initialGate.setAccessibilityLabel("Initial tool gate")
+        initialGate.target = self; initialGate.action = #selector(changeGate)
+        let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
+        gateRow.isHidden = !newEntry
+        for item in [header, identity, gateRow, libraries, libraryNote, outsideControls, disclosure, helperList, save] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -222,7 +300,25 @@ import IrnBruUI
     }
     required init?(coder: NSCoder) { nil }
 
-    func show(_ scanned: LauncherPreferences) {
+    @objc private func changeGate() {
+        draft.listedTools = [["gh"], ["aws"], ["gpg"]][initialGate.indexOfSelectedItem]
+        updateControls()
+    }
+    @objc private func editOutside() {
+        draft.allowOutsideBundle = outside.state == .on
+        if outside.state == .on, candidates == nil { inspect?(appURL) }
+        updateControls()
+    }
+    @objc private func showOutsideInfo() {
+        let label = NSTextField(wrappingLabelWithString: "All selected helpers may use this launcher’s gate policies when run from another location. IrnBru verifies the running helper’s signed identity and the installed parent app. This also applies to matching signed copies and versions of those helpers.")
+        let stack = NSStackView(views: [label]); stack.edgeInsets = .init(top: 12, left: 14, bottom: 12, right: 14)
+        label.widthAnchor.constraint(equalToConstant: 280).isActive = true
+        let controller = NSViewController(); controller.view = stack
+        let popover = NSPopover(); popover.contentViewController = controller; popover.behavior = .transient
+        popover.show(relativeTo: info.bounds, of: info, preferredEdge: .maxY)
+    }
+
+    func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
         draft.name = scanned.name; draft.path = scanned.path
         let url = URL(fileURLWithPath: scanned.path)
         appURL = url
@@ -231,7 +327,15 @@ import IrnBruUI
         identity.stringValue = scanned.path
         identity.toolTip = scanned.path
         candidates = scanned.helpers
-        helperList.isHidden = false; renderHelpers(); updateControls()
+        scannedSigners = scanned.helperSigners ?? [:]
+        for (path, signer) in scannedSigners {
+            let recommended = (preset == "ChatGPT" && signer.identifier == "codex" && signer.team == "2DC432GLL2")
+                || (preset == "Claude" && signer.identifier == "com.anthropic.claude-code" && signer.team == "Q6L2SF6YDW")
+            if recommended { draft.helpers[path] = scanned.helpers[path] }
+            if draft.helpers[path] == scanned.helpers[path] { rememberSigner(signer, path: path) }
+        }
+        if expand { helperList.isHidden = false }
+        renderHelpers(); updateControls()
     }
 
     @objc private func toggleHelpers() {
@@ -257,7 +361,12 @@ import IrnBruUI
             let label = NSTextField(wrappingLabelWithString: fullPath)
             label.lineBreakMode = .byCharWrapping; label.isSelectable = true
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let row = NSStackView(views: [box, label]); row.alignment = .firstBaseline; row.spacing = 4
+            let signer = scannedSigners[path] ?? draft.helperSigners?[path]
+            let signing = NSTextField(wrappingLabelWithString: "Signing ID  \(signer?.identifier ?? launcherBundleIdentifier(draft.helpers[path] ?? "") ?? "Unavailable")    ·    Team ID  \(signer?.team ?? "Unavailable")")
+            signing.font = .systemFont(ofSize: NSFont.smallSystemFontSize); signing.textColor = .secondaryLabelColor; signing.isSelectable = true
+            let text = NSStackView(views: [label, signing]); text.orientation = .vertical; text.alignment = .leading; text.spacing = 2
+            label.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
+            let row = NSStackView(views: [box, text]); row.alignment = .firstBaseline; row.spacing = 4
             helperList.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
         }
@@ -271,12 +380,23 @@ import IrnBruUI
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         libraryNote.isHidden = libraries.state == .off
+        outside.superview?.isHidden = appURL?.pathExtension != "app"
+        let missingSigner = draft.allowOutsideBundle == true && draft.helpers.keys.contains { draft.helperSigners?[$0] == nil }
+        save.isEnabled = isEditable && !missingSigner
+        save.toolTip = missingSigner ? "Refresh the helper list or deselect helpers whose signing identity is unavailable." : nil
         save.isHidden = !hasEdits
+    }
+
+    private func rememberSigner(_ signer: HelperSigner, path: String) {
+        if draft.helperSigners == nil { draft.helperSigners = [:] }
+        draft.helperSigners?[path] = signer
     }
 
     @objc private func editHelper(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue else { return }
         draft.helpers[path] = sender.state == .on ? candidates?[path] ?? baseline.helpers[path] : nil
+        if sender.state == .on, let signer = scannedSigners[path] { rememberSigner(signer, path: path) }
+        else { draft.helperSigners?[path] = nil }
         updateControls()
     }
     @objc private func editLibraries() {

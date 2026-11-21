@@ -4,6 +4,8 @@ import Foundation
 public struct GateEdit: Codable, Sendable {
     public let revision: UUID
     public let launcher: String?
+    public var remove: Bool?
+    public var launcherSettingsRevision: UUID?
     public let rule: LauncherRule
     public init(revision: UUID, launcher: String?, rule: LauncherRule) {
         self.revision = revision; self.launcher = launcher; self.rule = rule
@@ -14,7 +16,10 @@ public struct GateEdit: Codable, Sendable {
             throw AuthorizationFailure("The gate or reviewed Launcher changed.")
         }
         var rules = policy.launchers
-        if let launcher {
+        if remove == true {
+            guard requiredLauncher == nil, let launcher else { throw AuthorizationFailure("Invalid launcher removal.") }
+            rules.removeValue(forKey: launcher)
+        } else if let launcher {
             var next = rule
             next.runtime = rules[launcher]?.runtime ?? .hardened
             next.allowDetachedProcesses = rules[launcher]?.allowDetachedProcesses ?? false

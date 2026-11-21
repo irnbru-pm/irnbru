@@ -91,3 +91,24 @@ import Testing
     let edit = GateEdit(revision: policy.revision, launcher: "app", rule: LauncherRule(access: nil, runtime: .hardened, allowDetachedProcesses: true))
     #expect(try edit.applying(to: policy).launchers["app"]?.allowDetachedProcesses == false)
 }
+
+@Test func removingLastToolReferenceDropsLauncherPreferences() throws {
+    var settings = LauncherSettings()
+    var prefs = LauncherPreferences(name: "Editor", path: "/Applications/Editor.app")
+    prefs.listedTools = ["aws", "gh"]
+    prefs.allowOutsideBundle = true
+    settings.launchers["editor"] = prefs
+    settings.removeReference("editor", from: "gh", hasOtherRule: false)
+    #expect(settings.launchers["editor"]?.listedTools == ["aws"])
+    settings.removeReference("editor", from: "aws", hasOtherRule: true)
+    #expect(settings.launchers["editor"]?.allowOutsideBundle == true)
+    settings.removeReference("editor", from: "gpg", hasOtherRule: false)
+    #expect(settings.launchers.isEmpty)
+
+    let rule = LauncherRule(access: nil, runtime: .hardened)
+    let policy = GateConfiguration(launchers: ["editor": rule])
+    var edit = GateEdit(revision: policy.revision, launcher: "editor", rule: rule)
+    edit.remove = true
+    #expect(try edit.applying(to: policy).launchers.isEmpty)
+    #expect(throws: (any Error).self) { try edit.applying(to: policy, requiredLauncher: "editor") }
+}

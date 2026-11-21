@@ -33,10 +33,20 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
     }
 }
 
+public struct HelperSigner: Codable, Equatable, Sendable {
+    public var identifier: String
+    public var team: String?
+}
+
 public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var name: String
     public var path: String
     public var helpers: [String: String] = [:] // Bundle-relative executable path to designated requirement.
+    public var helperSigners: [String: HelperSigner]?
+    public var allowOutsideBundle: Bool?
+    // Manually added launchers are listed in GitHub CLI until another gate references them.
+    public var listedTools: Set<String>?
+    public var toolReferences: Set<String> { listedTools ?? ["gh"] }
     public var detached: Bool?
     public var allowLibraryValidationDisabled: Bool?
     public init(name: String, path: String) { self.name = name; self.path = path }
@@ -52,7 +62,15 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         return try JSONDecoder().decode(Self.self, from: data)
     }
 
-    func parent(for execution: ProcessExecution, helper: String, liveHash: Data, runtime: LauncherRuntimeProtection) throws -> VerifiedLauncher? {
+    public mutating func removeReference(_ launcher: String, from gate: String, hasOtherRule: Bool) {
+        if var prefs = launchers[launcher] {
+            prefs.listedTools = prefs.toolReferences.subtracting([gate])
+            launchers[launcher] = prefs.toolReferences.isEmpty && !hasOtherRule ? nil : prefs
+        }
+        revision = UUID()
+    }
+
+    func parent(for execution: ProcessExecution, helper: String, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection) throws -> VerifiedLauncher? {
         guard launchers.values.contains(where: { $0.helpers.values.contains(helper) }) else { return nil }
         let file = URL(fileURLWithPath: execution.path).resolvingSymlinksInPath()
         var app = file.deletingLastPathComponent()
@@ -70,12 +88,32 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
             return VerifiedLauncher(execution: execution, identifier: parent.identifier, requirement: parent.requirement,
                                     runtime: runtime, name: app.deletingPathExtension().lastPathComponent, bundlePath: app.path)
         }
-        return nil
+        guard try signer.team != nil || liveProcessSigningInformation(pid: execution.pid, requirement: requirement("anchor apple"))?.matchesRequirement == true else { return nil }
+        var external: (String, URL, String)?
+        for (parentID, prefs) in launchers where prefs.allowOutsideBundle == true {
+            guard !prefs.path.isEmpty, prefs.helpers.contains(where: {
+                $0.value == helper && prefs.helperSigners?[$0.key] == signer
+            }) else { continue }
+            let parentURL = URL(fileURLWithPath: prefs.path).standardizedFileURL.resolvingSymlinksInPath()
+            guard parentURL.pathExtension == "app", !file.path.hasPrefix(parentURL.path + "/"),
+                  let parent = LauncherScan.identity(at: parentURL), parent.requirement == parentID,
+                  SecStaticCodeCheckValidity(parent.code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures),
+                                             try requirement(parentID)) == errSecSuccess else { continue }
+            guard external == nil else { return nil }
+            external = (parentID, parentURL, parent.identifier)
+        }
+        guard let (parentID, url, identifier) = external,
+              liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(helper))?.matchesRequirement == true,
+              liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { return nil }
+        try execution.validate()
+        return VerifiedLauncher(execution: execution, identifier: identifier, requirement: parentID, runtime: runtime,
+                                name: url.deletingPathExtension().lastPathComponent, bundlePath: url.path)
     }
 }
 
 public struct LauncherScan: Sendable {
     public let requirement: String
+    public let signer: HelperSigner
     public let preferences: LauncherPreferences
 
     @concurrent public static func inspect(_ selected: URL) async throws -> Self {
@@ -100,13 +138,17 @@ public struct LauncherScan: Sendable {
                       candidate.resolvingSymlinksInPath().path == candidate.path, candidate.path != main?.path,
                       isLauncherHelperExecutable(at: candidate), let helper = identity(at: candidate),
                       sealed(parent.code, resource: candidate) else { continue }
-                preferences.helpers[String(candidate.path.dropFirst(url.path.count + 1))] = helper.requirement
+                let path = String(candidate.path.dropFirst(url.path.count + 1))
+                preferences.helpers[path] = helper.requirement
+                if preferences.helperSigners == nil { preferences.helperSigners = [:] }
+                preferences.helperSigners?[path] = HelperSigner(identifier: helper.identifier, team: helper.team)
+
             }
         }
-        return Self(requirement: parent.requirement, preferences: preferences)
+        return Self(requirement: parent.requirement, signer: HelperSigner(identifier: parent.identifier, team: parent.team), preferences: preferences)
     }
 
-    fileprivate static func identity(at url: URL) -> (code: SecStaticCode, identifier: String, requirement: String)? {
+    fileprivate static func identity(at url: URL) -> (code: SecStaticCode, identifier: String, requirement: String, team: String?)? {
         var code: SecStaticCode?
         var raw: CFDictionary?
         var text: CFString?
@@ -120,7 +162,7 @@ public struct LauncherScan: Sendable {
               let dr = info[kSecCodeInfoDesignatedRequirement],
               SecStaticCodeCheckValidity(code, flags, (dr as! SecRequirement)) == errSecSuccess,
               SecRequirementCopyString(dr as! SecRequirement, [], &text) == errSecSuccess, let text else { return nil }
-        return (code, id, text as String)
+        return (code, id, text as String, info[kSecCodeInfoTeamIdentifier] as? String)
     }
 }
 
