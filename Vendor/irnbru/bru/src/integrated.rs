@@ -237,31 +237,27 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru — Homebrew bottles with IrnBru
+        "bru: a new kind of package manager
 
-  install FORMULA...    Review installation
-  upgrade [FORMULA...]  Upgrade named packages or all outdated packages
-  uninstall FORMULA...  Remove public links
-  outdated             List outdated Homebrew packages
-  list [--all]          List installed packages
-  bless [-e] PATH       Review an Irn Script
-  run PATH [ARGS...]    Run a reviewed Irn Script
-  unbless PATH          Revoke an Irn Script
+  install FORMULA...     Review installation
+  upgrade [FORMULA...]   Upgrade named packages or all outdated packages
+  uninstall FORMULA...   Remove public links
+  outdated               List outdated Homebrew packages
+  list [--all]           List installed packages
+
+Irn Scripts
+  bless [-e] PATH        Review an Irn Script
+  run PATH [ARGS...]     Run a reviewed Irn Script
+  unbless PATH           Revoke an Irn Script
+
+execution
+  exec [+FORMULA...] EXENAME [ARGS...]
+
+modes
   --prefix             Print installation prefix
   --version, -v        Print version
   --help, -h           Show this help
-
-Package commands accept unique prefixes (script verbs require their full names):
-  i → install, un → uninstall, up → upgrade
-  l → list; ls also means list. rm means uninstall.
-  out → outdated; od also means outdated.
-Use --brew for supported brew compatibility.
-
-Requires the IrnBru menu bar helper. Run without sudo.
-Official core bottles: https://formulae.brew.sh
-No taps, casks, source builds, arbitrary command execution or service management.
-Supplied defaults stay in each keg as etc.example and var.example;
-copy them to /etc or /var yourself if needed."
+  --brew               `brew` compatibility"
     );
     #[cfg(debug_assertions)]
     println!("\nDebug only: plan FORMULA... (p) previews dependency resolution.");
