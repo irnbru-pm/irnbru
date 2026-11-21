@@ -80,7 +80,6 @@ import IrnBruAuthorization
         clear(self)
         actions.removeAll()
         addFull(label("Verified Launcher Access", size: 13, bold: true), to: self)
-        addFull(label(tool == .ssh ? "Choose an Access Level. Changes stay pending until reviewed." : "Drag the boundaries, or focus a handle and use the arrow keys. Changes stay pending until reviewed.", secondary: true), to: self)
         guard let snapshot else { return }
         let table = vertical([], spacing: 0)
         let titles = tool == .ssh ? ["Access Level"] : GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
@@ -94,7 +93,6 @@ import IrnBruAuthorization
         }
         addFull(table, to: self)
         addFull(label(tool == .gh || tool == .aws ? "ⓘ  Denial wins over allow rules. Unknown requires Approval unless a Denial Threshold is set." : "ⓘ  Denial wins over allow rules.", secondary: true), to: self)
-        addFull(label("Policy changes require Approval on this Mac.", secondary: true), to: self)
         if !drafts.isEmpty {
             let footer = NSStackView(views: [label("\(drafts.count) proposed change\(drafts.count == 1 ? "" : "s")"), NSView(), button("Revert") { [weak self] in self?.drafts.removeAll(); self?.render() }, button("Review Changes") { [weak self] in self?.openReview() }])
             addFull(footer, to: self)
@@ -162,13 +160,21 @@ import IrnBruAuthorization
             }
         }
         if let launcher {
-            let settings = button("⚙") { [weak self] in self?.configure(launcher) }
-            settings.setAccessibilityLabel("Launcher settings for \(name(launcher))"); settings.isEnabled = !busy && drafts.isEmpty
-            let text = label(rule.access == nil ? "Auto-allow uses gate default" : "", secondary: true)
-            let actions = NSStackView(views: [text, NSView(), settings])
-            let remove = button("Remove…") { [weak self] in self?.removeReference(launcher) }
-            remove.isEnabled = !busy && drafts.isEmpty
-            actions.addArrangedSubview(remove)
+            func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> NSButton {
+                let control = button(title, action: action)
+                control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                control.imagePosition = .imageOnly
+                control.controlSize = .small
+                control.bezelStyle = .accessoryBarAction
+                control.showsBorderOnlyWhileMouseInside = true
+                control.toolTip = title
+                control.setAccessibilityLabel(title)
+                control.isEnabled = !busy && drafts.isEmpty
+                return control
+            }
+            let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
+            let remove = actionButton("Remove \(name(launcher))…", symbol: "trash") { [weak self] in self?.removeReference(launcher) }
+            let actions = NSStackView(views: [NSView(), settings, remove])
             addFull(actions, to: controls)
         }
         if tool == .gh || tool == .aws {

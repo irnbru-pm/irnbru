@@ -6,13 +6,11 @@ import IrnBruAuthorization
 @MainActor final class GitHubView: NSObject {
     let view = NSStackView()
     private let tool: String
-    private let toolName: String
     private let requests = NSPopUpButton()
     let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
     private let details = NSTextView()
     private let approvalScroll = NSScrollView()
     private let approvalActions = NSStackView()
-    private let emptyApprovals = NSTextField(labelWithString: "No pending approvals.")
     private let error = NSTextField(wrappingLabelWithString: "")
     private var state: ApprovalSnapshot?
     private var fetch: UUID?
@@ -29,7 +27,7 @@ import IrnBruAuthorization
     private var editingRevision: UUID?
 
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
-        self.tool = tool; toolName = tool == "gh" ? "GitHub CLI" : tool == "aws" ? "AWS CLI" : tool == "gpg" ? "GPG Signing" : "SSH Agent"
+        self.tool = tool
         self.peer = peer
         policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { edit, completion in
             guard let service = peer(), let data = try? JSONEncoder().encode(edit) else { completion("Approval service unavailable."); return }
@@ -57,8 +55,7 @@ import IrnBruAuthorization
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
-        emptyApprovals.textColor = .secondaryLabelColor
-        for item in [credentials, policyTable, touchID, emptyApprovals, requests, scroll,
+        for item in [credentials, policyTable, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -99,9 +96,6 @@ import IrnBruAuthorization
         }
     }
     private func render(_ snapshot: ApprovalSnapshot) {
-        let empty = snapshot.requests.isEmpty
-        emptyApprovals.isHidden = !empty
-        requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         if let revision = editingRevision, revision != snapshot.policy.revision || editingRequest.map({ id in !snapshot.requests.contains { $0.id == id } }) == true {
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
             error.stringValue = "Request handled or gate changed. The draft was not saved."
@@ -148,7 +142,9 @@ import IrnBruAuthorization
     private var selectedID: UUID? { (requests.selectedItem?.representedObject as? String).flatMap(UUID.init(uuidString:)) }
     private var selected: ApprovalSummary? { state?.requests.first { $0.id == selectedID } }
     @objc private func selectRequest() {
-        details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? "No pending \(toolName) approvals."
+        let empty = requests.numberOfItems == 0
+        requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
+        details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? ""
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
         if selected?.canGrantTenMinutes == true { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }

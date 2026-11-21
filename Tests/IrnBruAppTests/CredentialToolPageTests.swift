@@ -56,9 +56,11 @@ import Testing
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.set("Packages", forKey: key)
+    let github = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
+        protections: [], credentials: [], execution: NSView(), installation: [])
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
-        ("GitHub CLI", "terminal", [NSView()]),
+        ("GitHub CLI", "terminal", [github]),
     ])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1316, height: 800),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -74,6 +76,7 @@ import Testing
     navigation.selectTool("gh")
     split.layoutSubtreeIfNeeded()
     #expect(abs(sidebar.frame.width - 225) <= 1)
+    #expect(abs(github.frame.width - (github.enclosingScrollView!.contentSize.width - 56)) <= 1)
     split.setPosition(250, ofDividerAt: 0)
     split.layoutSubtreeIfNeeded()
     #expect(abs(sidebar.frame.width - 250) <= 1)

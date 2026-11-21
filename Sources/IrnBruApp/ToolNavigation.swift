@@ -66,7 +66,9 @@ import AppKit
                 stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 14),
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])
-            if page.title != "Verified Launchers" { stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960).isActive = true }
+            if !(page.views.first is CredentialToolPage), page.title != "Verified Launchers" {
+                stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960).isActive = true
+            }
             let preferredWidth = stack.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
             preferredWidth.priority = NSLayoutConstraint.Priority(488); preferredWidth.isActive = true
             Self.fitContents(stack)
