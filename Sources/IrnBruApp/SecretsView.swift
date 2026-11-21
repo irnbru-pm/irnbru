@@ -84,6 +84,14 @@ import IrnBruAuthorization
         }
         let label = NSTextField(labelWithString: value)
         label.lineBreakMode = .byTruncatingTail; label.toolTip = value
-        return label
+        let cell = NSTableCellView()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(label); cell.textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
     }
 }
