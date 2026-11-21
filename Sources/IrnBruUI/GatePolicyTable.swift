@@ -51,17 +51,7 @@ import IrnBruAuthorization
     }
     private func name(_ launcher: String?) -> String {
         guard let launcher else { return "Default Policy" }
-        return snapshot?.launcherNames[launcher] ?? identifier(launcher) ?? "Verified Launcher"
-    }
-    private func identifier(_ requirement: String) -> String? {
-        capture(#"identifier (?:"([^"]+)"|([^\s()]+))"#, in: requirement)
-    }
-    private func capture(_ pattern: String, in string: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) else { return nil }
-        for index in 1..<match.numberOfRanges {
-            if let range = Range(match.range(at: index), in: string) { return String(string[range]) }
-        }
-        return nil
+        return snapshot?.launcherNames[launcher] ?? launcherBundleIdentifier(launcher) ?? "Verified Launcher"
     }
     private func label(_ text: String, size: CGFloat = 11, bold: Bool = false, secondary: Bool = false) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
@@ -128,7 +118,7 @@ import IrnBruAuthorization
         var identityView: NSView = identity
         if let launcher {
             title.toolTip = launcher
-            if let identifier = identifier(launcher) {
+            if let identifier = launcherBundleIdentifier(launcher) {
                 let subtitle = label(identifier, secondary: true); subtitle.lineBreakMode = .byTruncatingMiddle; subtitle.maximumNumberOfLines = 1
                 addFull(subtitle, to: identity)
             }
@@ -137,7 +127,7 @@ import IrnBruAuthorization
                 addFull(signing, to: identity)
             }
             let image: NSImage
-            if let bundle = identifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
+            if let bundle = launcherBundleIdentifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
             let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 34).isActive = true; icon.heightAnchor.constraint(equalToConstant: 34).isActive = true
             let withIcon = NSStackView(views: [icon, identity]); withIcon.alignment = .top; withIcon.spacing = 12
@@ -254,3 +244,14 @@ import IrnBruAuthorization
 }
 
 @MainActor private final class PolicyDocument: NSView { override var isFlipped: Bool { true } }
+
+public func launcherBundleIdentifier(_ requirement: String) -> String? {
+    capture(#"identifier (?:"([^"]+)"|([^\s()]+))"#, in: requirement)
+}
+private func capture(_ pattern: String, in string: String) -> String? {
+    guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) else { return nil }
+    for index in 1..<match.numberOfRanges {
+        if let range = Range(match.range(at: index), in: string) { return String(string[range]) }
+    }
+    return nil
+}

@@ -58,10 +58,11 @@ import AppKit
                 document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
                 stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
                 stack.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -28),
-                stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
+
                 stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 14),
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])
+            if page.title != "Verified Launchers" { stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960).isActive = true }
             let preferredWidth = stack.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
             preferredWidth.priority = NSLayoutConstraint.Priority(488); preferredWidth.isActive = true
             Self.fitContents(stack)

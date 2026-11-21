@@ -3,29 +3,52 @@ import Testing
 @testable import IrnBruApp
 @testable import IrnBruAuthorization
 
-@Test @MainActor func launcherTableShowsSettingsAndKeepsSelectionByIdentity() throws {
+@Test @MainActor func launcherRowsShowIconsAndIndependentInlineControls() throws {
     _ = NSApplication.shared
     let page = VerifiedLaunchersView { nil }
-    let scroll = try #require(page.view.arrangedSubviews.first as? NSScrollView)
-    let table = try #require(scroll.documentView as? NSTableView)
-    var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: ["b": "Bravo", "c": "Charlie"], legacyDetached: ["b"])
-    var launcher = LauncherPreferences(name: "Charlie", path: "")
-    launcher.detached = true
-    launcher.helpers = ["Contents/MacOS/tool": "tool"]
-    snapshot.settings.launchers["c"] = launcher
-    page.present(snapshot)
-    func value(_ row: Int, _ column: Int) -> String? {
-        (page.tableView(table, viewFor: table.tableColumns[column], row: row) as? NSTextField)?.stringValue
+    var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
+    for name in ["Safari", "Terminal"] {
+        let path = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple." + name)?.path)
+        let id = "identifier \"com.apple.\(name)\""
+        var prefs = LauncherPreferences(name: name, path: path)
+        if name == "Safari" { prefs.helpers = ["Contents/MacOS/Example Helper": "example"] }
+        snapshot.settings.launchers[id] = prefs
     }
-    #expect(table.numberOfRows == 2)
-    #expect(value(0, 2) == "Varies by gate")
-    #expect(value(1, 1) == "1")
-    #expect(value(1, 2) == "Allowed")
-    table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-    snapshot.known["a"] = "Alpha"
     page.present(snapshot)
-    #expect(value(table.selectedRow, 0) == "Charlie")
+    let list = try #require(page.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 360), styleMask: [.titled], backing: .buffered, defer: false)
+    let content = try #require(window.contentView)
+    content.addSubview(page.view); page.view.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+        page.view.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+        page.view.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+        page.view.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+    ])
+    content.layoutSubtreeIfNeeded()
+    func buttons(_ view: NSView) -> [NSButton] {
+        view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
+    }
+    #expect(list.arrangedSubviews.count == 2)
+    for row in list.arrangedSubviews {
+        let icon = try #require(row.subviews.compactMap { $0 as? NSImageView }.first)
+        #expect(icon.image != nil)
+        #expect(row.frame.width == list.frame.width)
+        #expect(row.frame.height >= icon.frame.height)
+        #expect(buttons(row).contains { $0.title.hasPrefix("Nested helpers") })
+    }
+    let first = list.arrangedSubviews[0], second = list.arrangedSubviews[1]
+    let toggle = try #require(buttons(first).first { $0.title == "Allow detached processes" })
+    toggle.performClick(nil)
+    page.present(snapshot)
+    #expect(buttons(first).first { $0.title == "Save Changes" }?.isHidden == false)
+    #expect(buttons(second).first { $0.title == "Save Changes" }?.isHidden == true)
+    if let path = ProcessInfo.processInfo.environment["IRNBRU_LAUNCHER_PREVIEW"] {
+        content.wantsLayer = true; content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        content.layoutSubtreeIfNeeded()
+        let image = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: image)
+        try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
     page.invalidate()
-    #expect(scroll.isHidden)
-    #expect(table.numberOfRows == 0)
+    #expect(list.arrangedSubviews.isEmpty)
 }
