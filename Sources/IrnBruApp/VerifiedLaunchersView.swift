@@ -39,6 +39,18 @@ import IrnBruUI
             let item = choose.menu.addItem(withTitle: name, action: #selector(selectPreset(_:)), keyEquivalent: "")
             item.target = self
         }
+        let overview = NSTextField(wrappingLabelWithString: "Verified Launchers are signed apps and executables that IrnBru recognizes at each tool’s authorization gate. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.")
+        let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.")
+        overview.textColor = .secondaryLabelColor
+        guidance.textColor = .secondaryLabelColor
+        guidance.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        let introduction = NSGridView(views: [[overview, guidance]])
+        introduction.columnSpacing = 24
+        introduction.yPlacement = .top
+        introduction.xPlacement = .fill
+        view.addArrangedSubview(introduction)
+        introduction.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        overview.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
         view.addArrangedSubview(list); view.addArrangedSubview(status)
         list.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         invalidate()

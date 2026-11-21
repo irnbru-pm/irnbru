@@ -33,6 +33,12 @@ import Testing
         page.view.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
     ])
     content.layoutSubtreeIfNeeded()
+    let intro = try #require(page.view.arrangedSubviews.first as? NSGridView)
+    let left = try #require(intro.cell(atColumnIndex: 0, rowIndex: 0).contentView as? NSTextField)
+    let right = try #require(intro.cell(atColumnIndex: 1, rowIndex: 0).contentView as? NSTextField)
+    #expect(left.frame.maxX < right.frame.minX)
+    #expect(abs(left.frame.width - right.frame.width) < 1)
+    #expect(right.font?.pointSize == NSFont.systemFontSize(for: .small))
     func buttons(_ view: NSView) -> [NSButton] {
         view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
     }
