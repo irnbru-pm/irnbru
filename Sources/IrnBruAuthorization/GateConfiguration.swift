@@ -38,6 +38,15 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         guard request.operation == .use else { return .approvalRequired }
         let classification = request.classification
         let candidates = resolved ?? request.evidence.launchers
+        func runtimeAllows(_ launcher: VerifiedLauncher) -> Bool {
+            let requirement: LauncherRuntimeRequirement
+            if let allowed = request.evidence.settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
+                requirement = allowed ? .hardenedAllowingLibraryValidationDisabled : .hardened
+            } else {
+                requirement = launchers[launcher.requirement]?.runtime ?? .hardened
+            }
+            return requirement.allows(launcher.runtime)
+        }
         // An ancestor's explicit denial cannot be bypassed by a nearer Launcher.
         if let denial = defaultDenial, Self.denies(classification, threshold: denial) { return .deny }
         for launcher in candidates {
@@ -45,10 +54,10 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         }
         for launcher in candidates {
             guard let rule = launchers[launcher.requirement] else { continue }
-            guard (request.evidence.launchers.contains(launcher) || permitsDetached(launcher, evidence: request.evidence)), rule.runtime.allows(launcher.runtime) else { return .approvalRequired }
+            guard (request.evidence.launchers.contains(launcher) || permitsDetached(launcher, evidence: request.evidence)), runtimeAllows(launcher) else { return .approvalRequired }
             return (rule.access ?? defaultAccess).allows(classification) ? .allow : .approvalRequired
         }
-        guard candidates.contains(where: { $0.runtime == .hardened && (request.evidence.launchers.contains($0) || permitsDetached($0, evidence: request.evidence)) }) else { return .approvalRequired }
+        guard candidates.contains(where: { runtimeAllows($0) && (request.evidence.launchers.contains($0) || permitsDetached($0, evidence: request.evidence)) }) else { return .approvalRequired }
         return defaultAccess.allows(classification) ? .allow : .approvalRequired
     }
     public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {

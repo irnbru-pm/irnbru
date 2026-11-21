@@ -66,7 +66,9 @@ import IrnBruUI
         for id in ids {
             let prefs = next.settings.launchers[id] ?? LauncherPreferences(name: next.known[id] ?? id, path: "")
             if rows[id] == nil || previous?.settings.launchers[id] != next.settings.launchers[id]
-                || previous?.legacyDetached.contains(id) != next.legacyDetached.contains(id) {
+                || previous?.legacyDetached.contains(id) != next.legacyDetached.contains(id)
+                || previous?.legacyLibraries?.contains(id) != next.legacyLibraries?.contains(id)
+                || previous?.observedPaths?[id] != next.observedPaths?[id] {
                 install(id, prefs)
             }
         }
@@ -76,7 +78,8 @@ import IrnBruUI
 
     @discardableResult private func install(_ id: String, _ prefs: LauncherPreferences) -> LauncherSettingsRow {
         rows[id]?.removeFromSuperview()
-        let row = LauncherSettingsRow(id: id, preferences: prefs, legacy: snapshot?.legacyDetached.contains(id) == true)
+        let row = LauncherSettingsRow(id: id, preferences: prefs, legacy: snapshot?.legacyDetached.contains(id) == true,
+                                      legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
         }
@@ -144,7 +147,9 @@ import IrnBruUI
     private var appURL: URL?
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
-    private let identity = NSTextField(labelWithString: "")
+    private let identity = NSTextField(wrappingLabelWithString: "")
+    private let libraries = NSButton(checkboxWithTitle: "Allow with library validation disabled", target: nil, action: nil)
+    private let libraryNote = NSTextField(wrappingLabelWithString: "Third-party plug-ins loaded by this launcher can use its gate permissions.")
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
@@ -154,7 +159,7 @@ import IrnBruUI
     var commit: ((LauncherPreferences) -> Void)?
     var isEditable = true {
         didSet {
-            for control in [disclosure, detached, save] + helperList.arrangedSubviews.compactMap({ $0 as? NSButton }) {
+            for control in [disclosure, detached, libraries, save] + helperList.arrangedSubviews.compactMap({ ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
                 control.isEnabled = isEditable
             }
         }
@@ -162,11 +167,14 @@ import IrnBruUI
     var hasEdits: Bool { draft != baseline }
     var name: String { draft.name }
 
-    init(id: String, preferences: LauncherPreferences, legacy: Bool) {
+    init(id: String, preferences: LauncherPreferences, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
         baseline = preferences; draft = preferences
         let bundleID = launcherBundleIdentifier(id)
-        appURL = preferences.path.isEmpty ? bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-                                          : URL(fileURLWithPath: preferences.path)
+        if let path = preferences.path.isEmpty ? observedPath : preferences.path {
+            appURL = URL(fileURLWithPath: path)
+        } else {
+            appURL = bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        }
         super.init(frame: .zero)
         if let appURL, FileManager.default.fileExists(atPath: appURL.path) { icon.image = NSWorkspace.shared.icon(forFile: appURL.path) }
         else { icon.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) }
@@ -174,9 +182,9 @@ import IrnBruUI
         title.stringValue = preferences.name == id ? appURL?.deletingPathExtension().lastPathComponent ?? bundleID ?? name : name
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail; title.toolTip = id
-        identity.stringValue = bundleID ?? appURL?.path ?? id
+        identity.stringValue = appURL?.path ?? "Path unavailable"
         identity.font = .systemFont(ofSize: NSFont.smallSystemFontSize); identity.textColor = .secondaryLabelColor
-        identity.lineBreakMode = .byTruncatingMiddle; identity.toolTip = appURL?.path ?? id
+        identity.isSelectable = true; identity.lineBreakMode = .byCharWrapping; identity.toolTip = id
         details.orientation = .vertical; details.alignment = .leading; details.spacing = 5
         helperList.orientation = .vertical; helperList.alignment = .leading; helperList.spacing = 5
         disclosure.isBordered = false; disclosure.imagePosition = .imageLeading
@@ -186,12 +194,17 @@ import IrnBruUI
         detached.state = detached.allowsMixedState ? .mixed : draft.detached == true ? .on : .off
         detached.toolTip = "Requires a previously verified launch chain. SSH always requires a live launcher."
         detached.target = self; detached.action = #selector(editDetached)
+        libraries.allowsMixedState = legacyLibraries && draft.allowLibraryValidationDisabled == nil
+        libraries.state = libraries.allowsMixedState ? .mixed : draft.allowLibraryValidationDisabled == true ? .on : .off
+        libraries.target = self; libraries.action = #selector(editLibraries)
+        libraries.toolTip = libraryNote.stringValue
+        libraryNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize); libraryNote.textColor = .secondaryLabelColor
         save.target = self; save.action = #selector(apply)
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
-        for item in [header, identity, disclosure, helperList, save] { details.addArrangedSubview(item) }
+        for item in [header, identity, libraries, libraryNote, disclosure, helperList, save] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -201,7 +214,8 @@ import IrnBruUI
             icon.widthAnchor.constraint(equalToConstant: 48), icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             details.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 16), details.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             details.topAnchor.constraint(equalTo: icon.topAnchor), details.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(lessThanOrEqualTo: details.widthAnchor),
+            header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(equalTo: details.widthAnchor),
+            libraryNote.widthAnchor.constraint(equalTo: details.widthAnchor),
             helperList.widthAnchor.constraint(equalTo: details.widthAnchor)
         ])
         helperList.isHidden = true; updateControls()
@@ -214,7 +228,7 @@ import IrnBruUI
         appURL = url
         icon.image = NSWorkspace.shared.icon(forFile: scanned.path)
         title.stringValue = scanned.name
-        identity.stringValue = Bundle(url: url)?.bundleIdentifier ?? scanned.path
+        identity.stringValue = scanned.path
         identity.toolTip = scanned.path
         candidates = scanned.helpers
         helperList.isHidden = false; renderHelpers(); updateControls()
@@ -236,11 +250,16 @@ import IrnBruUI
         for child in helperList.arrangedSubviews { child.removeFromSuperview() }
         let paths = Set((candidates ?? [:]).keys).union(draft.helpers.keys)
         for path in paths.sorted() {
-            let box = NSButton(checkboxWithTitle: path, target: self, action: #selector(editHelper(_:)))
-            box.identifier = .init(path); box.toolTip = path; box.lineBreakMode = .byTruncatingMiddle
+            let fullPath = appURL?.appendingPathComponent(path).path ?? path
+            let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(editHelper(_:)))
+            box.identifier = .init(path); box.setAccessibilityLabel(fullPath); box.toolTip = fullPath
             box.state = draft.helpers[path] != nil && (candidates?[path] == nil || candidates?[path] == draft.helpers[path]) ? .on : .off
-            helperList.addArrangedSubview(box)
-            box.widthAnchor.constraint(lessThanOrEqualTo: helperList.widthAnchor).isActive = true
+            let label = NSTextField(wrappingLabelWithString: fullPath)
+            label.lineBreakMode = .byCharWrapping; label.isSelectable = true
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let row = NSStackView(views: [box, label]); row.alignment = .firstBaseline; row.spacing = 4
+            helperList.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
         }
         if paths.isEmpty, candidates != nil {
             helperList.addArrangedSubview(NSTextField(labelWithString: "No eligible nested helpers found."))
@@ -251,12 +270,18 @@ import IrnBruUI
         disclosure.title = "Nested helpers (\(draft.helpers.count))"
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        libraryNote.isHidden = libraries.state == .off
         save.isHidden = !hasEdits
     }
 
     @objc private func editHelper(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue else { return }
         draft.helpers[path] = sender.state == .on ? candidates?[path] ?? baseline.helpers[path] : nil
+        updateControls()
+    }
+    @objc private func editLibraries() {
+        libraries.allowsMixedState = false
+        draft.allowLibraryValidationDisabled = libraries.state == .on
         updateControls()
     }
     @objc private func editDetached() {

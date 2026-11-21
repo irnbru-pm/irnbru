@@ -166,7 +166,7 @@ import IrnBruAuthorization
         let launcher = request?.launcherRequirement
         if combined && launcher == nil { return }
         editingRequest = request?.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", runtime: request?.launcherRuntime, combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             if let request { self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion) }

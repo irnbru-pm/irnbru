@@ -87,15 +87,21 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func launcherSettings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do {
             var known: [String: String] = [:]
+            var paths: [String: String] = [:]
+            var legacyLibraries: Set<String> = []
             var legacy: Set<String> = []
             for gate in [approvals, awsApprovals, gpg.approvals] + ssh.gates.values {
                 for (id, rule) in gate.policy.launchers {
                     if known[id] == nil { known[id] = id }
+                    if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
                     if rule.allowDetachedProcesses { legacy.insert(id) }
                 }
+                paths.merge(gate.launcherPaths) { _, path in path }
                 known.merge(gate.launcherNames) { _, name in name }
             }
-            reply(try JSONEncoder().encode(LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)), nil)
+            var snapshot = try LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)
+            snapshot.observedPaths = paths; snapshot.legacyLibraries = legacyLibraries
+            reply(try JSONEncoder().encode(snapshot), nil)
         } catch { reply(nil, error.localizedDescription) } }
     }
 

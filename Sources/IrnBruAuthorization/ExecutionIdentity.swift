@@ -36,6 +36,7 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public let requirement: String
     public let runtime: LauncherRuntimeProtection
     public let name: String
+    public internal(set) var bundlePath: String? = nil
 }
 
 public enum ManagedTarget: String, Sendable {
@@ -153,18 +154,18 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
     let url = URL(fileURLWithPath: execution.path)
     let parents = try settings.parent(for: execution, helper: text as String, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    var app = url.deletingLastPathComponent()
+    while app.path != "/" && app.pathExtension != "app" { app.deleteLastPathComponent() }
+    let bundlePath = app.pathExtension == "app" && Bundle(url: app)?.executableURL?.standardizedFileURL == url.standardizedFileURL ? app.path : nil
     if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled
         // Launchers. In particular, spawning /usr/bin/env must not create authority.
-        var appURL = url.deletingLastPathComponent()
-        while appURL.path != "/" && appURL.pathExtension != "app" { appURL.deleteLastPathComponent() }
-        guard appURL.pathExtension == "app", let bundle = Bundle(url: appURL),
-              bundle.executableURL?.standardizedFileURL == url.standardizedFileURL else { return parents }
+        guard bundlePath != nil else { return parents }
     }
     // A shell is ancestry, not a Launcher. App main executables and standalone
     // Developer ID executables qualify independently; no implicit helper associations.
     return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
-                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent)]
+                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent, bundlePath: bundlePath)]
 }
 
 public func processArguments(_ pid: Int32) throws -> [String] {

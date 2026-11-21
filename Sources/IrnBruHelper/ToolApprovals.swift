@@ -84,6 +84,7 @@ import IrnBruUI
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
     private let grants = TemporaryAccessGrantController()
+    private(set) var launcherPaths: [String: String] = [:]
     var launcherNames: [String: String] = [:]
     private var stopped = false
     var grantsChanged: ([GrantSummary]) -> Void = { _ in }
@@ -122,7 +123,10 @@ import IrnBruUI
         if operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let launchers = tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
-        for launcher in launchers { launcherNames[launcher.requirement] = launcher.name }
+        for launcher in launchers {
+            launcherNames[launcher.requirement] = launcher.name
+            launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
+        }
         let task = try agentTaskContext(for: evidence.target)
         let decision = policy.decision(for: request, launchers: launchers)
         let script = try BlessingService.shared.context(for: evidence)
@@ -365,7 +369,7 @@ import IrnBruUI
     private func configure(_ id: UUID) {
         guard let entry = pending[id], let launcher = entry.launchers.first, let card = cards[id], card.attachedSheet == nil else { return }
         let editor = GateEditor(policy: policy, launcher: launcher.requirement, name: launcher.name,
-            runtime: launcher.runtime.secretGateAdmissionRequirement, combined: true, tool: tool) { [weak self] edit in
+            combined: true, tool: tool) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }

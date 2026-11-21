@@ -25,6 +25,8 @@ private func sealed(_ code: SecStaticCode, resource: URL) -> Bool {
 public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var settings: LauncherSettings
     public var known: [String: String]
+    public var observedPaths: [String: String]?
+    public var legacyLibraries: Set<String>?
     public var legacyDetached: Set<String>
     public init(settings: LauncherSettings, known: [String: String], legacyDetached: Set<String>) {
         self.settings = settings; self.known = known; self.legacyDetached = legacyDetached
@@ -36,6 +38,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var path: String
     public var helpers: [String: String] = [:] // Bundle-relative executable path to designated requirement.
     public var detached: Bool?
+    public var allowLibraryValidationDisabled: Bool?
     public init(name: String, path: String) { self.name = name; self.path = path }
 }
 
@@ -65,7 +68,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
                   liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { continue }
             try execution.validate()
             return VerifiedLauncher(execution: execution, identifier: parent.identifier, requirement: parent.requirement,
-                                    runtime: runtime, name: app.deletingPathExtension().lastPathComponent)
+                                    runtime: runtime, name: app.deletingPathExtension().lastPathComponent, bundlePath: app.path)
         }
         return nil
     }

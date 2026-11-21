@@ -16,6 +16,7 @@ public struct GateEdit: Codable, Sendable {
         var rules = policy.launchers
         if let launcher {
             var next = rule
+            next.runtime = rules[launcher]?.runtime ?? .hardened
             next.allowDetachedProcesses = rules[launcher]?.allowDetachedProcesses ?? false
             rules[launcher] = next
         }

@@ -37,7 +37,15 @@ import Testing
         #expect(buttons(row).contains { $0.title.hasPrefix("Nested helpers") })
     }
     let first = list.arrangedSubviews[0], second = list.arrangedSubviews[1]
-    let toggle = try #require(buttons(first).first { $0.title == "Allow detached processes" })
+    func fields(_ view: NSView) -> [NSTextField] {
+        view.subviews.compactMap { $0 as? NSTextField } + view.subviews.flatMap(fields)
+    }
+    let safari = try #require(snapshot.settings.launchers["identifier \"com.apple.Safari\""]?.path)
+    #expect(fields(first).contains { $0.stringValue == safari && $0.isSelectable })
+    let helpers = try #require(buttons(first).first { $0.title.hasPrefix("Nested helpers") })
+    helpers.performClick(nil)
+    #expect(fields(first).contains { $0.stringValue == safari + "/Contents/MacOS/Example Helper" && $0.isSelectable })
+    let toggle = try #require(buttons(first).first { $0.title == "Allow with library validation disabled" })
     toggle.performClick(nil)
     page.present(snapshot)
     #expect(buttons(first).first { $0.title == "Save Changes" }?.isHidden == false)
