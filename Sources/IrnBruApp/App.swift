@@ -119,6 +119,7 @@ import ServiceManagement
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         window.contentViewController = navigation
+        navigation.secretsToolbarItems = [secretsView.refreshItem]
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
         navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)

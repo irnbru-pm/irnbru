@@ -3,7 +3,8 @@ import IrnBruCore
 import IrnBruAuthorization
 
 @MainActor final class SecretsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    let view = NSStackView()
+    let view = NSView()
+    let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshCredentials"))
     private let table = NSTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading credentials…")
     private let peer: () -> EngineService?
@@ -13,8 +14,10 @@ import IrnBruAuthorization
 
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; super.init()
-        view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
-        let refresh = NSButton(title: "Refresh", target: self, action: #selector(refresh))
+        refreshItem.label = "Refresh Credentials"; refreshItem.toolTip = refreshItem.label
+        refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: refreshItem.label)
+        refreshItem.target = self; refreshItem.action = #selector(refresh)
+        status.textColor = .secondaryLabelColor
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("Saved credentials")
@@ -27,11 +30,17 @@ import IrnBruAuthorization
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder; scroll.documentView = table
-        for item in [refresh, scroll, status] { view.addArrangedSubview(item) }
+        view.addSubview(scroll); view.addSubview(status)
+        status.translatesAutoresizingMaskIntoConstraints = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scroll.widthAnchor.constraint(equalTo: view.widthAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: 400),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
+            status.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
+            status.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            status.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            status.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -28),
         ])
     }
 

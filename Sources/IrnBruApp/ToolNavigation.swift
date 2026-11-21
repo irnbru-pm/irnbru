@@ -5,6 +5,7 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     var didSelectPage: ((String) -> Void)?
+    var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
     private lazy var credentialToolbarIdentifiers = pages.lazy.compactMap { $0.views.first as? CredentialToolPage }
@@ -15,12 +16,13 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
+        if page.title == "Credentials" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
+        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -47,7 +49,7 @@ import AppKit
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            if page.title == "Packages", let content = page.views.first { return content }
+            if page.title == "Packages" || page.title == "Credentials", let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let stack = NSStackView(views: (page.views.first is CredentialToolPage || page.title == "Verified Launchers" ? [] : [subtitle]) + page.views)

@@ -81,3 +81,32 @@ import Testing
     split.layoutSubtreeIfNeeded()
     #expect(abs(sidebar.frame.width - 250) <= 1)
 }
+
+@Test @MainActor func credentialsTableResizesWithWindow() throws {
+    _ = NSApplication.shared
+    let key = "selectedNavigationPage"
+    let saved = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(saved, forKey: key) }
+    UserDefaults.standard.set("Credentials", forKey: key)
+    let secrets = SecretsView { nil }
+    let navigation = ToolNavigation(pages: [
+        ("Credentials", "key.horizontal", [secrets.view]),
+        ("General", "gearshape", []),
+    ])
+    navigation.secretsToolbarItems = [secrets.refreshItem]
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 620),
+        styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    navigation.installToolbar(on: window)
+    window.setContentSize(NSSize(width: 1200, height: 620))
+    navigation.view.layoutSubtreeIfNeeded()
+    let scroll = try #require(secrets.view.subviews.compactMap { $0 as? NSScrollView }.first)
+    let initial = scroll.frame.size
+    window.setContentSize(NSSize(width: 1500, height: 820))
+    navigation.view.layoutSubtreeIfNeeded()
+    #expect(scroll.frame.width > initial.width)
+    #expect(scroll.frame.height > initial.height)
+    #expect(window.toolbar?.items.contains(secrets.refreshItem) == true)
+    navigation.selectGeneral()
+    #expect(window.toolbar?.items.contains(secrets.refreshItem) == false)
+}
