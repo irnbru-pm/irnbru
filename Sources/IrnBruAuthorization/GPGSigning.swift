@@ -34,18 +34,12 @@ public struct GPGConfiguration: Codable, Sendable {
         }
     }
     public static func account(_ slot: Int) -> String {
-        switch slot {
-        case 1: "AV_GPG_PRIVATE_KEY"
-        case 2: "AV_GPG_AGENT_PRIVATE_KEY"
-        default: "AV_GPG_PRIVATE_KEY_\(slot)"
-        }
+        "BRU_GPG_PRIVATE_KEY_\(slot)"
     }
     public static func slot(forAccount name: String) -> Int? {
-        if name == account(1) { return 1 }
-        if name == account(2) { return 2 }
-        let prefix = "AV_GPG_PRIVATE_KEY_"
+        let prefix = "BRU_GPG_PRIVATE_KEY_"
         guard name.hasPrefix(prefix), let slot = Int(name.dropFirst(prefix.count)),
-              slot >= 3, slot < Int.max, name == account(slot) else { return nil }
+              slot >= 1, slot < Int.max, name == account(slot) else { return nil }
         return slot
     }
     public func slot(for requirements: [String]) -> Int {

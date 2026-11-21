@@ -98,9 +98,10 @@ import IrnBruUI
     var isAvailable: Bool { startupError == nil }
     var openDetails: () -> Void = {}
 
-    init(tool: CredentialTool = .gh, credentialKey: String? = nil) {
-        self.tool = tool; self.credentialKey = credentialKey
-        gateID = tool == .ssh ? "ssh-agent/" + (credentialKey ?? "invalid") : tool.rawValue
+    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
+        self.tool = tool; self.credentialKey = sshCredential?.secretName
+        // Policies and launcher references use a persistent ID independent of the secret account.
+        gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
         if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             if let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }

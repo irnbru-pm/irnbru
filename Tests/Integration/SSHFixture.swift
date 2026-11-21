@@ -6,7 +6,7 @@ import Foundation
     static func main() throws {
         let store = VaultStore(service: sshAgentConfigurationService), secrets = VaultStore()
         let policies = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
-        let key = "AV_SSH_CREDENTIAL_" + id, gate = "ssh-agent/AV_SSH_CREDENTIAL_" + id
+        let key = sshCredentialSecretName + "_" + id, gate = "ssh-agent/AV_SSH_CREDENTIAL_" + id
         if CommandLine.arguments[1] == "seed" {
             guard try store.read("configuration") == nil, try secrets.read(key) == nil, try policies.read(gate) == nil else { throw AuthorizationFailure("Refusing to overwrite existing SSH state.") }
             let data = try FileHandle.standardInput.readToEnd() ?? Data()

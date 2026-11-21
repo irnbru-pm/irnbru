@@ -3,7 +3,7 @@ import Darwin
 import Security
 import CryptoKit
 
-public let sshCredentialSecretName = "AV_SSH_CREDENTIAL"
+public let sshCredentialSecretName = "BRU_SSH_CREDENTIAL"
 public let sshAgentConfigurationService = "dev.mxcl.irnbru.ssh-agent"
 
 /// The legacy identity is reserved for the original credential and its policy.
@@ -13,7 +13,7 @@ public struct SSHAgentCredential: Codable, Equatable, Identifiable, Sendable {
     public let publicKey: String
     public let path: String?
     public let fileDigest: String?
-    public var secretName: String { id == "legacy" ? sshCredentialSecretName : "AV_SSH_CREDENTIAL_" + id }
+    public var secretName: String { id == "legacy" ? sshCredentialSecretName : sshCredentialSecretName + "_" + id }
     public var gateID: String { id == "legacy" ? "ssh-agent" : "ssh-agent/" + id }
     public var publicKeyData: Data? {
         let fields = publicKey.split(separator: " ")

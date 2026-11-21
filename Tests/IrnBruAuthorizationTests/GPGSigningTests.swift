@@ -16,9 +16,13 @@ import Testing
     #expect(config.slot(for: ["editor", "agent"]) == 12)
     #expect(config.slot(for: ["terminal", "editor"]) == 1)
     #expect(config.publicKeys.isEmpty)
-    for slot in 1...12 { #expect(GPGConfiguration.slot(forAccount: GPGConfiguration.account(slot)) == slot) }
-    #expect(GPGConfiguration.slot(forAccount: "AV_GPG_PRIVATE_KEY_02") == nil)
-    #expect(GPGConfiguration.slot(forAccount: "AV_GPG_PRIVATE_KEY_2") == nil)
+    for slot in 1...12 {
+        let name = "BRU_GPG_PRIVATE_KEY_\(slot)"
+        #expect(GPGConfiguration.account(slot) == name)
+        #expect(GPGConfiguration.slot(forAccount: name) == slot)
+    }
+    #expect(GPGConfiguration.slot(forAccount: "BRU_GPG_PRIVATE_KEY_02") == nil)
+    #expect(GPGConfiguration.slot(forAccount: "BRU_GPG_PRIVATE_KEY_0") == nil)
 }
 
 @Test func gpgGateIsSigningOnlyAndDenialWins() throws {

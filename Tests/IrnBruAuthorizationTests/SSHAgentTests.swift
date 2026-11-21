@@ -18,7 +18,7 @@ import Testing
     let process = try ProcessExecution.capture(getpid())
     let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [], launchers: [launcher], arguments: ["ssh"], workingDirectory: "/")
-    let request = try CredentialRequest(operation: .use, key: "AV_SSH_CREDENTIAL_" + UUID().uuidString, credentialRevision: UUID(), evidence: evidence, tool: .ssh, sshContext: "fixture")
+    let request = try CredentialRequest(operation: .use, key: "BRU_SSH_CREDENTIAL_" + UUID().uuidString, credentialRevision: UUID(), evidence: evidence, tool: .ssh, sshContext: "fixture")
     #expect(request.classification == .mutating)
     #expect(GateConfiguration(defaultAccess: .noAccess).decision(for: request) == .approvalRequired)
     #expect(GateConfiguration(defaultAccess: .readOnly).decision(for: request) == .approvalRequired)

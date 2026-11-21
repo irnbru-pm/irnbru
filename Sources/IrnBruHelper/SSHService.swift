@@ -63,7 +63,7 @@ import IrnBruAuthorization
     private func rebuildGates() {
         for gate in gates.values { gate.cancelAll() }; gates.removeAll()
         for credential in configuration.credentials {
-            let gate = ToolApprovals(tool: .ssh, credentialKey: credential.secretName)
+            let gate = ToolApprovals(tool: .ssh, sshCredential: credential)
             gate.machineAuthentication = { [weak self] in
                 guard let self else { throw AuthorizationFailure("SSH service stopped.") }
                 try await self.authentication.authenticate()

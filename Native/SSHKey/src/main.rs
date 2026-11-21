@@ -176,7 +176,7 @@ fn respond(
         ],
         true,
     )?;
-    let credential = Zeroizing::new(values.remove("AV_SSH_CREDENTIAL").unwrap_or_default());
+    let credential = Zeroizing::new(values.remove("BRU_SSH_CREDENTIAL").unwrap_or_default());
     values.values_mut().for_each(Zeroize::zeroize);
     let key = decode_credential(&credential)?;
     if key.public_key().key_data() != public.key_data() {
@@ -254,7 +254,7 @@ fn run() -> Result<Vec<u8>, String> {
             if !signing {
                 return Err("Signing request required".into());
             }
-            Ok([("AV_SSH_CREDENTIAL".into(), request.credential.clone())].into())
+            Ok([("BRU_SSH_CREDENTIAL".into(), request.credential.clone())].into())
         }),
         _ => Err("Unsupported operation".into()),
     }
@@ -321,7 +321,7 @@ mod tests {
         assert!(decode_credential(&value(&encrypted, "wrong")).is_err());
         assert_eq!(decode_credential(&value(&encrypted, "fixture")).unwrap().public_key(), key.public_key());
         let (packet, payload) = request(&key);
-        let response = respond(&packet, |_, _| Ok([("AV_SSH_CREDENTIAL".into(), value(&encrypted, "fixture"))].into())).unwrap();
+        let response = respond(&packet, |_, _| Ok([("BRU_SSH_CREDENTIAL".into(), value(&encrypted, "fixture"))].into())).unwrap();
         let mut input = &response[1..];
         let mut blob = field(&mut input).unwrap();
         assert_eq!(field(&mut blob).unwrap(), b"ssh-ed25519");
@@ -329,7 +329,7 @@ mod tests {
         Verifier::verify(key.public_key(), &payload, &signature).unwrap();
         let other = PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap();
         let other = other.encrypt(&mut rand::rngs::OsRng, "fixture").unwrap();
-        assert!(respond(&packet, |_, _| Ok([("AV_SSH_CREDENTIAL".into(), value(&other, "fixture"))].into())).is_err());
+        assert!(respond(&packet, |_, _| Ok([("BRU_SSH_CREDENTIAL".into(), value(&other, "fixture"))].into())).is_err());
     }
 
     #[test]
@@ -342,7 +342,7 @@ mod tests {
         let response = respond(&packet, |args, signing| {
             assert!(signing);
             assert_eq!(args[0], format!("payload-sha256={}", digest(&payload)));
-            Ok([("AV_SSH_CREDENTIAL".into(), value.clone())].into())
+            Ok([("BRU_SSH_CREDENTIAL".into(), value.clone())].into())
         })
         .unwrap();
         assert_eq!(response[0], 14);
@@ -420,7 +420,7 @@ mod tests {
                     digest(&key.public_key().to_bytes().unwrap())
                 )
             );
-            Ok([("AV_SSH_CREDENTIAL".into(), value.clone())].into())
+            Ok([("BRU_SSH_CREDENTIAL".into(), value.clone())].into())
         })
         .unwrap();
         assert_eq!(response[0], 14);
@@ -451,7 +451,7 @@ mod tests {
             let (packet, payload) = request(&key);
             let value = serde_json::json!({"private_key": key.to_openssh(Default::default()).unwrap().as_str(), "passphrase": ""}).to_string();
             let response = respond(&packet, |_, _| {
-                Ok([("AV_SSH_CREDENTIAL".into(), value.clone())].into())
+                Ok([("BRU_SSH_CREDENTIAL".into(), value.clone())].into())
             })
             .unwrap();
             let mut input = &response[1..];
@@ -464,7 +464,7 @@ mod tests {
             let wrong = serde_json::json!({"private_key": different.to_openssh(Default::default()).unwrap().as_str(), "passphrase": ""}).to_string();
             assert!(
                 respond(&packet, |_, _| Ok([(
-                    "AV_SSH_CREDENTIAL".into(),
+                    "BRU_SSH_CREDENTIAL".into(),
                     wrong.clone()
                 )]
                 .into()))
@@ -543,7 +543,7 @@ mod tests {
         let (packet, payload) = request(&key);
         let response = respond(&packet, |_, signing| {
             assert!(signing);
-            Ok([("AV_SSH_CREDENTIAL".into(), value.to_string())].into())
+            Ok([("BRU_SSH_CREDENTIAL".into(), value.to_string())].into())
         })
         .unwrap();
         let mut input = &response[1..];

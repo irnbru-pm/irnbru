@@ -5,7 +5,7 @@ import Foundation
     static func main() throws {
         let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration"), secrets = VaultStore()
         let policies = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
-        let key = "AV_GPG_PRIVATE_KEY"
+        let key = GPGConfiguration.account(1)
         let action = CommandLine.arguments[1]
         if action == "seed" {
             guard try store.read("configuration") == nil, try secrets.names().allSatisfy({ GPGConfiguration.slot(forAccount: $0) == nil }), try policies.read("gpg") == nil else { throw AuthorizationFailure("Refusing to overwrite existing GPG state.") }
