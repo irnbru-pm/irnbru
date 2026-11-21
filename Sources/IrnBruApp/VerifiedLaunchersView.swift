@@ -164,9 +164,9 @@ import IrnBruUI
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s signing identity changed.") }
                 switch preset {
                 case "ChatGPT":
-                    guard ["com.openai.chat", "com.openai.codex"].contains(result.signer.identifier), result.signer.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
+                    guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
                 case "Claude":
-                    guard result.signer.identifier == "com.anthropic.claudefordesktop", result.signer.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
+                    guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
                 case "herdr":
                     guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the signed herdr executable or app.") }
                 default: break
@@ -320,6 +320,7 @@ import IrnBruUI
 
     func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
         draft.name = scanned.name; draft.path = scanned.path
+        draft.parentSigner = scanned.parentSigner
         let url = URL(fileURLWithPath: scanned.path)
         appURL = url
         icon.image = NSWorkspace.shared.icon(forFile: scanned.path)
@@ -381,7 +382,7 @@ import IrnBruUI
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         libraryNote.isHidden = libraries.state == .off
         outside.superview?.isHidden = appURL?.pathExtension != "app"
-        let missingSigner = draft.allowOutsideBundle == true && draft.helpers.keys.contains { draft.helperSigners?[$0] == nil }
+        let missingSigner = draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
         save.isEnabled = isEditable && !missingSigner
         save.toolTip = missingSigner ? "Refresh the helper list or deselect helpers whose signing identity is unavailable." : nil
         save.isHidden = !hasEdits

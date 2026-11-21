@@ -54,6 +54,9 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     #expect(try !representsParent())
     prefs.allowOutsideBundle = true
     #expect(try representsParent())
+    prefs.parentSigner?.identifier = "wrong"
+    #expect(try !representsParent())
+    prefs.parentSigner = scan.preferences.parentSigner
     prefs.helperSigners?[relative]?.team = "wrong"
     #expect(try !representsParent())
     prefs.helperSigners?[relative] = signer
