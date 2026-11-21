@@ -371,25 +371,64 @@ import IrnBruUI
     private func renderHelpers() {
         for child in helperList.arrangedSubviews { child.removeFromSuperview() }
         let paths = Set((candidates ?? [:]).keys).union(draft.helpers.keys)
-        for path in paths.sorted() {
-            let fullPath = appURL?.appendingPathComponent(path).path ?? path
-            let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(editHelper(_:)))
-            box.identifier = .init(path); box.setAccessibilityLabel(fullPath); box.toolTip = fullPath
-            box.state = draft.helpers[path] != nil && (candidates?[path] == nil || candidates?[path] == draft.helpers[path]) ? .on : .off
-            let label = NSTextField(wrappingLabelWithString: fullPath)
-            label.lineBreakMode = .byCharWrapping; label.isSelectable = true
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let signer = scannedSigners[path] ?? draft.helperSigners?[path]
-            let signing = NSTextField(wrappingLabelWithString: "Signing ID  \(signer?.identifier ?? launcherBundleIdentifier(draft.helpers[path] ?? "") ?? "Unavailable")    ·    Team ID  \(signer?.team ?? "Unavailable")")
-            signing.font = .systemFont(ofSize: NSFont.smallSystemFontSize); signing.textColor = .secondaryLabelColor; signing.isSelectable = true
-            let text = NSStackView(views: [label, signing]); text.orientation = .vertical; text.alignment = .leading; text.spacing = 2
-            label.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
-            let row = NSStackView(views: [box, text]); row.alignment = .firstBaseline; row.spacing = 4
-            helperList.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
+        if let team = draft.parentSigner?.team, !paths.isEmpty {
+            helperList.addArrangedSubview(helperDetail("Team ID  \(team)"))
+        }
+        let groups = Dictionary(grouping: paths) { path in
+            let parts = path.split(separator: "/").dropLast()
+            return parts.indices.compactMap { i -> String? in
+                let ext = (String(parts[i]) as NSString).pathExtension.lowercased()
+                guard ["app", "framework", "xpc", "appex", "bundle"].contains(ext) else { return nil }
+                return parts[...i].joined(separator: "/")
+            }
+        }
+        var headings = Set<String>()
+        for containers in groups.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+            for (depth, container) in containers.enumerated() where headings.insert(container).inserted {
+                let title = NSTextField(labelWithString: (container as NSString).lastPathComponent)
+                title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+                let icon = NSImageView(image: NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil) ?? NSImage())
+                icon.setAccessibilityElement(false)
+                let heading = NSStackView(views: [icon, title])
+                heading.alignment = .centerY; heading.spacing = 6
+                heading.edgeInsets = .init(top: 8, left: CGFloat(depth * 18), bottom: 2, right: 0)
+                helperList.addArrangedSubview(heading)
+            }
+            let members = groups[containers, default: []].sorted {
+                (($0 as NSString).lastPathComponent, $0) < (($1 as NSString).lastPathComponent, $1)
+            }
+            for path in members { addHelper(path, depth: containers.count) }
         }
         if paths.isEmpty, candidates != nil {
             helperList.addArrangedSubview(NSTextField(labelWithString: "No eligible nested helpers found."))
+        }
+    }
+
+    private func helperDetail(_ value: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: value)
+        label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        label.textColor = .secondaryLabelColor; label.isSelectable = true; label.lineBreakMode = .byCharWrapping
+        return label
+    }
+
+    private func addHelper(_ path: String, depth: Int) {
+        let fullPath = appURL?.appendingPathComponent(path).path ?? path
+        let box = NSButton(checkboxWithTitle: (path as NSString).lastPathComponent, target: self, action: #selector(editHelper(_:)))
+        box.identifier = .init(path); box.setAccessibilityLabel(fullPath); box.toolTip = fullPath
+        box.state = draft.helpers[path] != nil && (candidates?[path] == nil || candidates?[path] == draft.helpers[path]) ? .on : .off
+        let signer = scannedSigners[path] ?? draft.helperSigners?[path]
+        var metadata = signer?.identifier ?? launcherBundleIdentifier(draft.helpers[path] ?? "") ?? "Signing ID unavailable"
+        if signer?.team == nil { metadata += signer == nil ? "  ·  Team ID unavailable" : "  ·  No Team ID" }
+        else if let team = signer?.team, team != draft.parentSigner?.team { metadata += "  ·  Team ID  \(team)" }
+        let signing = helperDetail(metadata), location = helperDetail(fullPath)
+        let row = NSStackView(views: [box, signing, location])
+        let inset = CGFloat(depth * 18)
+        row.orientation = .vertical; row.alignment = .leading; row.spacing = 3
+        row.edgeInsets = .init(top: 2, left: inset, bottom: 5, right: 0)
+        helperList.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
+        for field in [signing, location] {
+            field.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -inset).isActive = true
         }
     }
 

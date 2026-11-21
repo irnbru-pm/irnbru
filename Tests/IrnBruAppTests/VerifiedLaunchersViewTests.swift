@@ -15,8 +15,10 @@ import Testing
         let id = "identifier \"com.apple.\(name)\""
         var prefs = LauncherPreferences(name: name, path: path)
         if name == "Safari" {
-            prefs.helpers = ["Contents/MacOS/Example Helper": "example"]
-            prefs.helperSigners = ["Contents/MacOS/Example Helper": HelperSigner(identifier: "example", team: "TESTTEAM")]
+            let nested = "Contents/Frameworks/Example.framework/Helpers/Agent.app/Contents/MacOS/agent"
+            prefs.parentSigner = HelperSigner(identifier: "parent", team: "TESTTEAM")
+            prefs.helpers = ["Contents/MacOS/Example Helper": "example", nested: "agent"]
+            prefs.helperSigners = ["Contents/MacOS/Example Helper": HelperSigner(identifier: "example", team: "TESTTEAM"), nested: HelperSigner(identifier: "agent", team: "OTHERTEAM")]
         }
         snapshot.settings.launchers[id] = prefs
     }
@@ -51,7 +53,12 @@ import Testing
     let helpers = try #require(buttons(first).first { $0.title.hasPrefix("Nested helpers") })
     helpers.performClick(nil)
     #expect(fields(first).contains { $0.stringValue == safari + "/Contents/MacOS/Example Helper" && $0.isSelectable })
-    #expect(fields(first).contains { $0.stringValue.contains("TESTTEAM") && $0.stringValue.contains("example") })
+    let labels = fields(first).map(\.stringValue)
+    #expect(labels.filter { $0.contains("TESTTEAM") }.count == 1)
+    #expect(labels.contains("example"))
+    #expect(labels.contains { $0.contains("agent") && $0.contains("OTHERTEAM") })
+    #expect(labels.filter { ["Example.framework", "Agent.app"].contains($0) } == ["Example.framework", "Agent.app"])
+    #expect(buttons(first).contains { $0.title == "agent" && $0.state == .on })
     #expect(buttons(first).contains { $0.title == "Allow helpers outside parent bundle" })
     let save = try #require(page.toolbarItems.last)
     #expect(!save.isEnabled)
