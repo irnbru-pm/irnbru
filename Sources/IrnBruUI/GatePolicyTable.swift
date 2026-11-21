@@ -27,7 +27,7 @@ import IrnBruAuthorization
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     public func dismiss() { closeReview(); editor?.dismiss(); editor = nil }
     public func update(_ value: ApprovalSnapshot) {
-        guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
+        guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.listedLaunchers != value.listedLaunchers || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
         if let old = snapshot, old.policy.revision != value.policy.revision {
             if let expected, expected.defaultAccess == value.policy.defaultAccess,
                expected.defaultDenial == value.policy.defaultDenial, expected.launchers == value.policy.launchers,
@@ -88,7 +88,7 @@ import IrnBruAuthorization
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = tool == .ssh ? .left : .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
         addFull(separator(), to: table)
-        let launchers = Set(snapshot.launcherNames.keys).union(snapshot.policy.launchers.keys).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+        let launchers = (snapshot.listedLaunchers ?? []).union(snapshot.policy.launchers.keys).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in [nil] + launchers.map(Optional.some) {
             addFull(policyRow(launcher), to: table); addFull(separator(), to: table)
         }
@@ -166,11 +166,9 @@ import IrnBruAuthorization
             settings.setAccessibilityLabel("Launcher settings for \(name(launcher))"); settings.isEnabled = !busy && drafts.isEmpty
             let text = label(rule.access == nil ? "Auto-allow uses gate default" : "", secondary: true)
             let actions = NSStackView(views: [text, NSView(), settings])
-            if snapshot?.policy.launchers[launcher] != nil || snapshot?.listedLaunchers?.contains(launcher) == true {
-                let remove = button("Remove…") { [weak self] in self?.removeReference(launcher) }
-                remove.isEnabled = !busy && drafts.isEmpty
-                actions.addArrangedSubview(remove)
-            }
+            let remove = button("Remove…") { [weak self] in self?.removeReference(launcher) }
+            remove.isEnabled = !busy && drafts.isEmpty
+            actions.addArrangedSubview(remove)
             addFull(actions, to: controls)
         }
         if tool == .gh || tool == .aws {
