@@ -8,7 +8,8 @@ import IrnBruUI
     private let list = NSStackView()
     private let choose = NSMenuToolbarItem(itemIdentifier: .init("AddVerifiedLauncher"))
     private let reload = NSToolbarItem(itemIdentifier: .init("RefreshVerifiedLaunchers"))
-    var toolbarItems: [NSToolbarItem] { [reload, choose] }
+    private let save = NSToolbarItem(itemIdentifier: .init("SaveVerifiedLaunchers"))
+    var toolbarItems: [NSToolbarItem] { [reload, choose, save] }
     private let status = SetupStatusField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
     private var snapshot: LauncherSettingsSnapshot?
@@ -30,6 +31,8 @@ import IrnBruUI
             item.label = title; item.toolTip = title; item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             item.autovalidates = false
         }
+        save.title = "Save Changes"; save.label = save.title; save.isBordered = true
+        save.autovalidates = false; save.target = self; save.action = #selector(saveChanges)
         reload.target = self; reload.action = #selector(refreshLaunchers)
         choose.showsIndicator = false
         for name in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] {
@@ -44,7 +47,7 @@ import IrnBruUI
     func invalidate() {
         generation = UUID(); scan?.cancel(); rescanRequested = false; loading = false; saving = false; snapshot = nil
         for row in rows.values { row.removeFromSuperview() }
-        rows.removeAll(); reload.isEnabled = false; choose.isEnabled = false
+        rows.removeAll(); save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false
         message("Connect to the menu helper to manage launchers.")
     }
 
@@ -86,6 +89,7 @@ import IrnBruUI
             }
         }
         for row in rows.values { row.isEditable = true }
+        updateSaveButton()
         if previous == nil || rows.isEmpty { message(rows.isEmpty ? "Add an application or executable to configure its launcher settings." : "") }
     }
 
@@ -99,7 +103,7 @@ import IrnBruUI
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
         }
-        row.commit = { [weak self] draft in self?.save(id, draft: draft) }
+        row.didEdit = { [weak self] in self?.updateSaveButton() }
         rows[id] = row
         let sorted = rows.keys.sorted { (rows[$0]!.name, $0) < (rows[$1]!.name, $1) }
         list.insertArrangedSubview(row, at: sorted.firstIndex(of: id)!)
@@ -182,13 +186,26 @@ import IrnBruUI
         }
     }
 
-    private func save(_ id: String, draft: LauncherPreferences) {
-        guard !saving, var next = snapshot?.settings, let peer = peer() else { return }
-        next.launchers[id] = draft
+    var pendingSettings: LauncherSettings? {
+        let edits = rows.filter { $0.value.hasEdits }
+        guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
+        for (id, row) in edits { next.launchers[id] = row.draft }
+        return next
+    }
+
+    private func updateSaveButton() {
+        save.isEnabled = !saving && pendingSettings != nil
+        save.toolTip = rows.values.contains { $0.hasEdits && $0.missingSigner }
+            ? "Refresh the helper list or deselect helpers whose signing identity is unavailable."
+            : "Save all launcher changes"
+    }
+
+    @objc private func saveChanges() {
+        guard !saving, let next = pendingSettings, let peer = peer() else { return }
         guard let data = try? JSONEncoder().encode(next) else { return }
         saving = true; loading = false; generation = UUID()
         let token = generation
-        reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
+        save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
         for row in rows.values { row.isEditable = false }
         message("Saving…")
         peer.setLauncherSettings(data) { [weak self] error in
@@ -204,7 +221,7 @@ import IrnBruUI
 
 @MainActor private final class LauncherSettingsRow: NSView {
     private let baseline: LauncherPreferences
-    private var draft: LauncherPreferences
+    private(set) var draft: LauncherPreferences
     private var scannedSigners: [String: HelperSigner] = [:]
     private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
     private let info = NSButton()
@@ -221,15 +238,16 @@ import IrnBruUI
     private let helperList = NSStackView()
     private let disclosure = NSButton()
     private let detached = NSButton(checkboxWithTitle: "Allow detached processes", target: nil, action: nil)
-    private let save = NSButton(title: "Save Changes", target: nil, action: nil)
     var inspect: ((URL?) -> Void)?
-    var commit: ((LauncherPreferences) -> Void)?
+    var didEdit: (() -> Void)?
+    var missingSigner: Bool {
+        draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
+    }
     var isEditable = true {
         didSet {
             for control in [disclosure, detached, libraries, outside, initialGate] + helperList.arrangedSubviews.compactMap({ ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
                 control.isEnabled = isEditable
             }
-            updateControls()
         }
     }
     var hasEdits: Bool { draft != baseline }
@@ -267,7 +285,6 @@ import IrnBruUI
         libraries.target = self; libraries.action = #selector(editLibraries)
         libraries.toolTip = libraryNote.stringValue
         libraryNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize); libraryNote.textColor = .secondaryLabelColor
-        save.target = self; save.action = #selector(apply)
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -282,7 +299,7 @@ import IrnBruUI
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
         gateRow.isHidden = !newEntry
-        for item in [header, identity, gateRow, libraries, libraryNote, outsideControls, disclosure, helperList, save] { details.addArrangedSubview(item) }
+        for item in [header, identity, gateRow, libraries, libraryNote, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -382,10 +399,7 @@ import IrnBruUI
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         libraryNote.isHidden = libraries.state == .off
         outside.superview?.isHidden = appURL?.pathExtension != "app"
-        let missingSigner = draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
-        save.isEnabled = isEditable && !missingSigner
-        save.toolTip = missingSigner ? "Refresh the helper list or deselect helpers whose signing identity is unavailable." : nil
-        save.isHidden = !hasEdits
+        didEdit?()
     }
 
     private func rememberSigner(_ signer: HelperSigner, path: String) {
@@ -409,5 +423,4 @@ import IrnBruUI
         detached.allowsMixedState = false; draft.detached = detached.state == .on
         updateControls()
     }
-    @objc private func apply() { commit?(draft) }
 }

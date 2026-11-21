@@ -6,8 +6,8 @@ import Testing
 @Test @MainActor func launcherRowsShowIconsAndIndependentInlineControls() throws {
     _ = NSApplication.shared
     let page = VerifiedLaunchersView { nil }
-    #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher"])
-    let add = try #require(page.toolbarItems.last as? NSMenuToolbarItem)
+    #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher", "Save Changes"])
+    let add = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
     #expect(!add.showsIndicator && add.menu.items.map(\.title).contains("herdr"))
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for name in ["Safari", "Terminal"] {
@@ -53,11 +53,21 @@ import Testing
     #expect(fields(first).contains { $0.stringValue == safari + "/Contents/MacOS/Example Helper" && $0.isSelectable })
     #expect(fields(first).contains { $0.stringValue.contains("TESTTEAM") && $0.stringValue.contains("example") })
     #expect(buttons(first).contains { $0.title == "Allow helpers outside parent bundle" })
+    let save = try #require(page.toolbarItems.last)
+    #expect(!save.isEnabled)
     let toggle = try #require(buttons(first).first { $0.title == "Allow with library validation disabled" })
     toggle.performClick(nil)
     page.present(snapshot)
-    #expect(buttons(first).first { $0.title == "Save Changes" }?.isHidden == false)
-    #expect(buttons(second).first { $0.title == "Save Changes" }?.isHidden == true)
+    let other = try #require(buttons(second).first { $0.title == "Allow detached processes" })
+    other.performClick(nil)
+    #expect(save.isEnabled)
+    let pending = try #require(page.pendingSettings)
+    #expect(pending.launchers["identifier \"com.apple.Safari\""]?.allowLibraryValidationDisabled == true)
+    #expect(pending.launchers["identifier \"com.apple.Terminal\""]?.detached == true)
+    #expect(!buttons(page.view).contains { $0.title == "Save Changes" })
+    snapshot.settings = pending
+    page.present(snapshot)
+    #expect(!save.isEnabled)
     if let path = ProcessInfo.processInfo.environment["IRNBRU_LAUNCHER_PREVIEW"] {
         content.wantsLayer = true; content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         content.layoutSubtreeIfNeeded()
