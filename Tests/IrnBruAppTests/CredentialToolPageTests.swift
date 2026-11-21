@@ -105,6 +105,7 @@ import Testing
     window.setContentSize(NSSize(width: 1500, height: 820))
     navigation.view.layoutSubtreeIfNeeded()
     #expect(scroll.frame.width > initial.width)
+    #expect(scroll.frame.width == secrets.view.bounds.width)
     #expect(scroll.frame.height > initial.height)
     #expect(window.toolbar?.items.contains(secrets.refreshItem) == true)
     navigation.selectGeneral()

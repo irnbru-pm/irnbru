@@ -34,13 +34,13 @@ import IrnBruAuthorization
         status.translatesAutoresizingMaskIntoConstraints = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
-            status.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            status.topAnchor.constraint(equalTo: scroll.bottomAnchor),
             status.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
             status.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
-            status.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -28),
+            status.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
     }
 
