@@ -34,7 +34,12 @@ import IrnBruAuthorization
         enableItem.autovalidates = false
         enabled.setAccessibilityLabel(enableItem.label)
         enabled.isEnabled = false
-        enableItem.view = enabled
+        enabled.controlSize = .mini
+        enabled.setContentHuggingPriority(.required, for: .horizontal)
+        enabled.setContentHuggingPriority(.required, for: .vertical)
+        let switchContainer = NSStackView(views: [enabled])
+        switchContainer.distribution = .gravityAreas
+        enableItem.view = switchContainer
         enabled.target = self; enabled.action = #selector(toggle)
         importButton.target = self; importButton.action = #selector(importPassphrase)
         removeButton.target = self; removeButton.action = #selector(remove)

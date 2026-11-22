@@ -19,7 +19,7 @@ import Testing
     }
 }
 
-@Test @MainActor func credentialToolToolbarFollowsSidebarSelection() {
+@Test @MainActor func credentialToolToolbarFollowsSidebarSelection() throws {
     _ = NSApplication.shared
     let key = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: key)
@@ -51,7 +51,12 @@ import Testing
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
     navigation.selectTool("ssh")
     #expect(window.toolbar?.items.last === ssh.enableItem)
-    #expect(ssh.enableItem.view is NSSwitch)
+    window.displayIfNeeded()
+    let container = try #require(ssh.enableItem.view as? NSStackView)
+    container.layoutSubtreeIfNeeded()
+    let toggle = try #require(container.arrangedSubviews.first as? NSSwitch)
+    #expect((1...40).contains(toggle.frame.width))
+    #expect((1...20).contains(toggle.frame.height))
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains(ssh.enableItem) == false)
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
