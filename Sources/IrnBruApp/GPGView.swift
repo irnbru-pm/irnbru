@@ -34,9 +34,13 @@ import IrnBruAuthorization
         let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers use the first signing key unless you assign another. Signing approval applies to every key.")
         launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
         for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), NSStackView(views: [NSTextField(labelWithString: "Signing key:"), assignedKey])] { launcherOptions.addArrangedSubview(item) }
-        for item in [ToolLayout.section("Signing key", [NSStackView(views: [NSTextField(labelWithString: "Key:"), slot]), status, NSStackView(views: [generate, add, copy])]),
-                     gate.view,
-                     ToolLayout.section("Configuration", [ToolLayout.disclosure("Git setup", [note, command]), ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions])]), message] { view.addArrangedSubview(item) }
+        view.addArrangedSubview(ToolLayout.section("Signing key", [NSStackView(views: [NSTextField(labelWithString: "Key:"), slot]), status, NSStackView(views: [generate, add, copy])]))
+        ToolLayout.addExecutionControl(gate.view, to: view)
+        view.addArrangedSubview(ToolLayout.section("Configuration", [
+            ToolLayout.disclosure("Git setup", [note, command]),
+            ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions]),
+        ]))
+        view.addArrangedSubview(message)
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }

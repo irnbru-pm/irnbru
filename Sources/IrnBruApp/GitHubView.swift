@@ -55,7 +55,8 @@ import IrnBruAuthorization
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
-        for item in [credentials, policyTable, touchID, requests, scroll,
+        if tool == "gh" || tool == "aws" { view.addArrangedSubview(credentials) }
+        for item in [policyTable, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true

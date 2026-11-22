@@ -23,15 +23,8 @@ import SwiftUI
         ])
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
             protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: preview))
-        for (title, controls, accessory) in [("Credentials", credentials, credentialAccessory), ("Execution Control", [execution], nil)] {
-            let heading = NSTextField(labelWithString: title)
-            heading.font = .systemFont(ofSize: 13, weight: .semibold)
-            heading.setAccessibilityRole(.init(rawValue: "AXHeading"))
-            heading.setAccessibilityLabel(title)
-            addArrangedSubview(heading)
-            setCustomSpacing(8, after: heading)
-            addArrangedSubview(ToolLayout.card(controls, accessory: accessory, alignment: .top, fillColor: .quaternarySystemFill))
-        }
+        ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
+        ToolLayout.addExecutionControl(execution, to: self)
         toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)
     }
 

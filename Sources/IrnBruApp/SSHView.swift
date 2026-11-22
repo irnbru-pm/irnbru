@@ -119,8 +119,8 @@ import IrnBruAuthorization
         gate?.stopRefreshing(); gate = nil; gateID = id
         for child in gateContainer.arrangedSubviews { gateContainer.removeArrangedSubview(child); child.removeFromSuperview() }
         if let id {
-            let gate = GitHubView(tool: id, peer: peer); self.gate = gate; gateContainer.addArrangedSubview(gate.view)
-            gate.view.widthAnchor.constraint(equalTo: gateContainer.widthAnchor).isActive = true
+            let gate = GitHubView(tool: id, peer: peer); self.gate = gate
+            ToolLayout.addExecutionControl(gate.view, to: gateContainer)
         }
     }
     @objc private func copyPublic() {

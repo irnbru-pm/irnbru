@@ -86,9 +86,9 @@ import IrnBruAuthorization
         actions.removeAll()
         guard let snapshot else { return }
         let table = vertical([], spacing: 0)
-        let titles = tool == .ssh ? ["Access Level"] : GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
+        let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
-        for case let item as NSTextField in columns.arrangedSubviews { item.alignment = tool == .ssh ? .left : .center }
+        for case let item as NSTextField in columns.arrangedSubviews { item.alignment = .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
         let launchers = (snapshot.listedLaunchers ?? []).union(snapshot.policy.launchers.keys).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in [nil] + launchers.map(Optional.some) {
@@ -96,9 +96,6 @@ import IrnBruAuthorization
             addFull(policyRow(launcher), to: table)
         }
         addFull(table, to: self)
-        if tool != .gh && tool != .aws {
-            addFull(label("ⓘ  Denial wins over allow rules.", secondary: true), to: self)
-        }
         if !drafts.isEmpty {
             let footer = NSStackView(views: [label("\(drafts.count) proposed change\(drafts.count == 1 ? "" : "s")"), NSView(), button("Revert") { [weak self] in self?.drafts.removeAll(); self?.render() }, button("Review Changes") { [weak self] in self?.openReview() }])
             addFull(footer, to: self)
@@ -143,28 +140,19 @@ import IrnBruAuthorization
         }
         if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
         let controls = vertical([])
-        if tool == .ssh {
-            let popup = NSPopUpButton(); popup.addItems(withTitles: ["Approval Required", "Allow Authentication", "Deny"])
-            popup.selectItem(at: rule.denial != nil ? 2 : access == .fullExceptSecretDumps ? 1 : 0)
-            popup.setAccessibilityLabel("Access Level for \(name(launcher))")
-            popup.target = self; popup.action = #selector(selectSigning(_:)); popup.tag = actions.count
-            actions.append { [weak self, weak popup] in guard let self, let popup else { return }; self.stage(.signing(access: popup.indexOfSelectedItem == 1 ? .fullExceptSecretDumps : .noAccess, deny: popup.indexOfSelectedItem == 2), launcher: launcher) }
-            popup.isEnabled = !busy; controls.addArrangedSubview(popup)
-        } else {
-            let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
-            let track = GatePolicyTrack(tool: tool, access: access, denial: rule.denial) { [weak self] allow, boundary in
-                guard let self, !self.busy else { return }
-                let change: GatePolicyChange
-                if self.tool == .gpg {
-                    change = allow ? .signing(access: regions.protection(at: boundary), deny: false) : .signing(access: access, deny: regions.denial(at: boundary) != nil)
-                } else { change = allow ? .access(regions.protection(at: boundary)) : .denial(regions.denial(at: boundary)) }
-                self.focusBoundary = (launcher, allow)
-                self.stage(change, launcher: launcher)
-            }
-            addFull(track, to: controls)
-            if let focusBoundary, focusBoundary.0 == launcher {
-                track.restoreFocus(toAllow: focusBoundary.1)
-            }
+        let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
+        let track = GatePolicyTrack(tool: tool, access: access, denial: rule.denial) { [weak self] allow, boundary in
+            guard let self, !self.busy else { return }
+            let change: GatePolicyChange
+            if self.tool == .gpg || self.tool == .ssh {
+                change = allow ? .signing(access: regions.protection(at: boundary), deny: false) : .signing(access: access, deny: regions.denial(at: boundary) != nil)
+            } else { change = allow ? .access(regions.protection(at: boundary)) : .denial(regions.denial(at: boundary)) }
+            self.focusBoundary = (launcher, allow)
+            self.stage(change, launcher: launcher)
+        }
+        addFull(track, to: controls)
+        if let focusBoundary, focusBoundary.0 == launcher {
+            track.restoreFocus(toAllow: focusBoundary.1)
         }
         if let launcher {
             func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> NSButton {
@@ -190,7 +178,6 @@ import IrnBruAuthorization
         }
         return row(identity: identityView, controls: controls)
     }
-    @objc private func selectSigning(_ sender: NSPopUpButton) { invoke(sender) }
     private func stage(_ change: GatePolicyChange, launcher: String?) {
         guard !busy else { return }
         let draft = Draft(launcher: launcher, change: change)

@@ -198,6 +198,20 @@ import AppKit
 
 
 @MainActor enum ToolLayout {
+    static func addExecutionControl(_ controls: NSView, to stack: NSStackView) {
+        addGroup("Execution Control", [controls], to: stack)
+    }
+    static func addGroup(_ title: String, _ controls: [NSView], to stack: NSStackView, accessory: NSView? = nil) {
+        let heading = NSTextField(labelWithString: title)
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        heading.setAccessibilityRole(.init(rawValue: "AXHeading"))
+        heading.setAccessibilityLabel(title)
+        stack.addArrangedSubview(heading)
+        stack.setCustomSpacing(8, after: heading)
+        let group = card(controls, accessory: accessory, alignment: .top, fillColor: .quaternarySystemFill)
+        stack.addArrangedSubview(group)
+        group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
     static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
