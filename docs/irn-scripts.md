@@ -21,10 +21,12 @@ run that exact Blessing without a run approval. Rebless after edits; the review
 shows AV4’s unified diff, with context and red/green changes, alongside the complete current script. Endorsement is an explicit choice
 each time. The app's **Irn Scripts** page lists stored Blessings and revokes them.
 
-Ordinary scripts can use IrnBru when available:
+## Optional re-exec with bru run
+
+An ordinary Bash script can use IrnBru when it is available on PATH.
 
 ```sh
-#!/bin/sh
+#!/bin/bash
 
 # --- irnbru
 # capabilities:
@@ -33,15 +35,15 @@ Ordinary scripts can use IrnBru when available:
 #   gpg-signing: local-write
 # ---
 
-if [ -z "${AV_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
+if [ -z "${BRU_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"
 fi
 
 # Your script follows.
 ```
 
-The legacy `AV_RUN`, `AV_SCRIPT_PATH`, and `AV_SCRIPT_DIR` environment names
-remain compatible with existing scripts. `AV_RUN` prevents recursion; it proves nothing to the helper. Without `bru`, the
+`bru run` sets `BRU_RUN=1` in the reviewed interpreter. The legacy `AV_RUN`, `AV_SCRIPT_PATH`, and `AV_SCRIPT_DIR` environment names
+remain compatible with existing scripts. `BRU_RUN` prevents recursion; it proves nothing to the helper. Without `bru`, the
 script runs normally. If IrnBru denies the run or is unavailable after re-exec, the
 script stops. Use explicit `bru run child.sh` for a separately scoped nested script:
 the inherited marker otherwise skips the optional guard.
@@ -68,6 +70,7 @@ Supported capabilities:
 
 | Gate | Levels |
 | --- | --- |
+| `secret/NAME` | `full` (read this user-added secret) |
 | `gh` | `read-only`, `local-write`, `write`, `full` |
 | `aws` | `read-only`, `write`, `full` |
 | `gpg-signing` | `local-write` |
@@ -89,3 +92,23 @@ PATH, or other external inputs. It is not a sandbox. Arguments remain part of th
 caller's responsibility. Detached descendants lose the scope when their original
 script ancestry is no longer observable. Scripts plus stored metadata must fit
 within 1 MiB; there is no mutable-path fallback.
+
+## Reading a user-added secret
+
+In **Secrets**, click **+**, enter a name such as `APPLE_PASSWORD`, and save its
+value. Add the exact name to the script’s capabilities and bless the script again.
+
+```sh
+# --- irnbru
+# capabilities:
+#   secret/APPLE_PASSWORD: full
+# ---
+
+APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+```
+
+The command writes the value to standard output. Capture it in the script and
+keep shell tracing disabled while handling it. The helper checks the running
+script and its capability ceiling on each read. Setting `BRU_RUN` manually
+grants no access. A script run without IrnBru can accept a caller-supplied
+environment variable instead.

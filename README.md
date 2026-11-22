@@ -69,7 +69,7 @@ configuration. IrnBru brings just-works to approval policy for *all* tools.
 Add some YAML front matter to a script to:
 
 - Approve specific tool executions
-- Inject secrets
+- Read named secrets from Settings → Secrets
 - Automatically install packages in a suitable sandbox
 - Configure macOS sandbox restrictions
 

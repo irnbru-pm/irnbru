@@ -1,9 +1,12 @@
-#!/opt/bru/bin/bru run -- /bin/bash
+#!/bin/bash
 # --- irnbru
 # capabilities:
 #   gh: write
+#   secret/APPLE_PASSWORD: full
 # ---
-# shellcheck shell=bash disable=SC2096
+if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
+  exec bru run "$0" "$@"
+fi
 set -euo pipefail
 
 APPLE_USERNAME=${APPLE_USERNAME:-mxcl@me.com}
@@ -13,7 +16,7 @@ export -n APPLE_PASSWORD
 
 usage() {
   echo 'Usage: scripts/publish.sh [--version X.Y.Z | --finish-version X.Y.Z]'
-  echo 'New builds use APPLE_PASSWORD or request it through Automic Vault.'
+  echo 'New builds use APPLE_PASSWORD from the environment or IrnBru Secrets.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
 version=
@@ -29,12 +32,6 @@ case "$#:${1:-}" in
 esac
 
 script=${AV_SCRIPT_PATH:-$0}
-if ! $finish && [[ -z ${APPLE_PASSWORD:-} ]]; then
-  [[ -z ${IRNBRU_REQUESTED_APPLE_PASSWORD:-} ]] || fail 'Automic Vault returned an empty APPLE_PASSWORD'
-  export IRNBRU_REQUESTED_APPLE_PASSWORD=1
-  exec '/Applications/Automic Vault.app/Contents/MacOS/av' inject +APPLE_PASSWORD -- \
-    /opt/bru/bin/bru run "$script" "$@"
-fi
 cd "$(dirname "$script")/.."
 repo=irnbru-pm/irnbru
 case "$(git remote get-url origin)" in
@@ -58,6 +55,10 @@ if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tm
   fi
 else
   $finish && fail "no release for $version"
+  if [[ -z ${APPLE_PASSWORD:-} ]]; then
+    [[ -n ${BRU_RUN:-} ]] || fail 'set APPLE_PASSWORD or run with IrnBru'
+    APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+  fi
   range=$head
   if [[ -n $previous ]]; then
     git check-ref-format "refs/tags/$previous"
