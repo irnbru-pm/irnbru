@@ -11,3 +11,5 @@ build/
 /Native/GPGKey/target/
 
 /Tools/PackagePlan/target/
+
+/Sources/IrnBruInstallation/GeneratedAWSLauncher.swift

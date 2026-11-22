@@ -36,7 +36,7 @@ def fingerprint(details=None):
     paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *APP_INPUTS], cwd=ROOT).split(b'\0')
     for raw in sorted(set(paths)):
         if not raw: continue
-        if os.fsdecode(raw) in ('Sources/IrnBruInstallation/GeneratedCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSLauncher.swift'): continue
+        if os.fsdecode(raw) in ('Sources/IrnBruInstallation/GeneratedCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift'): continue
         path = ROOT / os.fsdecode(raw)
         if path.exists() or path.is_symlink():
             add(str(path) + ":mode", str(path.lstat().st_mode).encode())
