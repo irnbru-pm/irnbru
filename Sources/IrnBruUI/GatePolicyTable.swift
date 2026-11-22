@@ -116,6 +116,8 @@ import IrnBruAuthorization
         let access = rule.access ?? snapshot!.policy.defaultAccess
         let title = label(name(launcher), size: 13, bold: true)
         let identity = vertical([title])
+        let iconWidth: CGFloat = 34
+        let iconSpacing: CGFloat = 12
         var identityView: NSView = identity
         if let launcher {
             title.toolTip = launcher
@@ -131,9 +133,11 @@ import IrnBruAuthorization
             let image: NSImage
             if let bundle = launcherBundleIdentifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
-            let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 34).isActive = true; icon.heightAnchor.constraint(equalToConstant: 34).isActive = true
-            let withIcon = NSStackView(views: [icon, identity]); withIcon.alignment = .top; withIcon.spacing = 12
+            let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: iconWidth).isActive = true; icon.heightAnchor.constraint(equalToConstant: iconWidth).isActive = true
+            let withIcon = NSStackView(views: [icon, identity]); withIcon.alignment = .top; withIcon.spacing = iconSpacing
             identity.widthAnchor.constraint(equalToConstant: 144).isActive = true; identityView = withIcon
+        } else {
+            identity.edgeInsets.left = iconWidth + iconSpacing
         }
         if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
         let controls = vertical([])

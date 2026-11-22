@@ -35,6 +35,10 @@ import Testing
     let labels = try #require(launcherIdentity.arrangedSubviews.last as? NSStackView)
     let fields = labels.arrangedSubviews.compactMap { $0 as? NSTextField }
     #expect(fields.map(\.stringValue) == ["Finder", "com.apple.finder"])
+    let defaultIdentity = try #require(policyRows[1].arrangedSubviews.first as? NSStackView)
+    let defaultTitle = try #require(defaultIdentity.arrangedSubviews.first as? NSTextField)
+    let launcherTitle = try #require(fields.first)
+    #expect(abs(defaultTitle.convert(.zero as NSPoint, to: view).x - launcherTitle.convert(.zero as NSPoint, to: view).x) < 1)
     #expect(fields.last?.lineBreakMode == .byCharWrapping)
 }
 
