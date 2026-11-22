@@ -97,8 +97,11 @@ public struct VaultStore: Sendable {
         return try JSONDecoder().decode(CredentialValue.self, from: data).value
     }
 
-    public func secretSummaries() throws -> [SecretSummary] {
-        try itemAttributes().map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
+    public func secretSummaries(accountPrefix: String? = nil) throws -> [SecretSummary] {
+        try itemAttributes().filter { attributes in
+            guard let accountPrefix else { return true }
+            return (attributes[kSecAttrAccount as String] as? String)?.hasPrefix(accountPrefix) == true
+        }.map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
     }
     private func itemAttributes() throws -> [[String: Any]] {
         var query = query("")

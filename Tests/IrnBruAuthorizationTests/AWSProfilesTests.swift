@@ -93,6 +93,8 @@ import Testing
     let input = "github.com:\n    user: alice\n    oauth_token: EXAMPLE\n    users:\n        alice:\n            oauth_token: EXAMPLE\n"
     let plan = try HomebrewCredentialMigration.githubFile(input)
     #expect(plan.tokens == ["GH_TOKEN_GITHUB_COM": "EXAMPLE", "GH_TOKEN_GITHUB_COM_ALICE": "EXAMPLE"])
+    #expect(plan.labels["GH_TOKEN_GITHUB_COM_ALICE"] == ["@alice · github.com"])
+    #expect(plan.labels["GH_TOKEN_GITHUB_COM"] == ["github.com (host default)"])
     #expect(plan.cleaned == "github.com:\n    user: alice\n    users:\n        alice:\n")
     #expect(throws: AuthorizationFailure.self) {
         try HomebrewCredentialMigration.githubFile("github.com:\n    oauth_token: |\n        EXAMPLE")
@@ -104,4 +106,18 @@ import Testing
     try HomebrewCredentialMigration.moveAWS(directory: directory.path) { _, _ in
         Issue.record("An unconfigured tool has no keys to move.")
     }
+}
+
+
+@Test func githubAccountLabelsPreserveEnterpriseHostsAndDetectAmbiguousSlots() throws {
+    let plan = try HomebrewCredentialMigration.githubFile("""
+    git.example.com:
+        user: Mona-Lisa
+        users:
+            Mona-Lisa: {}
+            Mona_Lisa: {}
+            Bob: {}
+    """)
+    #expect(plan.labels["GH_TOKEN_GIT_EXAMPLE_COM_MONA_LISA"] == ["@Mona-Lisa · git.example.com", "@Mona_Lisa · git.example.com"])
+    #expect(plan.labels["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == ["@Bob · git.example.com"])
 }

@@ -6,6 +6,8 @@ import IrnBruAuthorization
 @MainActor final class GitHubView: NSObject {
     let view = NSStackView()
     private let tool: String
+    private var githubAccountLabels: [String: Set<String>] = [:]
+    private var nextAccountRefresh = Date.distantPast
     private let requests = NSPopUpButton()
     let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
     private let details = NSTextView()
@@ -102,8 +104,30 @@ import IrnBruAuthorization
             error.stringValue = "Request handled or gate changed. The draft was not saved."
         }
         let selected = selectedID
+        if tool == "gh", snapshot.githubCredentials?.isEmpty == false,
+           state?.credentials != snapshot.credentials || Date() >= nextAccountRefresh {
+            githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
+            nextAccountRefresh = Date().addingTimeInterval(60)
+        }
         state = snapshot
-        credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
+        if tool == "gh", let entries = snapshot.githubCredentials, !entries.isEmpty {
+            var lines = entries.map { entry in
+                let matches = githubAccountLabels[entry.name]
+                let account = matches?.count == 1 ? (matches?.first ?? entry.name) : entry.name
+                let saved = entry.created.map { date in
+                    "First saved " + date.formatted(date: .abbreviated, time: .omitted)
+                        + " (" + date.formatted(.relative(presentation: .numeric)) + ")"
+                } ?? "Save date unavailable"
+                let count = snapshot.githubTokenReturns?[entry.name] ?? 0
+                return "\(account) · \(saved) · \(count) token \(count == 1 ? "return" : "returns")"
+            }
+            if let since = snapshot.githubTrackingSince {
+                lines.append("Counting gh auth token returns on this Mac since " + since.formatted(date: .abbreviated, time: .omitted))
+            }
+            credentials.stringValue = lines.joined(separator: "\n")
+        } else {
+            credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
+        }
         credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {

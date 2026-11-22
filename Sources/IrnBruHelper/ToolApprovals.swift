@@ -161,12 +161,34 @@ import IrnBruUI
         order.append(request.id)
         notify(); refreshCards()
     }
+    private lazy var githubTrackingSince: Date = {
+        let defaults = UserDefaults.standard
+        if let date = defaults.object(forKey: "githubAuthTokenTrackingSince") as? Date { return date }
+        let date = Date()
+        defaults.set(date, forKey: "githubAuthTokenTrackingSince")
+        return date
+    }()
+    private var githubTokenReturns: [String: Int] {
+        UserDefaults.standard.dictionary(forKey: "githubAuthTokenReturnsByKey") as? [String: Int] ?? [:]
+    }
+    func recordGitHubTokenReturn(for key: String) {
+        _ = githubTrackingSince
+        var counts = githubTokenReturns
+        counts[key, default: 0] += 1
+        UserDefaults.standard.set(counts, forKey: "githubAuthTokenReturnsByKey")
+    }
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
-        let names = try credentials.names().filter { tool == .gh ? $0.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
+        let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
+        let names = try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
         var presented = policy
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
+        if let github {
+            snapshot.githubCredentials = github
+            snapshot.githubTrackingSince = githubTrackingSince
+            snapshot.githubTokenReturns = githubTokenReturns.filter { names.contains($0.key) }
+        }
         snapshot.grants = grants.snapshots().map(GrantSummary.init)
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
         let settings = try LauncherSettings.load()

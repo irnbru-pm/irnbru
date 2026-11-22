@@ -125,7 +125,13 @@ private final class GitHubPeer: @unchecked Sendable {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_string(event, "event", "human-approval-required")
                 xpc_connection_send_message(peer.connection, event)
-            }, finish: { result, human in finish(result, human, key) })
+            }, finish: { [approvals] result, human in
+                finish(result, human, key)
+                if operation == .use, evidence.arguments.starts(with: ["auth", "token"]),
+                   case .success(.some(let value)) = result, !value.isEmpty {
+                    approvals.recordGitHubTokenReturn(for: key)
+                }
+            })
         } catch { finish(.failure(error), false, nil) }
     }
     private func string(_ message: xpc_object_t, _ key: String, max: Int) throws -> String {
