@@ -29,7 +29,7 @@ An ordinary Bash script can use IrnBru when it is available on PATH.
 #!/bin/bash
 
 # --- irnbru
-# capabilities:
+# policies:
 #   gh: write
 #   aws: read-only
 #   gpg-signing: local-write
@@ -53,7 +53,7 @@ For a script that requires IrnBru, use an absolute, space-free CLI path:
 ```sh
 #!/Users/mxcl/src/irnbru/build/bin/bru run -- /bin/sh
 # --- irnbru
-# capabilities:
+# policies:
 #   gh: read-only
 # ---
 ```
@@ -66,11 +66,16 @@ inside IrnBru. The declared interpreter cannot have additional shebang arguments
 `exec` (including a shell’s tail-call optimization) ends automatic script authority;
 subsequent gated operations require Approval.
 
-Supported capabilities:
+## Manifest fields
+
+`policies` maps tool names to permission levels. `secrets` lists the individual names a script can read with `bru secret NAME`. A secrets-only manifest is valid. Older scripts using `capabilities` retain their existing permissions and Blessings.
+
+The `tools` field is reserved for future private tool installation. The runner currently rejects it.
+
+Supported policies:
 
 | Gate | Levels |
 | --- | --- |
-| `secret/NAME` | `full` (read this user-added secret) |
 | `gh` | `read-only`, `local-write`, `write`, `full` |
 | `aws` | `read-only`, `write`, `full` |
 | `gpg-signing` | `local-write` |
@@ -82,9 +87,9 @@ The SSH page shows the selected key’s capability gate under **Public key and c
 (and elevated AWS credential use). Unknown operations always require approval.
 Explicit gate denials still apply. SSH authority does not restrict destinations.
 
-Use `# capabilities: {}` for an empty ceiling: every later gated operation needs
-approval. Use `# capabilities: { inherit: true }` to explicitly retain ordinary
-context permissions. Omitting the declaration is an error. Nested explicit
+Use `# policies: {}` for an empty ceiling: every later gated operation needs
+approval. Use `# policies: { inherit: true }` to explicitly retain ordinary
+context permissions. Every script needs a manifest. Nested explicit
 ceilings intersect; an inner script cannot widen its outer script's permissions.
 
 A Blessing covers the reviewed script, not its sourced files, commands found via
@@ -96,12 +101,14 @@ within 1 MiB; there is no mutable-path fallback.
 ## Reading a user-added secret
 
 In **Secrets**, click **+**, enter a name such as `APPLE_PASSWORD`, and save its
-value. Add the exact name to the script’s capabilities and bless the script again.
+value. List the exact name under `secrets` and bless the script again.
 
 ```sh
 # --- irnbru
-# capabilities:
-#   secret/APPLE_PASSWORD: full
+# policies:
+#   gh: write
+# secrets:
+#   - APPLE_PASSWORD
 # ---
 
 APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)

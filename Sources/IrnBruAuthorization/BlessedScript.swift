@@ -86,37 +86,63 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         interpreter = target
         var index = 1
         while index < lines.count && lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
-        guard index < lines.count, ["# --- irnbru", "# --- automic-vault"].contains(lines[index]) else { throw AuthorizationFailure("A capabilities declaration is required immediately after the shebang and optional blank lines.") }
+        guard index < lines.count, ["# --- irnbru", "# --- automic-vault"].contains(lines[index]) else { throw AuthorizationFailure("An Irn Script manifest is required immediately after the shebang and optional blank lines.") }
         index += 1
         guard index < lines.count else { throw AuthorizationFailure("Missing capabilities declaration.") }
         var capabilities: [String: SecretGateProtection] = [:]
         var inherit = false
-        switch lines[index] {
-        case "# capabilities: {}": index += 1
-        case "# capabilities: { inherit: true }": inherit = true; index += 1
-        case "# capabilities:":
-            index += 1
-            while index < lines.count, lines[index].hasPrefix("#   ") {
-                let parts = lines[index].dropFirst(4).components(separatedBy: ": ")
-                guard parts.count == 2, capabilities[parts[0]] == nil else { throw AuthorizationFailure("Invalid or duplicate capability.") }
-                let gate = parts[0]
-                let level: SecretGateProtection
-                switch parts[1] {
-                case "read-only": level = .readOnly
-                case "local-write": level = .readOnlyAndLocalWrites
-                case "write", "trusted": level = .fullExceptSecretDumps
-                case "full": level = .fullIncludingSecretDumps
-                default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
+        let legacy = lines[index].hasPrefix("# capabilities:")
+        var sections = Set<String>()
+        while index < lines.count, lines[index] != "# ---" {
+            let start = index
+            let header = lines[index]
+            let section = String(header.prefix(while: { $0 != ":" }))
+            guard sections.insert(section).inserted,
+                  !legacy || sections.count == 1,
+                  legacy || section != "# capabilities" else { throw AuthorizationFailure("Mixed or duplicate script manifest sections.") }
+            if section == "# tools" { throw AuthorizationFailure("Irn Script tool preparation is not supported yet.") }
+            if header == "# secrets:" {
+                index += 1
+                while index < lines.count, lines[index].hasPrefix("#   - ") {
+                    let name = String(lines[index].dropFirst(6))
+                    let gate = "secret/" + name
+                    guard VaultStore.validSecretName(name), capabilities[gate] == nil else {
+                        throw AuthorizationFailure("Invalid or duplicate secret name.")
+                    }
+                    capabilities[gate] = .fullIncludingSecretDumps
+                    index += 1
                 }
-                let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
-                let secret = gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
-                guard (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
-                capabilities[gate] = level; index += 1
+                guard index > start + 1 else { throw AuthorizationFailure("Missing entries in " + header) }
+                continue
             }
-            guard !capabilities.isEmpty else { throw AuthorizationFailure("Use capabilities: {} for an empty ceiling.") }
-        default: throw AuthorizationFailure("Unsupported capabilities declaration.")
+            switch lines[index] {
+            case "# capabilities: {}", "# policies: {}": index += 1
+            case "# capabilities: { inherit: true }", "# policies: { inherit: true }": inherit = true; index += 1
+            case "# capabilities:", "# policies:":
+                index += 1
+                while index < lines.count, lines[index].hasPrefix("#   ") {
+                    let parts = lines[index].dropFirst(4).components(separatedBy: ": ")
+                    guard parts.count == 2, capabilities[parts[0]] == nil else { throw AuthorizationFailure("Invalid or duplicate capability.") }
+                    let gate = parts[0]
+                    let level: SecretGateProtection
+                    switch parts[1] {
+                    case "read-only": level = .readOnly
+                    case "local-write": level = .readOnlyAndLocalWrites
+                    case "write", "trusted": level = .fullExceptSecretDumps
+                    case "full": level = .fullIncludingSecretDumps
+                    default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
+                    }
+                    let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
+                    let secret = legacy && gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
+                    guard (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
+                    capabilities[gate] = level; index += 1
+                }
+                guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }
+            default: throw AuthorizationFailure("Unsupported Irn Script manifest field.")
+            }
         }
-        guard index < lines.count, lines[index] == "# ---" else { throw AuthorizationFailure("Missing declaration terminator or unsupported declaration field.") }
+        guard !sections.isEmpty, index < lines.count, lines[index] == "# ---",
+              !inherit || !sections.contains("# secrets") else { throw AuthorizationFailure("Incomplete or incompatible script manifest.") }
         self.capabilities = capabilities; self.inherit = inherit
     }
     public var executable: String {

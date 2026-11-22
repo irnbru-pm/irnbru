@@ -113,3 +113,25 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     #expect(ScriptCapabilityDecision.resolve([named], gate: "secret/APPLE_PASSWORD", classification: .secretDump) == .allow)
     #expect(ScriptCapabilityDecision.resolve([named, other], gate: "secret/APPLE_PASSWORD", classification: .secretDump) != .allow)
 }
+
+@Test func manifestSeparatesPoliciesAndNamedSecrets() throws {
+    let policies = "# policies:\n#   gh: write"
+    let secrets = "# secrets:\n#   - APPLE_PASSWORD"
+    let combined = try ScriptDeclaration(contents: script(policies + "\n" + secrets))
+    #expect(try ScriptDeclaration(contents: script(secrets + "\n" + policies)) == combined)
+    #expect(combined.allows(gate: "gh", classification: .mutating))
+    #expect(!combined.allows(gate: "gh", classification: .secretDump))
+    #expect(combined.allows(gate: "secret/APPLE_PASSWORD", classification: .secretDump))
+    #expect(!combined.allows(gate: "secret/OTHER", classification: .secretDump))
+    let old = "# capabilities:\n#   gh: write\n#   secret/APPLE_PASSWORD: full"
+    #expect(try ScriptDeclaration(contents: script(old)) == combined)
+}
+
+@Test(arguments: [
+    "# policies: {}\n# tools:\n#   - gh", "# secrets:\n#   - A\n#   - A",
+    "# policies: {}\n# policies: {}", "# policies:\n#   secret/A: full",
+    "# secrets:\n#   - ../A", "# capabilities: {}\n# secrets:\n#   - A",
+    "# secrets:\n#   - A\n# policies: { inherit: true }",
+]) func invalidManifestSectionsAreRejected(_ text: String) {
+    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script(text)) }
+}

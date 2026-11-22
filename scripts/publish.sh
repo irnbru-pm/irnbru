@@ -1,8 +1,9 @@
 #!/bin/bash
 # --- irnbru
-# capabilities:
+# policies:
 #   gh: write
-#   secret/APPLE_PASSWORD: full
+# secrets:
+#   - APPLE_PASSWORD
 # ---
 if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"
