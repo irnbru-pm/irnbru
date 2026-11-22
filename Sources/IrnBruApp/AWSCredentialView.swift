@@ -5,6 +5,16 @@ import IrnBruAuthorization
 @MainActor final class AWSCredentialView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSStackView()
     let status = SetupStatusField(wrappingLabelWithString: "")
+    private static let emptyProfileMessage: NSAttributedString = {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let text = NSMutableAttributedString(
+            string: "No AWS profiles found. Run aws login to sign in through your browser, or add access keys.",
+            attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
+        )
+        text.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular),
+                          range: (text.string as NSString).range(of: "aws login"))
+        return text
+    }()
     private let table = ContextMenuTableView()
     private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
     private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
@@ -81,7 +91,7 @@ import IrnBruAuthorization
                     if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
                         self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                     }
-                    self.status.stringValue = rows.isEmpty ? "No AWS profiles found. Run aws login to sign in through your browser, or add access keys." : ""
+                    self.status.attributedStringValue = rows.isEmpty ? Self.emptyProfileMessage : NSAttributedString(string: "")
                 } else {
                     self.rows = []; self.table.reloadData()
                     self.status.reportError(failure ?? "AWS profiles unavailable.")
