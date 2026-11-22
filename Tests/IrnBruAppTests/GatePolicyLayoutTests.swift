@@ -5,11 +5,14 @@ import Testing
 
 @Test @MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling() throws {
     _ = NSApplication.shared
+    let launcher = #"identifier "com.apple.finder""#
     let policy = GateConfiguration(launchers: [
-        #"identifier "com.example.launcher""#: LauncherRule(access: .readOnly, runtime: .hardened),
+        launcher: LauncherRule(access: .readOnly, runtime: .hardened),
     ])
     let view = GatePolicyTable(tool: .aws) { _, _ in }
-    view.update(ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil))
+    var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
+    snapshot.launcherNames = [launcher: "com.apple.finder"]
+    view.update(snapshot)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 500),
         styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = view
@@ -26,7 +29,13 @@ import Testing
     #expect(lastColumn.stringValue == "Unknown")
     #expect(lastColumn.bounds.width > 0)
     #expect(abs(lastColumn.frame.maxX - columns.bounds.maxX) <= 2)
-    #expect(rows.arrangedSubviews.compactMap { $0 as? NSStackView }.count == 3)
+    let policyRows = rows.arrangedSubviews.compactMap { $0 as? NSStackView }
+    #expect(policyRows.count == 3)
+    let launcherIdentity = try #require(policyRows.last?.arrangedSubviews.first as? NSStackView)
+    let labels = try #require(launcherIdentity.arrangedSubviews.last as? NSStackView)
+    let fields = labels.arrangedSubviews.compactMap { $0 as? NSTextField }
+    #expect(fields.map(\.stringValue) == ["Finder", "com.apple.finder"])
+    #expect(fields.last?.lineBreakMode == .byCharWrapping)
 }
 
 @Test @MainActor func gateRowsRequireAnExplicitLauncherReference() {

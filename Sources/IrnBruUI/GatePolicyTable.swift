@@ -51,7 +51,12 @@ import IrnBruAuthorization
     }
     private func name(_ launcher: String?) -> String {
         guard let launcher else { return "Default Policy" }
-        return snapshot?.launcherNames[launcher] ?? launcherBundleIdentifier(launcher) ?? "Verified Launcher"
+        let identifier = launcherBundleIdentifier(launcher)
+        if let saved = snapshot?.launcherNames[launcher], !saved.isEmpty, saved != launcher, saved != identifier { return saved }
+        if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+            return url.deletingPathExtension().lastPathComponent
+        }
+        return identifier ?? "Verified Launcher"
     }
     private func label(_ text: String, size: CGFloat = 11, bold: Bool = false, secondary: Bool = false) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
@@ -79,7 +84,6 @@ import IrnBruAuthorization
     private func render() {
         clear(self)
         actions.removeAll()
-        addFull(label("Verified Launcher Access", size: 13, bold: true), to: self)
         guard let snapshot else { return }
         let table = vertical([], spacing: 0)
         let titles = tool == .ssh ? ["Access Level"] : GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
@@ -116,8 +120,9 @@ import IrnBruAuthorization
         var identityView: NSView = identity
         if let launcher {
             title.toolTip = launcher
-            if let identifier = launcherBundleIdentifier(launcher) {
-                let subtitle = label(identifier, secondary: true); subtitle.lineBreakMode = .byTruncatingMiddle; subtitle.maximumNumberOfLines = 1
+            if let identifier = launcherBundleIdentifier(launcher), title.stringValue != identifier {
+                let subtitle = label(identifier, secondary: true)
+                subtitle.lineBreakMode = .byCharWrapping
                 addFull(subtitle, to: identity)
             }
             if let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher) {
