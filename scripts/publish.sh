@@ -6,9 +6,14 @@
 # shellcheck shell=bash disable=SC2096
 set -euo pipefail
 
+APPLE_USERNAME=${APPLE_USERNAME:-mxcl@me.com}
+APPLE_TEAM_ID=${APPLE_TEAM_ID:-ZU76A67LGU}
+# Only notarytool needs the password. Keep it out of other child processes.
+export -n APPLE_PASSWORD
+
 usage() {
   echo 'Usage: scripts/publish.sh [--version X.Y.Z | --finish-version X.Y.Z]'
-  echo 'New builds require IRNBRU_NOTARY_PROFILE (a notarytool keychain profile).'
+  echo 'New builds use APPLE_PASSWORD or request it through Automic Vault.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
 version=
@@ -23,7 +28,14 @@ case "$#:${1:-}" in
   *) usage >&2; exit 64 ;;
 esac
 
-cd "$(dirname "${AV_SCRIPT_PATH:-$0}")/.."
+script=${AV_SCRIPT_PATH:-$0}
+if ! $finish && [[ -z ${APPLE_PASSWORD:-} ]]; then
+  [[ -z ${IRNBRU_REQUESTED_APPLE_PASSWORD:-} ]] || fail 'Automic Vault returned an empty APPLE_PASSWORD'
+  export IRNBRU_REQUESTED_APPLE_PASSWORD=1
+  exec '/Applications/Automic Vault.app/Contents/MacOS/av' inject +APPLE_PASSWORD -- \
+    /opt/bru/bin/bru run "$script" "$@"
+fi
+cd "$(dirname "$script")/.."
 repo=irnbru-pm/irnbru
 case "$(git remote get-url origin)" in
   git@github.com:irnbru-pm/irnbru.git|https://github.com/irnbru-pm/irnbru.git) ;;
@@ -46,7 +58,6 @@ if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tm
   fi
 else
   $finish && fail "no release for $version"
-  : "${IRNBRU_NOTARY_PROFILE:?set the notarytool keychain profile name}"
   range=$head
   if [[ -n $previous ]]; then
     git check-ref-format "refs/tags/$previous"
@@ -82,7 +93,8 @@ PY
   mkdir "$tmp/image"
   ditto "$app" "$tmp/image/IrnBru.app"
   hdiutil create -srcfolder "$tmp/image" -volname IrnBru -format UDZO "$tmp/$dmg"
-  xcrun notarytool submit "$tmp/$dmg" --keychain-profile "$IRNBRU_NOTARY_PROFILE" --wait --output-format json > "$tmp/notary"
+  xcrun notarytool submit "$tmp/$dmg" --apple-id "$APPLE_USERNAME" --team-id "$APPLE_TEAM_ID" \
+    --password "$APPLE_PASSWORD" --wait --output-format json > "$tmp/notary"
   jq -e '.status == "Accepted"' "$tmp/notary" || { cat "$tmp/notary" >&2; exit 1; }
   xcrun stapler staple "$tmp/$dmg"
   gh release create "$version" "$tmp/$dmg" --repo "$repo" --draft --target "$head" --title "$version" --notes-file "$tmp/notes"
