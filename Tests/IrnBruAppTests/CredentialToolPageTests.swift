@@ -29,15 +29,18 @@ import Testing
         protections: [], credentials: [], execution: NSView(), installation: [])
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
         protections: [], credentials: [], execution: NSView(), installation: [])
+    let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
         ("GitHub CLI", "terminal", [github]),
         ("AWS CLI", "cloud", [aws]),
+        ("SSH Agent", "key", [ssh.view]),
         ("General", "gearshape", []),
     ])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
         styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.contentViewController = navigation
+    navigation.sshToolbarItems = [ssh.enableItem]
     navigation.installToolbar(on: window)
 
     #expect(window.title == "GitHub CLI")
@@ -46,7 +49,11 @@ import Testing
     #expect(window.title == "AWS CLI")
     #expect(window.toolbar?.items.filter { $0.target === aws }.map(\.label) == ["Homepage", "Source on GitHub"])
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
+    navigation.selectTool("ssh")
+    #expect(window.toolbar?.items.last === ssh.enableItem)
+    #expect(ssh.enableItem.view is NSSwitch)
     navigation.selectGeneral()
+    #expect(window.toolbar?.items.contains(ssh.enableItem) == false)
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
 }
 

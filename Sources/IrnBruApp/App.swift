@@ -119,6 +119,7 @@ import ServiceManagement
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         window.contentViewController = navigation
+        navigation.sshToolbarItems = [sshView.enableItem]
         navigation.secretsToolbarItems = [secretsView.refreshItem]
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
         navigation.packageToolbarItems = packagesView.toolbarItems

@@ -5,6 +5,7 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     var didSelectPage: ((String) -> Void)?
+    var sshToolbarItems: [NSToolbarItem] = []
     var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
@@ -16,13 +17,14 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
+        if page.title == "SSH Agent" { return sshToolbarItems }
         if page.title == "Credentials" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
+        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems + sshToolbarItems).map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {

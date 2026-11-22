@@ -9,7 +9,8 @@ import IrnBruAuthorization
     private var timer: Timer?
     private var loading = false
     private var busy = false
-    private let enabled = NSButton(checkboxWithTitle: "Enable SSH Agent", target: nil, action: nil)
+    private let enabled = NSSwitch()
+    let enableItem = NSToolbarItem(itemIdentifier: .init("EnableSSHAgent"))
     let table = NSTableView()
     private let importButton = NSButton(title: "Import Passphrase…", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove…", target: nil, action: nil)
@@ -28,6 +29,12 @@ import IrnBruAuthorization
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
+        enableItem.label = "Enable SSH Agent"
+        enableItem.toolTip = enableItem.label
+        enableItem.autovalidates = false
+        enabled.setAccessibilityLabel(enableItem.label)
+        enabled.isEnabled = false
+        enableItem.view = enabled
         enabled.target = self; enabled.action = #selector(toggle)
         importButton.target = self; importButton.action = #selector(importPassphrase)
         removeButton.target = self; removeButton.action = #selector(remove)
@@ -48,7 +55,7 @@ import IrnBruAuthorization
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
         note.textColor = .secondaryLabelColor
         let keySection = ToolLayout.section("Keys", [scroll, NSStackView(views: [importButton, removeButton, copyButton]), ToolLayout.disclosure("Selected key and connection", [publicKey, socket])])
-        for item in [ToolLayout.section("Agent", [enabled, routing, note]), keySection, gateContainer, message] {
+        for item in [ToolLayout.card([routing, note]), keySection, gateContainer, message] {
             view.addArrangedSubview(item); item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         scroll.widthAnchor.constraint(equalTo: keySection.widthAnchor, constant: -36).isActive = true
@@ -67,6 +74,7 @@ import IrnBruAuthorization
                 self.message.stringValue = error ?? "SSH Agent unavailable."; return
             }
             let previous = self.row?.path, changed = self.rows != state.keys
+            self.enabled.isEnabled = !self.busy
             self.state = state; self.enabled.state = state.configuration.enabled ? .on : .off
             self.socket.stringValue = "Socket: \(state.socketPath)"
             if changed {
