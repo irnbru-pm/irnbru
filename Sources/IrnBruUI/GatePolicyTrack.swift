@@ -26,11 +26,16 @@ import IrnBruAuthorization
     func restoreFocus(toAllow allow: Bool) { requestedFocus = allow }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let requestedFocus, let window { window.makeFirstResponder(handles[requestedFocus ? 0 : 1]); self.requestedFocus = nil }
+        if let requestedFocus, let window {
+            let handle = handles[requestedFocus ? 0 : 1]
+            window.makeFirstResponder(handle.isHidden ? handles[0] : handle)
+            self.requestedFocus = nil
+        }
     }
     private var track: NSRect { NSRect(x: 11, y: 10, width: max(1, bounds.width - 22), height: 40) }
     override func layout() { super.layout(); updateHandles() }
     private func updateHandles() {
+        handles[1].isHidden = min(regions.allowEnd, regions.denyStart) == regions.columnCount
         for (index, boundary) in [regions.allowEnd, regions.denyStart].enumerated() {
             handles[index].frame = NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount) - 11, y: index == 0 ? 9 : 29, width: 22, height: 22)
             handles[index].setAccessibilityValue(index == 0 ? GatePolicyRegions.title(regions.protection(at: boundary), tool: tool) : regions.denial(at: boundary).map { $0 == .noAccess ? "All operations" : GatePolicyRegions.title($0, tool: tool) } ?? "None")
@@ -59,7 +64,7 @@ import IrnBruAuthorization
         }
         NSGraphicsContext.restoreGraphicsState()
         if regions.allowEnd != regions.denyStart {
-            for (boundary, color, y) in [(regions.allowEnd, NSColor.systemGreen, CGFloat(30)), (regions.denyStart, NSColor.systemRed, CGFloat(10))] {
+            for (boundary, color, y) in [(regions.allowEnd, NSColor.systemGreen, CGFloat(30)), (regions.denyStart, NSColor.systemRed, CGFloat(10))] where boundary > 0 && boundary < regions.columnCount {
                 color.setFill(); NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount), y: y, width: 0.5, height: 20).fill()
             }
         }
@@ -89,7 +94,7 @@ import IrnBruAuthorization
 @MainActor private final class BoundaryHandle: NSView {
     let isAllow: Bool
     var adjust: ((Int) -> Void)?
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { !isHidden }
     init(isAllow: Bool) {
         self.isAllow = isAllow; super.init(frame: .zero)
         setAccessibilityElement(true); setAccessibilityRole(.slider)

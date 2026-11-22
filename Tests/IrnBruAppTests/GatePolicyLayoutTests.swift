@@ -95,3 +95,20 @@ import Testing
     #expect(saved?.rule.access == .fullExceptSecretDumps)
     #expect(saved?.rule.denial == nil)
 }
+
+@Test @MainActor func reducingFullSigningAccessRevealsDenialHandle() throws {
+    _ = NSApplication.shared
+    let table = GatePolicyTable(tool: .gpg) { _, _ in }
+    table.update(ApprovalSnapshot(requests: [], credentials: [],
+        policy: GateConfiguration(defaultAccess: .readOnlyAndLocalWrites), error: nil))
+
+    func handle(_ label: String, in view: NSView) -> NSView? {
+        if view.accessibilityLabel() == label { return view }
+        return view.subviews.lazy.compactMap { handle(label, in: $0) }.first
+    }
+
+    #expect(try #require(handle("Deny from", in: table)).isHidden)
+    let allow = try #require(handle("Allow through", in: table))
+    #expect(allow.accessibilityPerformDecrement())
+    #expect(try !#require(handle("Deny from", in: table)).isHidden)
+}
