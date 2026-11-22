@@ -392,7 +392,7 @@ import IrnBruUI
         for id in order where cards[id] == nil {
             let slot = (0..<3).first { !ApprovalCard.occupied.contains($0) } ?? 3
             guard slot < 3, let entry = pending[id] else { break }
-            let card = ApprovalCard(summary: summary(entry), slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
+            let card = ApprovalCard(summary: summary(entry), evidence: entry.request.evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
@@ -408,15 +408,34 @@ import IrnBruUI
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
-    init(summary: ApprovalSummary, slot: Int, details: @escaping () -> Void, decide: @escaping (String) -> Void) {
+    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
-        super.init(contentRect: NSRect(x: screen.maxX - 400, y: screen.maxY - CGFloat(slot + 1) * 170, width: 380, height: 155), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        let width = min(420, screen.width - 32)
+        let slotHeight = min(256, screen.height / 3)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 180), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "IrnBru"; level = .floating; isReleasedWhenClosed = false
         hidesOnDeactivate = false
         let title = NSTextField(wrappingLabelWithString: summary.title)
         title.font = .boldSystemFont(ofSize: 14)
-        let label = NSTextField(wrappingLabelWithString: "\(summary.launcher) · \(summary.classification)\n\(Host.current().localizedName ?? "This Mac")")
+        let launcher = summary.launcherRequirement == nil ? summary.launcher : "Verified launcher: \(summary.launcher)"
+        let label = NSTextField(wrappingLabelWithString: "\(summary.classification) · \(Host.current().localizedName ?? "This Mac")\n\(launcher)")
+        let processes = evidence.ancestors.reversed() + [evidence.target]
+        let chainHeading = NSTextField(labelWithString: "Process chain (parent → child)")
+        chainHeading.font = .preferredFont(forTextStyle: .subheadline)
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = false
+        let chain = scroll.documentView as! NSTextView
+        chain.isEditable = false
+        chain.drawsBackground = false
+        chain.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        chain.textContainer?.lineFragmentPadding = 0
+        chain.string = processes.map { process in
+            let name = URL(fileURLWithPath: process.path).lastPathComponent
+            return "\(process.pid)  \(name)"
+        }.joined(separator: "\n")
+        chain.setAccessibilityLabel(chainHeading.stringValue)
         let allow = NSButton(title: "Allow", target: self, action: #selector(allowRequest))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
@@ -426,10 +445,23 @@ import IrnBruUI
         if summary.launcherRequirement != nil { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.setAccessibilityLabel("Additional approval actions")
-        let stack = NSStackView(views: [title, label, NSStackView(views: [deny, allow, more, detail])])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        let stack = NSStackView(views: [title, label, chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false; contentView!.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor, constant: -16), stack.topAnchor.constraint(equalTo: contentView!.topAnchor, constant: 12)])
+        let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: contentView!.topAnchor, constant: 12),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            listHeight,
+        ])
+        label.preferredMaxLayoutWidth = width - 32
+        let chrome = frame.height - contentRect(forFrameRect: frame).height
+        let fixedHeight = stack.fittingSize.height + 24
+        listHeight.constant = max(20, min(CGFloat(processes.count) * 17 + 4, slotHeight - fixedHeight - chrome - 8))
+        setContentSize(NSSize(width: width, height: fixedHeight + listHeight.constant))
+        setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
     }
     @objc private func moreAction() {
         if let action = more.selectedItem?.representedObject as? String { onDecide(action) }
