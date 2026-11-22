@@ -578,22 +578,23 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let filter = try #require(packages.filterItem.view as? NSButton)
     let info = try #require(packages.toolbarItems.last as? NSToolbarItemGroup)
     #expect(filter.state == .on)
-    #expect(!info.isSelected(at: 0))
+    #expect(info.isSelected(at: 0))
+    #expect(packages.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
     filter.performClick(nil)
-    info.setSelected(true, at: 0)
+    info.setSelected(false, at: 0)
     #expect(NSApp.sendAction(try #require(info.action), to: info.target, from: info))
 
     let reopened = makePackagesView(autosaveName: autosaveName)
     let reopenedInfo = try #require(reopened.toolbarItems.last as? NSToolbarItemGroup)
     #expect((reopened.filterItem.view as? NSButton)?.state == .off)
-    #expect(reopenedInfo.isSelected(at: 0))
-    #expect(reopened.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
+    #expect(!reopenedInfo.isSelected(at: 0))
+    #expect(!reopened.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
 
-    reopenedInfo.setSelected(false, at: 0)
+    reopenedInfo.setSelected(true, at: 0)
     #expect(NSApp.sendAction(try #require(reopenedInfo.action), to: reopenedInfo.target, from: reopenedInfo))
-    let closed = makePackagesView(autosaveName: autosaveName)
-    #expect((closed.toolbarItems.last as? NSToolbarItemGroup)?.isSelected(at: 0) == false)
-    #expect(!closed.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
+    let visible = makePackagesView(autosaveName: autosaveName)
+    #expect((visible.toolbarItems.last as? NSToolbarItemGroup)?.isSelected(at: 0) == true)
+    #expect(visible.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
 }
 
 @Test @MainActor func packageMetadataColumnsDecodeDisplayAndSortNumerically() throws {

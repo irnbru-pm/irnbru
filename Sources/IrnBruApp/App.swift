@@ -42,7 +42,8 @@ import ServiceManagement
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780),
+        let defaultWindowSize = NSSize(width: 1340, height: 925)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: defaultWindowSize),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "IrnBru"
         window.isReleasedWhenClosed = false
@@ -118,6 +119,7 @@ import ServiceManagement
         navigation.didSelectPage = { [weak self] page in
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
+        let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
         window.contentViewController = navigation
         navigation.secretsToolbarItems = [secretsView.addItem, secretsView.refreshItem]
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
@@ -125,9 +127,13 @@ import ServiceManagement
         navigation.installToolbar(on: window)
         installMenus()
         window.minSize = NSSize(width: 920, height: 620)
-        window.setContentSize(NSSize(width: 1040, height: 780))
+        window.setContentSize(defaultWindowSize)
         window.center()
         window.setFrameAutosaveName("MainWindow")
+        if !hasSavedSidebar {
+            navigation.splitView.layoutSubtreeIfNeeded()
+            navigation.splitView.setPosition(180.5, ofDividerAt: 0)
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         start(recover: false)

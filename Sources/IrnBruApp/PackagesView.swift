@@ -219,7 +219,8 @@ import SwiftUI
             toasts.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
         ])
         if let autosaveName {
-            infoItem.setSelected(UserDefaults.standard.bool(forKey: "\(autosaveName)ShowInfo"), at: 0)
+            let showInfo = UserDefaults.standard.object(forKey: "\(autosaveName)ShowInfo") as? Bool ?? true
+            infoItem.setSelected(showInfo, at: 0)
             if infoItem.isSelected(at: 0) { updateInspectorVisibility() }
             table.autosaveName = autosaveName
             table.autosaveTableColumns = true
