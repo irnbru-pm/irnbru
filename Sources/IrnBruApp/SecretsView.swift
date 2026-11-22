@@ -8,6 +8,7 @@ import IrnBruAuthorization
     let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshCredentials"))
     private let table = NSTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
+    private lazy var collapsedStatusHeight = status.heightAnchor.constraint(equalToConstant: 0)
     private let peer: () -> EngineService?
     private var records: [SecretSummary] = []
     private var request = UUID()
@@ -68,22 +69,28 @@ import IrnBruAuthorization
             peer.addSecret(name.stringValue, value: value.stringValue) { error in
                 Task { @MainActor in
                     guard let self else { return }
-                    if let error { self.status.stringValue = error }
+                    if let error { self.setStatus(error) }
                     else { self.loading = false; self.refresh() }
                 }
             }
         }
     }
 
+    private func setStatus(_ message: String?) {
+        status.stringValue = message ?? ""
+        status.isHidden = message == nil
+        collapsedStatusHeight.isActive = message == nil
+    }
+
     func invalidate() {
         request = UUID(); loading = false; records = []; table.reloadData()
-        status.stringValue = "Secrets unavailable. Reconnect the helper to refresh."
+        setStatus("Secrets unavailable. Reconnect the helper to refresh.")
     }
 
     @objc func refresh() {
         guard !loading, let peer = peer() else { return }
         let id = UUID(); request = id; loading = true
-        status.stringValue = "Loading secrets…"
+        setStatus("Loading secrets…")
         peer.secretSummaries { [weak self] data, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -91,10 +98,10 @@ import IrnBruAuthorization
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
                     self.records = records
-                    self.status.stringValue = records.isEmpty ? "No saved secrets." : "Settings for saved secrets. Locked access requires the first unlock after restarting your Mac."
+                    self.setStatus(records.isEmpty ? "No saved secrets." : nil)
                 } else {
                     self.records = []
-                    self.status.stringValue = error ?? "Secrets unavailable."
+                    self.setStatus(error ?? "Secrets unavailable.")
                 }
                 self.table.reloadData()
             }
