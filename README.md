@@ -1,15 +1,12 @@
 # IrnBru
 
-IrnBru is a new kind of package manager for a new kind of developer.
-It installs Homebrew packages but immutably—you still don’t need `sudo` but you
-*do* need a fingerprint.
-Packages that count get execution control for sensitive or dangerous actions so
-agents and malware can’t just do whatever they want without a human in the loop.
-Crucial packages are patched so they stop storing (and *exfiltrating*) plaintext
-secrets.
+IrnBru is Homebrew rebuilt for agents.
 
-Update, install, approve execution and control secrets for packages across all
-your Macs or even from your iPhone (coming soon!).
+- Root owned installs so agents (and malware) cannot modify your stack.
+- Execution control at the install step for Homebrew packages, `npm`, `uv` and beyond.
+- Secrets management—we forked and patch all credential bearing packages so they stop storing secrets in plain text.
+- Access control—forked packages can be configured granularly to require human approval for sensitive operations at a level *you define*.
+- We bring modern macOS security primitives to the command line: codesigning, TCC, sandboxes, XPC, biometrics and everything else that counts
 
 > From the creator of Homebrew.
 
