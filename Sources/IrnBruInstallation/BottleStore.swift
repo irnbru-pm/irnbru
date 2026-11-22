@@ -3,14 +3,14 @@ import Darwin
 import CProcessInfo
 
 extension InstallationStore {
-    public func preflightBottles(_ names: [String], requireInstalled: String? = nil) throws {
+    public func preflightBottles(_ names: [String], requireInstalled: Set<String> = []) throws {
         guard !names.isEmpty, names.count <= BottlePlan.maximumResolvedPackages, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
         try locked {
             try recoverBottles()
             _ = try explicitPackages()
             for name in names {
                 guard let link = try publicLink("opt/" + name) else {
-                    guard name != requireInstalled else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    guard !requireInstalled.contains(name) else { throw InstallError.message("\(name) is not installed; use bru install.") }
                     continue
                 }
                 let parts = link.components(separatedBy: "/")
@@ -125,7 +125,7 @@ extension InstallationStore {
             for item in plan.generations where plan.upgrading || BottlePlan.managesVariantCommands(item.identity.name) || !plan.requestedNames.contains(item.identity.name) {
                 let name = item.identity.name
                 guard let link = try publicLink("opt/" + name) else {
-                    guard !plan.upgrading || name != plan.requested else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    guard !plan.upgrading || !plan.requestedNames.contains(name) else { throw InstallError.message("\(name) is not installed; use bru install.") }
                     continue
                 }
                 let parts = link.components(separatedBy: "/")
@@ -175,7 +175,7 @@ extension InstallationStore {
     }
     public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
-        try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? plan.requested : nil)
+        try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
         // checks fail; activation checks every dependency receipt again under lock.
         let receipts = try plan.generations.map { item in

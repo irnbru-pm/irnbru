@@ -35,7 +35,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     }
     public func review(requested: String, upgrading: Bool, job: UUID, inventory: Data) throws -> BottleReview {
         let names = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0) })
-        var pending = try BottlePlan.requestedNames(requested, upgrading: upgrading), closure = Set<String>()
+        var pending = try BottlePlan.requestedNames(requested), closure = Set<String>()
         while let name = pending.popLast() {
             guard let package = names[name] else { throw BottlePlan.invalid() }
             if closure.insert(name).inserted { pending += package.dependencies }

@@ -302,7 +302,7 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
             let dependency = try JSONSerialization.data(withJSONObject: depJSON)
             let generation = try PreparedGeneration.decode(dependency).generation
             let parent = try bottle("example", dependency: ("dependency", generation), content: content)
-            let plan = try BottlePlan(requested: "example", manifests: [parent, dependency], upgrading: upgrading)
+            let plan = try BottlePlan(requested: upgrading ? "example\ndependency" : "example", manifests: [parent, dependency], upgrading: upgrading)
             for item in plan.generations {
                 let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)/bin")
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -689,15 +689,15 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         process.arguments = ["20"]
         try process.run()
         defer { process.terminate(); process.waitUntilExit() }
-        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: ["example"]) }
     }
 }
 @Test func preflightRejectsMissingUpgradeAndChangedLinks() throws {
     try fixture { root, store, source, plan in
-        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: "example") }
+        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: ["example"]) }
         try store.preflightBottles(["example"])
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
-        try store.preflightBottles(["example"], requireInstalled: "example")
+        try store.preflightBottles(["example"], requireInstalled: ["example"])
         try FileManager.default.removeItem(at: root.appendingPathComponent("store/bin/example"))
         #expect(throws: (any Error).self) { try store.preflightBottles(["example"]) }
     }

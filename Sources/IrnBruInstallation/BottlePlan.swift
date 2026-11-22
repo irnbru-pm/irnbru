@@ -39,16 +39,16 @@ public struct BottlePlan: Sendable {
             (97...122).contains($0) || (48...57).contains($0) || "+-_.@".utf8.contains($0)
         } && !name.hasPrefix(".") && !name.contains("..")
     }
-    public static func requestedNames(_ request: String, upgrading: Bool = false) throws -> [String] {
+    public static func requestedNames(_ request: String) throws -> [String] {
         guard request.utf8.count <= 8192 else { throw invalid() }
         let names = request.components(separatedBy: "\n")
-        guard names.count <= (upgrading ? 1 : maximumResolvedPackages), Set(names).count == names.count,
+        guard names.count <= maximumResolvedPackages, Set(names).count == names.count,
               names.allSatisfy({ validName($0) && !["bru", "gh", "awscli", "aws-cli"].contains($0) }) else { throw invalid() }
         return names
     }
     public init(requested: String, manifests: [Data], upgrading: Bool = false) throws {
         self.upgrading = upgrading
-        requestedNames = try Self.requestedNames(requested, upgrading: upgrading)
+        requestedNames = try Self.requestedNames(requested)
         guard !manifests.isEmpty, manifests.count <= Self.maximumResolvedPackages,
               manifests.reduce(0, { $0 + $1.count }) <= Self.maximumManifestBytes else { throw Self.invalid() }
         self.requested = requested

@@ -311,24 +311,46 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             } catch { reply(nil, error.localizedDescription) }
         }
     }
+    func upgradePackages(_ request: Data, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard request.count <= 128 * 1024,
+              let targets = try? JSONDecoder().decode([PackageUpgrade].self, from: request), !targets.isEmpty else {
+            reply(nil, "Invalid upgrade request."); return
+        }
+        var bottles: [String] = []
+        var tools: [ManagedPackage: String] = [:]
+        for target in targets {
+            switch target {
+            case .bottle(let name):
+                guard BottlePlan.validName(name) else { reply(nil, "Invalid bottle name."); return }
+                bottles.append(name)
+            case .tool(let name, let candidate, let replacing):
+                guard let package = ManagedPackage(rawValue: name), package.candidate?.digest == candidate,
+                      Catalog.validDigest(replacing), tools[package] == nil else {
+                    reply(nil, "Invalid managed upgrade or changed candidate."); return
+                }
+                tools[package] = replacing
+            }
+        }
+        changeBottle(bottles.joined(separator: "\n"), upgrading: true, showProgressWindow: true, toolUpgrades: tools, reply: reply)
+    }
     func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: true, reply: reply)
     }
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         var seen = Set<String>()
-        let items = name.components(separatedBy: "\n")
+        let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
         let names = items.map { item in
             installing ? (ManagedPackage(installName: item)?.rawValue ?? item) : item
         }.filter { !installing || seen.insert($0).inserted }
-        let managed = installing ? names.compactMap(ManagedPackage.init(rawValue:)).filter { $0.candidate != nil } : []
+        let managed = installing ? names.compactMap(ManagedPackage.init(rawValue:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
         let managedNames = Set(managed.map(\.rawValue))
-        let bottles = names.filter { !managedNames.contains($0) }
-        guard installing || items.count <= 32,
+        let bottles = installing ? names.filter { !managedNames.contains($0) } : names
+        guard !removing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || !bottles.contains("gh")),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
@@ -339,7 +361,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
-                operation = try PackageOperationWindow(name: installing && names.count > 1 ? "\(names.count) packages" : names.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                let subjects = upgrading ? names + managed.map(\.name) : names
+                operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = []
             var approvalRevision: UUID?
@@ -362,7 +385,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 for package in managed {
                     let state = try await installation.state(tool: package.rawValue)
                     guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
-                    if state.installed == nil { candidates.append(package) }
+                    if let replacing = toolUpgrades[package] {
+                        guard state.installed?.digest == replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
+                        candidates.append(package)
+                    } else if state.installed == nil { candidates.append(package) }
                 }
                 let review = bottles.isEmpty ? nil : try await client.prepare(bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
@@ -388,8 +414,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }
-                    let result = try await publishManagedPackage(package, window: operation)
-                    results.append(result)
+                    if let replacing = toolUpgrades[package], let candidate = package.candidate {
+                        operation.progress("Upgrading \(package.name)…")
+                        let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false) { message in
+                            Task { @MainActor in operation.progress(message) }
+                        }
+                        results.append(result)
+                    } else {
+                        results.append(try await publishManagedPackage(package, window: operation))
+                    }
                 }
                 let result = results.joined(separator: "\n")
                 operation.complete()

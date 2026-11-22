@@ -13,7 +13,7 @@ import Testing
 
 @MainActor private func makePackagesView(
     autosaveName: String? = nil,
-    performUpgrade: ((PackagesView.Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil
+    performUpgrade: (([PackagesView.Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil
 ) -> PackagesView {
     PackagesView(peer: { nil }, enableInstaller: {}, autosaveName: autosaveName, performUpgrade: performUpgrade)
 }
@@ -74,16 +74,15 @@ import Testing
     #expect(abs(scroll.frame.width - packages.view.bounds.width) < 1)
 }
 
-@Test(arguments: [false, true], [false, true]) @MainActor
-func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCommand: Bool) async throws {
+@Test(arguments: [false, true]) @MainActor
+func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async throws {
     _ = NSApplication.shared
-    var calls: [PackagesView.Upgrade] = []
+    var calls: [[PackagesView.Upgrade]] = []
     let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
     let aws = PackagesView.Upgrade.tool("aws", candidate: "new", replacing: "old")
     let view = makePackagesView(performUpgrade: { target, reply in
         calls.append(target)
-        if fail && target == gh { reply(nil, "Canceled") }
-        else { reply("Updated", nil) }
+        reply("Updated", nil)
     })
     view.rows = [row("current")]
     #expect(!view.canUpgradeOutdatedPackages)
@@ -98,10 +97,10 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     }
     #expect(!view.canUpgradeOutdatedPackages)
     for _ in 0..<100 {
-        if calls.count == (fail ? 2 : 3) { break }
+        if !calls.isEmpty { break }
         try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(calls == (fail ? [.bottle("a"), gh] : [.bottle("a"), gh, aws]))
+    #expect(calls == [[.bottle("a"), gh, aws]])
 }
 
 @Test @MainActor func packagesTableFillsResizedPaneWithoutFooter() throws {
@@ -272,11 +271,11 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     packages.rows = [row("node", upgrade: .tool("gh", candidate: "new", replacing: "old"))]
     packages.upgradeSelectedOrAll()
     for _ in 0..<100 {
-        if packages.toastMessages.contains(where: { $0.contains("Stopped at node:") }) { break }
+        if packages.toastMessages.contains(where: { $0.contains("node is running") }) { break }
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(window.attachedSheet == nil)
-    #expect(packages.toastMessages.contains("Stopped at node: node is running; upgrade deferred. 0 upgrades completed."))
+    #expect(packages.toastMessages.contains("node is running; upgrade deferred."))
 }
 
 @Test @MainActor func cliSetupDialogRequiresExplicitActionAndValidURL() {
@@ -296,10 +295,10 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     let packages = makePackagesView(performUpgrade: { _, reply in finish = reply })
     packages.rows = [row("node", upgrade: .bottle("node"))]
     packages.upgradeSelectedOrAll()
-    #expect(packages.toastMessages.contains("Preparing upgrade for node (1 of 1)…"))
+    #expect(packages.toastMessages.contains("Preparing package upgrades…"))
     #expect((packages.upgradeItem.view as? NSButton)?.title == "Working…")
     packages.apply(PackageSnapshot())
-    #expect(packages.toastMessages.contains("Preparing upgrade for node (1 of 1)…"))
+    #expect(packages.toastMessages.contains("Preparing package upgrades…"))
     #expect(!packages.refreshItem.isEnabled)
     for _ in 0..<100 {
         if finish != nil { break }
@@ -315,7 +314,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 }
 
 @Test(arguments: ["Installation canceled.", "node is running; upgrade deferred."])
-@MainActor func bottleUpgradeStopsQueueWithoutADuplicateErrorSheet(_ failure: String) async throws {
+@MainActor func bottleBatchFailureDoesNotCreateADuplicateErrorSheet(_ failure: String) async throws {
     _ = NSApplication.shared
     var attempted = 0
     let packages = makePackagesView(performUpgrade: { _, reply in
@@ -338,7 +337,7 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
 
 @Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
     _ = NSApplication.shared
-    var calls: [PackagesView.Upgrade] = []
+    var calls: [[PackagesView.Upgrade]] = []
     let view = makePackagesView(performUpgrade: { target, reply in
         calls.append(target); reply("Updated", nil)
     })
@@ -353,10 +352,10 @@ func bulkUpgradeHandlesAllOutdatedSourcesAndStopsOnFailure(fail: Bool, useMenuCo
     #expect(view.upgradeItem.badge == .count(2))
     view.upgradeSelectedOrAll()
     for _ in 0..<100 {
-        if calls.count == 2 { break }
+        if !calls.isEmpty { break }
         try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(calls == [.bottle("c"), .bottle("a")])
+    #expect(calls == [[.bottle("c"), .bottle("a")]])
 }
 
 @Test @MainActor func outdatedDependenciesStayVisibleUntilCurrent() throws {

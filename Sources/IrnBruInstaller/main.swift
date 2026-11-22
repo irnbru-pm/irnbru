@@ -30,7 +30,7 @@ actor Installer {
     private var preparing = false
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id) }
     func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
-        let requested = try BottlePlan.requestedNames(name, upgrading: upgrading)
+        let requested = try BottlePlan.requestedNames(name)
         guard !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
@@ -45,7 +45,7 @@ actor Installer {
         }
         let name = missing.joined(separator: "\n")
         connection.progress("Checking installed packages and running tools…")
-        try store!.preflightBottles(missing, requireInstalled: upgrading ? name : nil)
+        try store!.preflightBottles(missing, requireInstalled: upgrading ? Set(requested) : [])
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Resolving packages and checking installation requirements…")
@@ -65,7 +65,7 @@ actor Installer {
         }
         let plan = resolution!
         connection.progress("Checking dependency installations and running tools…")
-        try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? name : nil)
+        try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         pending[connection.id] = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
@@ -98,7 +98,7 @@ actor Installer {
         preparing = true; defer { preparing = false; value.worker.stop() }
         guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
         connection.progress("Rechecking installation state and running tools…")
-        try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? value.review.requested : nil)
+        try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
         try value.worker.beginPreparation()
         let deadline = ContinuousClock.now.advanced(by: .seconds(600))

@@ -12,7 +12,13 @@ public enum Identity {
     }
 }
 
+public enum PackageUpgrade: Codable, Sendable, Equatable {
+    case bottle(String)
+    case tool(String, candidate: String, replacing: String)
+}
+
 @objc public protocol EngineService {
+    func upgradePackages(_ request: Data, reply: @escaping @Sendable (String?, String?) -> Void)
     func packageSnapshot(refresh: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
     func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void)
     func installBottleWithProgress(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)

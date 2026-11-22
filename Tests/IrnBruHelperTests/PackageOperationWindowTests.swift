@@ -108,12 +108,12 @@ extension PackageReviewDetailsTests {
         #expect(operation.status.stringValue == "Approval settings changed")
         #expect(operation.window.isVisible)
     }
-    @Test func approvalContinuesInSameWindow() async throws {
+    @Test func batchUpgradeContinuesInSameWindow() async throws {
         _ = NSApplication.shared
-        let operation = try PackageOperationWindow(name: "node", action: "Install", cancel: {})
+        let operation = try PackageOperationWindow(name: "2 packages", action: "Upgrade", cancel: {})
         defer { if operation.window.isVisible { operation.complete() } }
         #expect(operation.window.isVisible)
-        let request = Task { try await operation.review(review(), willPresent: {}) }
+        let request = Task { try await operation.review(review(), managed: [.gh], willPresent: {}) }
         while operation.confirmButton.isHidden { await Task.yield() }
         operation.approve()
         try await request.value

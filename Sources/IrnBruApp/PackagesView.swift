@@ -6,10 +6,7 @@ import SwiftUI
 
 @MainActor final class PackagesView: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     let view = NSView()
-    enum Upgrade: Sendable, Equatable {
-        case bottle(String)
-        case tool(String, candidate: String, replacing: String)
-    }
+    typealias Upgrade = PackageUpgrade
     struct Row: Equatable {
         let name: String
         let version: String
@@ -132,20 +129,17 @@ import SwiftUI
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
     }
-    private let performUpgrade: (Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void
+    private let performUpgrade: ([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
 
-    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: ((Upgrade, @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
+    init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: (([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
         hideDependencies = autosaveName.flatMap { UserDefaults.standard.object(forKey: "\($0)HideDependencies") as? Bool } ?? true
         self.performUpgrade = performUpgrade ?? { target, reply in
             guard let service = peer() else { reply(nil, "Helper disconnected."); return }
-            switch target {
-            case .bottle(let name): service.upgradeBottle(name, reply: reply)
-            case .tool(let name, let candidate, let replacing):
-                service.publishTool(name, candidate: candidate, replacing: replacing, reply: reply)
-            }
+            do { service.upgradePackages(try JSONEncoder().encode(target), reply: reply) }
+            catch { reply(nil, error.localizedDescription) }
         }
         super.init()
         snapshotTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -626,37 +620,17 @@ import SwiftUI
         upgradePackages([row])
     }
     private func upgradePackages(_ selection: [Row]) {
-        let queue = selection.compactMap { row in row.upgrade.map { (row.name, $0) } }
-        guard canChangePackages, !queue.isEmpty else { return }
+        let targets = selection.compactMap(\.upgrade)
+        guard canChangePackages, !targets.isEmpty else { return }
         let id = request
         upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
-        operationProgress = "Preparing upgrade for \(queue[0].0) (1 of \(queue.count))…"
-        Task { @MainActor in
-            var completed = 0
-            for (name, target) in queue {
-                guard self.request == id else { return }
-                self.operationProgress = "Preparing upgrade for \(name) (\(completed + 1) of \(queue.count))…"
-                do {
-                    let _: String = try await withCheckedThrowingContinuation { continuation in
-                        self.performUpgrade(target) { result, failure in
-                            if let result, failure == nil { continuation.resume(returning: result) }
-                            else { continuation.resume(throwing: InstallError.message(failure ?? "Upgrade failed.")) }
-                        }
-                    }
-                    completed += 1
-                } catch {
-                    guard self.request == id else { return }
-                    if error.localizedDescription == InstallError.canceled.localizedDescription {
-                        self.operationResult = completed == 0 ? "Upgrade canceled." : "Upgrade canceled. \(completed) upgrades completed."
-                        break
-                    }
-                    self.operationResult = "Stopped at \(name): \(error.localizedDescription) \(completed) upgrades completed."
-                    break
-                }
+        operationProgress = "Preparing package upgrades…"
+        performUpgrade(targets) { [weak self] result, failure in
+            Task { @MainActor in
+                guard let self, self.request == id else { return }
+                self.operationResult = failure ?? result ?? "Upgrade failed."
+                self.upgrading = false; self.checked = [:]; self.beginUpdateCheck()
             }
-            guard self.request == id else { return }
-            if self.operationResult == nil { self.operationResult = "\(completed) upgrades completed." }
-            self.upgrading = false; self.checked = [:]; self.beginUpdateCheck()
         }
     }
     private func sortedRows(_ values: [Row]) -> [Row] {

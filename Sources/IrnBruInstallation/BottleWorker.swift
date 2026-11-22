@@ -175,7 +175,7 @@ public final class BottleWorker {
         struct Marker: Decodable { let format: Int; let requested: [String]; let generations: [String: String] }
         let bytes = try store.treeRead("plan.json", parent: root, size: nil, mode: nil, limit: 65536)
         let marker = try JSONDecoder().decode(Marker.self, from: bytes)
-        guard marker.format == 1, marker.requested == (try BottlePlan.requestedNames(requested, upgrading: upgrading)), !marker.generations.isEmpty, marker.generations.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
+        guard marker.format == 1, marker.requested == (try BottlePlan.requestedNames(requested)), !marker.generations.isEmpty, marker.generations.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
         var manifests: [Data] = []
         var remainingBytes = BottlePlan.maximumManifestBytes
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
