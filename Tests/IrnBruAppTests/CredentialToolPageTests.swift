@@ -55,7 +55,7 @@ import Testing
     let card = try #require(ssh.view.arrangedSubviews.first as? NSStackView)
     let row = try #require(card.arrangedSubviews.first as? NSStackView)
     let toggle = try #require(row.arrangedSubviews.last as? NSSwitch)
-    #expect(toggle.controlSize == .mini)
+    #expect(toggle.controlSize == .regular)
     #expect(toggle.window === window)
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)

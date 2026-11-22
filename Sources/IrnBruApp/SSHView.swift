@@ -30,7 +30,7 @@ import IrnBruAuthorization
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
         enabled.setAccessibilityLabel("Use IrnBru as your SSH agent")
         enabled.isEnabled = false
-        enabled.controlSize = .mini
+        enabled.controlSize = .regular
         enabled.setContentHuggingPriority(.required, for: .horizontal)
         enabled.setContentHuggingPriority(.required, for: .vertical)
         enabled.target = self; enabled.action = #selector(toggle)
