@@ -116,19 +116,21 @@ import AppKit
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         let leading: [NSToolbarItem.Identifier] = [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator]
-        guard pages.indices.contains(table.selectedRow), pages[table.selectedRow].title == "Packages" else {
-            return leading + [.flexibleSpace] + selectedToolbarItems.map(\.itemIdentifier)
-        }
-        return leading + packageToolbarItems.prefix(1).map(\.itemIdentifier)
-            + [.flexibleSpace] + packageToolbarItems.dropFirst().map(\.itemIdentifier)
+        let items = selectedToolbarItems.map(\.itemIdentifier)
+        let titleItems = items.prefix(while: followsTitle)
+        return leading + titleItems + [.flexibleSpace] + items.dropFirst(titleItems.count)
+    }
+    private func followsTitle(_ identifier: NSToolbarItem.Identifier) -> Bool {
+        identifier.rawValue == "PackagesSummary" || identifier.rawValue == "EnableSSHAgent"
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + pageToolbarIdentifiers
     }
     private func updateWindowTitle() {
         guard pages.indices.contains(table.selectedRow) else { return }
-        view.window?.title = pages[table.selectedRow].title
-        view.window?.titleVisibility = pages[table.selectedRow].title == "Packages" ? .hidden : .visible
+        let title = pages[table.selectedRow].title
+        view.window?.title = title
+        view.window?.titleVisibility = title == "Packages" || title == "SSH Agent" ? .hidden : .visible
     }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { pages[row].symbol.isEmpty }
@@ -179,7 +181,7 @@ import AppKit
                 toolbar.removeItem(at: index)
             }
             for identifier in selectedToolbarItems.map(\.itemIdentifier) {
-                let index = identifier.rawValue == "PackagesSummary"
+                let index = followsTitle(identifier)
                     ? (toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }.map { $0 + 1 } ?? 0)
                     : toolbar.items.count
                 toolbar.insertItem(withItemIdentifier: identifier, at: index)

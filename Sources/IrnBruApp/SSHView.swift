@@ -32,12 +32,17 @@ import IrnBruAuthorization
         enableItem.label = "Enable SSH Agent"
         enableItem.toolTip = enableItem.label
         enableItem.autovalidates = false
+        enableItem.isNavigational = true
         enabled.setAccessibilityLabel(enableItem.label)
         enabled.isEnabled = false
         enabled.controlSize = .mini
         enabled.setContentHuggingPriority(.required, for: .horizontal)
         enabled.setContentHuggingPriority(.required, for: .vertical)
-        let switchContainer = NSStackView(views: [enabled])
+        let title = NSTextField(labelWithString: "SSH Agent")
+        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        let switchContainer = NSStackView(views: [title, enabled])
+        switchContainer.spacing = 8
+        enableItem.isBordered = false
         switchContainer.distribution = .gravityAreas
         enableItem.view = switchContainer
         enabled.target = self; enabled.action = #selector(toggle)
