@@ -244,10 +244,26 @@ Live Node execution with the new relocation aliases remains to be tested after
 an approved installation. Script exemptions inherit the job sandbox's writes
 and download network access; they do not get a separate per-keg sandbox.
 
-Follow-up: add a daily runner for packages with script exemptions. Check upstream
-formula metadata and bottle script contents against the committed review inputs;
-produce a diff/review request on change. Never update exemptions or authorize new
-script contents automatically. The daily runner is planned, not implemented here.
+### Planned formula pins and daily post-install checks
+
+Pin each formula that needs custom post-install handling, including a reviewed
+script exemption, to its reviewed formula revision and bottle digest for each
+supported target. Apply the same pins when resolving direct installs, upgrades
+and dependencies.
+
+Run both checks daily against the upstream Homebrew core catalog:
+
+- For each pinned formula, compare the upstream post-install recipe, script
+  invocation and bottle script contents with the committed review inputs.
+  When the formula or bottle changes, report the diff so a maintainer can
+  verify the existing handling or update and test it before advancing the pin.
+- For every other formula, including new entries and formulae with no previous
+  post-install, check the current recipe against the installer's preflight
+  rules. Report newly unsupported steps with the formula name and offending
+  operation so a maintainer can review whether custom handling is needed.
+
+The daily job reports changes. Advancing a pin or granting a script exemption
+requires review. Unsupported recipes continue to fail preflight.
 
 ## Delivered increment: uninstall
 
