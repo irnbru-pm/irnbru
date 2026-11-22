@@ -101,6 +101,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             try gate(tool).controlTemporary(id, action: action); reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
+    func addSecret(_ name: String, value: String, reply: @escaping @Sendable (String?) -> Void) {
+        do { try VaultStore().addSecret(name, value: value); reply(nil) }
+        catch { reply(error.localizedDescription) }
+    }
     func secretSummaries(reply: @escaping @Sendable (Data?, String?) -> Void) {
         do { reply(try JSONEncoder().encode(VaultStore().secretSummaries()), nil) }
         catch { reply(nil, error.localizedDescription) }

@@ -12,13 +12,13 @@ body = '''
 # --- irnbru
 # capabilities: {}
 # ---
-if [ -z "${AV_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
+if [ -z "${BRU_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"
 fi
-printf 'AV_RUN=%s\\n' "${AV_RUN:-unset}"
+printf 'BRU_RUN=%s AV_RUN=%s\\n' "${BRU_RUN:-unset}" "${AV_RUN:-unset}"
 printf 'arg=<%s>\\n' "$@"
 '''
-expected = 'AV_RUN=1\narg=<two words>\narg=<$(false)>\n'
+expected = 'BRU_RUN=1 AV_RUN=1\narg=<two words>\narg=<$(false)>\n'
 
 def run(*args, status=0):
     result = subprocess.run(list(map(str, args)), env=env, text=True, capture_output=True, timeout=300)

@@ -24,6 +24,8 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     "# capabilities:\n#   aws: local-write",
     "# capabilities:\n#   gpg-signing: write",
     "# capabilities:\n#   gh: whatever",
+    "# capabilities:\n#   secret/NAME: write",
+    "# capabilities:\n#   secret/../NAME: full",
     "# capabilities:",
     "# capabilities: { inherit: false }",
     "# capabilities: {}\n# secrets: [GH_TOKEN]"
@@ -102,4 +104,12 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     let current = script("# capabilities:\n#   gh: read-only")
     let legacy = Data(String(decoding: current, as: UTF8.self).replacingOccurrences(of: "# --- irnbru", with: "# --- automic-vault").utf8)
     #expect(try ScriptDeclaration(contents: current) == ScriptDeclaration(contents: legacy))
+}
+
+@Test func disclosureRequiresTheExactNamedSecretInEachCeiling() throws {
+    let named = try ScriptDeclaration(contents: script("# capabilities:\n#   secret/APPLE_PASSWORD: full"))
+    let other = try ScriptDeclaration(contents: script("# capabilities:\n#   secret/OTHER: full"))
+    #expect(ScriptCapabilityDecision.resolve([], gate: "secret/APPLE_PASSWORD", classification: .secretDump) != .allow)
+    #expect(ScriptCapabilityDecision.resolve([named], gate: "secret/APPLE_PASSWORD", classification: .secretDump) == .allow)
+    #expect(ScriptCapabilityDecision.resolve([named, other], gate: "secret/APPLE_PASSWORD", classification: .secretDump) != .allow)
 }

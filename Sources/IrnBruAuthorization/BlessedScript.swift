@@ -109,7 +109,8 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                 default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
                 }
                 let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
-                guard gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
+                let secret = gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
+                guard (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (gate == "aws" && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
                 capabilities[gate] = level; index += 1
             }
             guard !capabilities.isEmpty else { throw AuthorizationFailure("Use capabilities: {} for an empty ceiling.") }

@@ -16,7 +16,7 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
-        if page.title == "Credentials" { return secretsToolbarItems }
+        if page.title == "Secrets" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
     }
@@ -49,7 +49,7 @@ import AppKit
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            if page.title == "Packages" || page.title == "Credentials", let content = page.views.first { return content }
+            if page.title == "Packages" || page.title == "Secrets", let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent"].contains(page.title)

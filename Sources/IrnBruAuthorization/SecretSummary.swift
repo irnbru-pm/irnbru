@@ -12,7 +12,7 @@ public struct SecretSummary: Codable, Sendable {
         guard let name = attributes[kSecAttrAccount as String] as? String else {
             throw AuthorizationFailure("Invalid Keychain account attributes.")
         }
-        self.name = name
+        self.name = name.hasPrefix("secret/") ? String(name.dropFirst("secret/".count)) : name
         syncEnabled = attributes[kSecAttrSynchronizable as String] as? Bool
         accessibility = attributes[kSecAttrAccessible as String] as? String
         created = attributes[kSecAttrCreationDate as String] as? Date

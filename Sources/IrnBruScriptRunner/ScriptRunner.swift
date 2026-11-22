@@ -7,7 +7,7 @@ import CProcessInfo
 func runScript(arguments: [String]) throws -> Int32 {
     var args = arguments
     if let first = args.first, first.hasPrefix("run ") { args = first.split(separator: " ").map(String.init) + args.dropFirst() }
-    guard let operation = args.first, ["bless", "run", "unbless"].contains(operation) else { throw AuthorizationFailure("Usage: bru bless [-e | --endorse-launcher] PATH | bru run PATH [ARGS…] | bru unbless PATH") }
+    guard let operation = args.first, ["bless", "run", "unbless", "secret"].contains(operation) else { throw AuthorizationFailure("Usage: bru bless [-e | --endorse-launcher] PATH | bru run PATH [ARGS…] | bru unbless PATH") }
     args.removeFirst()
     var endorse = false
     if operation == "bless", ["-e", "--endorse-launcher"].contains(args.first ?? "") { endorse = true; args.removeFirst() }
@@ -16,8 +16,8 @@ func runScript(arguments: [String]) throws -> Int32 {
     guard !args.isEmpty else { throw AuthorizationFailure("Missing script path.") }
     let supplied = args.removeFirst()
     guard operation == "run" || args.isEmpty else { throw AuthorizationFailure("Unexpected arguments.") }
-    let path = URL(fileURLWithPath: supplied).standardizedFileURL.resolvingSymlinksInPath().path
-    let declaration = operation == "unbless" ? nil : try ScriptDeclaration(contents: readBlessedScript(path: path))
+    let path = operation == "secret" ? "" : URL(fileURLWithPath: supplied).standardizedFileURL.resolvingSymlinksInPath().path
+    let declaration = ["secret", "unbless"].contains(operation) ? nil : try ScriptDeclaration(contents: readBlessedScript(path: path))
     guard requestedInterpreter == nil || requestedInterpreter == declaration?.interpreter else { throw AuthorizationFailure("Interpreter does not match the Script Declaration.") }
     guard getuid() != 0, geteuid() == getuid(), args.count < 1024, args.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script execution context.") }
     let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.scripts", nil, 0)
@@ -39,6 +39,11 @@ func runScript(arguments: [String]) throws -> Int32 {
         guard let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid snapshot.") }
         return Data(bytes: bytes, count: xpc_data_get_length(value))
     }
+    if operation == "secret" {
+        let value = try request(ScriptWireRequest(operation, arguments: [supplied]))
+        try FileHandle.standardOutput.write(contentsOf: value)
+        return 0
+    }
     let contents = try request(ScriptWireRequest(operation, path: path, arguments: args, endorse: endorse))
     guard operation == "run" else { print(operation == "bless" ? "blessed" : "revoked"); return 0 }
     guard let declaration, try ScriptDeclaration(contents: contents) == declaration else { throw AuthorizationFailure("The reviewed declaration changed.") }
@@ -49,6 +54,7 @@ func runScript(arguments: [String]) throws -> Int32 {
     defer { close(fds[0]); close(fds[1]) }
     var env = ProcessInfo.processInfo.environment
     for key in env.keys where key.hasPrefix("DYLD_") || ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "ZDOTDIR"].contains(key) || key.hasPrefix("BASH_FUNC_") { env.removeValue(forKey: key) }
+    env["BRU_RUN"] = "1"
     env["AV_RUN"] = "1"; env["AV_SCRIPT_PATH"] = path; env["AV_SCRIPT_DIR"] = URL(fileURLWithPath: path).deletingLastPathComponent().path
     let executable = try declaration.executable
     let interpreterArgs = [declaration.interpreter] + (try declaration.interpreterArguments(args))

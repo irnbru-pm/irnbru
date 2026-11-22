@@ -82,8 +82,8 @@ private final class ScriptPeer: @unchecked Sendable {
         try value.validateFile()
     }
     // Captured at request submission, then rechecked before credential/signature release.
-    func context(for evidence: ExecutionEvidence) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool) {
-        let chain = [evidence.target] + evidence.ancestors
+    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool) {
+        let chain = ancestorsOnly ? evidence.ancestors : [evidence.target] + evidence.ancestors
         var requirement: SecRequirement?
         // Retired runners still require approval; they cannot regain ordinary policy after an update.
         let ancestryRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and (identifier \"dev.mxcl.irnbru.bru\" or identifier \"dev.mxcl.irnbru.cli\") and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
@@ -155,6 +155,18 @@ private final class ScriptPeer: @unchecked Sendable {
     private func perform(_ request: ScriptWireRequest, peer: ScriptPeer, evidence: ExecutionEvidence) async throws -> Data {
         try peer.cancellation.validate()
         guard let authentication, !stopped else { throw AuthorizationFailure("Script service unavailable.") }
+        if request.operation == "secret" {
+            guard !peer.registered, peer.prepared == nil, request.arguments.count == 1,
+                  let name = request.arguments.first, VaultStore.validSecretName(name) else { throw AuthorizationFailure("Invalid secret request.") }
+            // The requesting CLI is a child of the script, not its controlling runner.
+            let scope = try context(for: evidence, ancestorsOnly: true)
+            guard scope.decision("secret/" + name, .secretDump) == .allow else {
+                throw AuthorizationFailure("A running Irn Script must declare full access to this named secret.")
+            }
+            let value = try VaultStore().userSecret(name)
+            try scope.validate(); try evidence.validate(); try peer.cancellation.validate()
+            return Data(value.utf8)
+        }
         if request.operation == "finish" { executions.removeValue(forKey: peer.execution); peer.prepared = nil; return Data() }
         if request.operation == "register" {
             guard !peer.registered, executions.count < 64, let (blessing, arguments, controller, authenticationRevision) = peer.prepared, let pid = request.child else { throw AuthorizationFailure("No prepared script execution.") }

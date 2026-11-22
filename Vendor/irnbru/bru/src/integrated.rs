@@ -70,7 +70,7 @@ pub fn run() -> Result<()> {
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
     let (_, args) = cli::invocation(&program, argv.collect())?;
-    if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless")) {
+    if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless" | "secret")) {
         let arguments = args.iter().map(|arg| CString::new(arg.as_bytes())).collect::<std::result::Result<Vec<_>, _>>()?;
         let pointers = arguments.iter().map(|arg| arg.as_ptr()).collect::<Vec<_>>();
         let status = unsafe { bru_script_run(pointers.len().try_into()?, pointers.as_ptr()) };
@@ -248,6 +248,7 @@ fn help() {
 Irn Scripts
   bless [-e] PATH        Review an Irn Script
   run PATH [ARGS...]     Run a reviewed Irn Script
+  secret NAME            Read a named secret from an authorized Irn Script
   unbless PATH           Revoke an Irn Script
 
 execution

@@ -4,9 +4,10 @@ import IrnBruAuthorization
 
 @MainActor final class SecretsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSView()
+    let addItem = NSToolbarItem(itemIdentifier: .init("AddSecret"))
     let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshCredentials"))
     private let table = NSTableView()
-    private let status = NSTextField(wrappingLabelWithString: "Loading credentials…")
+    private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
     private let peer: () -> EngineService?
     private var records: [SecretSummary] = []
     private var request = UUID()
@@ -14,14 +15,17 @@ import IrnBruAuthorization
 
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; super.init()
-        refreshItem.label = "Refresh Credentials"; refreshItem.toolTip = refreshItem.label
+        addItem.label = "Add Secret"; addItem.toolTip = addItem.label
+        addItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: addItem.label)
+        addItem.target = self; addItem.action = #selector(add)
+        refreshItem.label = "Refresh Secrets"; refreshItem.toolTip = refreshItem.label
         refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: refreshItem.label)
         refreshItem.target = self; refreshItem.action = #selector(refresh)
         status.textColor = .secondaryLabelColor
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
-        table.setAccessibilityLabel("Saved credentials")
-        for (id, title, width) in [("name", "Credential", 250.0), ("sync", "iCloud Sync", 100.0),
+        table.setAccessibilityLabel("Saved secrets")
+        for (id, title, width) in [("name", "Secret", 250.0), ("sync", "iCloud Sync", 100.0),
                                    ("locked", "Available When Locked", 180.0), ("created", "Created", 110.0), ("modified", "Modified", 110.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 80
@@ -44,15 +48,42 @@ import IrnBruAuthorization
         ])
     }
 
+    @objc private func add() {
+        guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Add Secret"
+        alert.informativeText = "Use letters, digits and underscores in the name. Start with a letter or underscore."
+        alert.addButton(withTitle: "Add"); alert.addButton(withTitle: "Cancel")
+        let name = NSTextField(), value = NSSecureTextField()
+        name.placeholderString = "Name"; name.setAccessibilityLabel("Secret name")
+        value.placeholderString = "Value"; value.setAccessibilityLabel("Secret value")
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 64))
+        name.frame = NSRect(x: 0, y: 36, width: 320, height: 24)
+        value.frame = NSRect(x: 0, y: 4, width: 320, height: 24)
+        fields.addSubview(name); fields.addSubview(value); name.nextKeyView = value
+        alert.accessoryView = fields; alert.window.initialFirstResponder = name
+        alert.beginSheetModal(for: window) { [weak self] result in
+            defer { value.stringValue = "" }
+            guard result == .alertFirstButtonReturn else { return }
+            peer.addSecret(name.stringValue, value: value.stringValue) { error in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if let error { self.status.stringValue = error }
+                    else { self.loading = false; self.refresh() }
+                }
+            }
+        }
+    }
+
     func invalidate() {
         request = UUID(); loading = false; records = []; table.reloadData()
-        status.stringValue = "Credentials unavailable. Reconnect the helper to refresh."
+        status.stringValue = "Secrets unavailable. Reconnect the helper to refresh."
     }
 
     @objc func refresh() {
         guard !loading, let peer = peer() else { return }
         let id = UUID(); request = id; loading = true
-        status.stringValue = "Loading credentials…"
+        status.stringValue = "Loading secrets…"
         peer.secretSummaries { [weak self] data, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
@@ -60,10 +91,10 @@ import IrnBruAuthorization
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
                     self.records = records
-                    self.status.stringValue = records.isEmpty ? "No saved credentials." : "Settings for saved credentials. Locked access requires the first unlock after restarting your Mac."
+                    self.status.stringValue = records.isEmpty ? "No saved secrets." : "Settings for saved secrets. Locked access requires the first unlock after restarting your Mac."
                 } else {
                     self.records = []
-                    self.status.stringValue = error ?? "Credentials unavailable."
+                    self.status.stringValue = error ?? "Secrets unavailable."
                 }
                 self.table.reloadData()
             }

@@ -80,6 +80,23 @@ public struct VaultStore: Sendable {
     public func names() throws -> [String] {
         try itemAttributes().compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
     }
+    public static func validSecretName(_ name: String) -> Bool {
+        name.utf8.count <= 128 && name.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil
+    }
+
+    public func addSecret(_ name: String, value: String) throws {
+        guard Self.validSecretName(name), !value.isEmpty, value.utf8.count <= 64 * 1024,
+              !value.contains("\0") else { throw AuthorizationFailure("Enter a valid secret name and a value of up to 64 KiB.") }
+        try insertCredential(value, account: "secret/" + name)
+    }
+
+    public func userSecret(_ name: String) throws -> String {
+        guard Self.validSecretName(name), let data = try read("secret/" + name) else {
+            throw AuthorizationFailure("Named secret unavailable. Add it in Secrets settings.")
+        }
+        return try JSONDecoder().decode(CredentialValue.self, from: data).value
+    }
+
     public func secretSummaries() throws -> [SecretSummary] {
         try itemAttributes().map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
     }

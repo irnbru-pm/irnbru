@@ -57,7 +57,7 @@ pub fn normalize(program: &OsStr, mut args: Vec<OsString>) -> Result<Vec<OsStrin
     }
     if let Some(first) = args.first_mut() {
         // Script verbs are exact-only so existing package abbreviations (notably un) survive.
-        if !matches!(first.to_str(), Some("bless" | "run" | "unbless")) {
+        if !matches!(first.to_str(), Some("bless" | "run" | "unbless" | "secret")) {
             expand(first, COMMANDS)?;
         }
     }

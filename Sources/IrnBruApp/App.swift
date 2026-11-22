@@ -111,7 +111,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
-            ("Credentials", "key.horizontal", [secretsView.view]),
+            ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
@@ -119,7 +119,7 @@ import ServiceManagement
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         window.contentViewController = navigation
-        navigation.secretsToolbarItems = [secretsView.refreshItem]
+        navigation.secretsToolbarItems = [secretsView.addItem, secretsView.refreshItem]
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
         navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)
