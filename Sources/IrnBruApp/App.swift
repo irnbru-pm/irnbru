@@ -22,7 +22,6 @@ import ServiceManagement
     private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
-    private var ghInstallView: PackageInstallView!
     private var updateView: UpdateView!
     private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
@@ -82,7 +81,6 @@ import ServiceManagement
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
         gpgView = GPGView { [weak self] in self?.managementPeer() }
         scriptsView = ScriptsView { [weak self] in self?.managementPeer() }
-        ghInstallView = PackageInstallView(package: .gh, peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
         packagesView = PackagesView(peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
         sshView = SSHView { [weak self] in self?.managementPeer() }
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
@@ -96,8 +94,7 @@ import ServiceManagement
             homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             previewPage: URL(string: "https://github.com/"),
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
-            credentials: [githubView.credentials], credentialAccessory: NSHostingView(rootView: TerminalSnippet(command: "gh auth login")), execution: githubView.view,
-            installation: [ghInstallView.view, updateView.view])
+            credentials: [githubView.credentials], credentialAccessory: NSHostingView(rootView: TerminalSnippet(command: "gh auth login")), execution: githubView.view)
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
@@ -365,7 +362,7 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+        secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
@@ -373,7 +370,7 @@ import ServiceManagement
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate()
-        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate(); ghInstallView.invalidate()
+        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -448,7 +445,7 @@ import ServiceManagement
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
-                secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh(); ghInstallView.refresh()
+                secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."

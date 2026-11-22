@@ -90,13 +90,15 @@ import IrnBruAuthorization
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = tool == .ssh ? .left : .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
-        addFull(separator(), to: table)
         let launchers = (snapshot.listedLaunchers ?? []).union(snapshot.policy.launchers.keys).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in [nil] + launchers.map(Optional.some) {
-            addFull(policyRow(launcher), to: table); addFull(separator(), to: table)
+            addFull(separator(), to: table)
+            addFull(policyRow(launcher), to: table)
         }
         addFull(table, to: self)
-        addFull(label(tool == .gh || tool == .aws ? "ⓘ  Denial wins over allow rules. Unknown requires Approval unless a Denial Threshold is set." : "ⓘ  Denial wins over allow rules.", secondary: true), to: self)
+        if tool != .gh {
+            addFull(label(tool == .aws ? "ⓘ  Denial wins over allow rules. Unknown requires Approval unless a Denial Threshold is set." : "ⓘ  Denial wins over allow rules.", secondary: true), to: self)
+        }
         if !drafts.isEmpty {
             let footer = NSStackView(views: [label("\(drafts.count) proposed change\(drafts.count == 1 ? "" : "s")"), NSView(), button("Revert") { [weak self] in self?.drafts.removeAll(); self?.render() }, button("Review Changes") { [weak self] in self?.openReview() }])
             addFull(footer, to: self)
