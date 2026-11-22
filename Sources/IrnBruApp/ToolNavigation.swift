@@ -76,7 +76,11 @@ import AppKit
             return scroll
         }
         let storedSelection = UserDefaults.standard.string(forKey: "selectedNavigationPage")
-        let selected = storedSelection == "Blessed Scripts" ? "Irn Scripts" : storedSelection
+        let selected = switch storedSelection {
+        case "Blessed Scripts": "Irn Scripts"
+        case "Credentials": "Secrets"
+        default: storedSelection
+        }
         let row = pages.firstIndex { $0.title == selected && !$0.symbol.isEmpty } ?? 0
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         showSelection()

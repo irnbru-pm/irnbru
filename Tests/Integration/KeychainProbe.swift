@@ -25,6 +25,14 @@ import Security
                           (attrs[kSecAttrSynchronizable as String] as? Bool ?? false) == defaults.syncEnabled,
                           attrs[kSecAttrAccessible as String] as? String == defaults.creationAttributes[kSecAttrAccessible as String] as? String else { throw AuthorizationFailure("Existing storage attributes changed.") }
                 }
+                let userName = "TEST_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
+                try store.addSecret(userName, value: "synthetic user secret")
+                defer { try? store.delete("secret/" + userName) }
+                guard (try? store.addSecret(userName, value: "replacement")) == nil,
+                      try store.userSecret(userName) == "synthetic user secret",
+                      try store.secretSummaries().contains(where: { $0.name == userName }) else {
+                    throw AuthorizationFailure("User secret or its metadata did not round-trip.")
+                }
                 let name = account + "-new-secret"
                 defer { try? store.delete(name) }
                 try store.write(Data("synthetic new secret".utf8), account: name)

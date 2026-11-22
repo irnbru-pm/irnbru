@@ -96,7 +96,7 @@ import Testing
     #expect(abs(sidebar.frame.width - 250) <= 1)
 }
 
-@Test @MainActor func credentialsTableResizesWithWindow() throws {
+@Test @MainActor func secretsTableResizesWithWindow() throws {
     _ = NSApplication.shared
     let key = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: key)
@@ -104,10 +104,10 @@ import Testing
     UserDefaults.standard.set("Credentials", forKey: key)
     let secrets = SecretsView { nil }
     let navigation = ToolNavigation(pages: [
-        ("Credentials", "key.horizontal", [secrets.view]),
+        ("Secrets", "key.horizontal", [secrets.view]),
         ("General", "gearshape", []),
     ])
-    navigation.secretsToolbarItems = [secrets.refreshItem]
+    navigation.secretsToolbarItems = [secrets.addItem, secrets.refreshItem]
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 620),
         styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.contentViewController = navigation
@@ -121,6 +121,8 @@ import Testing
     #expect(scroll.frame.width > initial.width)
     #expect(scroll.frame.width == secrets.view.bounds.width)
     #expect(scroll.frame.height > initial.height)
+    #expect((scroll.documentView as? NSTableView)?.tableColumns.first?.title == "Secret")
+    #expect(window.toolbar?.items.contains(secrets.addItem) == true)
     #expect(window.toolbar?.items.contains(secrets.refreshItem) == true)
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains(secrets.refreshItem) == false)
