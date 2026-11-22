@@ -52,7 +52,7 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 # Remove payloads left by an earlier build; tools are downloaded on demand.
 rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"
 cp build/catalog/aws-manifest.json build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
-python3 - "$app" "$helper" <<'PY'
+python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-5.0.0}" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [
     (sys.argv[1], 'dev.mxcl.irnbru', 'IrnBru', 'IrnBru', False),
@@ -61,7 +61,7 @@ for root, identifier, executable, title, agent in [
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL',
-            CFBundleVersion='1', CFBundleShortVersionString='5.0.0',
+            CFBundleVersion='1', CFBundleShortVersionString=sys.argv[3],
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
             **({} if agent else {'CFBundleIconFile': 'AppIcon', 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
