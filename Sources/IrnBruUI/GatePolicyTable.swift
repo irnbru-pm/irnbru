@@ -134,9 +134,6 @@ import IrnBruAuthorization
             let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 34).isActive = true; icon.heightAnchor.constraint(equalToConstant: 34).isActive = true
             let withIcon = NSStackView(views: [icon, identity]); withIcon.alignment = .top; withIcon.spacing = 12
             identity.widthAnchor.constraint(equalToConstant: 144).isActive = true; identityView = withIcon
-        } else {
-            addFull(label("Auto-allow requires Hardened Runtime.", size: 10, secondary: true), to: identity)
-            addFull(label("Denial applies regardless of runtime.", size: 10, secondary: true), to: identity)
         }
         if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
         let controls = vertical([])
