@@ -10,6 +10,13 @@ public struct GateEdit: Codable, Sendable {
     public init(revision: UUID, launcher: String?, rule: LauncherRule) {
         self.revision = revision; self.launcher = launcher; self.rule = rule
     }
+    public func applying(to policy: GateConfiguration, for evidence: ExecutionEvidence) throws -> GateConfiguration {
+        guard let launcher, evidence.configurableParents.contains(where: { $0.requirement == launcher }) else {
+            throw AuthorizationFailure("Choose a verified parent of this request.")
+        }
+        return try applying(to: policy, requiredLauncher: launcher)
+    }
+
     public func applying(to policy: GateConfiguration, requiredLauncher: String? = nil) throws -> GateConfiguration {
         guard revision == policy.revision,
               requiredLauncher == nil || launcher == requiredLauncher else {

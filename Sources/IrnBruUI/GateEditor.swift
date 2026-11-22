@@ -6,41 +6,65 @@ import IrnBruAuthorization
     private let access = NSPopUpButton()
     private let denial = NSPopUpButton()
     private let policy: GateConfiguration
-    private let launcher: String?
+    private var launcher: String?
+    private let parentPicker = NSPopUpButton()
     private let save: (GateEdit) -> Void
     private let accessValues: [SecretGateProtection?]
     private let denialValues: [SecretGateProtection?]
     private let tool: CredentialTool
 
-    public init(policy: GateConfiguration, launcher: String?, name: String,
-         combined: Bool, tool: CredentialTool = .gh, save: @escaping (GateEdit) -> Void) {
+    public init(policy: GateConfiguration, launcher fixedLauncher: String? = nil, name: String = "",
+         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], save: @escaping (GateEdit) -> Void) {
+        let combined = !parents.isEmpty
+        let launcher = parents.first?.requirement ?? fixedLauncher
         self.tool = tool; self.policy = policy; self.launcher = launcher; self.save = save
         denialValues = (tool == .ssh || tool == .gpg) ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
         accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : tool == .gpg ? [.noAccess, .readOnlyAndLocalWrites] : GateConfiguration.levels).map(Optional.some)
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
-        let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
-            denial: launcher == nil ? policy.defaultDenial : nil, runtime: .hardened)
         access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : tool == .gpg && $0 == .readOnlyAndLocalWrites ? "Allow Signing" : $0.title } ?? "Inherit default" })
-        access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
         access.setAccessibilityLabel("Automatic access")
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
         denial.setAccessibilityLabel("Denied operations")
-        denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
+        loadRule()
         let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for \(tool.title)" : "Rule for \(name)")
+        if combined {
+            heading.stringValue = "Rule for verified parent"
+            for parent in parents {
+                let item = NSMenuItem(title: "\(parent.name) (PID \(parent.pid))", action: nil, keyEquivalent: "")
+                item.representedObject = parent.requirement
+                parentPicker.menu?.addItem(item)
+            }
+            parentPicker.selectItem(at: 0)
+            parentPicker.target = self
+            parentPicker.action = #selector(selectParent)
+            parentPicker.setAccessibilityLabel("Verified parent")
+        }
         heading.font = .boldSystemFont(ofSize: 15)
         let confirm = NSButton(title: combined ? "Save Settings and Approve" : "Save Settings", target: self, action: #selector(commit))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
+        if combined { views.insert(parentPicker, at: 1) }
         if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         views.append(NSStackView(views: [cancel, confirm]))
         let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
-        window.setContentSize(NSSize(width: 540, height: combined ? 320 : 260))
+        window.setContentSize(NSSize(width: 540, height: combined ? 360 : 260))
+    }
+    @objc private func selectParent() {
+        guard let requirement = parentPicker.selectedItem?.representedObject as? String else { return }
+        launcher = requirement
+        loadRule()
+    }
+    private func loadRule() {
+        let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
+            denial: launcher == nil ? policy.defaultDenial : nil, runtime: .hardened)
+        access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
+        denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
     }
     private static func denialTitle(_ level: SecretGateProtection) -> String {
         switch level {

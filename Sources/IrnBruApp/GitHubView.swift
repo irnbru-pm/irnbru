@@ -149,24 +149,21 @@ import IrnBruAuthorization
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
         if selected?.canGrantTenMinutes == true { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }
         if selected?.canDenyTwoMinutes == true { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
-        if selected?.launcherRequirement != nil { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if selected?.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.isEnabled = more.numberOfItems > 1
     }
     @objc private func moreAction() {
         guard let action = more.selectedItem?.representedObject as? String else { return }
-        if action == "configure" { showEditor(combined: true) } else { decide(action) }
+        if action == "configure" { showEditor() } else { decide(action) }
     }
-    private func showEditor(combined: Bool) {
+    private func showEditor() {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
-        let request = combined ? selected : nil
-        let launcher = request?.launcherRequirement
-        if combined && launcher == nil { return }
-        editingRequest = request?.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, launcher: launcher, name: request?.launcher ?? state.launcherNames[launcher ?? ""] ?? "Launcher", combined: combined, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { [weak self] edit in
+        guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
+        editingRequest = request.id; editingRevision = state.policy.revision
+        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
-            if let request { self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion) }
-            else { self.peer()?.editToolGate(data, tool: self.tool, reply: self.completion) }
+            self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion)
         }
         window.beginSheet(editor!.window)
     }

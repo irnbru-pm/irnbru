@@ -1,5 +1,22 @@
 import Foundation
 
+public struct ApprovalLauncher: Codable, Sendable {
+    public let requirement: String
+    public let name: String
+    public let pid: Int32
+}
+
+extension ExecutionEvidence {
+    public var configurableParents: [ApprovalLauncher] {
+        var seen = Set<String>()
+        return launchers.compactMap { launcher in
+            guard ancestors.contains(launcher.execution), launcher.execution != target,
+                  seen.insert(launcher.requirement).inserted else { return nil }
+            return ApprovalLauncher(requirement: launcher.requirement, name: launcher.name, pid: launcher.execution.pid)
+        }
+    }
+}
+
 public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let id: UUID
     public let title: String
@@ -8,6 +25,7 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let classification: String
     public let details: String
     public var launcherRequirement: String? = nil
+    public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public let canGrantTenMinutes: Bool
     public let canDenyTwoMinutes: Bool

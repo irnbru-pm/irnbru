@@ -188,6 +188,7 @@ import IrnBruUI
             details: "\(Host.current().localizedName ?? "This Mac")\nCredential: \(r.key)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.launcherRequirement = entry.launchers.first?.requirement
+        summary.configurableParents = r.evidence.configurableParents
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
@@ -209,9 +210,9 @@ import IrnBruUI
             try validate(entry)
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
-                guard let configuration, configuration.count <= 128 * 1024, let launcher = entry.launchers.first else { throw AuthorizationFailure("Invalid reviewed policy.") }
+                guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
-                replacement = try edit.applying(to: policy, requiredLauncher: launcher.requirement)
+                replacement = try edit.applying(to: policy, for: entry.request.evidence)
             } else { replacement = nil }
             if action == "allowTenMinutes", grantScope(entry) == nil { throw AuthorizationFailure("Timed access is unavailable.") }
             let result = try fulfill(entry, replacement: replacement)
@@ -379,9 +380,10 @@ import IrnBruUI
         return try JSONDecoder().decode(CredentialValue.self, from: data)
     }
     private func configure(_ id: UUID) {
-        guard let entry = pending[id], let launcher = entry.launchers.first, let card = cards[id], card.attachedSheet == nil else { return }
-        let editor = GateEditor(policy: policy, launcher: launcher.requirement, name: launcher.name,
-            combined: true, tool: tool) { [weak self] edit in
+        guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
+        let parents = entry.request.evidence.configurableParents
+        guard !parents.isEmpty else { return }
+        let editor = GateEditor(policy: policy, tool: tool, parents: parents) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }
@@ -442,7 +444,7 @@ import IrnBruUI
         more.addItem(withTitle: "More ▾")
         if summary.canGrantTenMinutes { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
-        if summary.launcherRequirement != nil { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.setAccessibilityLabel("Additional approval actions")
         let stack = NSStackView(views: [title, label, chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])

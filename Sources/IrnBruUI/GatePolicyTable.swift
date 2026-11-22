@@ -211,7 +211,7 @@ import IrnBruAuthorization
 
     private func configure(_ launcher: String) {
         guard let snapshot, let window, window.attachedSheet == nil else { return }
-        editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), combined: false, tool: tool) { [weak self] edit in
+        editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), tool: tool) { [weak self] edit in
             guard let self else { return }; self.submit(edit, draft: nil)
         }
         window.beginSheet(editor!.window)

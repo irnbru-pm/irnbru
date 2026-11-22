@@ -1,5 +1,5 @@
 import AppKit
-import IrnBruAuthorization
+@testable import IrnBruAuthorization
 import IrnBruUI
 import Testing
 
@@ -62,4 +62,32 @@ import Testing
     snapshot.launcherNames[#"identifier "com.example.new""#] = "New Launcher"
     view.update(snapshot)
     #expect(launcherIDs(in: view) == [parent, custom])
+}
+
+@Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() throws {
+    _ = NSApplication.shared
+    let parents = [ApprovalLauncher(requirement: "git", name: "git", pid: 2),
+                   ApprovalLauncher(requirement: "fork", name: "Fork", pid: 1)]
+    let rule = LauncherRule(access: .fullExceptSecretDumps, denial: .noAccess, runtime: .hardened)
+    let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["fork": rule])
+    var saved: GateEdit?
+    let editor = GateEditor(policy: policy, tool: .ssh, parents: parents) { saved = $0 }
+    let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
+    let menus = stack.arrangedSubviews.compactMap { $0 as? NSPopUpButton }
+    let parent = try #require(menus.first { $0.accessibilityLabel() == "Verified parent" })
+    let access = try #require(menus.first { $0.accessibilityLabel() == "Automatic access" })
+    let denial = try #require(menus.first { $0.accessibilityLabel() == "Denied operations" })
+    #expect(parent.itemTitles == ["git (PID 2)", "Fork (PID 1)"])
+    #expect(access.titleOfSelectedItem == "Inherit default")
+    parent.selectItem(at: 1)
+    parent.sendAction(parent.action, to: parent.target)
+    #expect(access.titleOfSelectedItem == "Allow Authentication")
+    #expect(denial.titleOfSelectedItem == "Deny all operations")
+    denial.selectItem(at: 0)
+    let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
+    let save = try #require(buttons.arrangedSubviews.last as? NSButton)
+    save.performClick(nil)
+    #expect(saved?.launcher == "fork")
+    #expect(saved?.rule.access == .fullExceptSecretDumps)
+    #expect(saved?.rule.denial == nil)
 }
