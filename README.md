@@ -28,6 +28,18 @@ IrnBru is Homebrew rebuilt for agents.
 &nbsp;
 
 
+## Getting Started
+
+Download and drag the `.app` to `/Applications`
+
+https://github.com/irnbru-pm/irnbru/releases/latest
+
+> [!NOTE]
+> Requires Apple Silicon and macOS 27+.
+
+&nbsp;
+
+
 ## Execution Control
 
 - Approve package installs across ecosystems from `bru` to `npm` to `uv`.
@@ -97,19 +109,6 @@ for specific apps or agent harnesses.
 
 &nbsp;
 
-
-## Get started
-
-> Requires Apple Silicon and macOS 27+.
-
-[Build and install IrnBru](docs/development.md#irnbru-installation), then
-[set up the CLI](docs/development.md#command-line-installation).
-
-```sh
-bru install jq gh
-bru upgrade jq
-bru list
-```
 
 ## Documentation
 
