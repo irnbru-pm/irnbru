@@ -34,12 +34,12 @@ import IrnBruAuthorization
         }
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
-        scroll.borderType = .bezelBorder; scroll.documentView = table
+        scroll.borderType = .noBorder; scroll.documentView = table
         view.addSubview(scroll); view.addSubview(status)
         status.translatesAutoresizingMaskIntoConstraints = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.topAnchor.constraint(equalTo: view.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             status.topAnchor.constraint(equalTo: scroll.bottomAnchor),

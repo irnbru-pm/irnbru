@@ -118,6 +118,8 @@ import Testing
     window.setContentSize(NSSize(width: 1200, height: 620))
     navigation.view.layoutSubtreeIfNeeded()
     let scroll = try #require(secrets.view.subviews.compactMap { $0 as? NSScrollView }.first)
+    #expect(scroll.borderType == .noBorder)
+    #expect(scroll.frame.maxY == secrets.view.bounds.maxY)
     let initial = scroll.frame.size
     window.setContentSize(NSSize(width: 1500, height: 820))
     navigation.view.layoutSubtreeIfNeeded()
