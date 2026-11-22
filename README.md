@@ -2,11 +2,26 @@
 
 IrnBru is Homebrew rebuilt for agents.
 
-- Root owned installs so agents (and malware) cannot modify your stack.
-- Execution control at the install step for Homebrew packages, `npm`, `uv` and beyond.
-- Secrets management—we forked and patch all credential bearing packages so they stop storing secrets in plain text.
-- Access control—forked packages can be configured granularly to require human approval for sensitive operations at a level *you define*.
-- We bring modern macOS security primitives to the command line: codesigning, TCC, sandboxes, XPC, biometrics and everything else that counts
+- **Agents MUST NOT modify your stack**
+  - Root owned installs gated by your fingerprint.
+  - Unified, consistent install control for `npm`, `uv` and beyond.
+- **Agents MUST NOT read your credentials**
+  - We forked and patched all credential bearing packages (eg. `gh`, `aws`,
+    etc.)
+  - Now they store their secrets in the macOS keychain.
+- **Agents MUST obtain human approval**
+  - Application of secrets is almost as important as the secret itself.
+  - All sensitive usage of secrets imposes an IrnBru Approval Gate secured with
+    your fingerprint.
+  - Fully configurable per severity level and per app or CLI.
+
+> [!IMPORTANT]
+> We bring modern macOS security primitives to the command line: codesigning &,
+> strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
+> that counts.*
+
+> [!TIP]
+> Manage and approve actions across all your Macs or even from your iPhone.
 
 > From the creator of Homebrew.
 
