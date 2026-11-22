@@ -76,6 +76,13 @@ Add some YAML front matter to a script to:
 Running the script shows an approval gate or you can automatically approve usage
 for specific apps or agent harnesses.
 
+> [!TIP]
+> ### Irn Scripts Should
+> - Give agents well defined, temporary escalations for tool use.
+> - Make scripts for humans that help you keep your Terminal authorization gates at low-sensitivity.
+> ### Irn Scripts Should **NOT**
+> - Propagate sensitive policies to other Verified Launchers; *instead define authorization gates*.
+
 &nbsp;
 
 
