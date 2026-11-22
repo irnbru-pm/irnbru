@@ -40,7 +40,6 @@ import Testing
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
         styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.contentViewController = navigation
-    navigation.sshToolbarItems = [ssh.enableItem]
     navigation.installToolbar(on: window)
 
     #expect(window.title == "GitHub CLI")
@@ -51,25 +50,14 @@ import Testing
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
     navigation.selectTool("ssh")
     let toolbar = try #require(window.toolbar)
-    let sshOrder = toolbar.items.map(\.itemIdentifier)
-    #expect(sshOrder.suffix(3) == [.sidebarTrackingSeparator, ssh.enableItem.itemIdentifier, .flexibleSpace])
-    #expect(sshOrder == navigation.toolbarDefaultItemIdentifiers(toolbar))
-    #expect(window.title == "SSH Agent" && window.titleVisibility == .hidden)
-    window.displayIfNeeded()
-    let container = try #require(ssh.enableItem.view as? NSStackView)
-    container.layoutSubtreeIfNeeded()
-    let title = try #require(container.arrangedSubviews.first as? NSTextField)
-    let toggle = try #require(container.arrangedSubviews.last as? NSSwitch)
-    window.contentView?.superview?.layoutSubtreeIfNeeded()
-    let detail = navigation.splitView.arrangedSubviews[1]
-    let switchOffset = toggle.convert(toggle.bounds, to: detail).minX
-    #expect(title.stringValue == window.title)
-    #expect((0...12).contains(toggle.frame.minX - title.frame.maxX))
-    #expect((1...200).contains(switchOffset))
-    #expect((1...40).contains(toggle.frame.width))
-    #expect((1...20).contains(toggle.frame.height))
+    #expect(toolbar.items.map(\.itemIdentifier) == [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace])
+    #expect(window.title == "SSH Agent" && window.titleVisibility == .visible)
+    let card = try #require(ssh.view.arrangedSubviews.first as? NSStackView)
+    let row = try #require(card.arrangedSubviews.first as? NSStackView)
+    let toggle = try #require(row.arrangedSubviews.last as? NSSwitch)
+    #expect(toggle.controlSize == .mini)
+    #expect(toggle.window === window)
     navigation.selectGeneral()
-    #expect(window.toolbar?.items.contains(ssh.enableItem) == false)
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
 }
 

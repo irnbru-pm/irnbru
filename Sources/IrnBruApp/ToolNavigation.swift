@@ -5,7 +5,6 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     var didSelectPage: ((String) -> Void)?
-    var sshToolbarItems: [NSToolbarItem] = []
     var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
@@ -17,14 +16,13 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
-        if page.title == "SSH Agent" { return sshToolbarItems }
         if page.title == "Credentials" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems + sshToolbarItems).map(\.itemIdentifier)
+        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -52,9 +50,10 @@ import AppKit
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages" || page.title == "Credentials", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "SSH Agent": "Your SSH keys. Protected passphrases. Approved authentication.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
-            let stack = NSStackView(views: (page.views.first is CredentialToolPage || page.title == "Verified Launchers" ? [] : [subtitle]) + page.views)
+            let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent"].contains(page.title)
+            let stack = NSStackView(views: (hasOwnHeader ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
             stack.translatesAutoresizingMaskIntoConstraints = false
             let document = ToolDocument(); document.translatesAutoresizingMaskIntoConstraints = false
@@ -68,7 +67,7 @@ import AppKit
                 stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 14),
                 stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
             ])
-            if !(page.views.first is CredentialToolPage), page.title != "Verified Launchers" {
+            if !hasOwnHeader {
                 stack.widthAnchor.constraint(lessThanOrEqualToConstant: 960).isActive = true
             }
             let preferredWidth = stack.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
@@ -121,7 +120,7 @@ import AppKit
         return leading + titleItems + [.flexibleSpace] + items.dropFirst(titleItems.count)
     }
     private func followsTitle(_ identifier: NSToolbarItem.Identifier) -> Bool {
-        identifier.rawValue == "PackagesSummary" || identifier.rawValue == "EnableSSHAgent"
+        identifier.rawValue == "PackagesSummary"
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] + pageToolbarIdentifiers
@@ -130,7 +129,7 @@ import AppKit
         guard pages.indices.contains(table.selectedRow) else { return }
         let title = pages[table.selectedRow].title
         view.window?.title = title
-        view.window?.titleVisibility = title == "Packages" || title == "SSH Agent" ? .hidden : .visible
+        view.window?.titleVisibility = title == "Packages" ? .hidden : .visible
     }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { pages[row].symbol.isEmpty }

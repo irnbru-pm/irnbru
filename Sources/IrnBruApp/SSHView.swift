@@ -10,7 +10,6 @@ import IrnBruAuthorization
     private var loading = false
     private var busy = false
     private let enabled = NSSwitch()
-    let enableItem = NSToolbarItem(itemIdentifier: .init("EnableSSHAgent"))
     let table = NSTableView()
     private let importButton = NSButton(title: "Import Passphrase…", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove…", target: nil, action: nil)
@@ -29,22 +28,11 @@ import IrnBruAuthorization
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
-        enableItem.label = "Enable SSH Agent"
-        enableItem.toolTip = enableItem.label
-        enableItem.autovalidates = false
-        enableItem.isNavigational = true
-        enabled.setAccessibilityLabel(enableItem.label)
+        enabled.setAccessibilityLabel("Use IrnBru as your SSH agent")
         enabled.isEnabled = false
         enabled.controlSize = .mini
         enabled.setContentHuggingPriority(.required, for: .horizontal)
         enabled.setContentHuggingPriority(.required, for: .vertical)
-        let title = NSTextField(labelWithString: "SSH Agent")
-        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        let switchContainer = NSStackView(views: [title, enabled])
-        switchContainer.spacing = 8
-        enableItem.isBordered = false
-        switchContainer.distribution = .gravityAreas
-        enableItem.view = switchContainer
         enabled.target = self; enabled.action = #selector(toggle)
         importButton.target = self; importButton.action = #selector(importPassphrase)
         removeButton.target = self; removeButton.action = #selector(remove)
@@ -60,12 +48,12 @@ import IrnBruAuthorization
         scroll.borderType = .bezelBorder; scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
         publicKey.isSelectable = true; socket.isSelectable = true; message.isSelectable = true
-        let routing = NSTextField(wrappingLabelWithString: "Updates ~/.ssh/config to use IrnBru for all hosts, overriding other configured agents. Disabling removes only IrnBru’s entry. Existing settings are preserved and backed up.")
-        routing.textColor = .secondaryLabelColor
+        let on = NSTextField(wrappingLabelWithString: "Turning this on adds IrnBru to ~/.ssh/config as the agent for all hosts. IrnBru backs up your existing config before changing it.")
+        let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s entry so SSH uses your usual agent settings again.")
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
         note.textColor = .secondaryLabelColor
         let keySection = ToolLayout.section("Keys", [scroll, NSStackView(views: [importButton, removeButton, copyButton]), ToolLayout.disclosure("Selected key and connection", [publicKey, socket])])
-        for item in [ToolLayout.card([routing, note]), keySection, gateContainer, message] {
+        for item in [ToolLayout.section("Use IrnBru as your SSH agent", [on, off, note], accessory: enabled), keySection, gateContainer, message] {
             view.addArrangedSubview(item); item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         scroll.widthAnchor.constraint(equalTo: keySection.widthAnchor, constant: -36).isActive = true
