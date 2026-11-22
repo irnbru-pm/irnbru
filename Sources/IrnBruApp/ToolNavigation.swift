@@ -209,6 +209,12 @@ import AppKit
         stack.addArrangedSubview(heading)
         stack.setCustomSpacing(8, after: heading)
         let group = card(controls, accessory: accessory, alignment: .top, fillColor: .quaternarySystemFill)
+        if accessory == nil {
+            for control in controls where !(control is NSStackView) {
+                control.widthAnchor.constraint(equalTo: group.widthAnchor,
+                    constant: -(group.edgeInsets.left + group.edgeInsets.right)).isActive = true
+            }
+        }
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }

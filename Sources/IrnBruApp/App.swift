@@ -84,15 +84,11 @@ import ServiceManagement
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
         updateView.view.removeArrangedSubview(updateView.defaultAuto); updateView.defaultAuto.removeFromSuperview()
-        for gate in [githubView!, awsView!] {
-            gate.view.removeArrangedSubview(gate.credentials)
-            gate.credentials.removeFromSuperview()
-        }
         let githubPage = CredentialToolPage(
             homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             previewPage: URL(string: "https://github.com/"),
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
-            credentials: [githubView.credentials], credentialAccessory: NSHostingView(rootView: TerminalSnippet(command: "gh auth login")), execution: githubView.view)
+            credentials: [githubView.credentials], execution: githubView.view)
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],

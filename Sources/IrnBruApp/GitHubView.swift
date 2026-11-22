@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruUI
 import IrnBruCore
 import IrnBruAuthorization
@@ -9,7 +10,7 @@ import IrnBruAuthorization
     private var githubAccountLabels: [String: Set<String>] = [:]
     private var nextAccountRefresh = Date.distantPast
     private let requests = NSPopUpButton()
-    let credentials = NSTextField(wrappingLabelWithString: "GitHub credentials unavailable")
+    lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
     private let approvalScroll = NSScrollView()
     private let approvalActions = NSStackView()
@@ -57,7 +58,6 @@ import IrnBruAuthorization
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
-        if tool == "gh" || tool == "aws" { view.addArrangedSubview(credentials) }
         for item in [policyTable, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -70,7 +70,7 @@ import IrnBruAuthorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
     func invalidate() {
         fetch = nil; state = nil
-        credentials.stringValue = "Connect to the helper to view credentials."
+        if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
@@ -110,25 +110,20 @@ import IrnBruAuthorization
             nextAccountRefresh = Date().addingTimeInterval(60)
         }
         state = snapshot
-        if tool == "gh", let entries = snapshot.githubCredentials, !entries.isEmpty {
-            var lines = entries.map { entry in
-                let matches = githubAccountLabels[entry.name]
-                let account = matches?.count == 1 ? (matches?.first ?? entry.name) : entry.name
-                let saved = entry.created.map { date in
-                    "First saved " + date.formatted(date: .abbreviated, time: .omitted)
-                        + " (" + date.formatted(.relative(presentation: .numeric)) + ")"
-                } ?? "Save date unavailable"
-                let count = snapshot.githubTokenReturns?[entry.name] ?? 0
-                return "\(account) · \(saved) · \(count) token \(count == 1 ? "return" : "returns")"
+        if tool == "gh" {
+            let entries = (snapshot.githubCredentials ?? []).map { entry in
+                let matches = githubAccountLabels[entry.name] ?? []
+                return GitHubCredentialsView.Entry(
+                    account: matches.count == 1 ? matches.first! : entry.name,
+                    saved: entry.created?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown",
+                    age: entry.created?.formatted(.relative(presentation: .numeric)),
+                    returns: snapshot.githubTokenReturns.map { $0[entry.name, default: 0] }
+                )
             }
-            if let since = snapshot.githubTrackingSince {
-                lines.append("Counting gh auth token returns on this Mac since " + since.formatted(date: .abbreviated, time: .omitted))
-            }
-            credentials.stringValue = lines.joined(separator: "\n")
-        } else {
-            credentials.stringValue = snapshot.credentials.isEmpty ? (tool == "gh" ? "No GitHub credentials." : tool == "aws" ? "No AWS credentials saved." : "No signing credentials. Add a key above.") : "Credentials stored in IrnBru."
+            let content = GitHubCredentialsView(entries: entries, trackingSince: snapshot.githubTrackingSince,
+                status: snapshot.credentials.isEmpty ? "No GitHub credentials." : "Credentials stored in IrnBru.")
+            if credentials.rootView != content { credentials.rootView = content }
         }
-        credentials.isHidden = tool == "gpg" || tool.hasPrefix("ssh-agent/")
         requests.removeAllItems()
         for request in snapshot.requests {
             requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")
