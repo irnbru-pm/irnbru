@@ -8,8 +8,8 @@ import AppKit
     var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
-    private lazy var credentialToolbarIdentifiers = pages.lazy.compactMap { $0.views.first as? CredentialToolPage }
-        .first?.toolbarItems.map(\.itemIdentifier) ?? []
+    private lazy var credentialToolbarIdentifiers = Array(Set(pages.compactMap { $0.views.first as? CredentialToolPage }
+        .flatMap { $0.toolbarItems.map(\.itemIdentifier) }))
     private var scrolls: [NSView] = []
 
     private var selectedToolbarItems: [NSToolbarItem] {

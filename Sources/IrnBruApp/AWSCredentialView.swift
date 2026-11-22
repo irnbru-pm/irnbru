@@ -18,12 +18,16 @@ import IrnBruAuthorization
     private let table = ContextMenuTableView()
     private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
     private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
+    private let removeButton = NSButton(title: "Delete Credentials…", target: nil, action: nil)
+    let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshAWSProfiles"))
+    private let compact: Bool
     private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
     private var rows: [AWSProfileRow] = []
     private var request = UUID()
     private var busy = false
     private let peer: () -> EngineService?
     init(compact: Bool = false, peer: @escaping () -> EngineService?) {
+        self.compact = compact
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         let columns = compact ? [("Profile", 110.0), ("Type", 115.0), ("Credentials", 200.0)] : [("Profile", 160.0), ("Type", 180.0), ("Credentials", 300.0)]
@@ -46,8 +50,28 @@ import IrnBruAuthorization
         importButton.target = self; importButton.action = #selector(importProfile)
         addButton.target = self; addButton.action = #selector(add)
         refreshButton.target = self; refreshButton.action = #selector(refresh)
-        if compact { importButton.title = "Import Profile…" }
-        view.addArrangedSubview(NSStackView(views: compact ? [importButton, refreshButton] : [importButton, addButton, refreshButton]))
+        if compact {
+            importButton.title = "Import Profile…"
+            view.addArrangedSubview(NSStackView(views: [importButton, refreshButton]))
+        } else {
+            refreshItem.label = "Refresh AWS Profiles"; refreshItem.toolTip = refreshItem.label
+            refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: refreshItem.label)
+            refreshItem.target = self; refreshItem.action = #selector(refresh)
+            refreshItem.autovalidates = false
+            removeButton.target = self; removeButton.action = #selector(deleteSelectedCredentials)
+            for (button, symbol) in [(addButton, "plus"), (removeButton, "minus")] {
+                button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: button.title)
+                button.imagePosition = .imageOnly
+                button.toolTip = button.title
+                button.setAccessibilityLabel(button.title)
+            }
+            let controls = NSStackView()
+            controls.addView(importButton, in: .leading)
+            controls.addView(addButton, in: .trailing)
+            controls.addView(removeButton, in: .trailing)
+            view.addArrangedSubview(controls)
+            controls.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        }
         view.addArrangedSubview(status)
         updateButtons()
     }
@@ -70,6 +94,9 @@ import IrnBruAuthorization
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
     private func updateButtons() {
         importButton.isEnabled = !busy && selected?.importDigest != nil
+        importButton.isHidden = !compact && selected?.importDigest == nil
+        refreshItem.isEnabled = !busy
+        removeButton.isEnabled = !busy && selected?.hasStoredCredentials == true
         addButton.isEnabled = !busy
         refreshButton.isEnabled = !busy
     }
@@ -113,8 +140,16 @@ import IrnBruAuthorization
         item.target = self
         item.representedObject = row.name
     }
+    @objc private func deleteSelectedCredentials() {
+        guard let row = selected, row.hasStoredCredentials == true else { return }
+        confirmDeletion(of: row.name)
+    }
     @objc private func deleteCredentials(_ sender: NSMenuItem) {
-        guard !busy, let profile = sender.representedObject as? String, let peer = peer(),
+        guard let profile = sender.representedObject as? String else { return }
+        confirmDeletion(of: profile)
+    }
+    private func confirmDeletion(of profile: String) {
+        guard !busy, let peer = peer(),
               let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Delete credentials for AWS profile ‘\(profile)’?"

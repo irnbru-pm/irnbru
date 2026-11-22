@@ -9,7 +9,7 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], credentialAccessory: NSView? = nil, execution: NSView, installation: [NSView] = []) {
+    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], credentialAccessory: NSView? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
@@ -32,9 +32,7 @@ import SwiftUI
             setCustomSpacing(8, after: heading)
             addArrangedSubview(ToolLayout.card(controls, accessory: accessory, alignment: .top, fillColor: .quaternarySystemFill))
         }
-        if !installation.isEmpty {
-            addArrangedSubview(ToolLayout.disclosure("Installation & Updates", installation))
-        }
+        toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

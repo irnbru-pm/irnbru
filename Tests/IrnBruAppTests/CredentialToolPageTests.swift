@@ -7,7 +7,7 @@ import Testing
     let credentials = NSView()
     let execution = NSView()
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
-        protections: [], credentials: [credentials], execution: execution, installation: [])
+        protections: [], credentials: [credentials], execution: execution)
 
     #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control"])
     for controls in [credentials, execution] {
@@ -26,9 +26,10 @@ import Testing
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.set("GitHub CLI", forKey: key)
     let github = CredentialToolPage(homepage: "https://example.invalid/github", source: "https://example.invalid/github/source",
-        protections: [], credentials: [], execution: NSView(), installation: [])
+        protections: [], credentials: [], execution: NSView())
+    let awsCredentials = AWSCredentialView { nil }
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
-        protections: [], credentials: [], execution: NSView(), installation: [])
+        protections: [], credentials: [awsCredentials.view], execution: NSView(), additionalToolbarItems: [awsCredentials.refreshItem])
     let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
@@ -46,9 +47,11 @@ import Testing
     #expect(window.toolbar?.items.filter { $0.target === github }.map(\.label) == ["Homepage", "Source on GitHub"])
     navigation.selectTool("aws")
     #expect(window.title == "AWS CLI")
+    #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == true)
     #expect(window.toolbar?.items.filter { $0.target === aws }.map(\.label) == ["Homepage", "Source on GitHub"])
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
     navigation.selectTool("ssh")
+    #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == false)
     let toolbar = try #require(window.toolbar)
     #expect(toolbar.items.map(\.itemIdentifier) == [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace])
     #expect(window.title == "SSH Agent" && window.titleVisibility == .visible)
@@ -68,7 +71,7 @@ import Testing
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.set("Packages", forKey: key)
     let github = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
-        protections: [], credentials: [], execution: NSView(), installation: [])
+        protections: [], credentials: [], execution: NSView())
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
         ("GitHub CLI", "terminal", [github]),

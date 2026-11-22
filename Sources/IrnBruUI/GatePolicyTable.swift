@@ -96,8 +96,8 @@ import IrnBruAuthorization
             addFull(policyRow(launcher), to: table)
         }
         addFull(table, to: self)
-        if tool != .gh {
-            addFull(label(tool == .aws ? "ⓘ  Denial wins over allow rules. Unknown requires Approval unless a Denial Threshold is set." : "ⓘ  Denial wins over allow rules.", secondary: true), to: self)
+        if tool != .gh && tool != .aws {
+            addFull(label("ⓘ  Denial wins over allow rules.", secondary: true), to: self)
         }
         if !drafts.isEmpty {
             let footer = NSStackView(views: [label("\(drafts.count) proposed change\(drafts.count == 1 ? "" : "s")"), NSView(), button("Revert") { [weak self] in self?.drafts.removeAll(); self?.render() }, button("Review Changes") { [weak self] in self?.openReview() }])

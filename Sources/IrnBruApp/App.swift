@@ -23,7 +23,6 @@ import ServiceManagement
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
-    private var awsUpdateView: UpdateView!
     private var awsView: GitHubView!
     private var secretsView: SecretsView!
     private var verifiedLaunchers: VerifiedLaunchersView!
@@ -73,7 +72,6 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
-        awsUpdateView = UpdateView(tool: "aws") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         secretsView = SecretsView { [weak self] in self?.managementPeer() }
         verifiedLaunchers = VerifiedLaunchersView { [weak self] in self?.managementPeer() }
@@ -99,7 +97,7 @@ import ServiceManagement
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
             credentials: [awsCredentialView.view], execution: awsView.view,
-            installation: [awsUpdateView.view])
+            additionalToolbarItems: [awsCredentialView.refreshItem])
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("TOOLS", "", []),
@@ -362,7 +360,7 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh()
+        secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
@@ -370,7 +368,7 @@ import ServiceManagement
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate()
-        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); awsUpdateView.invalidate(); packagesView.invalidate()
+        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -445,7 +443,7 @@ import ServiceManagement
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
                 refreshGH()
-                secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); awsUpdateView.refresh(); packagesView.refresh()
+                secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
