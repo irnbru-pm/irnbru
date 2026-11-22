@@ -31,41 +31,42 @@ struct GitHubCredentialsView: View, Equatable {
         TerminalSnippet(command: "gh auth login").fixedSize()
     }
 
+    private var exfiltrationHelp: String {
+        let description = "Tokens returned to gh auth token on this Mac"
+        guard let trackingSince else { return description + "." }
+        return description + " since " + trackingSince.formatted(date: .abbreviated, time: .omitted) + "."
+    }
+
     @ViewBuilder private var details: some View {
         if entries.isEmpty {
             Text(status).foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Account")
-                        Text("First saved")
-                        Text("Token returns").gridColumnAlignment(.trailing)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    ForEach(entries.indices, id: \.self) { index in
-                        let entry = entries[index]
-                        GridRow(alignment: .firstTextBaseline) {
-                            Text(entry.account).fontWeight(.semibold).textSelection(.enabled)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.saved)
-                                if let age = entry.age {
-                                    Text(age).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Text(entry.returns.map { $0.formatted() } ?? "—")
-                                .monospacedDigit()
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(entry.account), first saved \(entry.saved), \(entry.age ?? ""), token returns \(entry.returns.map(String.init) ?? "unavailable")")
-                    }
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
+                GridRow {
+                    Text("Account")
+                    Text("First saved")
+                    Text("Secret Exfiltrations")
+                        .gridColumnAlignment(.trailing)
+                        .help(exfiltrationHelp)
                 }
-                if let trackingSince {
-                    Text("Counting \(Text("gh auth token").monospaced()) returns on this Mac since \(trackingSince.formatted(date: .abbreviated, time: .omitted)).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                ForEach(entries.indices, id: \.self) { index in
+                    let entry = entries[index]
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(entry.account).fontWeight(.semibold).textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.saved)
+                            if let age = entry.age {
+                                Text(age).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(entry.returns.map { $0.formatted() } ?? "—")
+                            .monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(entry.account), first saved \(entry.saved), \(entry.age ?? ""), secret exfiltrations \(entry.returns.map(String.init) ?? "unavailable")")
                 }
             }
         }
