@@ -35,8 +35,9 @@ private struct PackageInspectorDetails: View {
             VStack(alignment: .leading, spacing: 14) {
                 OpenGraphPreview(homepage: metadata?.homepage, fallback: metadata?.repository)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
+                    Text("\(Text(row.name).font(.title2.bold())) \(Text(row.version).foregroundStyle(.secondary))")
+                        .accessibilityAddTraits(.isHeader)
+                    Text(row.source).foregroundStyle(.secondary)
                     if let reason = row.installReason {
                         Text(verbatim: reason).foregroundStyle(.secondary)
                     }
