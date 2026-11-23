@@ -40,11 +40,26 @@ class CLITests(unittest.TestCase):
         result = self.run_cli('auth', 'login', '--help')
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_service_commands_use_upstream_dispatch_and_flags(self):
+        for command in [('compute', 'instances', 'list'), ('storage', 'buckets', 'list'),
+                        ('run', 'deploy'), ('functions', 'deploy')]:
+            with self.subTest(command=command):
+                result = self.run_cli(*command, '--help')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(' '.join(('gcloud', *command)), result.stdout)
+
+    def test_service_command_reaches_credential_gate(self):
+        result = self.run_cli('compute', 'instances', 'list', '--limit=1', '--format=json',
+                              '--account=fixture@example.com', '--project=fixture-project', '--quiet')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unexpected credential request', result.stderr)
+
     def test_bypass_inputs_cannot_change_the_bound_invocation(self):
         for args, env in [
             (('auth', 'login', '--update-adc'), {}),
-            (('compute', 'ssh'), {}),
             (('auth', 'print-access-token'), {}),
+            (('auth', 'describe', 'fixture@example.com'), {}),
+            (('config', 'config-helper'), {}),
             (('auth', 'login', '--cred-file=/tmp/credentials.json'), {}),
             (('auth', 'application-default', 'login'), {}),
             (('--flags-file=/tmp/flags.yaml',), {}),

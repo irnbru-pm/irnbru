@@ -62,6 +62,15 @@ for name, destination in [('gcloud', resources), ('python', frameworks)]:
     run('/usr/bin/tar', '-xf', inputs[name], '-C', destination)
 python = frameworks / 'python'
 sdk = resources / 'google-cloud-sdk'
+# Register on the real SDK dispatcher so nested SDK invocations use the same
+# policy as the outer command. Fail the build if an SDK update moves the hook.
+dispatcher = sdk / 'lib/googlecloudsdk/gcloud_main.py'
+source = dispatcher.read_text()
+registration = '  generated_cli = loader.Generate()'
+if source.count(registration) != 1:
+    raise ValueError('Review the gcloud dispatcher hook for this SDK release')
+dispatcher.write_text(source.replace(registration,
+    '  from av_store import check_command\n  loader.RegisterPreRunHook(check_command)\n' + registration))
 run(python / 'bin/python3', '-B', '-m', 'unittest', 'discover', '-s', ROOT / 'tests', '-v')
 # The Isotope offers gcloud only. No alternate executable can act as its Gate Client.
 for path in [sdk / 'bin', sdk / 'platform', python / 'bin', python / 'lib/python3.13/site-packages']:

@@ -57,6 +57,19 @@ def request(operation, account, value=None, expected=None):
     return _irnbru.request(operation, secret_name(account), value, expected, context)
 
 
+def check_command(command_path):
+    # Calliope supplies the resolved command path, independent of option order
+    # and resource names. Keep credential exporters and runtime managers out
+    # of the process that receives a managed OAuth credential.
+    _, *path = command_path.split('.')
+    if not path:
+        return
+    if (path[0] in {'alpha', 'beta', 'preview', 'components', 'interactive', 'init', 'meta'}
+            or path[0] == 'auth' and path[1:] not in (['login'], ['list'], ['revoke'])
+            or path[:2] in (['config', 'config-helper'], ['config', 'virtualenv'])):
+        raise ValueError('This command is not supported by the gcloud Isotope: ' + command_path)
+
+
 def prepare_command(**kwargs):
     from googlecloudsdk.core.configurations import named_configs
     snapshot = named_configs.ActivePropertiesFile.Load()

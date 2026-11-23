@@ -14,7 +14,7 @@ The blueprint is the AV [Isotope inventory](https://github.com/automic-vault/aut
 
 ### gcloud implementation
 
-The [Google Cloud CLI integration](gcloud.md) documents the implemented runtime, initial command set, package lifecycle and remaining live-account validation.
+The [Google Cloud CLI integration](gcloud.md) documents the implemented runtime, service-command dispatch, package lifecycle and remaining live-account validation.
 
 Bundle a private Python runtime with the SDK and install them as one reviewed generation, following AWS's packaging model. Use the AV builder's pinned standalone CPython distribution as the starting point. Record the SDK and Python input digests and sign the final native entry point, nested code and resource bundle for IrnBru. Pin the resulting artifact in the installation catalog.
 
