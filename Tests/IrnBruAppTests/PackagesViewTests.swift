@@ -18,6 +18,22 @@ import Testing
     PackagesView(peer: { nil }, enableInstaller: {}, autosaveName: autosaveName, performUpgrade: performUpgrade)
 }
 
+@Test @MainActor func hiddenPackagesPollsUntilTheInitialScanFinishes() {
+    _ = NSApplication.shared
+    var requests = 0
+    let packages = PackagesView(peer: { requests += 1; return nil }, enableInstaller: {}, autosaveName: nil)
+    var snapshot = PackageSnapshot()
+    snapshot.refreshing = true
+    packages.apply(snapshot)
+    packages.pollSnapshot()
+    #expect(requests == 1)
+
+    snapshot.refreshing = false
+    packages.apply(snapshot)
+    packages.pollSnapshot()
+    #expect(requests == 1)
+}
+
 @Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
     _ = NSApplication.shared
     let view = makePackagesView()

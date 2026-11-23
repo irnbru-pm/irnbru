@@ -163,10 +163,7 @@ import SwiftUI
         }
         super.init()
         snapshotTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.view.window?.isVisible == true else { return }
-                self.refresh()
-            }
+            MainActor.assumeIsolated { self?.pollSnapshot() }
         }
         filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
         filterButton.state = hideDependencies ? .on : .off
@@ -447,6 +444,10 @@ import SwiftUI
         updateBadges(nil)
         showToast(nil, key: "refreshing")
         showToast("Reconnect to the helper to view installed packages.", key: "status")
+    }
+    func pollSnapshot() {
+        guard checking || view.window?.isVisible == true else { return }
+        refresh()
     }
     @objc func refresh() { loadSnapshot(force: false) }
     @objc private func checkForUpdates() {
