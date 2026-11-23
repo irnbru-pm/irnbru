@@ -18,12 +18,12 @@ execution. Disconnection or stale authority prevents signature release.
 
 Each OpenPGP credential stores its private key,
 passphrase, and public key together in one atomic private Keychain value. The
-helper's management interface returns only public metadata. Each key has its own signing gate.
-Git can select a stored key by primary fingerprint. Otherwise the first key in
-creation order with a matching verified launcher is selected, falling back to
-the first key. The helper evaluates the selected gate once. Approval or denial
-ends policy selection. See [GPG signing](../gpg-signing.md).
-Existing task-scoped temporary access and per-machine biometric policy apply.
+helper's management interface returns only public metadata. Each verified launcher may have one automatic signing key.
+Git's explicit fingerprint selects the key for that invocation. Otherwise the
+nearest assigned launcher selects its key, falling back to the default key.
+Automatic signing requires a verified launcher assigned to the selected key.
+Other requests require one-time approval under the machine authentication policy.
+See [GPG signing](../gpg-signing.md).
 
 A separate signed, hardened, unentitled child reuses AV4's OpenPGP parser and
 signer. Static signature verification precedes spawn; live identity, runtime,

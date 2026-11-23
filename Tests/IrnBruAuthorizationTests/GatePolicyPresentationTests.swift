@@ -2,7 +2,7 @@ import Testing
 @testable import IrnBruAuthorization
 
 @Test func trackNeverAllowsUnknownAndDenialWins() {
-    for tool in [CredentialTool.gh, .aws, .ssh, .gpg] {
+    for tool in [GatePolicyTool.gh, .aws, .ssh] {
         for access in GatePolicyRegions.levels(for: tool) + [.noAccess] {
             for denial in [SecretGateProtection?.none, .noAccess, .unknownOnly, .fullExceptSecretDumps] {
                 let track = GatePolicyRegions(tool: tool, protection: access, denial: denial)
@@ -43,7 +43,5 @@ import Testing
     let original = LauncherRule(access: nil, runtime: .hardened)
     let ssh = GatePolicyChange.signing(access: .fullExceptSecretDumps, deny: false).applying(to: original)
     try GateConfiguration(defaultAccess: .noAccess, launchers: ["ssh": ssh]).validateSSH()
-    let gpg = GatePolicyChange.signing(access: .readOnlyAndLocalWrites, deny: true).applying(to: original)
-    try GateConfiguration(defaultAccess: .noAccess, launchers: ["gpg": gpg]).validateGPG()
-    #expect(gpg.denial == .noAccess)
+    #expect(ssh.denial == nil)
 }

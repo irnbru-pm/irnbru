@@ -30,7 +30,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
         if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
-        if let gate = gpg.gates.values.first(where: { $0.gateID == tool }) { return gate }
+        if tool == "gpg" { return gpg.approvals }
         switch tool { case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
     }
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -66,9 +66,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals] + Array(gpg.gates.values) + ssh.gates.values }
+    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals] + ssh.gates.values }
 
     @MainActor private func applyGateEdit(_ data: Data, tool: String) async throws {
+        guard tool != "gpg" else { throw AuthorizationFailure("Use GPG automatic signing assignments.") }
         let target = try gate(tool)
         try await target.editGate(data) { id, revision, persistGate in
             var settings = try LauncherSettings.load()
@@ -89,14 +90,6 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
 
     func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await applyGateEdit(data, tool: tool); reply(nil) } catch { reply(error.localizedDescription) } }
-    }
-    func decideGPGApproval(_ id: String, signingSlot: Int, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
-        Task { @MainActor in do {
-            guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
-            guard let gate = gpg.gates[signingSlot] else { throw IPCError.invalidSnapshot }
-            try await gate.decide(id: id, action: action, configuration: configuration, signingSlot: signingSlot)
-            reply(nil)
-        } catch { reply(error.localizedDescription) } }
     }
     func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
@@ -148,6 +141,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                   try LauncherSettings.load().revision == next.revision else {
                 throw AuthorizationFailure("Launcher settings changed. Review the current settings.")
             }
+            guard next.launchers.values.allSatisfy({ prefs in
+                prefs.automaticSigningSlot.map { self.gpg.hasSigningKey($0) } ?? true
+            }) else { throw AuthorizationFailure("Choose an existing GPG signing key.") }
             next.revision = UUID()
             try LauncherSettings.store.write(JSONEncoder().encode(next), account: "settings")
             reply(nil)

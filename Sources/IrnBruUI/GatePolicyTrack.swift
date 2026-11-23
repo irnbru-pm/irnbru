@@ -3,14 +3,14 @@ import IrnBruAuthorization
 
 /// AV4's split allow/deny track, rendered in AppKit rather than hosted SwiftUI.
 @MainActor final class GatePolicyTrack: NSView {
-    private let tool: CredentialTool
+    private let tool: GatePolicyTool
     private var regions: GatePolicyRegions
     private let changed: (Bool, Int) -> Void
     private var dragStart: GatePolicyRegions?
     private var requestedFocus: Bool?
     private var handles: [BoundaryHandle] = []
     override var isFlipped: Bool { true }
-    init(tool: CredentialTool, access: SecretGateProtection, denial: SecretGateProtection?, changed: @escaping (Bool, Int) -> Void) {
+    init(tool: GatePolicyTool, access: SecretGateProtection, denial: SecretGateProtection?, changed: @escaping (Bool, Int) -> Void) {
         self.tool = tool; regions = GatePolicyRegions(tool: tool, protection: access, denial: denial); self.changed = changed
         super.init(frame: .zero)
         for isAllow in [true, false] {

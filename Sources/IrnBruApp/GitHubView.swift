@@ -9,6 +9,8 @@ import IrnBruAuthorization
     private let tool: String
     private var githubAccountLabels: [String: Set<String>] = [:]
     private var nextAccountRefresh = Date.distantPast
+    var newSigningAssignmentSlot: Int?
+    private var isGPG: Bool { tool == "gpg" }
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     private let requests = NSPopUpButton()
@@ -24,7 +26,10 @@ import IrnBruAuthorization
     private let allow = NSButton(title: "Allow", target: nil, action: nil)
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
-    let policyTable: GatePolicyTable
+    lazy var policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh) { [peer, tool] edits, completion in
+        guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
+        service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
+    }
     let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
     private let temporary = NSStackView()
     private var editor: GateEditor?
@@ -34,10 +39,6 @@ import IrnBruAuthorization
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
         self.tool = tool
         self.peer = peer
-        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : (tool == "gpg" || tool.hasPrefix("gpg/")) ? .gpg : .ssh) { edits, completion in
-            guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
-            service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
-        }
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
         requests.target = self; requests.action = #selector(selectRequest)
@@ -65,10 +66,14 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
-        for item in [policyTable, addLauncher, touchID, requests, scroll,
+        if !isGPG {
+            view.addArrangedSubview(policyTable)
+            policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        }
+        for item in [addLauncher, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
+        if isGPG { allow.title = "Allow Once" }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -122,7 +127,10 @@ import IrnBruAuthorization
                         next.launchers[id] = preferences
                     }
                 }
-                next.addReference(id, to: tool)
+                if isGPG {
+                    guard let slot = newSigningAssignmentSlot else { return }
+                    if next.launchers[id]?.automaticSigningSlot == nil { next.launchers[id]?.automaticSigningSlot = slot }
+                } else { next.addReference(id, to: tool) }
                 if next != snapshot.settings {
                     let data = try JSONEncoder().encode(next)
                     let failure: String? = await withCheckedContinuation { continuation in
@@ -139,14 +147,14 @@ import IrnBruAuthorization
         }
     }
 
-    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
+    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
         fetch = nil; state = nil
         if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
-        policyTable.dismiss()
+        if !isGPG { policyTable.dismiss() }
     }
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
@@ -202,7 +210,7 @@ import IrnBruAuthorization
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
-        policyTable.update(snapshot)
+        if !isGPG { policyTable.update(snapshot) }
         touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
         if let failure = snapshot.error { error.stringValue = failure }
@@ -243,6 +251,7 @@ import IrnBruAuthorization
         if selected?.canDenyTwoMinutes == true { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if selected?.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.isEnabled = more.numberOfItems > 1
+        more.isHidden = isGPG
     }
     @objc private func moreAction() {
         guard let action = more.selectedItem?.representedObject as? String else { return }
@@ -252,7 +261,7 @@ import IrnBruAuthorization
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
         editingRequest = request.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : (tool == "gpg" || tool.hasPrefix("gpg/")) ? .gpg : .ssh, parents: parents, signingKey: request.signingKeyName) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             self.sendDecision(request.id, action: "configureAndAllow", configuration: data)

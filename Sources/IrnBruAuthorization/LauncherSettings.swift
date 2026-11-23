@@ -48,6 +48,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     // Manually added launchers are listed in GitHub CLI until another gate references them.
     public var listedTools: Set<String>?
     public var toolReferences: Set<String> { listedTools ?? ["gh"] }
+    public var automaticSigningSlot: Int?
     public var detached: Bool?
     public var allowLibraryValidationDisabled: Bool?
     public init(name: String, path: String) { self.name = name; self.path = path }
@@ -72,7 +73,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
     public mutating func removeReference(_ launcher: String, from gate: String, hasOtherRule: Bool) {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
-            launchers[launcher] = prefs.toolReferences.isEmpty && !hasOtherRule ? nil : prefs
+            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
     }

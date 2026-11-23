@@ -4,8 +4,8 @@ import AppKit
 import IrnBruUI
 import Testing
 
-@Test(arguments: [CredentialTool.gh, .aws, .ssh, .gpg])
-@MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling(tool: CredentialTool) throws {
+@Test(arguments: [GatePolicyTool.gh, .aws, .ssh])
+@MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling(tool: GatePolicyTool) throws {
     _ = NSApplication.shared
     let launcher = #"identifier "com.apple.finder" and certificate leaf[subject.OU] = Q6L2SF6YDW"#
     let policy = GateConfiguration(launchers: [
@@ -121,19 +121,19 @@ import Testing
 @Test @MainActor func reducingFullSigningAccessRevealsDenialHandle() throws {
     _ = NSApplication.shared
     var submitted: [GateEdit] = []
-    let table = GatePolicyTable(tool: .gpg) { edits, done in submitted = edits; done(nil) }
+    let table = GatePolicyTable(tool: .ssh) { edits, done in submitted = edits; done(nil) }
     table.update(ApprovalSnapshot(requests: [], credentials: [],
-        policy: GateConfiguration(defaultAccess: .readOnlyAndLocalWrites), error: nil))
+        policy: GateConfiguration(defaultAccess: .fullExceptSecretDumps), error: nil))
 
     let pref = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: pref)
     defer { UserDefaults.standard.set(saved, forKey: pref) }
-    let navigation = ToolNavigation(pages: [("GPG Signing", "signature", [table]), ("General", "gearshape", [])])
+    let navigation = ToolNavigation(pages: [("SSH Agent", "key", [table]), ("General", "gearshape", [])])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentViewController = navigation
     navigation.installToolbar(on: window)
-    navigation.selectTool("gpg")
+    navigation.selectTool("ssh")
     func handle(_ label: String, in view: NSView) -> NSView? {
         if view.accessibilityLabel() == label { return view }
         return view.subviews.lazy.compactMap { handle(label, in: $0) }.first
@@ -147,19 +147,11 @@ import Testing
     #expect(toolbar.items.suffix(2).map(\.label) == ["Revert", "Save"])
     navigation.selectGeneral()
     #expect(!toolbar.items.contains { $0.label == "Revert" })
-    navigation.selectTool("gpg")
+    navigation.selectTool("ssh")
     let save = try #require(toolbar.items.last)
     #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
     #expect(window.attachedSheet == nil)
     #expect(submitted.count == 1)
     #expect(!toolbar.items.contains { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) })
 
-}
-
-@Test @MainActor func configureGPGGateShowsResolvedKey() throws {
-    _ = NSApplication.shared
-    let editor = GateEditor(policy: GateConfiguration(), tool: .gpg,
-        parents: [ApprovalLauncher(requirement: "chatgpt", name: "ChatGPT", pid: 42)], signingKey: "Work") { _ in }
-    let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
-    #expect(stack.arrangedSubviews.contains { ($0 as? NSTextField)?.stringValue == "Signing key: Work" })
 }

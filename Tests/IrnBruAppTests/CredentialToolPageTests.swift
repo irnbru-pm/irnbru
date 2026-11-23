@@ -172,7 +172,7 @@ import Testing
     let setup = try #require(gpg.view.arrangedSubviews.first)
     let table = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
     let execution = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
-        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control"
+        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Automatic Signing"
     })
     execution.isHidden = false
     let group = try #require(execution.arrangedSubviews.last)
@@ -221,4 +221,22 @@ import Testing
     ssh.table.deselectAll(nil)
     ssh.update(snapshot)
     #expect(section.isHidden)
+}
+
+@Test @MainActor func signingKeyTableShowsOnlyStoredKeysAndTheirFingerprints() throws {
+    _ = NSApplication.shared
+    let page = GPGView { nil }
+    let scroll = try #require(page.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let table = try #require(scroll.documentView as? NSTableView)
+    let column = try #require(table.tableColumns.first { $0.title == "Fingerprint" })
+    var snapshot = GPGSnapshot(configuration: GPGConfiguration(), launchers: [:])
+    page.present(snapshot)
+    #expect(table.numberOfRows == 0)
+    snapshot.configuration.keyCount = 2
+    snapshot.fingerprints = [1: String(repeating: "A", count: 40), 2: String(repeating: "B", count: 64)]
+    page.present(snapshot)
+    #expect(table.numberOfRows == 2)
+    for row in 0..<2 {
+        #expect(page.tableView(table, objectValueFor: column, row: row) as? String == snapshot.fingerprints[row + 1])
+    }
 }

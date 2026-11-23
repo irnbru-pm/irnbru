@@ -9,7 +9,7 @@ import IrnBruAuthorization
         var id: String { (launcher ?? "") + (isDenial ? ":deny" : ":allow") }
         var isDenial: Bool { if case .denial = change { true } else { false } }
     }
-    private let tool: CredentialTool
+    private let tool: GatePolicyTool
     private let save: ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void
     private var snapshot: ApprovalSnapshot?
     private var drafts: [Draft] = []
@@ -20,7 +20,7 @@ import IrnBruAuthorization
     private var focusBoundary: (String?, Bool)?
     private var actions: [() -> Void] = []
 
-    public init(tool: CredentialTool, save: @escaping ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void) {
+    public init(tool: GatePolicyTool, save: @escaping ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void) {
         self.tool = tool; self.save = save; super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 14
         render()
@@ -57,19 +57,6 @@ import IrnBruAuthorization
             return url.deletingPathExtension().lastPathComponent
         }
         return identifier ?? "Verified Launcher"
-    }
-    private func label(_ text: String, size: CGFloat = 11, bold: Bool = false, secondary: Bool = false) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: size, weight: bold ? .semibold : .regular)
-        label.textColor = secondary ? .secondaryLabelColor : .labelColor
-        return label
-    }
-    private func vertical(_ views: [NSView], spacing: CGFloat = 6) -> NSStackView {
-        let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
-        return stack
-    }
-    private func addFull(_ view: NSView, to stack: NSStackView) {
-        stack.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
     private func clear(_ stack: NSStackView) {
         for child in stack.arrangedSubviews { stack.removeArrangedSubview(child); child.removeFromSuperview() }
@@ -147,57 +134,10 @@ import IrnBruAuthorization
     private func policyRow(_ launcher: String?) -> NSView {
         let rule = effectiveRule(launcher)
         let access = rule.access ?? snapshot!.policy.defaultAccess
-        let title = label(name(launcher), size: 13, bold: true)
-        let identity = vertical([])
-        let iconSize: CGFloat = 24
-        let iconToTitleSpacing: CGFloat = 8
-        let identifier = launcher.flatMap(launcherBundleIdentifier)
-        let image: NSImage
-        if launcher == nil {
-            image = LauncherIconView.defaultPolicyImage
-        } else if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
-            image = NSWorkspace.shared.icon(forFile: url.path)
-        } else {
-            image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+        let accessory = launcher.map { id in
+            actionButton("Settings for \(name(id))", symbol: "gearshape") { [weak self] in self?.configure(id) }
         }
-        let icon = LauncherIconView(image: image)
-        icon.widthAnchor.constraint(equalToConstant: iconSize).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: iconSize).isActive = true
-        if !image.isTemplate {
-            // Workspace icons include their shadow. Fade translucent pixels while preserving opaque artwork.
-            let filter = CIFilter.colorPolynomial()
-            filter.alphaCoefficients = CIVector(x: 0, y: 0.75, z: 0.25, w: 0)
-            icon.wantsLayer = true
-            icon.contentFilters = [filter]
-        }
-        if launcher == nil {
-            icon.setAccessibilityElement(false)
-        }
-        let heading = NSStackView(views: [icon, title])
-        heading.alignment = .centerY
-        heading.spacing = 0
-        heading.setCustomSpacing(iconToTitleSpacing, after: icon)
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        identity.addArrangedSubview(heading)
-        heading.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor).isActive = true
-        if let launcher {
-            title.toolTip = launcher
-            let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
-            heading.addArrangedSubview(settings)
-            let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
-            let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
-            if !details.isEmpty {
-                let subtitle = label(details.joined(separator: " "), secondary: true)
-                subtitle.lineBreakMode = .byWordWrapping
-                if let team {
-                    let text = NSMutableAttributedString(attributedString: subtitle.attributedStringValue)
-                    let range = (text.string as NSString).range(of: team, options: [.backwards, .anchored])
-                    text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
-                    subtitle.attributedStringValue = text
-                }
-                addFull(subtitle, to: identity)
-            }
-        }
+        let (identity, heading) = launcherIdentityColumn(launcher, displayName: name(launcher), accessory: accessory)
         if drafts.contains(where: { $0.launcher == launcher }) {
             let edited = NSTextField(labelWithAttributedString: NSAttributedString(string: "EDITED", attributes: [
                 .font: NSFont.systemFont(ofSize: 9, weight: .regular), .kern: 1,
@@ -211,7 +151,7 @@ import IrnBruAuthorization
         let track = GatePolicyTrack(tool: tool, access: access, denial: rule.denial) { [weak self] allow, boundary in
             guard let self, !self.busy else { return }
             let change: GatePolicyChange
-            if self.tool == .gpg || self.tool == .ssh {
+            if self.tool == .ssh {
                 change = allow ? .signing(access: regions.protection(at: boundary), deny: false) : .signing(access: access, deny: regions.denial(at: boundary) != nil)
             } else { change = allow ? .access(regions.protection(at: boundary)) : .denial(regions.denial(at: boundary)) }
             self.focusBoundary = (launcher, allow)
@@ -316,4 +256,72 @@ private func capture(_ pattern: String, in string: String) -> String? {
         if let range = Range(match.range(at: index), in: string) { return String(string[range]) }
     }
     return nil
+}
+
+@MainActor private func label(_ text: String, size: CGFloat = 11, bold: Bool = false, secondary: Bool = false) -> NSTextField {
+    let label = NSTextField(wrappingLabelWithString: text)
+    label.font = .systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+    label.textColor = secondary ? .secondaryLabelColor : .labelColor
+    return label
+}
+@MainActor private func vertical(_ views: [NSView], spacing: CGFloat = 6) -> NSStackView {
+    let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
+    return stack
+}
+@MainActor private func addFull(_ view: NSView, to stack: NSStackView) {
+    stack.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+}
+
+@MainActor public func launcherIdentityColumn(_ launcher: String?, displayName: String, accessory: NSView? = nil) -> (NSStackView, NSStackView) {
+    let title = label(displayName, size: 13, bold: true)
+    let identity = vertical([])
+    let iconSize: CGFloat = 24
+    let iconToTitleSpacing: CGFloat = 8
+    let identifier = launcher.flatMap(launcherBundleIdentifier)
+    let image: NSImage
+    if launcher == nil {
+        image = LauncherIconView.defaultPolicyImage
+    } else if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+        image = NSWorkspace.shared.icon(forFile: url.path)
+    } else {
+        image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+    }
+    let icon = LauncherIconView(image: image)
+    icon.widthAnchor.constraint(equalToConstant: iconSize).isActive = true
+    icon.heightAnchor.constraint(equalToConstant: iconSize).isActive = true
+    if !image.isTemplate {
+        // Workspace icons include their shadow. Fade translucent pixels while preserving opaque artwork.
+        let filter = CIFilter.colorPolynomial()
+        filter.alphaCoefficients = CIVector(x: 0, y: 0.75, z: 0.25, w: 0)
+        icon.wantsLayer = true
+        icon.contentFilters = [filter]
+    }
+    if launcher == nil {
+        icon.setAccessibilityElement(false)
+    }
+    let heading = NSStackView(views: [icon, title])
+    heading.alignment = .centerY
+    heading.spacing = 0
+    heading.setCustomSpacing(iconToTitleSpacing, after: icon)
+    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    identity.addArrangedSubview(heading)
+    heading.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor).isActive = true
+    if let launcher {
+        title.toolTip = launcher
+        if let accessory { heading.addArrangedSubview(accessory) }
+        let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
+        let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
+        if !details.isEmpty {
+            let subtitle = label(details.joined(separator: " "), secondary: true)
+            subtitle.lineBreakMode = .byWordWrapping
+            if let team {
+                let text = NSMutableAttributedString(attributedString: subtitle.attributedStringValue)
+                let range = (text.string as NSString).range(of: team, options: [.backwards, .anchored])
+                text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
+                subtitle.attributedStringValue = text
+            }
+            addFull(subtitle, to: identity)
+        }
+    }
+    return (identity, heading)
 }

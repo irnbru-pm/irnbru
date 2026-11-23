@@ -12,20 +12,19 @@ import IrnBruAuthorization
     private let save: (GateEdit) -> Void
     private let accessValues: [SecretGateProtection?]
     private let denialValues: [SecretGateProtection?]
-    private let tool: CredentialTool
 
     public init(policy: GateConfiguration, launcher fixedLauncher: String? = nil, name: String = "",
-         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], signingKey: String? = nil, onRemove: (() -> Void)? = nil, save: @escaping (GateEdit) -> Void) {
+         tool: GatePolicyTool = .gh, parents: [ApprovalLauncher] = [], onRemove: (() -> Void)? = nil, save: @escaping (GateEdit) -> Void) {
         let combined = !parents.isEmpty
         let launcher = parents.first?.requirement ?? fixedLauncher
         self.onRemove = onRemove
-        self.tool = tool; self.policy = policy; self.launcher = launcher; self.save = save
-        denialValues = (tool == .ssh || tool == .gpg) ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
-        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : tool == .gpg ? [.noAccess, .readOnlyAndLocalWrites] : GateConfiguration.levels).map(Optional.some)
+        self.policy = policy; self.launcher = launcher; self.save = save
+        denialValues = tool == .ssh ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels).map(Optional.some)
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
-        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : tool == .gpg && $0 == .readOnlyAndLocalWrites ? "Allow Signing" : $0.title } ?? "Inherit default" })
+        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title } ?? "Inherit default" })
         access.setAccessibilityLabel("Automatic access")
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
         denial.setAccessibilityLabel("Denied operations")
@@ -49,10 +48,7 @@ import IrnBruAuthorization
         cancel.keyEquivalent = "\u{1b}"
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
         if combined { views.insert(parentPicker, at: 1) }
-        if combined, let signingKey {
-            views.append(NSTextField(labelWithString: "Signing key: " + signingKey))
-            views.append(NSTextField(wrappingLabelWithString: "Save this launcher's rule for this key and approve the pending signature."))
-        } else if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
+        if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         let buttons = NSStackView(views: [cancel, confirm])
         if onRemove != nil {
             let remove = NSButton(title: "Remove Launcher…", target: self, action: #selector(removeLauncher))
@@ -65,7 +61,7 @@ import IrnBruAuthorization
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
-        window.setContentSize(NSSize(width: 540, height: combined ? (signingKey != nil ? 410 : 360) : 260))
+        window.setContentSize(NSSize(width: 540, height: combined ? 360 : 260))
     }
     @objc private func selectParent() {
         guard let requirement = parentPicker.selectedItem?.representedObject as? String else { return }

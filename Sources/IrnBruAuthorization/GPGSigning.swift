@@ -10,17 +10,19 @@ public struct GPGCredential: Codable, Sendable {
 public struct GPGConfiguration: Codable, Sendable {
     public var generation = UUID()
     public private(set) var keyNames: [Int: String] = [:]
+    public var migratedAutomaticSigning: Bool?
     public var hasKeyPolicies = false
     public var keyCount = 0
     public var launcherSlots: [String: Int] = [:]
     public var publicKeys: [String: String] = [:]
     public init() {}
 
-    private enum CodingKeys: CodingKey { case generation, hasKeyPolicies, keyNames, keyCount, launcherSlots, publicKeys }
+    private enum CodingKeys: CodingKey { case generation, migratedAutomaticSigning, hasKeyPolicies, keyNames, keyCount, launcherSlots, publicKeys }
     private enum LegacyKeys: CodingKey { case alternateLaunchers }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        migratedAutomaticSigning = try values.decodeIfPresent(Bool.self, forKey: .migratedAutomaticSigning)
         hasKeyPolicies = try values.decodeIfPresent(Bool.self, forKey: .hasKeyPolicies) ?? false
         keyNames = try values.decodeIfPresent([Int: String].self, forKey: .keyNames) ?? [:]
         generation = try values.decode(UUID.self, forKey: .generation)
@@ -52,17 +54,21 @@ public struct GPGConfiguration: Codable, Sendable {
     }
     public static func gateID(_ slot: Int) -> String { slot == 1 ? "gpg" : "gpg/\(slot)" }
 
-    public func migratedPolicy(for slot: Int, legacy: GateConfiguration, listed: Set<String>) -> GateConfiguration {
-        var scoped = legacy
-        scoped.launchers = legacy.launchers.filter { self.slot(for: [$0.key]) == slot }
-        for (id, assigned) in launcherSlots where assigned == slot && scoped.launchers[id] == nil && !listed.contains(id) {
-            scoped.launchers[id] = LauncherRule(access: nil, runtime: .hardened)
+    public func migrateAutomaticAssignments(into settings: inout LauncherSettings, policies: [Int: GateConfiguration]) {
+        var seen = Set<String>()
+        for slot in policies.keys.sorted() {
+            guard let policy = policies[slot] else { continue }
+            for (id, rule) in policy.launchers where seen.insert(id).inserted {
+                guard policy.defaultDenial == nil, rule.denial == nil, rule.access == .readOnlyAndLocalWrites else { continue }
+                var prefs = settings.launchers[id] ?? LauncherPreferences(name: id, path: "")
+                if settings.launchers[id] == nil { prefs.listedTools = [] }
+                prefs.automaticSigningSlot = hasKeyPolicies ? slot : launcherSlots[id] ?? 1
+                settings.launchers[id] = prefs
+            }
+            // A listed launcher on an earlier key shadowed explicit rules on later keys.
+            let gate = Self.gateID(slot)
+            seen.formUnion(settings.launchers.compactMap { $0.value.toolReferences.contains(gate) ? $0.key : nil })
         }
-        return scoped
-    }
-
-    public static func firstMatchingSlot(requirements: [String], memberships: [Int: Set<String>]) -> Int {
-        memberships.compactMap { slot, ids in ids.isDisjoint(with: requirements) ? nil : slot }.min() ?? 1
     }
 
     // Git passes its committer identity to -u when no signing key was specified.
@@ -107,21 +113,25 @@ public struct GPGConfiguration: Codable, Sendable {
               slot >= 1, slot < Int.max, name == account(slot) else { return nil }
         return slot
     }
-    public func slot(for requirements: [String]) -> Int {
-        for requirement in requirements {
-            if let slot = launcherSlots[requirement] { return slot }
-        }
-        return 1
+
+}
+public struct GPGSigningSelection: Equatable, Sendable {
+    public let slot: Int
+    public let automaticSigner: String?
+
+    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings) {
+        let launcher = launcherIDs.first { settings.launchers[$0]?.automaticSigningSlot != nil }
+        let assigned = launcher.flatMap { settings.launchers[$0]?.automaticSigningSlot }
+        slot = requestedSlot ?? assigned ?? 1
+        automaticSigner = assigned == slot ? launcher : nil
     }
 }
 public struct GPGSnapshot: Codable, Sendable {
-    public var launcherCounts: [Int: Int]?
-    public var fingerprint: String?
+    public var fingerprints: [Int: String] = [:]
     public var configuration: GPGConfiguration
     public var launchers: [String: String]
-    public var error: String?
-    public init(configuration: GPGConfiguration, launchers: [String: String], error: String?) {
-        self.configuration = configuration; self.launchers = launchers; self.error = error
+    public init(configuration: GPGConfiguration, launchers: [String: String]) {
+        self.configuration = configuration; self.launchers = launchers
     }
 }
 public struct GPGEdit: Codable, Sendable {
@@ -131,10 +141,9 @@ public struct GPGEdit: Codable, Sendable {
     public var name: String
     public var email: String
     public var credential: GPGCredential?
-    public var launcher: String?
-    public init(generation: UUID, action: String, slot: Int, name: String = "", email: String = "", credential: GPGCredential? = nil, launcher: String? = nil) {
+    public init(generation: UUID, action: String, slot: Int, name: String = "", email: String = "", credential: GPGCredential? = nil) {
         self.generation = generation; self.action = action; self.slot = slot
-        self.name = name; self.email = email; self.credential = credential; self.launcher = launcher
+        self.name = name; self.email = email; self.credential = credential
     }
 }
 public func isGPGSigningInvocation(_ args: [String]) -> Bool {

@@ -10,7 +10,6 @@ import IrnBruUI
         let denialOffered: Bool
         let scriptScoped: Bool
         let signingKeyName: String?
-        let signingCredential: ((String, UUID?) -> Void)?
         let request: CredentialRequest
         let cancellation: RequestCancellation
         let machineRevision: UUID?
@@ -83,6 +82,13 @@ import IrnBruUI
         try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: key)
     }
     private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
+    func resolvedLaunchers(_ evidence: ExecutionEvidence) -> [VerifiedLauncher] {
+        if tool == .ssh { return evidence.launchers }
+        return provenance.resolve(evidence)
+    }
+    func rememberSigningLauncher(_ evidence: ExecutionEvidence) {
+        provenance.remember(evidence, launchers: resolvedLaunchers(evidence))
+    }
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
     private let grants = TemporaryAccessGrantController()
@@ -100,22 +106,21 @@ import IrnBruUI
     var isAvailable: Bool { startupError == nil }
     var openDetails: () -> Void = {}
 
-    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, gpgSlot: Int? = nil) {
+    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
         self.tool = tool; self.credentialKey = sshCredential?.secretName
         // Policies and launcher references use a persistent ID independent of the secret account.
-        gateID = gpgSlot.map(GPGConfiguration.gateID) ?? sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
+        gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
         if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
-            if let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
+            if tool != .gpg, let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
             try policy.validate()
             if tool == .ssh { try policy.validateSSH() }
-            if tool == .gpg { try policy.validateGPG() }
         } catch { startupError = error }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.expire() }
         }
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, sshContext: String? = nil, signingKeyName: String? = nil, signingCredential: ((String, UUID?) -> Void)? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -125,13 +130,17 @@ import IrnBruUI
         try cancellation.validate()
         if operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
-        let launchers = tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
+        let launchers = resolvedLaunchers(evidence)
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
             launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
         }
         let task = try agentTaskContext(for: evidence.target)
-        let decision = policy.decision(for: request, launchers: launchers)
+        let decision: GateDecision
+        if tool == .gpg {
+            let admitted = launchers.contains { $0.requirement == automaticSigner && evidence.admitsLauncher($0) }
+            decision = admitted ? .allow : .approvalRequired
+        } else { decision = policy.decision(for: request, launchers: launchers) }
         let script = try BlessingService.shared.context(for: evidence)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         let validateCombined = { try validateContext(); try script.validate() }
@@ -139,14 +148,14 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, signingCredential: signingCredential, request: request,
+        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), validateContext: validateCombined, finish: finish)
-        if scriptDecision == .allow || (scriptDecision == .ordinaryPolicy && decision == .allow) {
+        if (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
         }
-        if scriptDecision == .ordinaryPolicy, tool != .ssh, operation == .use, let launcher = launchers.first, let task,
+        if scriptDecision == .ordinaryPolicy, tool != .ssh, tool != .gpg, operation == .use, let launcher = launchers.first, let task,
            evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: evidence) {
             var result: String?
             if try grants.withActiveLease(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,
@@ -157,8 +166,8 @@ import IrnBruUI
                 finish(.success(result), false); return
             }
         }
-        let offerDenial = launchers.first.map { denials.presented($0.requirement) } ?? false
-        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, signingKeyName: signingKeyName, signingCredential: signingCredential, request: request,
+        let offerDenial = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
+        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, validateContext: validateCombined, finish: finish)
         order.append(request.id)
         notify(); refreshCards()
@@ -214,11 +223,12 @@ import IrnBruUI
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
-        summary.configurableParents = r.evidence.configurableParents
+        summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
-    func decide(id: UUID, action: String, configuration: Data?, signingSlot: Int? = nil) async throws {
+    func decide(id: UUID, action: String, configuration: Data?) async throws {
+        guard tool != .gpg || ["allow", "deny"].contains(action) else { throw AuthorizationFailure("Choose Allow Once or Deny for GPG signing.") }
         guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
@@ -231,9 +241,6 @@ import IrnBruUI
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
                 throw AuthorizationFailure("Denied for two minutes.")
-            }
-            if let signingSlot, GPGConfiguration.account(signingSlot) != entry.request.key {
-                throw AuthorizationFailure("Git selected a different signing key.")
             }
             try await authenticate()
             try validate(entry)
@@ -276,13 +283,13 @@ import IrnBruUI
         guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
         try entry.request.evidence.validate()
         guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
-              (tool == .ssh ? entry.request.evidence.launchers : provenance.resolve(entry.request.evidence)) == entry.launchers,
+              resolvedLaunchers(entry.request.evidence) == entry.launchers,
               try agentTaskContext(for: entry.request.evidence.target) == entry.task else {
             throw AuthorizationFailure("Authorization context changed.")
         }
     }
     private func grantScope(_ entry: Pending) -> TemporaryAccessGrantScope? {
-        guard !entry.scriptScoped, tool != .ssh, entry.request.operation == .use, let launcher = entry.launchers.first,
+        guard !entry.scriptScoped, tool != .ssh, tool != .gpg, entry.request.operation == .use, let launcher = entry.launchers.first,
               let runtime = launcher.runtime.secretGateAdmissionRequirement, let task = entry.task,
               entry.request.evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: entry.request.evidence),
               temporaryAccessGrantUnavailableReason(hasToolSpecificGate: true, classification: entry.request.classification,
@@ -308,8 +315,7 @@ import IrnBruUI
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        entry.signingCredential?(entry.request.key, entry.request.credentialRevision)
-        if entry.request.operation == .use { provenance.remember(entry.request.evidence, launchers: entry.launchers) }
+        if tool != .gpg, entry.request.operation == .use { provenance.remember(entry.request.evidence, launchers: entry.launchers) }
         return result
     }
     func validateAWSRelease(evidence: ExecutionEvidence, chain: AWSProfileChain) throws {
@@ -336,7 +342,6 @@ import IrnBruUI
         if tool == .ssh {
             try replacement.validateSSH()
         }
-        if tool == .gpg { try replacement.validateGPG() }
         try policyStore.write(JSONEncoder().encode(replacement), account: gateID)
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
@@ -419,8 +424,8 @@ import IrnBruUI
     private func configure(_ id: UUID) {
         guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
         let parents = entry.request.evidence.configurableParents
-        guard !parents.isEmpty else { return }
-        let editor = GateEditor(policy: policy, tool: tool, parents: parents, signingKey: entry.signingKeyName) { [weak self] edit in
+        guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
+        let editor = GateEditor(policy: policy, tool: editableTool, parents: parents) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }
@@ -475,7 +480,7 @@ import IrnBruUI
             return "\(process.pid)  \(name)"
         }.joined(separator: "\n")
         chain.setAccessibilityLabel(chainHeading.stringValue)
-        let allow = NSButton(title: "Allow", target: self, action: #selector(allowRequest))
+        let allow = NSButton(title: summary.signingKeyName == nil ? "Allow" : "Allow Once", target: self, action: #selector(allowRequest))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
         more.addItem(withTitle: "More ▾")
@@ -483,6 +488,7 @@ import IrnBruUI
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
+        more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
         let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6

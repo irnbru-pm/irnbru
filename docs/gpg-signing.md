@@ -1,9 +1,9 @@
 # GPG signing
 
 IrnBru supplies Git with detached OpenPGP signatures for commits and tags.
-Open **GPG Signing** in IrnBru, choose a key slot, and generate an Ed25519
+Open **GPG Signing** in IrnBru and generate an Ed25519
 signing key with your name and email, or import an armored OpenPGP private key
-and its passphrase if encrypted. Choose an empty slot to keep existing keys.
+and its passphrase if encrypted. Both actions add a new row to the signing keys table.
 IrnBru exports only public keys. Keep a separate backup of any key you import.
 
 ## Sign and verify a commit
@@ -37,21 +37,21 @@ Replace `<fingerprint>` with the key’s OpenPGP fingerprint in either command.
 | Set the signing key for this repository | `git config --local user.signingKey <fingerprint>` |
 | Request the signing key for one commit | `git commit --gpg-sign=<fingerprint>` |
 
-Use the full primary OpenPGP fingerprint shown for the selected key in IrnBru.
+Use the full primary OpenPGP fingerprint in the signing key’s **Fingerprint** column.
 An explicit fingerprint must match exactly one stored key. An unknown or
 ambiguous fingerprint stops signing.
 
-Select a key in **GPG Signing** and use **+** under **Execution Control** to add a
-verified launcher. The same launcher can appear on several keys. When Git passes
-its usual committer identity, IrnBru picks the earliest-created key that lists a
-verified launcher in the process chain. If none match, it uses Key 1.
+In **GPG Signing → Automatic Signing**, use **+** to add a verified launcher.
+The selected key becomes its automatic signing key. Change the dropdown to move
+the launcher to another key, or remove the row to require approval again.
+Several launchers can use the same key. Renaming a key preserves its assignments.
 
-IrnBru then evaluates only that key’s policy. If Key 1 and Key 2 both list
-ChatGPT and Key 1 requires approval, IrnBru prompts for Key 1 even if Key 2
-allows signing automatically. A denial ends the request. To use Key 2, pass its
-fingerprint to Git. Renaming a key preserves its slot and precedence.
+When Git supplies its usual committer identity, IrnBru signs with the assigned
+key for the nearest matching verified launcher. Without an assignment it asks
+before using the default key. When Git requests a fingerprint, IrnBru uses that
+key. If it differs from the assignment, or the launcher has no assignment,
+IrnBru asks you to **Allow Once** or **Deny** for the requested key.
 
-Machine authentication settings and task-scoped temporary grants also apply.
 The approval binds the exact payload, its size and SHA-256 digest, the selected
 key revision and the calling process.
 

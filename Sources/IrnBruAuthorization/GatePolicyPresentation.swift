@@ -1,29 +1,32 @@
 import Foundation
 
+public enum GatePolicyTool: String, Sendable {
+    case gh, aws, ssh
+    public var title: String { CredentialTool(rawValue: rawValue)!.title }
+}
+
 /// Port of AV4's track coordinates. Presentation only; the helper still validates every edit.
 public struct GatePolicyRegions {
     public let levels: [SecretGateProtection]
     public let columnCount: Int
     public let allowEnd: Int
     public let denyStart: Int
-    public init(tool: CredentialTool, protection: SecretGateProtection, denial: SecretGateProtection?) {
+    public init(tool: GatePolicyTool, protection: SecretGateProtection, denial: SecretGateProtection?) {
         let levels = Self.levels(for: tool)
         self.levels = levels
         columnCount = levels.count + ((tool == .gh || tool == .aws) ? 1 : 0)
         allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? (tool == .aws && protection == .readOnlyAndLocalWrites ? 1 : 0)
         denyStart = denial == .unknownOnly ? ((tool == .gh || tool == .aws) ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? (tool == .aws && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
     }
-    public static func levels(for tool: CredentialTool) -> [SecretGateProtection] {
+    public static func levels(for tool: GatePolicyTool) -> [SecretGateProtection] {
         switch tool {
         case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .aws: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .ssh: [.fullExceptSecretDumps]
-        case .gpg: [.readOnlyAndLocalWrites]
         }
     }
-    public static func title(_ level: SecretGateProtection, tool: CredentialTool) -> String {
+    public static func title(_ level: SecretGateProtection, tool: GatePolicyTool) -> String {
         if tool == .ssh && level == .fullExceptSecretDumps { return "Allow Authentication" }
-        if tool == .gpg && level == .readOnlyAndLocalWrites { return "Allow Signing" }
         if level == .fullIncludingSecretDumps { return tool == .aws ? "Elevated Secret Application" : "Secret Disclosure" }
         return level == .unknownOnly ? "Unknown" : level.title
     }

@@ -38,20 +38,6 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         guard request.operation == .use else { return .approvalRequired }
         let classification = request.classification
         let candidates = resolved ?? request.evidence.launchers
-        func runtimeAllows(_ launcher: VerifiedLauncher) -> Bool {
-            if launcher.runtime == .protectedInstallation {
-                let path = launcher.execution.path
-                return launcher.requirement == ProtectedLauncher.key(for: path)
-                    && request.evidence.settings.launchers[launcher.requirement]?.path == path
-            }
-            let requirement: LauncherRuntimeRequirement
-            if let allowed = request.evidence.settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
-                requirement = allowed ? .hardenedAllowingLibraryValidationDisabled : .hardened
-            } else {
-                requirement = launchers[launcher.requirement]?.runtime ?? .hardened
-            }
-            return requirement.allows(launcher.runtime)
-        }
         // An ancestor's explicit denial cannot be bypassed by a nearer Launcher.
         if let denial = defaultDenial, Self.denies(classification, threshold: denial) { return .deny }
         for launcher in candidates {
@@ -59,10 +45,10 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         }
         for launcher in candidates {
             guard let rule = launchers[launcher.requirement] else { continue }
-            guard (request.evidence.launchers.contains(launcher) || permitsDetached(launcher, evidence: request.evidence)), runtimeAllows(launcher) else { return .approvalRequired }
+            guard request.evidence.admitsLauncher(launcher, legacyRule: rule) else { return .approvalRequired }
             return (rule.access ?? defaultAccess).allows(classification) ? .allow : .approvalRequired
         }
-        guard candidates.contains(where: { runtimeAllows($0) && (request.evidence.launchers.contains($0) || permitsDetached($0, evidence: request.evidence)) }) else { return .approvalRequired }
+        guard candidates.contains(where: { request.evidence.admitsLauncher($0, legacyRule: launchers[$0.requirement]) }) else { return .approvalRequired }
         return defaultAccess.allows(classification) ? .allow : .approvalRequired
     }
     public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {
@@ -97,5 +83,23 @@ extension GateConfiguration {
               launchers.values.allSatisfy({ ($0.access.map(access.contains) ?? true) && ($0.denial == nil || $0.denial == .noAccess) }) else {
             throw AuthorizationFailure("GPG policies support Approval Required, Allow Signing, or Deny.")
         }
+    }
+}
+
+extension ExecutionEvidence {
+    public func admitsLauncher(_ launcher: VerifiedLauncher, legacyRule: LauncherRule? = nil) -> Bool {
+        guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else { return false }
+        if launcher.runtime == .protectedInstallation {
+            let path = launcher.execution.path
+            return launcher.requirement == ProtectedLauncher.key(for: path)
+                && settings.launchers[launcher.requirement]?.path == path
+        }
+        let requirement: LauncherRuntimeRequirement
+        if let allowed = settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
+            requirement = allowed ? .hardenedAllowingLibraryValidationDisabled : .hardened
+        } else {
+            requirement = legacyRule?.runtime ?? .hardened
+        }
+        return requirement.allows(launcher.runtime)
     }
 }

@@ -14,11 +14,6 @@ import Testing
     #expect(config.displayName(for: 12) == "Work")
     #expect(config.displayName(for: 1) == "Key 1 (default)")
     #expect(throws: (any Error).self) { try config.rename(slot: 13, to: "Unknown") }
-    #expect(config.slot(for: []) == 1)
-    #expect(config.slot(for: ["agent suffix"]) == 1)
-    #expect(config.slot(for: ["other", "agent"]) == 2)
-    #expect(config.slot(for: ["editor", "agent"]) == 12)
-    #expect(config.slot(for: ["terminal", "editor"]) == 1)
     #expect(config.publicKeys.isEmpty)
     for slot in 1...12 {
         let name = "BRU_GPG_PRIVATE_KEY_\(slot)"
@@ -52,16 +47,6 @@ import Testing
     #expect(!isGPGSigningInvocation(["--list-secret-keys"]))
 }
 
-@Test func gpgChoosesFirstMatchingKeyBeforeEvaluatingAccess() throws {
-    let first = GateConfiguration(defaultAccess: .noAccess)
-    let later = GateConfiguration(defaultAccess: .readOnlyAndLocalWrites)
-    let gates = [2: later, 1: first]
-    let memberships: [Int: Set<String>] = [2: ["agent", "second"], 1: ["agent"]]
-    #expect(gates[GPGConfiguration.firstMatchingSlot(requirements: ["agent"], memberships: memberships)] == first)
-    #expect(GPGConfiguration.firstMatchingSlot(requirements: ["second"], memberships: memberships) == 2)
-    #expect(GPGConfiguration.firstMatchingSlot(requirements: ["other"], memberships: memberships) == 1)
-}
-
 @Test func gitSigningFingerprintOverridesAutomaticSelection() throws {
     let fingerprint = String(repeating: "a1", count: 20)
     for args in [["--status-fd=2", "-bsau", fingerprint], ["-u" + fingerprint], ["-bsau" + fingerprint], ["--local-user=" + fingerprint],
@@ -79,11 +64,48 @@ import Testing
     var config = GPGConfiguration()
     config.keyCount = 2
     config.launcherSlots = ["agent": 2, "unlisted": 2]
-    let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
+    let rule = LauncherRule(access: .readOnlyAndLocalWrites, runtime: .hardened)
     let legacy = GateConfiguration(defaultAccess: .noAccess, launchers: ["agent": rule, "default": rule])
-    let first = config.migratedPolicy(for: 1, legacy: legacy, listed: ["agent"])
-    let second = config.migratedPolicy(for: 2, legacy: legacy, listed: ["agent"])
-    #expect(first.launchers == ["default": rule])
-    #expect(second.launchers["agent"] == rule && second.launchers["unlisted"] != nil)
-    #expect(first.defaultAccess == legacy.defaultAccess && second.defaultAccess == legacy.defaultAccess)
+    var settings = LauncherSettings()
+    config.migrateAutomaticAssignments(into: &settings, policies: [1: legacy])
+    #expect(settings.launchers.compactMapValues(\.automaticSigningSlot) == ["agent": 2, "default": 1])
+}
+
+@Test func gpgAutomaticSigningRequiresMatchingLauncherAndKey() {
+    var settings = LauncherSettings()
+    var prefs = LauncherPreferences(name: "Agent", path: "")
+    prefs.automaticSigningSlot = 2
+    settings.launchers["agent"] = prefs
+    prefs.automaticSigningSlot = 3
+    settings.launchers["editor"] = prefs
+    func select(_ slot: Int?, _ ids: [String]) -> GPGSigningSelection {
+        GPGSigningSelection(requestedSlot: slot, launcherIDs: ids, settings: settings)
+    }
+    #expect(select(nil, ["agent", "editor"]).slot == 2)
+    #expect(select(2, ["agent"]).automaticSigner == "agent")
+    #expect(select(3, ["agent", "editor"]).slot == 3)
+    #expect(select(3, ["agent", "editor"]).automaticSigner == nil)
+    #expect(select(nil, ["other"]).slot == 1)
+    #expect(select(2, ["other"]).automaticSigner == nil)
+    settings.launchers["agent"]?.automaticSigningSlot = 3
+    #expect(select(nil, ["agent"]).slot == 3)
+    settings.launchers["agent"]?.automaticSigningSlot = nil
+    #expect(select(nil, ["agent"]).automaticSigner == nil)
+}
+
+@Test func gpgMigrationOnlyCarriesForwardExplicitAutomaticSigning() {
+    var config = GPGConfiguration()
+    config.keyCount = 2
+    let allow = LauncherRule(access: .readOnlyAndLocalWrites, runtime: .hardened)
+    let ask = LauncherRule(access: .noAccess, runtime: .hardened)
+    let deny = LauncherRule(access: .readOnlyAndLocalWrites, denial: .noAccess, runtime: .hardened)
+    let first = GateConfiguration(defaultAccess: .readOnlyAndLocalWrites, launchers: ["shared": ask, "blocked": deny])
+    let second = GateConfiguration(defaultAccess: .noAccess, launchers: ["agent": allow, "shared": allow, "listed": allow])
+    var settings = LauncherSettings()
+    config.hasKeyPolicies = true
+    var listed = LauncherPreferences(name: "Listed", path: "")
+    listed.listedTools = ["gpg"]
+    settings.launchers["listed"] = listed
+    config.migrateAutomaticAssignments(into: &settings, policies: [1: first, 2: second])
+    #expect(settings.launchers.compactMapValues(\.automaticSigningSlot) == ["agent": 2])
 }

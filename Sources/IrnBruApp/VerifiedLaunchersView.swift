@@ -365,7 +365,7 @@ import IrnBruUI
             button.isBordered = false; button.target = self; button.action = #selector(showInfo(_:))
         }
         let outsideControls = NSStackView(views: [outside, outsideInfo])
-        initialGate.addItems(withTitles: ["GitHub CLI", "AWS CLI", "GPG Signing"])
+        initialGate.addItems(withTitles: ["GitHub CLI", "AWS CLI"])
         initialGate.setAccessibilityLabel("Initial tool gate")
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
@@ -388,7 +388,7 @@ import IrnBruUI
     required init?(coder: NSCoder) { nil }
 
     @objc private func changeGate() {
-        draft.listedTools = [["gh"], ["aws"], ["gpg"]][initialGate.indexOfSelectedItem]
+        draft.listedTools = [["gh"], ["aws"]][initialGate.indexOfSelectedItem]
         updateControls()
     }
     @objc private func editOutside() {

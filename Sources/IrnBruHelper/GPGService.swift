@@ -17,9 +17,8 @@ private final class GPGPeer: @unchecked Sendable {
 }
 
 @MainActor final class GPGService {
-    private(set) var gates: [Int: ToolApprovals] = [:]
+    let approvals = ToolApprovals(tool: .gpg)
     private var fingerprints: [Int: String] = [:]
-    var grantsChanged: (Int, [GrantSummary]) -> Void = { _, _ in }
     private let signerPath: String
     private let authentication: ToolApprovals
     private let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration")
@@ -30,10 +29,12 @@ private final class GPGPeer: @unchecked Sendable {
     private var stopped = false
     private var mutating = false
     private var active = 0
-    var openDetails: (Int) -> Void = { _ in }
     init(authentication: ToolApprovals, appURL: URL) {
         signerPath = appURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
         self.authentication = authentication
+        approvals.machineAuthentication = { try await authentication.authenticate() }
+        approvals.machineRevision = { authentication.currentRevision }
+        approvals.machineTouchID = { authentication.requiresTouchID }
         do {
             if let data = try store.read("configuration") {
                 guard data.count <= 2 * 1024 * 1024 else { throw AuthorizationFailure("Oversized GPG configuration.") }
@@ -42,59 +43,33 @@ private final class GPGPeer: @unchecked Sendable {
             // Recover legacy keys and additions interrupted before metadata was published.
             let storedSlots = try credentials.names().compactMap(GPGConfiguration.slot(forAccount:))
             configuration.keyCount = max(configuration.keyCount, storedSlots.max() ?? 0)
-            try migratePolicies()
-            loadGates()
+            try migrateAutomaticSigning()
         } catch { startupError = error }
     }
-    private func migratePolicies() throws {
-        guard !configuration.hasKeyPolicies else { return }
-        if configuration.keyCount == 0 { configuration.hasKeyPolicies = true; return }
-        let policies = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
-        let legacy = try policies.read("gpg").map { try JSONDecoder().decode(GateConfiguration.self, from: $0) }
-            ?? GateConfiguration(defaultAccess: .noAccess)
+    func hasSigningKey(_ slot: Int) -> Bool { slot > 0 && slot <= configuration.keyCount }
+
+    private func migrateAutomaticSigning() throws {
+        guard configuration.migratedAutomaticSigning != true else { return }
+        guard configuration.keyCount > 0 else { configuration.migratedAutomaticSigning = true; return }
         var settings = try LauncherSettings.load()
         let original = settings
-        for (id, slot) in configuration.launcherSlots where slot != 1 {
-            if var prefs = settings.launchers[id] {
-                prefs.listedTools = prefs.toolReferences.subtracting(["gpg"]).union([GPGConfiguration.gateID(slot)])
-                settings.launchers[id] = prefs
-            }
+        let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
+        var policies: [Int: GateConfiguration] = [:]
+        for slot in 1...(configuration.hasKeyPolicies ? configuration.keyCount : 1) {
+            let data = try policyStore.read(GPGConfiguration.gateID(slot))
+            let policy = try data.map { try JSONDecoder().decode(GateConfiguration.self, from: $0) }
+                ?? GateConfiguration(defaultAccess: .noAccess)
+            try policy.validateGPG()
+            policies[slot] = policy
         }
-        // Publish secondary gates first so a retry can always recover from the primary.
-        for index in (0..<max(1, configuration.keyCount)).reversed() {
-            let slot = index + 1
-            let id = GPGConfiguration.gateID(slot)
-            if slot != 1, try policies.read(id) != nil { continue }
-            let scoped = configuration.migratedPolicy(for: slot, legacy: legacy, listed: Set(settings.launchers.keys))
-            try scoped.validate()
-            try scoped.validateGPG()
-            try policies.write(JSONEncoder().encode(scoped), account: id)
-        }
-        if settings != original {
+        configuration.migrateAutomaticAssignments(into: &settings, policies: policies)
+        if original != settings {
             settings.revision = UUID()
             try LauncherSettings.store.write(JSONEncoder().encode(settings), account: "settings")
         }
-        configuration.hasKeyPolicies = true
         configuration.launcherSlots.removeAll()
+        configuration.migratedAutomaticSigning = true
         try store.write(JSONEncoder().encode(configuration), account: "configuration")
-    }
-    private func loadGates() {
-        for index in 0..<max(1, configuration.keyCount) where gates[index + 1] == nil {
-            let slot = index + 1
-            let gate = ToolApprovals(tool: .gpg, gpgSlot: slot)
-            gate.machineAuthentication = { [authentication] in try await authentication.authenticate() }
-            gate.machineRevision = { [authentication] in authentication.currentRevision }
-            gate.machineTouchID = { [authentication] in authentication.requiresTouchID }
-            gate.openDetails = { [weak self] in self?.openDetails(slot) }
-            gate.grantsChanged = { [weak self] grants in self?.grantsChanged(slot, grants) }
-            gates[slot] = gate
-        }
-    }
-    private func memberships(_ settings: LauncherSettings) throws -> [Int: Set<String>] {
-        guard gates.values.allSatisfy(\.isAvailable) else { throw AuthorizationFailure("GPG key policy unavailable.") }
-        return gates.mapValues { gate in
-            Set(gate.policy.launchers.keys).union(settings.launchers.compactMap { $0.value.toolReferences.contains(gate.gateID) ? $0.key : nil })
-        }
     }
     private func credential(_ slot: Int) throws -> GPGCredential? {
         guard let data = try credentials.read(GPGConfiguration.account(slot)) else { return nil }
@@ -118,7 +93,8 @@ private final class GPGPeer: @unchecked Sendable {
     }
     private func resolve(_ fingerprint: String) async throws -> Int {
         var matches: [Int] = []
-        for slot in gates.keys.sorted() {
+        for index in 0..<configuration.keyCount {
+            let slot = index + 1
             if try await self.fingerprint(slot) == fingerprint { matches.append(slot) }
         }
         guard matches.count == 1 else { throw AuthorizationFailure("The requested fingerprint must match exactly one IrnBru signing key.") }
@@ -128,12 +104,17 @@ private final class GPGPeer: @unchecked Sendable {
         var presented = configuration
         presented.publicKeys = [:]
         if let startupError { throw startupError }
-        var snapshot = GPGSnapshot(configuration: presented, launchers: [:], error: nil)
+        var snapshot = GPGSnapshot(configuration: presented, launchers: [:])
         if slot >= 1, slot <= configuration.keyCount, let key = try credential(slot) {
             snapshot.configuration.publicKeys[GPGConfiguration.account(slot)] = key.publicKey
-            snapshot.fingerprint = try await fingerprint(slot)
         }
-        snapshot.launcherCounts = try memberships(LauncherSettings.load()).mapValues(\.count)
+        for index in 0..<presented.keyCount {
+            let slot = index + 1
+            snapshot.fingerprints[slot] = try await fingerprint(slot)
+        }
+        let settings = try LauncherSettings.load()
+        snapshot.configuration.launcherSlots = settings.launchers.compactMapValues(\.automaticSigningSlot)
+        snapshot.launchers = settings.launchers.mapValues(\.name)
         guard configuration.generation == presented.generation else { throw AuthorizationFailure("GPG settings changed.") }
         return try JSONEncoder().encode(snapshot)
     }
@@ -153,7 +134,8 @@ private final class GPGPeer: @unchecked Sendable {
         case "rename":
             try next.rename(slot: edit.slot, to: edit.name)
         case "generate", "import":
-            next.keyCount = max(next.keyCount, edit.slot)
+            guard edit.slot == next.keyCount + 1 else { throw AuthorizationFailure("New signing keys must use a new slot.") }
+            next.keyCount = edit.slot
             var credential: GPGCredential
             if edit.action == "generate" {
                 let generated = try await GPGKeyTool.run("generate", name: edit.name, email: edit.email)
@@ -181,7 +163,6 @@ private final class GPGPeer: @unchecked Sendable {
         catch { startupError = error; throw error } // fail closed after a partial metadata publication
         configuration = next
         fingerprints.removeAll()
-        loadGates()
     }
     private func validate(_ generation: UUID, _ revision: UUID) throws {
         if let startupError { throw startupError }
@@ -195,7 +176,7 @@ private final class GPGPeer: @unchecked Sendable {
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }
         xpc_connection_activate(listener)
     }
-    func stop() { stopped = true; if let listener { xpc_connection_cancel(listener) }; gates.values.forEach { $0.cancelAll() } }
+    func stop() { stopped = true; if let listener { xpc_connection_cancel(listener) }; approvals.cancelAll() }
     private func accept(_ event: xpc_object_t) {
         guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }
         do {
@@ -203,7 +184,7 @@ private final class GPGPeer: @unchecked Sendable {
             xpc_connection_set_target_queue(event, .main)
             xpc_connection_set_event_handler(event) { [weak self] message in MainActor.assumeIsolated {
                 guard let self else { return }
-                if xpc_get_type(message) == XPC_TYPE_ERROR { peer.cancellation.cancel(); self.gates.values.forEach { $0.cancel(peer.execution) } }
+                if xpc_get_type(message) == XPC_TYPE_ERROR { peer.cancellation.cancel(); self.approvals.cancel(peer.execution) }
                 else { self.handle(message, peer: peer) }
             } }
             xpc_connection_activate(event)
@@ -237,31 +218,32 @@ private final class GPGPeer: @unchecked Sendable {
             Task { @MainActor in
                 defer { peer.active = false; active -= 1 }
                 do {
-                    let slot: Int
-                    if let requested { slot = try await resolve(requested) }
-                    else {
-                        slot = GPGConfiguration.firstMatchingSlot(requirements: evidence.launchers.map(\.requirement),
-                            memberships: try memberships(evidence.settings))
+                    let requestedSlot: Int?
+                    if let requested { requestedSlot = try await resolve(requested) }
+                    else { requestedSlot = nil }
+                    @MainActor func selection() -> GPGSigningSelection {
+                        let candidates = approvals.resolvedLaunchers(evidence).filter { launcher in
+                            evidence.launchers.contains(launcher) || evidence.settings.launchers[launcher.requirement]?.detached == true
+                        }
+                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings)
                     }
+                    let selected = selection()
+                    let slot = selected.slot
                     try validate(generation, revision)
-                    guard let approvals = gates[slot] else { throw AuthorizationFailure("Unknown GPG key.") }
+                    guard hasSigningKey(slot) else { throw AuthorizationFailure("Unknown GPG key.") }
                     let key = GPGConfiguration.account(slot)
                     let check = { [self] in
                         try validate(generation, revision); try peer.cancellation.validate(); try evidence.validate(); try script.validate()
-                        if requested == nil {
-                            let selected = GPGConfiguration.firstMatchingSlot(requirements: evidence.launchers.map(\.requirement),
-                                memberships: try memberships(evidence.settings))
-                            guard selected == slot else { throw AuthorizationFailure("GPG launcher policies changed during signing.") }
-                        }
+                        guard selection() == selected else { throw AuthorizationFailure("GPG signing assignment changed.") }
                     }
                     let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
-                    var signingKey = key
-                    var keyRevision: UUID?
+                    let keyRevision = try approvals.credentialRevision(key)
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
                                 sshContext: "Signing key: \(configuration.displayName(for: slot))\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: configuration.displayName(for: slot),
-                                signingCredential: { signingKey = $0; keyRevision = $1 }, validateContext: check, notify: {}, finish: { result, _ in
+                                automaticSigner: selected.automaticSigner,
+                                validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })
                         } catch { continuation.resume(throwing: error) }
@@ -271,7 +253,8 @@ private final class GPGPeer: @unchecked Sendable {
                     let credential = try JSONDecoder().decode(GPGCredential.self, from: Data(value.utf8))
                     let signature = try await GPGKeyTool.run("sign", credential: credential, payload: payload)
                     try check()
-                    try approvals.validateGPGRelease(evidence: evidence, revision: gateRevision, key: signingKey, credentialRevision: keyRevision)
+                    try approvals.validateGPGRelease(evidence: evidence, revision: gateRevision, key: key, credentialRevision: keyRevision)
+                    approvals.rememberSigningLauncher(evidence)
                     finish(.success(signature))
                 } catch { finish(.failure(error)) }
             }
