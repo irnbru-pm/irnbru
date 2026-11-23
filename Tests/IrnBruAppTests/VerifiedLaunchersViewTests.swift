@@ -104,20 +104,24 @@ import Testing
     var prefs = LauncherPreferences(name: "Example", path: "/Applications/Example.app")
     prefs.listedTools = ["gh"]
     prefs.detached = true
+    prefs.allowLibraryValidationDisabled = true
+    prefs.helpers = ["Contents/MacOS/helper": "signed-helper"]
     settings.launchers[id] = prefs
     let snapshot = LauncherSettingsSnapshot(settings: settings, known: [:], legacyDetached: [])
     for gate in ["gh", "aws", "gpg", "ssh-agent/example"] {
         let control = GitHubView(tool: gate) { nil }
         #expect(control.view.arrangedSubviews.contains { $0.accessibilityLabel() == "Add Verified Launcher" })
         control.stopRefreshing()
-        let page = VerifiedLaunchersView(gateID: gate) { nil }
+        let page = VerifiedLaunchersView { nil }
         page.present(snapshot)
         let toolbar = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
         #expect(toolbar.menu.items.first?.title == "Recent Launchers")
         let item = try #require(toolbar.menu.items.first { $0.representedObject as? String == id })
-        page.selectPreset(item)
-        let draft = try #require(page.pendingSettings?.launchers[id])
-        #expect(draft.toolReferences == Set(["gh", gate]))
-        #expect(draft.detached == true)
+        var next = snapshot.settings
+        next.addReference(try #require(item.representedObject as? String), to: gate)
+        let draft = try #require(next.launchers[id])
+        var expected = prefs
+        expected.listedTools = Set(["gh", gate])
+        #expect(draft == expected)
     }
 }

@@ -12,6 +12,7 @@ import IrnBruAuthorization
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     var launcherAdded: ((String) -> Void)?
+    private let signingKey = GPGApprovalKeyPicker()
     private let requests = NSPopUpButton()
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
@@ -67,7 +68,7 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
-        for item in [policyTable, addLauncher, touchID, requests, scroll,
+        for item in [policyTable, addLauncher, touchID, requests, signingKey, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -89,38 +90,56 @@ import IrnBruAuthorization
             }
             self.launcherMenuSnapshot = snapshot
             let menu = NSMenu()
-            VerifiedLaunchersView.fillMenu(menu, target: self, action: #selector(GitHubView.reviewLauncher(_:)), snapshot: snapshot)
+            VerifiedLaunchersView.fillMenu(menu, target: self, action: #selector(GitHubView.addSelectedLauncher(_:)), snapshot: snapshot)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: self.addLauncher.bounds.minY), in: self.addLauncher)
         } }
     }
 
-    @objc private func reviewLauncher(_ item: NSMenuItem) {
-        guard let snapshot = launcherMenuSnapshot, let window = view.window, window.attachedSheet == nil else { return }
-        let page = VerifiedLaunchersView(gateID: tool, peer: peer)
-        page.present(snapshot)
-        let alert = NSAlert()
-        alert.messageText = "Add Verified Launcher"
-        let save = alert.addButton(withTitle: "Add Launcher")
-        let cancel = alert.addButton(withTitle: "Cancel")
-        save.isEnabled = false
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 320))
-        scroll.hasVerticalScroller = true
-        scroll.documentView = page.view
-        page.view.translatesAutoresizingMaskIntoConstraints = false
-        page.view.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
-        alert.accessoryView = scroll
-        page.saveEnabledChanged = { save.isEnabled = $0 }
+    @objc private func addSelectedLauncher(_ item: NSMenuItem) {
+        guard let snapshot = launcherMenuSnapshot, let window = view.window, let service = peer() else { return }
         let added = launcherAdded
-        page.didSave = { [weak self, weak window, weak sheet = alert.window] id in
-            if let window, let sheet { window.endSheet(sheet) }
-            added?(id)
-            self?.refresh()
+        addLauncher.isEnabled = false
+        Task {
+            defer { addLauncher.isEnabled = true }
+            do {
+                var next = snapshot.settings
+                let id: String
+                if let savedID = item.representedObject as? String {
+                    id = savedID
+                } else {
+                    let url: URL
+                    if let preset = VerifiedLaunchersView.presetURL(item.title) { url = preset }
+                    else {
+                        let panel = NSOpenPanel()
+                        panel.prompt = "Add Launcher"
+                        guard await panel.beginSheetModal(for: window) == .OK, let selected = panel.url else { return }
+                        url = selected
+                    }
+                    let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: item.title)
+                    id = scan.requirement
+                    if next.launchers[id] == nil {
+                        var preferences = LauncherPreferences(name: scan.preferences.name, path: scan.preferences.path)
+                        preferences.parentSigner = scan.preferences.parentSigner
+                        preferences.listedTools = []
+                        next.launchers[id] = preferences
+                    }
+                }
+                next.addReference(id, to: tool)
+                if next != snapshot.settings {
+                    let data = try JSONEncoder().encode(next)
+                    let failure: String? = await withCheckedContinuation { continuation in
+                        service.setLauncherSettings(data) { continuation.resume(returning: $0) }
+                    }
+                    if let failure { throw AuthorizationFailure(failure) }
+                }
+                VerifiedLaunchersView.remember([id])
+                error.stringValue = ""
+                added?(id)
+                refresh()
+            } catch {
+                self.error.stringValue = error.localizedDescription
+            }
         }
-        alert.beginSheetModal(for: window) { [page] _ in page.invalidate() }
-        save.target = page; save.action = #selector(VerifiedLaunchersView.saveChanges)
-        // Keep the review open while its authenticated save is in flight.
-        page.savingChanged = { cancel.isEnabled = !$0 }
-        page.selectPreset(item)
     }
 
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
@@ -219,6 +238,7 @@ import IrnBruAuthorization
     private var selectedID: UUID? { (requests.selectedItem?.representedObject as? String).flatMap(UUID.init(uuidString:)) }
     private var selected: ApprovalSummary? { state?.requests.first { $0.id == selectedID } }
     @objc private func selectRequest() {
+        signingKey.show(selected)
         let empty = requests.numberOfItems == 0
         requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? ""
@@ -236,11 +256,12 @@ import IrnBruAuthorization
     private func showEditor() {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
+        let slot = signingKey.selectedSlot
         editingRequest = request.id; editingRevision = state.policy.revision
         editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
-            self.peer()?.decideToolApproval(request.id.uuidString, tool: self.tool, action: "configureAndAllow", configuration: data, reply: self.completion)
+            self.sendDecision(request.id, action: "configureAndAllow", configuration: data, slot: slot)
         }
         window.beginSheet(editor!.window)
     }
@@ -251,8 +272,15 @@ import IrnBruAuthorization
     @objc private func approve() { decide("allow") }
     @objc private func reject() { decide("deny") }
     private func decide(_ action: String) {
-        guard let id = selectedID, let peer = peer() else { return }
+        guard let id = selectedID else { return }
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
-        peer.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: nil, reply: completion)
+        sendDecision(id, action: action, configuration: nil, slot: signingKey.selectedSlot)
+    }
+    private func sendDecision(_ id: UUID, action: String, configuration: Data?, slot: Int?) {
+        if let slot {
+            peer()?.decideGPGApproval(id.uuidString, signingSlot: slot, action: action, configuration: configuration, reply: completion)
+        } else {
+            peer()?.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: configuration, reply: completion)
+        }
     }
 }

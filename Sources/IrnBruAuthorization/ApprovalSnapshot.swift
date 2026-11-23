@@ -24,6 +24,7 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let launcher: String
     public let classification: String
     public let details: String
+    public var gpgKeys: [String]?
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil

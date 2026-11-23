@@ -7,9 +7,13 @@ import Testing
     var config = try JSONDecoder().decode(GPGConfiguration.self, from: legacy)
     #expect(config.keyCount == 2)
     config.keyCount = 12
+    try config.rename(slot: 12, to: " Work ")
     config.launcherSlots["editor"] = 12
     config.launcherSlots["terminal"] = 1
     config = try JSONDecoder().decode(GPGConfiguration.self, from: JSONEncoder().encode(config))
+    #expect(config.displayName(for: 12) == "Work")
+    #expect(config.displayName(for: 1) == "Key 1 (default)")
+    #expect(throws: (any Error).self) { try config.rename(slot: 13, to: "Unknown") }
     #expect(config.slot(for: []) == 1)
     #expect(config.slot(for: ["agent suffix"]) == 1)
     #expect(config.slot(for: ["other", "agent"]) == 2)
@@ -30,6 +34,11 @@ import Testing
     let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     let evidence = ExecutionEvidence(kind: .gpg, target: process, targetCodeHash: Data(), ancestors: [], launchers: [launcher], arguments: ["--status-fd=2", "-bsau", "ignored"], workingDirectory: "/")
     let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(12), credentialRevision: UUID(), evidence: evidence, tool: .gpg, sshContext: "payload-sha256=fixture")
+    let revision = UUID()
+    let selected = try request.selectingGPGKey(slot: 2, revision: revision)
+    #expect(selected.id == request.id && selected.context == request.context && selected.evidence == request.evidence)
+    #expect(selected.key == GPGConfiguration.account(2) && selected.credentialRevision == revision)
+    #expect(request.key == GPGConfiguration.account(12))
     #expect(request.classification == .localWrite)
     #expect(GateConfiguration(defaultAccess: .noAccess).decision(for: request) == .approvalRequired)
     #expect(GateConfiguration(defaultAccess: .readOnlyAndLocalWrites).decision(for: request) == .allow)

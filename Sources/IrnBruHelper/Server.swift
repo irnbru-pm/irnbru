@@ -89,6 +89,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await applyGateEdit(data, tool: tool); reply(nil) } catch { reply(error.localizedDescription) } }
     }
+    func decideGPGApproval(_ id: String, signingSlot: Int, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
+            try await gpg.approvals.decide(id: id, action: action, configuration: configuration, signingSlot: signingSlot)
+            reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
     func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }

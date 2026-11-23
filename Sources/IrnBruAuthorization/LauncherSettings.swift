@@ -63,6 +63,12 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         return try JSONDecoder().decode(Self.self, from: data)
     }
 
+    public mutating func addReference(_ launcher: String, to gate: String) {
+        guard var prefs = launchers[launcher], !prefs.toolReferences.contains(gate) else { return }
+        prefs.listedTools = prefs.toolReferences.union([gate])
+        launchers[launcher] = prefs
+    }
+
     public mutating func removeReference(_ launcher: String, from gate: String, hasOtherRule: Bool) {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])

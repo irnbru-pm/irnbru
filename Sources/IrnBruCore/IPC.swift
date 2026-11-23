@@ -41,6 +41,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func publishTool(_ tool: String, candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func editToolGate(_ data: Data, tool: String, reply: @escaping @Sendable (String?) -> Void)
+    func decideGPGApproval(_ id: String, signingSlot: Int, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
     func decideToolApproval(_ id: String, tool: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
     func controlToolTemporary(_ id: String, tool: String, action: String, reply: @escaping @Sendable (String?) -> Void)
     func addSecret(_ name: String, value: String, reply: @escaping @Sendable (String?) -> Void)

@@ -142,3 +142,20 @@ import Testing
     #expect(allow.accessibilityPerformDecrement())
     #expect(try !#require(handle("Deny from", in: table)).isHidden)
 }
+
+@Test @MainActor func gpgApprovalKeepsSelectedKeyDuringRefresh() throws {
+    _ = NSApplication.shared
+    let picker = GPGApprovalKeyPicker()
+    var request = ApprovalSummary(id: UUID(), title: "", credential: GPGConfiguration.account(3),
+        launcher: "", classification: "", details: "", canGrantTenMinutes: false, canDenyTwoMinutes: false)
+    request.gpgKeys = ["Work", "Personal", "Work"]
+    picker.show(request)
+    #expect(!picker.isHidden && picker.selectedSlot == 3)
+    let menu = try #require(picker.arrangedSubviews.last as? NSPopUpButton)
+    #expect(menu.itemTitles == ["Work (Key 1)", "Personal", "Work (Key 3)"])
+    menu.selectItem(withTag: 2)
+    picker.show(request)
+    #expect(picker.selectedSlot == 2)
+    picker.show(nil)
+    #expect(picker.isHidden && picker.selectedSlot == nil)
+}

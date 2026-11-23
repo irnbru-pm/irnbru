@@ -17,6 +17,7 @@ import IrnBruAuthorization
     private var selectedSlot: Int { max(1, table.selectedRow + 1) }
     private let launchers = NSPopUpButton()
     private let assignedKey = NSPopUpButton()
+    private let rename = NSButton(title: "Rename…", target: nil, action: nil)
     private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
     private let launcherOptions = NSStackView()
     private let launcherEmpty = NSTextField(wrappingLabelWithString: "Verified Launchers appear here after requesting a signature.")
@@ -41,6 +42,7 @@ import IrnBruAuthorization
         assignedKey.setAccessibilityLabel("Assigned signing key"); assignedKey.target = self; assignedKey.action = #selector(assignKey)
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
+        rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let command = NSHostingView(rootView: TerminalSnippet(command: "git config --global gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg"))
         command.sizingOptions = [.minSize, .intrinsicContentSize]
@@ -52,7 +54,7 @@ import IrnBruAuthorization
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
         let heading = NSTextField(labelWithString: "Signing keys")
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        let actions = NSStackView(views: [NSView(), generate, add, copy])
+        let actions = NSStackView(views: [NSView(), generate, add, rename, copy])
         for item in [setup, heading, scroll, actions, status] {
             view.addArrangedSubview(item)
         }
@@ -106,7 +108,7 @@ import IrnBruAuthorization
         gateContainer.isHidden = selectedSlot > (state?.configuration.keyCount ?? 0)
     }
     func tableViewSelectionDidChange(_ notification: Notification) { selection(); refresh() }
-    private func title(for number: Int) -> String { number == 1 ? "Key 1 (default)" : "Key \(number)" }
+    private func title(for number: Int) -> String { state?.configuration.displayName(for: number) ?? "Key \(number)" }
     private func refresh() {
         guard !loading, !busy, let peer = peer() else { return }; loading = true
         let requestedSlot = selectedSlot
@@ -127,7 +129,7 @@ import IrnBruAuthorization
                 self.table.selectRowIndexes(IndexSet(integer: min(selected - 1, state.configuration.keyCount)), byExtendingSelection: false)
                 self.assignedKey.removeAllItems()
                 for index in 0..<state.configuration.keyCount {
-                    self.assignedKey.addItem(withTitle: self.title(for: index + 1))
+                    self.assignedKey.menu?.addItem(NSMenuItem(title: self.title(for: index + 1), action: nil, keyEquivalent: ""))
                     self.assignedKey.lastItem?.tag = index + 1
                 }
             }
@@ -153,6 +155,7 @@ import IrnBruAuthorization
         } else {
             status.stringValue = "Public key unavailable."
         }
+        rename.isEnabled = table.selectedRow >= 0 && selectedSlot <= (state?.configuration.keyCount ?? 0) && !busy
         copy.isEnabled = state?.configuration.publicKeys[key] != nil && !busy
         launcherOptions.isHidden = launchers.numberOfItems == 0
         launcherEmpty.isHidden = launchers.numberOfItems != 0
@@ -167,6 +170,23 @@ import IrnBruAuthorization
     @objc private func assignKey() {
         guard let state, let launcher = launchers.selectedItem?.representedObject as? String else { return }
         submit(generation: state.configuration.generation, action: "launcher", slot: assignedKey.selectedTag(), launcher: launcher)
+    }
+    @objc private func renameKey() {
+        guard !busy, let config = state?.configuration, let window = view.window, window.attachedSheet == nil else { return }
+        let slot = selectedSlot
+        let alert = NSAlert()
+        alert.messageText = "Rename signing key"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = config.keyNames[slot] ?? "Key \(slot)"
+        field.setAccessibilityLabel("Signing key name")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: "Rename"); alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn {
+                self?.submit(generation: config.generation, action: "rename", slot: slot, name: field.stringValue)
+            }
+        }
     }
     @objc private func generateKey() { ask(credential: nil) }
     @objc private func importKey() {
@@ -190,7 +210,7 @@ import IrnBruAuthorization
         guard !busy, let window = view.window, followingPicker || window.attachedSheet == nil else { return }
         guard let state, table.selectedRow >= 0 else { return }
         let number = selectedSlot
-        let alert = NSAlert(); alert.messageText = "\(credential == nil ? "Generate" : "Import") signing key \(number)?"
+        let alert = NSAlert(); alert.messageText = "\(credential == nil ? "Generate" : "Import") \(state.configuration.displayName(for: number))?"
         let replacement = number <= state.configuration.keyCount ? "This replaces any key in this slot. " : ""
         alert.informativeText = replacement + "Keep an independent backup of imported keys. IrnBru only exports public keys."
         alert.addButton(withTitle: credential == nil ? "Generate Key" : "Import Key"); alert.addButton(withTitle: "Cancel")

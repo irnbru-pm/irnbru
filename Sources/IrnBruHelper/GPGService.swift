@@ -82,6 +82,8 @@ private final class GPGPeer: @unchecked Sendable {
         guard edit.slot >= 1, edit.slot <= next.keyCount + 1 else { throw AuthorizationFailure("Invalid GPG key slot.") }
         let key = GPGConfiguration.account(edit.slot)
         switch edit.action {
+        case "rename":
+            try next.rename(slot: edit.slot, to: edit.name)
         case "launcher":
             guard edit.slot <= next.keyCount, let launcher = edit.launcher, try knownLaunchers()[launcher] != nil || next.launcherSlots[launcher] != nil else { throw AuthorizationFailure("Unknown Verified Launcher.") }
             next.launcherSlots[launcher] = edit.slot
@@ -171,20 +173,24 @@ private final class GPGPeer: @unchecked Sendable {
                         try validate(generation, revision); try peer.cancellation.validate(); try evidence.validate(); try script.validate()
                     }
                     let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+                    var signingKey = key
+                    var keyRevision: UUID?
+                    let keyNames = (0..<configuration.keyCount).map { configuration.displayName(for: $0 + 1) }
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                                sshContext: "GPG credential: Key \(slot)\nPayload: \(payload.count) bytes\nSHA256: \(digest)", validateContext: check, notify: {}, finish: { result, _ in
+                                sshContext: "Payload: \(payload.count) bytes\nSHA256: \(digest)", gpgKeys: keyNames,
+                                signingCredential: { signingKey = $0; keyRevision = $1 }, validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })
                         } catch { continuation.resume(throwing: error) }
                     }
                     try check()
-                    let gateRevision = approvals.currentRevision, keyRevision = try approvals.credentialRevision(key)
+                    let gateRevision = approvals.currentRevision
                     let credential = try JSONDecoder().decode(GPGCredential.self, from: Data(value.utf8))
                     let signature = try await GPGKeyTool.run("sign", credential: credential, payload: payload)
                     try check()
-                    try approvals.validateGPGRelease(evidence: evidence, revision: gateRevision, key: key, credentialRevision: keyRevision)
+                    try approvals.validateGPGRelease(evidence: evidence, revision: gateRevision, key: signingKey, credentialRevision: keyRevision)
                     finish(.success(signature))
                 } catch { finish(.failure(error)) }
             }

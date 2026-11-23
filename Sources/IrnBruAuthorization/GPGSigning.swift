@@ -8,16 +8,18 @@ public struct GPGCredential: Codable, Sendable {
 }
 public struct GPGConfiguration: Codable, Sendable {
     public var generation = UUID()
+    public private(set) var keyNames: [Int: String] = [:]
     public var keyCount = 0
     public var launcherSlots: [String: Int] = [:]
     public var publicKeys: [String: String] = [:]
     public init() {}
 
-    private enum CodingKeys: CodingKey { case generation, keyCount, launcherSlots, publicKeys }
+    private enum CodingKeys: CodingKey { case generation, keyNames, keyCount, launcherSlots, publicKeys }
     private enum LegacyKeys: CodingKey { case alternateLaunchers }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        keyNames = try values.decodeIfPresent([Int: String].self, forKey: .keyNames) ?? [:]
         generation = try values.decode(UUID.self, forKey: .generation)
         publicKeys = try values.decode([String: String].self, forKey: .publicKeys)
         if values.contains(.keyCount) {
@@ -32,6 +34,18 @@ public struct GPGConfiguration: Codable, Sendable {
         guard keyCount >= 0, keyCount < Int.max, launcherSlots.values.allSatisfy({ $0 >= 1 && $0 <= keyCount }) else {
             throw DecodingError.dataCorruptedError(forKey: .keyCount, in: values, debugDescription: "Invalid GPG key slots.")
         }
+    }
+    public func displayName(for slot: Int) -> String {
+        let name = keyNames[slot] ?? "Key \(slot)"
+        return slot == 1 ? name + " (default)" : name
+    }
+    public mutating func rename(slot: Int, to value: String) throws {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard slot > 0, slot <= keyCount, name.count <= 64,
+              name.rangeOfCharacter(from: .controlCharacters) == nil else {
+            throw AuthorizationFailure("Choose an existing key and a single-line name of up to 64 characters.")
+        }
+        keyNames[slot] = name.isEmpty ? nil : name
     }
     public static func account(_ slot: Int) -> String {
         "BRU_GPG_PRIVATE_KEY_\(slot)"

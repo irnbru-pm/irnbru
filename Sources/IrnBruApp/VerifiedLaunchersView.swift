@@ -18,14 +18,9 @@ import IrnBruUI
     private var generation = UUID()
     private var rescanRequested = false
     private var loading = false
-    private var saving = false { didSet { savingChanged?(saving) } }
-    var savingChanged: ((Bool) -> Void)?
+    private var saving = false
 
-    private let gateID: String?
-    var didSave: ((String) -> Void)?
-    var saveEnabledChanged: ((Bool) -> Void)?
-    init(gateID: String? = nil, peer: @escaping () -> EngineService?) {
-        self.gateID = gateID
+    init(peer: @escaping () -> EngineService?) {
         self.peer = peer
         super.init()
         for stack in [view, list] {
@@ -50,7 +45,6 @@ import IrnBruUI
         introduction.columnSpacing = 24
         introduction.yPlacement = .top
         introduction.xPlacement = .fill
-        introduction.isHidden = gateID != nil
         view.addArrangedSubview(introduction)
         introduction.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         overview.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
@@ -91,7 +85,6 @@ import IrnBruUI
         let previous = snapshot
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
-        if gateID != nil { message(""); return }
         let ids = Set(next.known.keys).union(next.settings.launchers.keys)
         for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.settings.launchers[id] != nil || previous?.known[id] != nil) {
             row.removeFromSuperview(); rows[id] = nil
@@ -114,11 +107,8 @@ import IrnBruUI
         rows[id]?.removeFromSuperview()
         let isNew = snapshot?.settings.launchers[id] == nil && snapshot?.known[id] == nil
         var prefs = prefs
-        if let gateID {
-            let existing = snapshot?.settings.launchers[id]
-            prefs.listedTools = (existing?.toolReferences ?? []).union([gateID])
-        } else if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
-        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew && gateID == nil, legacy: snapshot?.legacyDetached.contains(id) == true,
+        if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
+        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew, legacy: snapshot?.legacyDetached.contains(id) == true,
                                       legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
@@ -180,25 +170,31 @@ import IrnBruUI
         for title in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] { add(title) }
     }
 
-    @objc func selectPreset(_ item: NSMenuItem) {
-        if let id = item.representedObject as? String, let prefs = snapshot?.settings.launchers[id] {
-            if gateID != nil {
-                _ = install(id, prefs)
-                updateSaveButton()
-            } else if let row = rows[id] { row.scrollToVisible(row.bounds) }
-            return
-        }
-        let url: URL?
-        switch item.title {
-        case "ChatGPT": url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
+    static func remember(_ ids: [String]) {
+        let defaults = UserDefaults.standard
+        let old = defaults.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
+        defaults.set(Array((ids + old.filter { !ids.contains($0) }).prefix(10)), forKey: "recentVerifiedLauncherIDs")
+    }
+
+    static func presetURL(_ name: String) -> URL? {
+        switch name {
+        case "ChatGPT": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
-        case "Claude": url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
-        case "herdr": url = ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
+        case "Claude": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
+        case "herdr": return ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
             .first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
-        default: chooseFile(expecting: nil); return
+        default: return nil
         }
-        if let url { inspect(url, expecting: nil, preset: item.title) }
-        else { chooseFile(expecting: nil, preset: item.title) }
+    }
+
+    @objc private func selectPreset(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String {
+            if let row = rows[id] { row.scrollToVisible(row.bounds) }
+        } else if let url = Self.presetURL(item.title) {
+            inspect(url, expecting: nil, preset: item.title)
+        } else {
+            chooseFile(expecting: nil, preset: item.title)
+        }
     }
 
     private func chooseFile(expecting id: String?, preset: String? = nil) {
@@ -209,25 +205,30 @@ import IrnBruUI
         }
     }
 
+    static func scanLauncher(_ url: URL, preset: String?) async throws -> LauncherScan {
+        let result = try await LauncherScan.inspect(url)
+        switch preset {
+        case "ChatGPT":
+            guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
+        case "Claude":
+            guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
+        case "herdr":
+            guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the herdr executable or signed app.") }
+        default: break
+        }
+        return result
+    }
+
     private func inspect(_ url: URL, expecting id: String?, preset: String? = nil) {
         scan?.cancel()
         message("Checking launcher identity for \(url.lastPathComponent)…")
         scan = Task {
             do {
-                let result = try await LauncherScan.inspect(url)
+                let result = try await Self.scanLauncher(url, preset: preset)
                 try Task.checkCancellation()
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
-                switch preset {
-                case "ChatGPT":
-                    guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
-                case "Claude":
-                    guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
-                case "herdr":
-                    guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the herdr executable or signed app.") }
-                default: break
-                }
                 let key = result.requirement
-                let row = rows[key] ?? install(key, snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: ""))
+                let row = rows[key] ?? install(key, LauncherPreferences(name: result.preferences.name, path: ""))
                 row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
                 message("")
@@ -238,7 +239,7 @@ import IrnBruUI
     }
 
     var pendingSettings: LauncherSettings? {
-        let edits = rows.filter { gateID != nil || $0.value.hasEdits }
+        let edits = rows.filter { $0.value.hasEdits }
         guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
         for (id, row) in edits { next.launchers[id] = row.draft }
         return next
@@ -246,37 +247,27 @@ import IrnBruUI
 
     private func updateSaveButton() {
         save.isEnabled = !saving && pendingSettings != nil
-        saveEnabledChanged?(save.isEnabled)
         save.toolTip = rows.values.contains { $0.hasEdits && $0.missingSigner }
             ? "Refresh the helper list or deselect helpers whose signing identity is unavailable."
             : "Save all launcher changes"
     }
 
-    @objc func saveChanges() {
+    @objc private func saveChanges() {
         guard !saving, let next = pendingSettings, let peer = peer() else { return }
         guard let data = try? JSONEncoder().encode(next) else { return }
-        let ids = rows.keys.filter { gateID != nil || rows[$0]?.hasEdits == true }.sorted()
+        let ids = rows.filter { $0.value.hasEdits }.keys.sorted()
         saving = true; loading = false; generation = UUID()
         let token = generation
-        save.isEnabled = false; saveEnabledChanged?(false); reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
+        save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
         for row in rows.values { row.isEditable = false }
         message("Saving…")
         peer.setLauncherSettings(data) { [weak self] error in
             Task { @MainActor in
                 guard let self, token == self.generation else { return }
+                if error == nil { Self.remember(ids) }
                 self.saving = false
-                if error == nil {
-                    let defaults = UserDefaults.standard
-                    let old = defaults.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
-                    defaults.set(Array((ids + old.filter { !ids.contains($0) }).prefix(10)), forKey: "recentVerifiedLauncherIDs")
-                    if let id = ids.first, let didSave = self.didSave { didSave(id); return }
-                }
                 self.message(error ?? "")
-                if self.gateID == nil { self.refresh() }
-                else {
-                    for row in self.rows.values { row.isEditable = true }
-                    self.updateSaveButton()
-                }
+                self.refresh()
             }
         }
     }
