@@ -52,11 +52,30 @@ import IrnBruAuthorization
         let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s entry so SSH uses your usual agent settings again.")
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
         note.textColor = .secondaryLabelColor
-        let keySection = ToolLayout.section("Keys", [scroll, NSStackView(views: [importButton, removeButton, copyButton]), ToolLayout.disclosure("Selected key and connection", [publicKey, socket])])
-        for item in [ToolLayout.section("Use IrnBru as your SSH agent", [on, off, note], accessory: enabled), keySection, gateContainer, message] {
-            view.addArrangedSubview(item); item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        let columns = NSStackView(views: [on, off, note])
+        columns.distribution = .fillEqually
+        columns.alignment = .top
+        columns.spacing = 20
+        let setup = ToolLayout.section("Use IrnBru as your SSH agent", [columns], accessory: enabled)
+        columns.trailingAnchor.constraint(equalTo: enabled.leadingAnchor, constant: -20).isActive = true
+        for label in [on, off, note] {
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         }
-        scroll.widthAnchor.constraint(equalTo: keySection.widthAnchor, constant: -36).isActive = true
+
+        let heading = NSTextField(labelWithString: "Keys")
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        let details = ToolLayout.disclosure("Selected key and connection", [publicKey, socket])
+        let actions = NSStackView(views: [importButton, removeButton, copyButton])
+        let footer = NSStackView(views: [details, actions])
+        details.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        actions.setContentHuggingPriority(.required, for: .horizontal)
+        footer.alignment = .top
+        actions.trailingAnchor.constraint(equalTo: footer.trailingAnchor).isActive = true
+        for item in [setup, heading, scroll, footer, gateContainer, message] {
+            view.addArrangedSubview(item)
+            item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        }
         selectKey()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { if self?.view.window?.isVisible == true { self?.refresh() } }

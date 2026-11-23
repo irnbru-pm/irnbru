@@ -60,6 +60,26 @@ import Testing
     let toggle = try #require(row.arrangedSubviews.last as? NSSwitch)
     #expect(toggle.controlSize == .regular)
     #expect(toggle.window === window)
+    let content = try #require(row.arrangedSubviews.first as? NSStackView)
+    let columns = try #require(content.arrangedSubviews.last as? NSStackView)
+    let table = try #require(ssh.table.enclosingScrollView)
+    let footer = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
+        $0.arrangedSubviews.last is NSStackView && $0.arrangedSubviews.count == 2
+    })
+    let actions = try #require(footer.arrangedSubviews.last)
+    for width in [920, 1316] {
+        window.setContentSize(NSSize(width: width, height: 620))
+        navigation.view.layoutSubtreeIfNeeded()
+        let fields = columns.arrangedSubviews.compactMap { $0 as? NSTextField }
+        #expect(fields.count == 3)
+        for (left, right) in zip(fields, fields.dropFirst()) {
+            #expect(right.frame.minX > left.frame.maxX)
+            #expect(abs(left.frame.width - right.frame.width) <= 1)
+        }
+        #expect(table.frame.minX == card.frame.minX)
+        #expect(table.frame.maxX == card.frame.maxX)
+        #expect(abs(actions.convert(actions.bounds, to: ssh.view).maxX - card.frame.maxX) <= 1)
+    }
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
 }
