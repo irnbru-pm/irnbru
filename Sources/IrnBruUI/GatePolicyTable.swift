@@ -129,14 +129,16 @@ import IrnBruAuthorization
         let access = rule.access ?? snapshot!.policy.defaultAccess
         let title = label(name(launcher), size: 13, bold: true)
         let identity = vertical([])
+        let iconSize: CGFloat = 24
+        let iconToTitleSpacing: CGFloat = 8
         if let launcher {
             title.toolTip = launcher
             let image: NSImage
             if let bundle = launcherBundleIdentifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
             let icon = LauncherIconView(image: image)
-            icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            icon.widthAnchor.constraint(equalToConstant: iconSize).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: iconSize).isActive = true
             if !image.isTemplate {
                 // Workspace icons include their shadow. Fade translucent pixels while preserving opaque artwork.
                 let filter = CIFilter.colorPolynomial()
@@ -147,7 +149,8 @@ import IrnBruAuthorization
             let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
             let heading = NSStackView(views: [icon, title, settings])
             heading.alignment = .centerY
-            heading.spacing = 4
+            heading.spacing = 0
+            heading.setCustomSpacing(iconToTitleSpacing, after: icon)
             title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             identity.addArrangedSubview(heading)
             heading.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor).isActive = true
@@ -167,7 +170,7 @@ import IrnBruAuthorization
             }
         } else {
             identity.addArrangedSubview(title)
-            identity.edgeInsets.left = 28
+            identity.edgeInsets.left = iconSize + iconToTitleSpacing
         }
         if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
         let controls = vertical([])
