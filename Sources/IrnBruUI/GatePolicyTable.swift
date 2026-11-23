@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import IrnBruAuthorization
 
 @MainActor public final class GatePolicyTable: NSStackView {
@@ -133,7 +134,16 @@ import IrnBruAuthorization
             let image: NSImage
             if let bundle = launcherBundleIdentifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
-            let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 24).isActive = true; icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            let icon = LauncherIconView(image: image)
+            icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            if !image.isTemplate {
+                // Workspace icons include their shadow. Fade translucent pixels while preserving opaque artwork.
+                let filter = CIFilter.colorPolynomial()
+                filter.alphaCoefficients = CIVector(x: 0, y: 0.75, z: 0.25, w: 0)
+                icon.wantsLayer = true
+                icon.contentFilters = [filter]
+            }
             let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
             let heading = NSStackView(views: [icon, title, settings])
             heading.alignment = .centerY
@@ -261,6 +271,12 @@ import IrnBruAuthorization
             else { if let draft { self.drafts.removeAll { $0.id == draft.id } } }
             self.render(); self.renderReview()
         }
+    }
+}
+
+@MainActor private final class LauncherIconView: NSImageView {
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 0, left: 1, bottom: 0, right: -1)
     }
 }
 
