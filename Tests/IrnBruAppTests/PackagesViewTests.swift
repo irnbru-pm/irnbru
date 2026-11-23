@@ -603,6 +603,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10456000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"524288","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
     snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)
     packages.apply(snapshot)
+    #expect(packages.rows.first?.installReason == "Installed explicitly")
     #expect(packages.rows.first?.size == 10456000)
     #expect(packages.rows.first?.installedAt == Date(timeIntervalSince1970: 100000))
     for (title, text) in [("Requested by", "parent"), ("Install type", "Explicit"), ("License", "MIT"), ("Latest version", "2"), ("Status", "2 available")] {
@@ -648,6 +649,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(packages.rows.map(\.name) == ["a", "b"])
     snapshot.inventory = Data(#"{"packages":[{"name":"legacy","version":"1"}]}"#.utf8)
     packages.apply(snapshot)
+    #expect(packages.rows.first?.installReason == nil)
     #expect(packages.rows.first?.size == nil)
     #expect(packages.rows.first?.installedAt == nil)
 }
@@ -680,6 +682,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         ],"explicit":["app","standalone"]}
         """#.utf8)
     packages.apply(snapshot)
+    #expect(packages.rows.first { $0.name == "shared" }?.installReason == "Installed as a dependency of left, right")
     let column = try #require(packages.table.tableColumn(withIdentifier: .init("Total Size")))
     #expect(column.isHidden)
     let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)

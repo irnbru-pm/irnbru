@@ -37,6 +37,9 @@ private struct PackageInspectorDetails: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text("Installed \(row.version) · \(row.source)").foregroundStyle(.secondary)
+                    if let reason = row.installReason {
+                        Text(verbatim: reason).foregroundStyle(.secondary)
+                    }
                 }
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)

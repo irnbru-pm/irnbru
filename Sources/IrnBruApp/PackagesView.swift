@@ -22,6 +22,15 @@ import SwiftUI
         var installType: String = ""
         var license: String = ""
         var latestVersion: String = ""
+
+        var installReason: String? {
+            switch installType {
+            case "Explicit": return "Installed explicitly"
+            case "Dependency":
+                return requestedBy.isEmpty ? "Installed as a dependency" : "Installed as a dependency of \(requestedBy)"
+            default: return nil
+            }
+        }
     }
     private struct Inventory: Decodable {
         struct Package: Decodable {
@@ -463,7 +472,9 @@ import SwiftUI
         hasCurrentInventory = inventory != nil && installerStatus == .enabled && snapshot.errors["inventory"] == nil
             && snapshot.errors["gh"] == nil && snapshot.errors["aws"] == nil
         if let inventory {
-            dependencies = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) } ?? Set(inventory.dependencies ?? [])
+            let dependencyNames = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) }
+                ?? inventory.dependencies.map { Set($0) }
+            dependencies = dependencyNames ?? []
             next.removeAll { $0.source == "Homebrew core" }
             let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
@@ -477,7 +488,7 @@ import SwiftUI
                     size: package.size.flatMap(Int64.init), totalSize: totalSizes[package.name],
                     installedAt: package.installedAt.flatMap(TimeInterval.init).map { Date(timeIntervalSince1970: $0) },
                     requestedBy: package.requestedBy ?? "",
-                    installType: dependencies.contains(package.name) ? "Dependency" : "Explicit",
+                    installType: dependencyNames.map { $0.contains(package.name) ? "Dependency" : "Explicit" } ?? "",
                     license: checked[package.name]?.license ?? "",
                     latestVersion: checked[package.name]?.latest ?? "")
             }
@@ -712,7 +723,7 @@ import SwiftUI
             text = item.size.map { (Double($0) / 1_048_576).formatted(.number.precision(.fractionLength(1))) } ?? "—"
         case "Installed on": text = item.installedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—"
         case "Requested by": text = item.requestedBy.isEmpty ? "—" : item.requestedBy
-        case "Install type": text = item.installType
+        case "Install type": text = item.installType.isEmpty ? "—" : item.installType
         case "License": text = item.license.isEmpty ? "—" : item.license
         case "Latest version": text = item.latestVersion.isEmpty ? "—" : item.latestVersion
         case "Status": text = item.updates
