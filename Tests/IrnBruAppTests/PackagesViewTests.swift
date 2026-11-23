@@ -86,7 +86,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     })
     view.rows = [row("current")]
     #expect(!view.canUpgradeOutdatedPackages)
-    view.rows += [row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
+    view.rows += [row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("awscli", upgrade: aws)]
     view.table.reloadData()
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     let button = try #require(view.upgradeItem.view as? NSButton)

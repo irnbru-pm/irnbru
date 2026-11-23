@@ -19,9 +19,9 @@ this decision does not introduce version-based paths or generation cleanup.
 ```
 pkg/jq/<generation>/bin/jq
 pkg/gh/<artifact-sha256>/gh
-pkg/aws-cli/<combined-sha256>/bin/aws
-pkg/aws-cli/<combined-sha256>/vendor/aws
-pkg/aws-cli/<combined-sha256>/vendor/…
+pkg/awscli/<combined-sha256>/bin/aws
+pkg/awscli/<combined-sha256>/vendor/aws
+pkg/awscli/<combined-sha256>/vendor/…
 pkg/bru/<artifact-sha256>/bru
 ```
 
@@ -35,7 +35,7 @@ app's CLI bootstrap have different verification requirements. Sharing a store
 must not erase those checks or make one source eligible for another's authority.
 The common publication invariants are protected staging, validation before
 activation, immutable generations, conflict checking and retained old files.
-General bottle plans reserve `bru`, `gh`, `awscli` and `aws-cli`.
+General bottle plans reserve `bru`, `gh`, and `awscli`.
 
 AWS now publishes vendor files and its credential launcher as one generation.
 The generation identity binds the vendor manifest hash and launcher hash. A

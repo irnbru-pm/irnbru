@@ -262,8 +262,7 @@ struct PackageInspectorMetadata {
 
     static func pageURL(for name: String) -> URL? {
         guard BottlePlan.validName(name) else { return nil }
-        let formula = name == "aws-cli" ? "awscli" : name
-        return URL(string: "https://pkg.so/brew/")!.appending(component: formula)
+        return URL(string: "https://pkg.so/brew/")!.appending(component: name)
     }
 
     @concurrent static func fetch(_ name: String) async throws -> Self {

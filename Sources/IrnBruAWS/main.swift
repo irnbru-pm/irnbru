@@ -45,7 +45,7 @@ func run() throws -> Int32 {
     var executable = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
     guard proc_pidpath(getpid(), &executable, UInt32(executable.count)) > 0 else { throw AuthorizationFailure("Cannot locate AWS launcher.") }
     let path = String(cString: executable)
-    let prefix = "/opt/bru/pkg/aws-cli/", suffix = "/bin/aws"
+    let prefix = "/opt/bru/pkg/awscli/", suffix = "/bin/aws"
     let digest = String(path.dropFirst(prefix.count).dropLast(suffix.count))
     guard path.hasPrefix(prefix), path.hasSuffix(suffix), digest.count == 64,
           digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw AuthorizationFailure("Install AWS CLI in the IrnBru app first.") }

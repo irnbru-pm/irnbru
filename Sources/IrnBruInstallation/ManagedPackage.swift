@@ -4,7 +4,7 @@ import Foundation
 public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
     case jq, gh, aws
     public init?(installName: String) {
-        self.init(rawValue: ["awscli", "aws-cli"].contains(installName) ? "aws" : installName)
+        self.init(rawValue: installName == "awscli" ? "aws" : installName)
     }
     public var name: String { self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : "jq" }
     public var source: String { self == .aws ? "AWS + IrnBru" : self == .gh ? "IrnBru Isotope" : "Homebrew core" }

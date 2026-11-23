@@ -178,7 +178,7 @@ actor Installer {
         let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try resource(resources.appendingPathComponent("IrnBruAWS"), limit: 128 * 1024 * 1024)
         return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
-            let running = av_process_running_under("/opt/bru/pkg/aws-cli")
+            let running = av_process_running_under("/opt/bru/pkg/awscli")
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
             return running > 0
         }

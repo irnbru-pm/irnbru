@@ -30,8 +30,8 @@ public struct RemovalPlan: Codable, Sendable {
                     next = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
                 } else if item.name == "gh" {
                     next = ["bin/gh": "../pkg/gh/\(item.generation)/gh"]
-                } else if item.name == "aws-cli" {
-                    next = ["bin/aws": "../pkg/aws-cli/\(item.generation)/bin/aws"]
+                } else if item.name == "awscli" {
+                    next = ["bin/aws": "../pkg/awscli/\(item.generation)/bin/aws"]
                 } else { throw BottlePlan.invalid() }
                 for (path, target) in next {
                     if changes.contains(where: { $0.family.paths.contains(path) }) { continue }
@@ -67,7 +67,7 @@ extension InstallationStore {
         guard !requested.isEmpty, requested.count <= 32, requested.allSatisfy(BottlePlan.validName), !requested.contains("bru") else {
             throw InstallError.message("Select up to 32 packages. Removing bru itself is not supported.")
         }
-        let names = Array(Set(requested.map { ["aws", "awscli"].contains($0) ? "aws-cli" : $0 })).sorted()
+        let names = Array(Set(requested.map { $0 == "aws" ? "awscli" : $0 })).sorted()
         let opt = try directory("opt", at: root); defer { close(opt) }
         let entries = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("opt").path).sorted()
         guard entries.count <= 2048 else { throw BottlePlan.invalid() }
@@ -95,10 +95,10 @@ extension InstallationStore {
             let value = try installedCatalog(digest, at: fd)
             all.append(.init(name: "gh", generation: digest, version: value.version, receipt: nil))
         }
-        if names.contains("aws-cli"), let digest = try awsActive(bin) {
-            let fd = try packageDirectory("aws-cli", create: false); defer { close(fd) }
+        if names.contains("awscli"), let digest = try awsActive(bin) {
+            let fd = try packageDirectory("awscli", create: false); defer { close(fd) }
             let value = try awsManifest(digest, tree: fd)
-            all.append(.init(name: "aws-cli", generation: digest, version: value.version, receipt: nil))
+            all.append(.init(name: "awscli", generation: digest, version: value.version, receipt: nil))
         }
         let selected = all.filter { names.contains($0.name) }
         let selections = try commandSelections(adding: [], requesting: [], removing: Set(selected.map(\.name)))
@@ -148,13 +148,13 @@ extension InstallationStore {
             guard plan.names.contains(item.name), item.receipt == nil ? Catalog.validDigest(item.generation) : PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
             let fd = try packageDirectory(item.name, create: false); defer { close(fd) }
             if let data = item.receipt {
-                guard !["bru", "gh", "aws-cli"].contains(item.name) else { throw BottlePlan.invalid() }
+                guard !["bru", "gh", "awscli"].contains(item.name) else { throw BottlePlan.invalid() }
                 let manifest = try PreparedGeneration.decode(data)
                 let generation = try treeParent([item.generation, "unused"], root: fd, create: false, protected: true); defer { close(generation) }
                 try verifyPreparedGeneration(generation, data: data, manifest: manifest)
             } else if item.name == "gh" {
                 guard try installedCatalog(item.generation, at: fd).version == item.version else { throw BottlePlan.invalid() }
-            } else if item.name == "aws-cli" {
+            } else if item.name == "awscli" {
                 guard try awsManifest(item.generation, tree: fd).version == item.version else { throw BottlePlan.invalid() }
             } else { throw BottlePlan.invalid() }
         }

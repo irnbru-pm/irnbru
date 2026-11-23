@@ -52,7 +52,7 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
     #expect(good.generations.map(\.identity.name) == ["dependency", "example"])
     #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [parent]) }
     #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [bottle(), dependency]) }
-    for name in ["bru", "gh", "awscli", "aws-cli"] {
+    for name in ["bru", "gh", "awscli"] {
         #expect(throws: (any Error).self) { try BottlePlan(requested: name, manifests: [bottle(name)]) }
         #expect(throws: (any Error).self) { try BottlePlan(requested: "jq", manifests: [bottle("jq"), bottle(name)]) }
     }

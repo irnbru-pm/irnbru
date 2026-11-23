@@ -87,7 +87,7 @@ impl Catalog {
 }
 
 fn migration_formula(name: &str, metadata: Option<&str>) -> Result<Formula, String> {
-    if matches!(name, "bru" | "gh" | "awscli" | "aws-cli") {
+    if matches!(name, "bru" | "gh" | "awscli") {
         return Err("managed separately by IrnBru".into());
     }
     let mut package = parse(metadata.ok_or("formula unavailable")?.as_bytes())?;

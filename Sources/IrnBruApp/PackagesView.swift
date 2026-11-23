@@ -496,7 +496,7 @@ import SwiftUI
         for tool in ["gh", "aws"] {
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
-            let name = tool == "aws" ? "aws-cli" : "gh"
+            let name = tool == "aws" ? "awscli" : "gh"
             next.removeAll { $0.name == name && $0.source != "Homebrew core" }
             if let installed = state.installed {
                 let update = state.updateAvailable

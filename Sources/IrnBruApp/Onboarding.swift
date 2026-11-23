@@ -62,7 +62,7 @@ struct OnboardingDiscovery {
                         explicit.insert(name)
                         // Only core receipts can safely map a local name to the core installer.
                         if requested.contains(where: { ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core" }) {
-                            if ["gh", "awscli", "aws-cli"].contains(name) { credentialFormulae.insert(name == "gh" ? "gh" : "awscli") }
+                            if ["gh", "awscli"].contains(name) { credentialFormulae.insert(name) }
                             else { formulae.insert(name) }
                         } else { notes.append("\(name): custom tap; migrate manually.") }
                     } else if receipts.contains(where: { $0["installed_as_dependency"] as? Bool == true }) {

@@ -61,15 +61,15 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
     #expect(try store.awsState().installed?.digest == generation)
     let command = base.appendingPathComponent("managed/bin/aws")
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/aws-cli/\(generation)/bin/aws")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(generation)/bin/aws")
     // A bad launcher must never activate an otherwise valid vendor distribution.
     #expect(throws: (any Error).self) {
         try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { false })
     }
     #expect(try store.awsState().installed?.digest == generation)
-    #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/bin/aws")) == launcher)
-    let installed = base.appendingPathComponent("managed/pkg/aws-cli/\(generation)/vendor/data/model.json")
-    let removal = try store.removalPlan(["aws", "aws-cli"])
+    #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/awscli/\(generation)/bin/aws")) == launcher)
+    let installed = base.appendingPathComponent("managed/pkg/awscli/\(generation)/vendor/data/model.json")
+    let removal = try store.removalPlan(["aws", "awscli"])
     #expect(removal.items.count == 1)
     _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
     #expect(try store.awsState().installed == nil)

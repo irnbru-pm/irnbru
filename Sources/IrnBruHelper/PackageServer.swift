@@ -59,7 +59,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.messageText = "Upgrade \(name)?"
         alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
-        information.show(package: tool == "aws" ? "aws-cli" : tool)
+        information.show(package: tool == "aws" ? "awscli" : tool)
         alert.accessoryView = information
         alert.addButton(withTitle: "Upgrade \(name)"); alert.addButton(withTitle: "Cancel")
         let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
@@ -78,7 +78,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let alert = NSAlert()
         alert.messageText = "Install \(package.name) \(candidate.version)?"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
-        information.show(package: package == .aws ? "aws-cli" : package.rawValue)
+        information.show(package: package == .aws ? "awscli" : package.rawValue)
         alert.accessoryView = information
         alert.informativeText = "Source: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware \(package.rawValue) integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install \(package.name)")

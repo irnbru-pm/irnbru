@@ -25,7 +25,7 @@ struct PackageInformation: Sendable {
         if name == "gh" {
             return Self(description: "GitHub’s command-line tool.", homepage: URL(string: "https://cli.github.com"))
         }
-        if name == "aws-cli" {
+        if name == "awscli" {
             return Self(description: "Manage AWS services from the command line.", homepage: URL(string: "https://aws.amazon.com/cli/"))
         }
         guard !name.isEmpty, name.utf8.count <= 128,

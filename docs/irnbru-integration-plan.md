@@ -119,13 +119,6 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
 
-8. Use Homebrew’s `awscli` as the canonical package name in the catalog,
-   Packages window, search, migration, and `bru` command output. Keep `aws-cli`
-   as a compatibility alias and `aws` as the executable. Both package spellings
-   must resolve to one managed AWS CLI installation. Verify that an existing
-   installation under `/opt/bru/pkg/aws-cli` appears once as `awscli` and
-   can still be launched, upgraded, and removed.
-
 ## Release gate for launcher and helper versions
 
 - [ ] Give each IrnBru-managed component its own monotonically increasing

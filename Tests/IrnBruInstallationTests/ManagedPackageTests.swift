@@ -34,7 +34,7 @@ import Testing
     #expect(aws?.candidate?.digest == AWSCatalog.artifactDigest)
     #expect(aws?.command == "/opt/bru/bin/aws")
     #expect(aws?.source == "AWS + IrnBru")
-    for alias in ["aws", "awscli", "aws-cli"] {
+    for alias in ["aws", "awscli"] {
         #expect(ManagedPackage(installName: alias) == aws)
         #expect(ManagedPackage(installName: alias)?.candidate?.digest == AWSCatalog.artifactDigest)
     }

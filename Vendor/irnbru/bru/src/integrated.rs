@@ -162,7 +162,7 @@ pub fn run() -> Result<()> {
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             for name in names {
                 policy::core_name(name)?;
-                if matches!(name.as_str(), "gh" | "bru" | "aws" | "awscli" | "aws-cli") {
+                if matches!(name.as_str(), "gh" | "bru" | "aws" | "awscli") {
                     return Err("use the tool's reviewed update controls in IrnBru".into());
                 }
             }
@@ -206,7 +206,8 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String,
 fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
     if targets.is_empty() { println!("All packages are up to date."); }
     for (index, (operation, name)) in targets.iter().enumerate() {
-        eprintln!("irnbru: Preparing upgrade for {name} ({} of {})…", index + 1, targets.len());
+        let package = if operation == "managed-upgrade" && name == "aws" { "awscli" } else { name };
+        eprintln!("irnbru: Preparing upgrade for {package} ({} of {})…", index + 1, targets.len());
         let reply = perform(operation, name)?;
         println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
     }
@@ -226,10 +227,10 @@ fn status() -> Result<()> {
             package["path"].as_str().ok_or("invalid package path")?.to_owned(),
         ));
     }
-    for name in ["gh"] {
-        let value = request("state", name)?;
+    for (package, command) in [("gh", "gh"), ("awscli", "aws")] {
+        let value = request("state", command)?;
         if let Some(version) = value["installed"]["version"].as_str() {
-            rows.push((name.to_owned(), version.to_owned(), format!("/opt/bru/bin/{name}")));
+            rows.push((package.to_owned(), version.to_owned(), format!("/opt/bru/bin/{command}")));
         }
     }
     write_columns(&rows, &mut std::io::stdout().lock())
