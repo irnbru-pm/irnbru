@@ -103,6 +103,13 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    sessions after changing PATH. Suggest uninstalling Homebrew as an optional
    cleanup after users verify migrated tools and review any remaining Homebrew
    packages, casks, and custom taps.
+
+   When Git uses IrnBru for OpenPGP signing, have `bru doctor` report an
+   effective `user.signingKey` that overrides automatic launcher key selection.
+   Show the value, scope, and source file. For a global setting, suggest
+   `git config --global --unset user.signingKey` to restore launcher selection,
+   or a repository-local full fingerprint where a specific key is intentional.
+   Explain that `commit.gpgsign` can stay enabled.
 6. Replace keg-local `etc.example` with a shared, IrnBru-managed `/opt/bru/etc`.
    Preserve each package's relative paths and always overwrite its supplied
    files on install or upgrade, including locally edited copies. Put this
