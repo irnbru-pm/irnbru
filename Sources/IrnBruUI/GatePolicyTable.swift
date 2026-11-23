@@ -298,7 +298,7 @@ import IrnBruAuthorization
         NSGraphicsContext.restoreGraphicsState()
 
         tile.addClip()
-        NSColor.tertiaryLabelColor.setStroke()
+        NSColor.quaternaryLabelColor.setStroke()
         tile.lineWidth = 2
         tile.stroke()
         return true
