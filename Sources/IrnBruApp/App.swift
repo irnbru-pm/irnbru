@@ -15,6 +15,7 @@ import ServiceManagement
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
+    private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
     private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer codesigned vendor’d binaries over Homebrew core when applicable", target: nil, action: nil)
     private let preferEcosystemPackageManagers = NSButton(checkboxWithTitle: "Prefer ecosystem package managers", target: nil, action: nil)
     private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
@@ -50,6 +51,9 @@ import ServiceManagement
         login.action = #selector(changeLogin)
         login.isEnabled = false
         UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true, "preferEcosystemPackageManagers": true])
+        deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
+        deferMajors.target = self
+        deferMajors.action = #selector(changeMajorUpgradePreference)
         preferVendoredBinaries.state = UserDefaults.standard.bool(forKey: "preferVendoredBinariesWhenCodesigned") ? .on : .off
         preferVendoredBinaries.target = self
         preferVendoredBinaries.action = #selector(changePreferVendoredBinaries)
@@ -105,7 +109,7 @@ import ServiceManagement
             ("SETTINGS", "", []),
             ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         navigation.didSelectPage = { [weak self] page in
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
@@ -283,6 +287,10 @@ import ServiceManagement
     @objc private func reportIssue() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru/issues")!) }
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
+    @objc private func changeMajorUpgradePreference() {
+        MajorUpgradePolicy.enabled = deferMajors.state == .on
+        packagesView.majorUpgradePreferenceChanged()
+    }
     @objc private func changePreferVendoredBinaries() {
         UserDefaults.standard.set(preferVendoredBinaries.state == .on, forKey: "preferVendoredBinariesWhenCodesigned")
     }

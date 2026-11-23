@@ -13,6 +13,8 @@ import SwiftUI
         let source: String
         var updates: String
         var upgrade: Upgrade? = nil
+        var majorUpgradeDeadline: Date? = nil
+        var deferredUntil: Date? = nil
         var description: String = ""
         var updateVersion: String? = nil
         var size: Int64? = nil
@@ -67,6 +69,7 @@ import SwiftUI
     }
     private struct UpdateResult: Decodable {
         let name: String; let installed: String; let latest: String?; let status: String; let error: String?
+        let majorUpgradeDeadline: TimeInterval?
         let description: String?
         let license: String?
         var text: String {
@@ -90,7 +93,7 @@ import SwiftUI
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
     private var hasCurrentInventory = false
-    var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
+    var displayedRows: [Row] { hideDependencies ? rows.filter { $0.deferredUntil == nil && (!dependencies.contains($0.name) || $0.upgrade != nil) } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
     private let upgradeButton = NSButton(title: "Upgrade All", target: nil, action: nil)
@@ -160,7 +163,7 @@ import SwiftUI
         filterButton.setButtonType(.pushOnPushOff); filterButton.bezelStyle = .texturedRounded
         filterButton.state = hideDependencies ? .on : .off
         filterButton.target = self; filterButton.action = #selector(toggleDependencies)
-        filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide dependencies unless explicitly installed or an update is available"
+        filterItem.label = "Hide Dependencies"; filterItem.toolTip = "Hide deferred major upgrades and dependencies without available updates"
         filterItem.view = filterButton; filterItem.autovalidates = false
         installItem.label = "Install Package"; installItem.toolTip = "Install a package"
         installItem.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Install Package")
@@ -285,7 +288,7 @@ import SwiftUI
         var labels: [String] = []
         if !rows.isEmpty || (hasCurrentInventory && !snapshot.refreshing) { labels.append("\(rows.count) installed") }
         let hidden = rows.count - displayedRows.count
-        if hidden > 0 { labels.append("\(hidden) dependencies hidden") }
+        if hidden > 0 { labels.append(hidden == 1 ? "1 package hidden" : "\(hidden) packages hidden") }
         if let checkedAt = snapshot.checkedAt {
             labels.append("Checked " + checkedAt.formatted(date: .omitted, time: .shortened))
         }
@@ -350,6 +353,10 @@ import SwiftUI
     @objc private func dismissToast(_ sender: NSButton) {
         guard let key = sender.identifier?.rawValue else { return }
         toastCards.removeValue(forKey: key)?.removeFromSuperview()
+    }
+
+    func majorUpgradePreferenceChanged() {
+        if let lastSnapshot { apply(lastSnapshot) }
     }
 
     @objc private func toggleDependencies() {
@@ -460,6 +467,12 @@ import SwiftUI
             }
         }
     }
+    private func deadline(package: String, installed: String, candidate: String?, timestamp: TimeInterval?) -> Date? {
+        if let timestamp { return Date(timeIntervalSince1970: timestamp) }
+        guard let candidate, let major = MajorUpgradePolicy.initialMajor(installed: installed, candidate: candidate) else { return nil }
+        return MajorUpgradePolicy.deadline(package: package, major: major, catalogDate: nil)
+    }
+
     func apply(_ snapshot: PackageSnapshot, installerStatus: SMAppService.Status = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status) {
         lastSnapshot = snapshot
         checking = snapshot.refreshing
@@ -482,6 +495,8 @@ import SwiftUI
                 return Row(name: package.name, version: package.version, source: "Homebrew core",
                     updates: update?.text ?? "Not checked",
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
+                    majorUpgradeDeadline: deadline(package: package.name, installed: package.version,
+                        candidate: update?.status == "available" ? update?.latest : nil, timestamp: update?.majorUpgradeDeadline),
                     description: String((checked[package.name]?.description ?? "").prefix(2048))
                         .components(separatedBy: .controlCharacters).joined(separator: " "),
                     updateVersion: update?.status == "available" ? update?.latest : nil,
@@ -505,12 +520,19 @@ import SwiftUI
                 next.append(Row(name: name, version: installed.version,
                     source: tool == "aws" ? "AWS + IrnBru" : "IrnBru Isotope", updates: update,
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
+                    majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
+                        candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
                     description: tool == "aws" ? "Manage AWS services from the command line." : "GitHub’s command-line tool.",
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "aws" ? "Apache-2.0" : "MIT",
                     latestVersion: state.candidate.version))
             }
+        }
+        let now = Date.now
+        let deferMajors = MajorUpgradePolicy.enabled
+        for index in next.indices {
+            next[index].deferredUntil = next[index].majorUpgradeDeadline.flatMap { deferMajors && $0 > now ? $0 : nil }
         }
         next = sortedRows(next)
         if next != rows || previousDisplay != displayedRows {
@@ -540,9 +562,10 @@ import SwiftUI
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
-    var canUpgradeOutdatedPackages: Bool { canChangePackages && rows.contains { $0.upgrade != nil } }
+    private var bulkUpgrades: [Row] { rows.filter { $0.upgrade != nil && $0.deferredUntil == nil } }
+    var canUpgradeOutdatedPackages: Bool { canChangePackages && !bulkUpgrades.isEmpty }
     private var upgradeSelection: [Row] {
-        guard !table.selectedRowIndexes.isEmpty else { return rows }
+        guard !table.selectedRowIndexes.isEmpty else { return bulkUpgrades }
         return table.selectedRowIndexes.compactMap { displayedRows.indices.contains($0) ? displayedRows[$0] : nil }
     }
     func updateUpgradeButton() {
@@ -626,7 +649,7 @@ import SwiftUI
         }
     }
     @objc func upgradeSelectedOrAll() { upgradePackages(upgradeSelection) }
-    func upgradeOutdatedPackages() { upgradePackages(rows) }
+    func upgradeOutdatedPackages() { upgradePackages(bulkUpgrades) }
     @objc private func upgradePackage(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String, let row = rows.first(where: { $0.name == name }) else { return }
         upgradePackages([row])

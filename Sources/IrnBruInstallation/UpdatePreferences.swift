@@ -18,6 +18,7 @@ public struct UpdatePreferences: Codable, Equatable, Sendable {
 public struct UpdateSnapshot: Codable, Sendable {
     public let installation: InstallationState
     public let preferences: UpdatePreferences
+    public var majorUpgradeDeadline: TimeInterval?
     public init(installation: InstallationState, preferences: UpdatePreferences) {
         self.installation = installation; self.preferences = preferences
     }

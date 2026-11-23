@@ -44,6 +44,7 @@ mod migration;
 pub struct Catalog {
     client: reqwest::Client,
     base_url: String,
+    freshness_base_url: String,
 }
 
 impl Catalog {
@@ -55,6 +56,7 @@ impl Catalog {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap(),
+            freshness_base_url: format!("{base_url}/brew"),
             base_url,
         }
     }
@@ -72,6 +74,7 @@ impl Catalog {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             client,
+            freshness_base_url: "https://pkg.so/brew".into(),
             base_url: "https://formulae.brew.sh/api/formula".into(),
         })
     }
@@ -98,6 +101,17 @@ impl Catalog {
             metadata,
             source: PackageSource::Homebrew,
         })
+    }
+
+    #[cfg(feature = "integrated")]
+    pub async fn version_date(&self, name: &str, version: &str) -> Option<String> {
+        // pkg.so tracks Homebrew publication separately from its own crawl date.
+        let url = format!("{}/{name}.json", self.freshness_base_url);
+        let page = tokio::time::timeout(Duration::from_secs(3), self.json(&url, MAX_METADATA_BYTES))
+            .await.ok()?.ok()??;
+        let release = &page["data"]["versionFreshness"]["packageManager"];
+        (release["version"].as_str()? == version)
+            .then(|| release["updatedAt"].as_str().map(str::to_owned)).flatten()
     }
 
     pub async fn fetch(&self, name: &str) -> Result<Package, String> {

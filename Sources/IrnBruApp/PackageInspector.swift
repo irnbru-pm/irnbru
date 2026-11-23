@@ -42,6 +42,9 @@ private struct PackageInspectorDetails: View {
                         Text(verbatim: reason).foregroundStyle(.secondary)
                     }
                 }
+                if let deadline = row.deferredUntil {
+                    Text("Upgrade All skips this new major version until \(deadline.formatted(date: .abbreviated, time: .shortened)) or a patch release arrives. To upgrade now, select this package and click Upgrade Selected.")
+                }
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
                 }

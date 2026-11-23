@@ -1,4 +1,5 @@
 import Foundation
+import IrnBruCore
 import LocalAuthentication
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -22,7 +23,12 @@ import IrnBruInstallation
     func snapshot(tool: String = "gh") async throws -> Data {
         if let startupError { throw startupError }
         let state = try await installer.state(tool: tool)
-        return try JSONEncoder().encode(UpdateSnapshot(installation: state, preferences: preferences))
+        var snapshot = UpdateSnapshot(installation: state, preferences: preferences)
+        if let installed = state.installed,
+           let major = MajorUpgradePolicy.initialMajor(installed: installed.version, candidate: state.candidate.version) {
+            snapshot.majorUpgradeDeadline = MajorUpgradePolicy.deadline(package: tool, major: major, catalogDate: nil).timeIntervalSince1970
+        }
+        return try JSONEncoder().encode(snapshot)
     }
     func configure(_ data: Data, expected: UUID) async throws {
         if let startupError { throw startupError }

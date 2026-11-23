@@ -19,7 +19,7 @@ let package = Package(
         .testTarget(name: "IrnBruAuthorizationTests", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "StageThreeProbe", dependencies: ["IrnBruCore", "IrnBruAuthorization"], path: "Tests/StageThreeProbe"),
         .target(name: "IrnBruCore"),
-        .target(name: "IrnBruScriptRunner", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
+        .target(name: "IrnBruScriptRunner", dependencies: ["IrnBruCore", "IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "IrnBruGPG", dependencies: ["IrnBruAuthorization"]),
         .executableTarget(name: "IrnBruAWS", dependencies: ["IrnBruAuthorization"]),
         .target(name: "IrnBruUI", dependencies: ["IrnBruAuthorization"]),

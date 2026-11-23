@@ -31,6 +31,7 @@ fn main() {
             "Package.swift",
             "Package.resolved",
             "Sources/IrnBruScriptRunner",
+            "Sources/IrnBruCore",
             "Sources/IrnBruAuthorization",
             "Sources/CProcessInfo",
         ] {

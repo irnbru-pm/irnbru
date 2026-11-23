@@ -9,6 +9,9 @@ use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt;
 
 unsafe extern "C" {
+    fn bru_initial_major(installed: *const libc::c_char, candidate: *const libc::c_char) -> i64;
+    fn bru_major_upgrade_deadline(package: *const libc::c_char, major: i64, timestamp: *const libc::c_char) -> f64;
+    fn bru_defer_major_upgrades() -> bool;
     fn bru_script_run(count: i32, arguments: *const *const libc::c_char) -> i32;
     fn bru_package_request(
         operation: *const libc::c_char,
@@ -162,13 +165,17 @@ pub fn run() -> Result<()> {
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             for name in names {
                 policy::core_name(name)?;
-                if matches!(name.as_str(), "gh" | "bru" | "aws" | "awscli") {
+                if name == "bru" {
                     return Err("use the tool's reviewed update controls in IrnBru".into());
                 }
             }
             for name in names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
-                let reply = request("bottle-upgrade", name)?;
+                let reply = match name.as_str() {
+                    "gh" => request("managed-upgrade", "gh"),
+                    "aws" | "awscli" => request("managed-upgrade", "aws"),
+                    _ => request("bottle-upgrade", name),
+                }?;
                 println!(
                     "{}",
                     reply["result"].as_str().ok_or("invalid upgrade response")?
@@ -185,7 +192,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String,
     write_outdated(updates, &mut std::io::sink())?;
     let mut targets = Vec::new();
     for package in updates["packages"].as_array().ok_or("invalid update results")? {
-        if package["status"] == "available" {
+        if package["status"] == "available" && !deferred(package["majorUpgradeDeadline"].as_f64()) {
             let name = package["name"].as_str().ok_or("invalid package name")?;
             policy::core_name(name)?;
             targets.push(("bottle-upgrade".into(), name.into()));
@@ -197,14 +204,21 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String,
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
             let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
             let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
-            if old != new { targets.push(("managed-upgrade".into(), tool.into())); }
+            if old != new && !deferred(snapshot["majorUpgradeDeadline"].as_f64()) {
+                targets.push(("managed-upgrade".into(), tool.into()));
+            }
         }
     }
     Ok(targets)
 }
 
+fn deferred(deadline: Option<f64>) -> bool {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    deadline.is_some_and(|date| date > now.as_secs_f64()) && unsafe { bru_defer_major_upgrades() }
+}
+
 fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
-    if targets.is_empty() { println!("All packages are up to date."); }
+    if targets.is_empty() { println!("No packages are eligible for Upgrade All."); }
     for (index, (operation, name)) in targets.iter().enumerate() {
         let package = if operation == "managed-upgrade" && name == "aws" { "awscli" } else { name };
         eprintln!("irnbru: Preparing upgrade for {package} ({} of {})…", index + 1, targets.len());
@@ -334,7 +348,13 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let state = update_status(installed, &version,
                         latest.metadata["version_scheme"].as_u64().unwrap_or(0),
                         latest.metadata["disabled"].as_bool().unwrap_or(false));
-                    serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state,
+                    let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
+                    let deadline = if state == "available" && major >= 0 {
+                        let upstream = version.split('_').next().unwrap_or(&version);
+                        let timestamp = catalog.version_date(name, upstream).await.unwrap_or_default();
+                        Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, CString::new(timestamp)?.as_ptr()) })
+                    } else { None };
+                    serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state,"majorUpgradeDeadline":deadline,
                         "description":latest.metadata["desc"].as_str(),
                         "license":license_text(&latest.metadata["license"])})
                 }
@@ -447,6 +467,9 @@ mod update_tests {
         Mock::given(path("/good.json")).respond_with(ResponseTemplate::new(200).set_body_json(
             serde_json::json!({"name":"good","desc":"A useful tool","license":"MIT","tap":"homebrew/core","versions":{"stable":"2.0"},"revision":1,"dependencies":[],"bottle":{"stable":{"files":{}}}})
         )).mount(&server).await;
+        Mock::given(path("/brew/good.json")).respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"data":{"versionFreshness":{"packageManager":{"version":"2.0","updatedAt":"2020-01-01T00:00:00Z"}}}})
+        )).mount(&server).await;
         Mock::given(path("/broken.json"))
             .respond_with(ResponseTemplate::new(503))
             .mount(&server)
@@ -460,7 +483,8 @@ mod update_tests {
         assert_eq!(result["packages"][1]["latest"], "2.0_1");
         assert_eq!(result["packages"][1]["description"], "A useful tool");
         assert_eq!(result["packages"][1]["license"], "MIT");
-        assert_eq!(server.received_requests().await.unwrap().len(), 2);
+        assert_eq!(result["packages"][1]["majorUpgradeDeadline"], 1579046400.0);
+        assert_eq!(server.received_requests().await.unwrap().len(), 3);
     }
     #[test]
     fn update_checks_handle_revisions_prereleases_and_unknown_schemes() {
