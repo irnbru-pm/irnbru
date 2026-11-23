@@ -99,8 +99,11 @@ identity and verifies the complete replacement bundle before activation.
 Signing timestamps alone do not count as code changes; unchanged AWS launcher
 signatures are reused so they do not generate spurious catalog updates.
 
-Changed or unverifiable installer inputs still require sudo to stop the daemon.
-In that case, choose Enable or Update Privileged Helper in the installed app afterward.
+For an enabled installer with changed or unverifiable inputs, the script waits for
+active package preparation and writes, uses sudo to stop the old daemon, then
+re-registers the installed helper and verifies an authenticated catalog request.
+This also runs with `--install` alone. If macOS requires approval, the app opens
+System Settings. First-time setup still uses Enable Privileged Helper.
 This changes only development deployment; package authorization is unchanged.
 Run `python3 scripts/test-installer-unchanged.py` for the restart-decision checks.
 
@@ -131,7 +134,7 @@ standalone irnbru command or unrelated PATH file.
 /opt/bru/bin/bru install gh
 ```
 
-Enable or Update Privileged Helper in IrnBru first. CLI installations require review in
+Enable or Repair Privileged Helper in IrnBru first. CLI installations require review in
 the app and the machine's configured authentication. The CLI runs without sudo.
 Open a new login shell to use `bru` without its full path. Existing PATH ordering
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.

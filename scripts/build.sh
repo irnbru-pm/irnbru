@@ -48,6 +48,31 @@ if launchctl print "system/$legacy_service" >/dev/null 2>&1; then
     echo 'Stopping the predecessor installer requires administrator authentication.'
     sudo launchctl bootout "system/$legacy_service"
 fi
+keep_installer=false
+refresh_installer=false
+service=dev.mxcl.irnbru.bru-installer
+if launchctl print "system/$service" >/dev/null 2>&1; then
+    if python3 scripts/installer-unchanged.py "$destination" "$app"; then
+        keep_installer=true
+        echo 'Installer inputs unchanged; keeping the registered service running.'
+    else
+        refresh_installer=true
+    fi
+fi
+# Verify the copied bundle before replacing an existing installation.
+staging=$(mktemp -d /Applications/.IrnBru.XXXXXX)
+trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging"; else echo "Previous app preserved at $staging/previous.app" >&2; fi' EXIT
+ditto "$app" "$staging/IrnBru.app"
+if $keep_installer; then
+    # Preserve the running executable's vnode for macOS live code identity checks.
+    rm -rf "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
+    cp -al "$destination/Contents/Library/PrivilegedHelperTools" "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
+fi
+codesign --verify --strict --deep "$staging/IrnBru.app"
+if $refresh_installer; then
+    echo 'Waiting for package work to finish before updating the privileged helper.'
+    sudo /usr/bin/python3 -I scripts/stop-installer-for-update.py
+fi
 # Stop the user service so opening the installed app cannot reuse an older helper.
 legacy_target="gui/$(id -u)/com.automicvault.av5.engine"
 if launchctl print "$legacy_target" >/dev/null 2>&1; then launchctl bootout "$legacy_target"; fi
@@ -67,31 +92,15 @@ done
 if pgrep -u "$(id -u)" -x '(IrnBru|AV5)' >/dev/null || pgrep -u "$(id -u)" -x '(IrnBruHelper|AV5Helper)' >/dev/null; then
     echo 'IrnBru has not quit; quit it and rerun.' >&2; exit 1
 fi
-keep_installer=false
-service=dev.mxcl.irnbru.bru-installer
-if launchctl print "system/$service" >/dev/null 2>&1; then
-    if python3 scripts/installer-unchanged.py "$destination" "$app"; then
-        keep_installer=true
-        echo 'Installer inputs unchanged; keeping the registered service running.'
-    else
-        echo 'Installer inputs changed; administrator authentication is needed to stop it.'
-        sudo launchctl bootout "system/$service"
-    fi
-fi
-# Verify the copied bundle before replacing an existing installation.
-staging=$(mktemp -d /Applications/.IrnBru.XXXXXX)
-trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging"; else echo "Previous app preserved at $staging/previous.app" >&2; fi' EXIT
-ditto "$app" "$staging/IrnBru.app"
-if $keep_installer; then
-    # Preserve the running executable's vnode for macOS live code identity checks.
-    rm -rf "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
-    cp -al "$destination/Contents/Library/PrivilegedHelperTools" "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
-fi
-codesign --verify --strict --deep "$staging/IrnBru.app"
 if [[ -e "$destination" ]]; then mv "$destination" "$staging/previous.app"; fi
 if ! mv "$staging/IrnBru.app" "$destination"; then
     if [[ -d "$staging/previous.app" ]]; then mv "$staging/previous.app" "$destination"; fi
     exit 1
+fi
+if $refresh_installer; then
+    "$destination/Contents/MacOS/IrnBru" --refresh-installed-helper
+    "$destination/Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper" --check-installer
+    echo 'Updated and verified the privileged helper.'
 fi
 rm -rf "$staging/previous.app"
 mkdir -p build/bin
@@ -99,6 +108,6 @@ ln -sfn "$destination/Contents/MacOS/bru" build/bin/bru
 bash scripts/install-cli.sh
 if $run; then open -n "$destination"; fi
 printf '%s\n' "$destination"
-if ! $keep_installer; then
-    echo 'Enable or update the Privileged Helper in IrnBru before installing packages into /opt/bru.'
+if ! $keep_installer && ! $refresh_installer; then
+    echo 'Enable the Privileged Helper in IrnBru before installing packages into /opt/bru.'
 fi

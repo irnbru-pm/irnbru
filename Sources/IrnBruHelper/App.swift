@@ -163,6 +163,18 @@ import Security
 
 @main enum HelperMain {
     static func main() {
+        if CommandLine.arguments.dropFirst() == ["--check-installer"] {
+            Task {
+                do {
+                    _ = try await InstallationClient().state()
+                    exit(EXIT_SUCCESS)
+                } catch {
+                    FileHandle.standardError.write(Data("Installer check failed: \(error.localizedDescription)\n".utf8))
+                    exit(EXIT_FAILURE)
+                }
+            }
+            dispatchMain()
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let delegate = HelperDelegate()

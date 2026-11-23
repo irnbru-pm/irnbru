@@ -200,7 +200,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func installerNoticeShowsImmediateProgressAndAllowsRetry() {
-    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Update Privileged Helper")
+    #expect(InstallerRegistration.actionTitle(status: .enabled) == "Repair Privileged Helper")
     #expect(InstallerRegistration.actionTitle(status: .notRegistered) == "Enable Privileged Helper…")
     #expect(InstallerRegistration.actionTitle(status: .requiresApproval) == "Enable Privileged Helper…")
     let packages = makePackagesView()
@@ -209,7 +209,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(!packages.installer.isDescendant(of: packages.view))
     #expect(!packages.refreshItem.isEnabled)
     packages.apply(PackageSnapshot())
-    #expect(packages.toastMessages.contains("Enabling privileged helper…") || packages.toastMessages.contains("Updating privileged helper…"))
+    #expect(packages.toastMessages.contains("Enabling privileged helper…") || packages.toastMessages.contains("Repairing privileged helper…"))
     #expect(!packages.refreshItem.isEnabled)
     packages.installerSetupFinished(message: "Registration failed")
     #expect(packages.installer.isEnabled && packages.installer.isDescendant(of: packages.view))
@@ -306,7 +306,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     for value in ["irnbru://setup-helper?install=node", "irnbru://other", "https://setup-helper", "irnbru://setup-helper/path"] {
         #expect(!InstallerRegistration.isSetupRequest(URL(string: value)!))
     }
-    for (status, title) in [(SMAppService.Status.enabled, "Update Privileged Helper"), (.notRegistered, "Enable Privileged Helper…"), (.requiresApproval, "Open System Settings…")] {
+    for (status, title) in [(SMAppService.Status.enabled, "Repair Privileged Helper"), (.notRegistered, "Enable Privileged Helper…"), (.requiresApproval, "Open System Settings…")] {
         let alert = InstallerRegistration.setupAlert(status: status)
         #expect(alert.buttons.map(\.title) == [title, "Cancel"])
         #expect(alert.informativeText.contains("retry your command"))

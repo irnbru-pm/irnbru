@@ -88,7 +88,7 @@ and staging paths. It does not create hash aliases or infer ownership of public 
 - **Helper unavailable:** open `/Applications/IrnBru.app`; use Reconnect in
   General if needed.
 - **Installer unavailable or out of date:** open Packages and choose
-  Enable or Update Privileged Helper. Approve the background item in System Settings if
+  Enable or Repair Privileged Helper. Approve the background item in System Settings if
   requested, then Refresh.
 - **Download/update check failed:** check the connection and Refresh again.
   Discovery alone does not install anything.
@@ -142,7 +142,7 @@ about the installed version or an input to authorization. A failed lookup does n
 block the review; homepages open only when clicked.
 
 If a foreground `bru` command cannot reach the package service or privileged
-helper, it opens IrnBru with an Enable/Update Privileged Helper dialog. Setup
+helper, it opens IrnBru with an Enable/Repair Privileged Helper dialog. Setup
 requires a separate click and any system approval macOS requires. Retry the CLI
 command after setup; IrnBru does not replay it automatically. Background update
 checks do not open this dialog. The `irnbru://setup-helper` URL only presents setup

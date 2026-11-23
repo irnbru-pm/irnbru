@@ -424,7 +424,7 @@ import SwiftUI
         installerBusy = true
         hasCurrentInventory = false
         updateBadges(lastSnapshot)
-        installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
+        installerMessage = InstallerRegistration.currentActionTitle.hasPrefix("Repair") ? "Repairing privileged helper…" : "Enabling privileged helper…"
         showToast(nil, key: "snapshot"); updateUpgradeButton(); refreshItem.isEnabled = false
         showToast(installerMessage, key: "installer")
         view.window?.displayIfNeeded()

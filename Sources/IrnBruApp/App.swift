@@ -425,7 +425,7 @@ import ServiceManagement
         packageBusy = false
         refreshPackageButton.isEnabled = true
         installButton.isEnabled = false
-        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Update") ? "Updating privileged helper…" : "Enabling privileged helper…"
+        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Repair") ? "Repairing privileged helper…" : "Enabling privileged helper…"
         Task { @MainActor in
         var registrationMessage: String?
         var registrationFailed = false
@@ -439,20 +439,7 @@ import ServiceManagement
             onboarding?.connected()
         }
         do {
-            let replacing = service.status == .enabled
-            if replacing { try await service.unregister() }
-            log.info("Installer registration status before request: \(service.status.rawValue)")
-            do {
-                try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
-            } catch {
-                // SMAppService can finish unregister() before registration is ready.
-                // Apple DTS: https://developer.apple.com/forums/thread/783539
-                let failure = error as NSError
-                guard replacing, failure.domain == SMAppServiceErrorDomain,
-                      failure.code == 1, service.status != .requiresApproval else { throw error }
-                try await Task.sleep(for: .seconds(2))
-                try InstallerRegistration.registerIfNeeded(status: service.status) { try service.register() }
-            }
+            try await InstallerRegistration.refresh(service)
             if service.status == .requiresApproval {
                 showInstallerApproval()
                 registrationMessage = packageStatus.stringValue
@@ -533,6 +520,25 @@ import ServiceManagement
 
 @main enum AppMain {
     static func main() {
+        if CommandLine.arguments.dropFirst() == ["--refresh-installed-helper"] {
+            Task { @MainActor in
+                let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
+                do {
+                    try await InstallerRegistration.refresh(service)
+                    guard service.status == .enabled else { throw CocoaError(.executableNotLoadable) }
+                    exit(EXIT_SUCCESS)
+                } catch {
+                    if service.status == .requiresApproval {
+                        FileHandle.standardError.write(Data("Approve IrnBru in System Settings > Login Items & Extensions.\n".utf8))
+                        SMAppService.openSystemSettingsLoginItems()
+                    } else {
+                        FileHandle.standardError.write(Data("Helper registration failed: \(error.localizedDescription). Open IrnBru to repair the helper.\n".utf8))
+                    }
+                    exit(EXIT_FAILURE)
+                }
+            }
+            dispatchMain()
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let delegate = AppDelegate()
