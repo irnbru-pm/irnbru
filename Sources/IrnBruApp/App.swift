@@ -515,7 +515,13 @@ import ServiceManagement
         Task { @MainActor in self.onboarding?.reportMigrationProgress(message) }
     }
     nonisolated func showTool(_ tool: String) {
-        Task { @MainActor in self.navigation.selectTool(tool); self.window.makeKeyAndOrderFront(nil) }
+        Task { @MainActor in
+            if tool == "gpg" || tool.hasPrefix("gpg/") {
+                self.navigation.selectTool("gpg")
+                self.gpgView.selectSigningSlot(Int(tool.dropFirst(4)) ?? 1)
+            } else { self.navigation.selectTool(tool) }
+            self.window.makeKeyAndOrderFront(nil)
+        }
     }
     nonisolated func helperWillQuit(reply: @escaping @Sendable () -> Void) {
         Task { @MainActor in

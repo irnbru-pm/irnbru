@@ -9,9 +9,9 @@ import IrnBruUI
         let task: AgentTaskContext?
         let denialOffered: Bool
         let scriptScoped: Bool
-        let gpgKeys: [String]?
+        let signingKeyName: String?
         let signingCredential: ((String, UUID?) -> Void)?
-        var request: CredentialRequest
+        let request: CredentialRequest
         let cancellation: RequestCancellation
         let machineRevision: UUID?
         let policyRevision: UUID
@@ -100,10 +100,10 @@ import IrnBruUI
     var isAvailable: Bool { startupError == nil }
     var openDetails: () -> Void = {}
 
-    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
+    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, gpgSlot: Int? = nil) {
         self.tool = tool; self.credentialKey = sshCredential?.secretName
         // Policies and launcher references use a persistent ID independent of the secret account.
-        gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
+        gateID = gpgSlot.map(GPGConfiguration.gateID) ?? sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
         if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             if let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
@@ -115,7 +115,7 @@ import IrnBruUI
             MainActor.assumeIsolated { self?.expire() }
         }
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, sshContext: String? = nil, gpgKeys: [String]? = nil, signingCredential: ((String, UUID?) -> Void)? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, sshContext: String? = nil, signingKeyName: String? = nil, signingCredential: ((String, UUID?) -> Void)? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -139,7 +139,7 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, gpgKeys: gpgKeys, signingCredential: signingCredential, request: request,
+        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, signingCredential: signingCredential, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), validateContext: validateCombined, finish: finish)
         if scriptDecision == .allow || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
@@ -158,7 +158,7 @@ import IrnBruUI
             }
         }
         let offerDenial = launchers.first.map { denials.presented($0.requirement) } ?? false
-        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, gpgKeys: gpgKeys, signingCredential: signingCredential, request: request,
+        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, signingKeyName: signingKeyName, signingCredential: signingCredential, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, validateContext: validateCombined, finish: finish)
         order.append(request.id)
         notify(); refreshCards()
@@ -206,23 +206,20 @@ import IrnBruUI
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
         let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
         let title = tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
-        let credentialLabel: String
-        if let keys = entry.gpgKeys, let slot = GPGConfiguration.slot(forAccount: r.key), slot <= keys.count {
-            credentialLabel = "Assigned signing key: " + keys[slot - 1]
-        } else { credentialLabel = "Credential: " + r.key }
+        let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + r.key
         var summary = ApprovalSummary(id: r.id, title: title, credential: r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
             details: "\(Host.current().localizedName ?? "This Mac")\n\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
-        summary.gpgKeys = entry.gpgKeys
+        summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = r.evidence.configurableParents
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
     func decide(id: UUID, action: String, configuration: Data?, signingSlot: Int? = nil) async throws {
-        guard var entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
+        guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
         do {
@@ -235,15 +232,8 @@ import IrnBruUI
                 expire()
                 throw AuthorizationFailure("Denied for two minutes.")
             }
-            if let slot = signingSlot {
-                guard tool == .gpg, let keys = entry.gpgKeys, slot > 0, slot <= keys.count else {
-                    throw AuthorizationFailure("Invalid signing key selection.")
-                }
-                let key = GPGConfiguration.account(slot)
-                if key != entry.request.key {
-                    guard let revision = try credentialRevision(key) else { throw AuthorizationFailure("Signing key unavailable.") }
-                    entry.request = try entry.request.selectingGPGKey(slot: slot, revision: revision)
-                }
+            if let signingSlot, GPGConfiguration.account(signingSlot) != entry.request.key {
+                throw AuthorizationFailure("Git selected a different signing key.")
             }
             try await authenticate()
             try validate(entry)
@@ -426,15 +416,13 @@ import IrnBruUI
         guard data.count <= ((tool == .ssh || tool == .gpg) ? 2 * 1024 * 1024 : 128 * 1024) else { throw AuthorizationFailure("Oversized stored credential.") }
         return try JSONDecoder().decode(CredentialValue.self, from: data)
     }
-    private func configure(_ id: UUID, signingSlot: Int?) {
+    private func configure(_ id: UUID) {
         guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
         let parents = entry.request.evidence.configurableParents
         guard !parents.isEmpty else { return }
-        let picker = GPGApprovalKeyPicker(request: summary(entry), selectedSlot: signingSlot)
-        let editor = GateEditor(policy: policy, tool: tool, parents: parents, signingKey: picker) { [weak self] edit in
+        let editor = GateEditor(policy: policy, tool: tool, parents: parents, signingKey: entry.signingKeyName) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
-                let slot = picker.selectedSlot
-                Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data, signingSlot: slot) }
+                Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }
         editors[id] = editor
         card.beginSheet(editor.window)
@@ -443,9 +431,9 @@ import IrnBruUI
         for id in order where cards[id] == nil {
             let slot = (0..<3).first { !ApprovalCard.occupied.contains($0) } ?? 3
             guard slot < 3, let entry = pending[id] else { break }
-            let card = ApprovalCard(summary: summary(entry), evidence: entry.request.evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action, slot in
-                if action == "configure" { self?.configure(id, signingSlot: slot) }
-                else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil, signingSlot: slot) } }
+            let card = ApprovalCard(summary: summary(entry), evidence: entry.request.evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
+                if action == "configure" { self?.configure(id) }
+                else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
             cards[id] = card; card.orderFrontRegardless()
         }
@@ -458,9 +446,8 @@ import IrnBruUI
     override func close() { Self.occupied.remove(slot); super.close() }
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
-    private let keyPicker = GPGApprovalKeyPicker()
-    private let onDecide: (String, Int?) -> Void
-    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, details: @escaping () -> Void, decide: @escaping (String, Int?) -> Void) {
+    private let onDecide: (String) -> Void
+    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         let width = min(420, screen.width - 32)
@@ -497,8 +484,7 @@ import IrnBruUI
         if summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.setAccessibilityLabel("Additional approval actions")
-        keyPicker.show(summary)
-        let stack = NSStackView(views: [title, label, keyPicker, chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])
+        let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false; contentView!.addSubview(stack)
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
@@ -517,9 +503,9 @@ import IrnBruUI
         setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
     }
     @objc private func moreAction() {
-        if let action = more.selectedItem?.representedObject as? String { onDecide(action, keyPicker.selectedSlot) }
+        if let action = more.selectedItem?.representedObject as? String { onDecide(action) }
     }
-    @objc private func allowRequest() { onDecide("allow", keyPicker.selectedSlot) }
-    @objc private func denyRequest() { onDecide("deny", keyPicker.selectedSlot) }
+    @objc private func allowRequest() { onDecide("allow") }
+    @objc private func denyRequest() { onDecide("deny") }
     @objc private func showDetails() { onDetails() }
 }

@@ -37,19 +37,20 @@ Replace `<fingerprint>` with the key’s OpenPGP fingerprint in either command.
 | Set the signing key for this repository | `git config --local user.signingKey <fingerprint>` |
 | Request the signing key for one commit | `git commit --gpg-sign=<fingerprint>` |
 
-Git passes its selection to the signer. IrnBru currently chooses the key from
-its launcher assignments even when Git supplies a fingerprint. When approval
-is required, use the **Signing key** picker to choose a different key for
-that signature. See Git’s [signing key configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-usersigningKey)
-and [commit signing options](https://git-scm.com/docs/git-commit#Documentation/git-commit.txt--Sltkey-idgt).
+Use the full primary OpenPGP fingerprint shown for the selected key in IrnBru.
+An explicit fingerprint must match exactly one stored key. An unknown or
+ambiguous fingerprint stops signing.
 
-Slot 1 is the default. Assign another slot to a Verified Launcher in the GPG
-Signing view to use a different identity. The closest launcher with an explicit
-assignment wins. A missing assigned key stops signing. Check the slot assignment
-if a terminal and an agent produce signatures from different identities.
+Select a key in **GPG Signing** and use **+** under **Execution Control** to add a
+verified launcher. The same launcher can appear on several keys. When Git passes
+its usual committer identity, IrnBru picks the earliest-created key that lists a
+verified launcher in the process chain. If none match, it uses Key 1.
 
-The signing gate defaults to **Approval Required**. Its policy can allow
-signing automatically or deny it, independently of the key assignment.
+IrnBru then evaluates only that key’s policy. If Key 1 and Key 2 both list
+ChatGPT and Key 1 requires approval, IrnBru prompts for Key 1 even if Key 2
+allows signing automatically. A denial ends the request. To use Key 2, pass its
+fingerprint to Git. Renaming a key preserves its slot and precedence.
+
 Machine authentication settings and task-scoped temporary grants also apply.
 The approval binds the exact payload, its size and SHA-256 digest, the selected
 key revision and the calling process.

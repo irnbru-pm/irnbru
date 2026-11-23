@@ -34,11 +34,6 @@ import Testing
     let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     let evidence = ExecutionEvidence(kind: .gpg, target: process, targetCodeHash: Data(), ancestors: [], launchers: [launcher], arguments: ["--status-fd=2", "-bsau", "ignored"], workingDirectory: "/")
     let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(12), credentialRevision: UUID(), evidence: evidence, tool: .gpg, sshContext: "payload-sha256=fixture")
-    let revision = UUID()
-    let selected = try request.selectingGPGKey(slot: 2, revision: revision)
-    #expect(selected.id == request.id && selected.context == request.context && selected.evidence == request.evidence)
-    #expect(selected.key == GPGConfiguration.account(2) && selected.credentialRevision == revision)
-    #expect(request.key == GPGConfiguration.account(12))
     #expect(request.classification == .localWrite)
     #expect(GateConfiguration(defaultAccess: .noAccess).decision(for: request) == .approvalRequired)
     #expect(GateConfiguration(defaultAccess: .readOnlyAndLocalWrites).decision(for: request) == .allow)
@@ -55,4 +50,40 @@ import Testing
     #expect(isGPGSigningInvocation(["--sign"]))
     #expect(!isGPGSigningInvocation(["--verify", "signature"]))
     #expect(!isGPGSigningInvocation(["--list-secret-keys"]))
+}
+
+@Test func gpgChoosesFirstMatchingKeyBeforeEvaluatingAccess() throws {
+    let first = GateConfiguration(defaultAccess: .noAccess)
+    let later = GateConfiguration(defaultAccess: .readOnlyAndLocalWrites)
+    let gates = [2: later, 1: first]
+    let memberships: [Int: Set<String>] = [2: ["agent", "second"], 1: ["agent"]]
+    #expect(gates[GPGConfiguration.firstMatchingSlot(requirements: ["agent"], memberships: memberships)] == first)
+    #expect(GPGConfiguration.firstMatchingSlot(requirements: ["second"], memberships: memberships) == 2)
+    #expect(GPGConfiguration.firstMatchingSlot(requirements: ["other"], memberships: memberships) == 1)
+}
+
+@Test func gitSigningFingerprintOverridesAutomaticSelection() throws {
+    let fingerprint = String(repeating: "a1", count: 20)
+    for args in [["--status-fd=2", "-bsau", fingerprint], ["-u" + fingerprint], ["-bsau" + fingerprint], ["--local-user=" + fingerprint],
+                 ["--detach-sign", "--local-user", "0x" + fingerprint]] {
+        #expect(try GPGConfiguration.requestedFingerprint(args) == fingerprint.uppercased())
+    }
+    #expect(try GPGConfiguration.requestedFingerprint(["-bsau", "A User <user@example.com>"]) == nil)
+    #expect(try GPGConfiguration.requestedFingerprint(["--detach-sign"]) == nil)
+    for args in [["-bsau"], ["-bsau", "bad"], ["-u", fingerprint, "--local-user", fingerprint]] {
+        #expect(throws: (any Error).self) { try GPGConfiguration.requestedFingerprint(args) }
+    }
+}
+
+@Test func gpgMigratesExistingRulesToAssignedKeys() {
+    var config = GPGConfiguration()
+    config.keyCount = 2
+    config.launcherSlots = ["agent": 2, "unlisted": 2]
+    let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
+    let legacy = GateConfiguration(defaultAccess: .noAccess, launchers: ["agent": rule, "default": rule])
+    let first = config.migratedPolicy(for: 1, legacy: legacy, listed: ["agent"])
+    let second = config.migratedPolicy(for: 2, legacy: legacy, listed: ["agent"])
+    #expect(first.launchers == ["default": rule])
+    #expect(second.launchers["agent"] == rule && second.launchers["unlisted"] != nil)
+    #expect(first.defaultAccess == legacy.defaultAccess && second.defaultAccess == legacy.defaultAccess)
 }

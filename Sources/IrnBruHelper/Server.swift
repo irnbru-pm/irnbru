@@ -30,7 +30,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
         if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
-        switch tool { case "gpg": return gpg.approvals; case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
+        if let gate = gpg.gates.values.first(where: { $0.gateID == tool }) { return gate }
+        switch tool { case "gh": return approvals; case "aws": return awsApprovals; default: throw IPCError.invalidSnapshot }
     }
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -42,7 +43,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         } catch { reply(error.localizedDescription) } }
     }
     func gpgState(_ slot: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try gpg.snapshot(slot: slot), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { @MainActor in do { reply(try await gpg.snapshot(slot: slot), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func changeGPG(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await gpg.change(data); reply(nil) } catch { reply(error.localizedDescription) } }
@@ -65,7 +66,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals, gpg.approvals] + ssh.gates.values }
+    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals] + Array(gpg.gates.values) + ssh.gates.values }
 
     @MainActor private func applyGateEdit(_ data: Data, tool: String) async throws {
         let target = try gate(tool)
@@ -92,7 +93,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func decideGPGApproval(_ id: String, signingSlot: Int, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard let id = UUID(uuidString: id) else { throw IPCError.invalidSnapshot }
-            try await gpg.approvals.decide(id: id, action: action, configuration: configuration, signingSlot: signingSlot)
+            guard let gate = gpg.gates[signingSlot] else { throw IPCError.invalidSnapshot }
+            try await gate.decide(id: id, action: action, configuration: configuration, signingSlot: signingSlot)
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }

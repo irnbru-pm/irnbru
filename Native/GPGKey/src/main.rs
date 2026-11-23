@@ -25,6 +25,14 @@ fn run() -> Result<String, String> {
             gpg::sign_openpgp(&request.private_key, &request.passphrase, b"IrnBru credential validation")?;
             gpg::public_key_from_private(&request.private_key)
         },
+        "fingerprint" => {
+            use pgp::composed::{Deserializable, SignedPublicKey};
+            use pgp::types::KeyDetails;
+            let armor = base64::engine::general_purpose::STANDARD.decode(&request.payload).map_err(|_| "Invalid payload")?;
+            let (key, _) = SignedPublicKey::from_armor_single(armor.as_slice())
+                .map_err(|_| "Invalid public key")?;
+            Ok(key.fingerprint().as_bytes().iter().map(|b| format!("{b:02X}")).collect())
+        },
         "sign" => {
             let payload = base64::engine::general_purpose::STANDARD.decode(&request.payload).map_err(|_| "Invalid payload")?;
             if payload.len() > 16*1024*1024 { return Err("Payload too large".into()); }

@@ -87,16 +87,6 @@ import Testing
     snapshot.launcherNames[#"identifier "com.example.new""#] = "New Launcher"
     view.update(snapshot)
     #expect(launcherIDs(in: view) == [parent, custom])
-    let signing = GatePolicyTable(tool: .gpg) { _, _ in }
-    var keys = GPGConfiguration()
-    keys.launcherSlots[custom] = 2
-    signing.update(snapshot)
-    for slot in [1, 2, 3, 1] {
-        let visible = snapshot.policyLauncherIDs.filter { keys.slot(for: [$0]) == slot }
-        signing.visibleLauncherIDs = visible
-        #expect(launcherIDs(in: signing) == visible)
-        #expect(visible == (slot == 1 ? [parent] : slot == 2 ? [custom] : []))
-    }
 
 }
 
@@ -166,40 +156,10 @@ import Testing
 
 }
 
-@Test @MainActor func gpgApprovalKeepsSelectedKeyDuringRefresh() throws {
+@Test @MainActor func configureGPGGateShowsResolvedKey() throws {
     _ = NSApplication.shared
-    let picker = GPGApprovalKeyPicker()
-    var request = ApprovalSummary(id: UUID(), title: "", credential: GPGConfiguration.account(3),
-        launcher: "", classification: "", details: "", canGrantTenMinutes: false, canDenyTwoMinutes: false)
-    request.gpgKeys = ["Work", "Personal", "Work"]
-    picker.show(request)
-    #expect(!picker.isHidden && picker.selectedSlot == 3)
-    let menu = try #require(picker.arrangedSubviews.last as? NSPopUpButton)
-    #expect(menu.itemTitles == ["Work (Key 1)", "Personal", "Work (Key 3)"])
-    menu.selectItem(withTag: 2)
-    picker.show(request)
-    #expect(picker.selectedSlot == 2)
-    picker.show(nil)
-    #expect(picker.isHidden && picker.selectedSlot == nil)
-}
-
-@Test @MainActor func configureGPGGateUsesKeySelectedInSheet() throws {
-    _ = NSApplication.shared
-    var request = ApprovalSummary(id: UUID(), title: "", credential: GPGConfiguration.account(1),
-        launcher: "ChatGPT", classification: "", details: "", canGrantTenMinutes: false, canDenyTwoMinutes: false)
-    request.gpgKeys = ["Personal", "Work", "Release"]
-    let picker = GPGApprovalKeyPicker(request: request, selectedSlot: 2)
-    var approvedSlot: Int?
     let editor = GateEditor(policy: GateConfiguration(), tool: .gpg,
-        parents: [ApprovalLauncher(requirement: "chatgpt", name: "ChatGPT", pid: 42)], signingKey: picker) { _ in
-            approvedSlot = picker.selectedSlot
-        }
-    #expect(picker.window === editor.window)
-    #expect(picker.selectedSlot == 2)
-    let menu = try #require(picker.arrangedSubviews.last as? NSPopUpButton)
-    menu.selectItem(withTag: 3)
+        parents: [ApprovalLauncher(requirement: "chatgpt", name: "ChatGPT", pid: 42)], signingKey: "Work") { _ in }
     let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
-    let actions = try #require(stack.arrangedSubviews.last as? NSStackView)
-    try #require(actions.arrangedSubviews.last as? NSButton).performClick(nil)
-    #expect(approvedSlot == 3)
+    #expect(stack.arrangedSubviews.contains { ($0 as? NSTextField)?.stringValue == "Signing key: Work" })
 }

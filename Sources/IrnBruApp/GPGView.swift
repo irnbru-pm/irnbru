@@ -7,7 +7,6 @@ import IrnBruAuthorization
     let view = NSStackView()
     private let peer: () -> EngineService?
     private var state: GPGSnapshot?
-    private var policyLaunchers: Set<String>?
     private let gateContainer = NSStackView()
     private var loadedSlot: Int?
     private var busy = false
@@ -15,15 +14,13 @@ import IrnBruAuthorization
     private var timer: Timer?
     private let table = NSTableView()
     private var selectedSlot: Int { max(1, table.selectedRow + 1) }
-    private let launchers = NSPopUpButton()
-    private let assignedKey = NSPopUpButton()
     private let rename = NSButton(title: "Rename…", target: nil, action: nil)
     private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
-    private let launcherOptions = NSStackView()
-    private let launcherEmpty = NSTextField(wrappingLabelWithString: "Verified Launchers appear here after requesting a signature.")
     private let status = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
-    private let gate: GitHubView
+    private var gate: GitHubView
+    private var gateSlot = 1
+    private var pendingSelection: Int?
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; gate = GitHubView(tool: "gpg", peer: peer); super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
@@ -38,27 +35,23 @@ import IrnBruAuthorization
         let scroll = NSScrollView()
         scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
-        launchers.setAccessibilityLabel("GPG Verified Launcher"); launchers.target = self; launchers.action = #selector(selection)
-        assignedKey.setAccessibilityLabel("Assigned signing key"); assignedKey.target = self; assignedKey.action = #selector(assignKey)
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
+        status.isSelectable = true
         rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let command = NSHostingView(rootView: TerminalSnippet(command: "git config --global gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg"))
         command.sizingOptions = [.minSize, .intrinsicContentSize]
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
-        let keyGuidance = NSTextField(wrappingLabelWithString: "Use the default key for your own commits. Create a separate key for each agent and assign it under Launcher key assignments so you can tell who signed each commit.")
+        let keyGuidance = NSTextField(wrappingLabelWithString: "Use the default key for your own commits. Select a key and use + in Execution Control to add a verified launcher. When several keys list the same launcher, IrnBru uses the earliest-created matching key.")
         let note = NSTextField(wrappingLabelWithString: "Run this command to use IrnBru as your default Git signing program.")
         let gitKey = NSTextField(wrappingLabelWithString: """
             Git can request a key before signing. Replace <fingerprint> with the key’s OpenPGP fingerprint.
             For this repository: git config --local user.signingKey <fingerprint>
             For one commit: git commit --gpg-sign=<fingerprint>
-            IrnBru currently uses the launcher’s assigned key or the default key, even when Git requests a fingerprint. You can choose another key when approving a request.
+            A fingerprint selects that key and its policy for this signature. Without a fingerprint, IrnBru uses the first matching key, or Key 1 when no launcher matches.
             """)
         gitKey.isSelectable = true
-        let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers use the first signing key unless you assign another. Signing approval applies to every key.")
-        launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
-        for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), NSStackView(views: [NSTextField(labelWithString: "Signing key:"), assignedKey])] { launcherOptions.addArrangedSubview(item) }
         let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, keyGuidance, note, command, gitKey], bordered: true)
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
         let heading = NSTextField(labelWithString: "Signing keys")
@@ -76,14 +69,6 @@ import IrnBruAuthorization
         ToolLayout.addExecutionControl(gate.view, to: gateContainer)
         view.addArrangedSubview(gateContainer)
         gateContainer.isHidden = true
-        gate.policyLaunchersChanged = { [weak self] ids in
-            guard let self, self.policyLaunchers != ids else { return }
-            self.policyLaunchers = ids
-            let rows = IndexSet(integersIn: 0..<(self.state?.configuration.keyCount ?? 0))
-            self.table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 1))
-            self.updateGate()
-        }
-        view.addArrangedSubview(ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions]))
         view.addArrangedSubview(message)
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
@@ -101,20 +86,24 @@ import IrnBruAuthorization
             return number > configuration.keyCount ? "New signing key…" : title(for: number)
         }
         guard number <= configuration.keyCount else { return "" }
-        return launchers(for: number).map { String($0.count) } ?? "…"
+        return state.launcherCounts?[number].map(String.init) ?? "…"
     }
-    private func launchers(for slot: Int) -> Set<String>? {
-        guard let configuration = state?.configuration else { return nil }
-        return policyLaunchers?.filter { configuration.slot(for: [$0]) == slot }
+    func selectSigningSlot(_ slot: Int) {
+        if slot > 0, slot <= (state?.configuration.keyCount ?? 0) {
+            table.selectRowIndexes(IndexSet(integer: slot - 1), byExtendingSelection: false)
+        } else { pendingSelection = slot; refresh() }
     }
     private func updateGate() {
         let slot = selectedSlot
-        gate.launcherAdded = { [weak self, configuration = state?.configuration] id in
-            guard let self, let configuration, configuration.slot(for: [id]) != slot else { return }
-            self.submit(generation: configuration.generation, action: "launcher", slot: slot, launcher: id)
-        }
-        gate.policyTable.visibleLauncherIDs = launchers(for: selectedSlot) ?? []
-        gateContainer.isHidden = selectedSlot > (state?.configuration.keyCount ?? 0)
+        gateContainer.isHidden = slot > (state?.configuration.keyCount ?? 0)
+        guard !gateContainer.isHidden, gateSlot != slot else { return }
+        gate.stopRefreshing()
+        gateSlot = slot
+        for child in gateContainer.arrangedSubviews { child.removeFromSuperview() }
+        gate = GitHubView(tool: GPGConfiguration.gateID(slot), peer: peer)
+        ToolLayout.addExecutionControl(gate.view, to: gateContainer)
+        ToolNavigation.fitContents(gate.view)
+        gate.refresh()
     }
     func tableViewSelectionDidChange(_ notification: Notification) { selection(); refresh() }
     private func title(for number: Int) -> String { state?.configuration.displayName(for: number) ?? "Key \(number)" }
@@ -128,26 +117,14 @@ import IrnBruAuthorization
                 if requestedSlot != self.selectedSlot { self.refresh() }
             }
             guard let data, data.count <= 2 * 1024 * 1024, let state = try? JSONDecoder().decode(GPGSnapshot.self, from: data) else { self.message.stringValue = error ?? "GPG signing unavailable."; return }
-            let previous = self.launchers.selectedItem?.representedObject as? String
-            let changed = self.state?.configuration.generation != state.configuration.generation || self.state?.launchers != state.launchers
-            let selected = self.selectedSlot
+            let changed = self.state?.configuration.generation != state.configuration.generation || self.state?.launcherCounts != state.launcherCounts
+            let selected = self.pendingSelection ?? self.selectedSlot
             self.loadedSlot = requestedSlot
             self.state = state
-            if changed {
+            if changed || self.pendingSelection != nil {
+                self.pendingSelection = nil
                 self.table.reloadData()
                 self.table.selectRowIndexes(IndexSet(integer: min(selected - 1, state.configuration.keyCount)), byExtendingSelection: false)
-                self.assignedKey.removeAllItems()
-                for index in 0..<state.configuration.keyCount {
-                    self.assignedKey.menu?.addItem(NSMenuItem(title: self.title(for: index + 1), action: nil, keyEquivalent: ""))
-                    self.assignedKey.lastItem?.tag = index + 1
-                }
-            }
-            self.launchers.removeAllItems()
-            for requirement in Set(state.launchers.keys).union(state.configuration.launcherSlots.keys).sorted() {
-                let item = NSMenuItem(title: state.launchers[requirement] ?? requirement, action: nil, keyEquivalent: "")
-                item.representedObject = requirement
-                self.launchers.menu?.addItem(item)
-                if requirement == previous { self.launchers.selectItem(at: self.launchers.numberOfItems - 1) }
             }
             if let error = state.error { self.message.stringValue = error }
             self.selection()
@@ -160,25 +137,17 @@ import IrnBruAuthorization
         } else if loadedSlot != selectedSlot {
             status.stringValue = "Loading public key…"
         } else if state?.configuration.publicKeys[key] != nil {
-            status.stringValue = "Signing key stored in IrnBru. Copy its public key to register it with GitHub or another verifier."
+            status.stringValue = state?.fingerprint.map { "Fingerprint: " + $0 } ?? "Signing key stored in IrnBru."
         } else {
             status.stringValue = "Public key unavailable."
         }
         rename.isEnabled = table.selectedRow >= 0 && selectedSlot <= (state?.configuration.keyCount ?? 0) && !busy
         copy.isEnabled = state?.configuration.publicKeys[key] != nil && !busy
-        launcherOptions.isHidden = launchers.numberOfItems == 0
-        launcherEmpty.isHidden = launchers.numberOfItems != 0
-        let launcher = launchers.selectedItem?.representedObject as? String
-        assignedKey.isEnabled = launcher != nil && assignedKey.numberOfItems > 0 && !busy
-        assignedKey.selectItem(withTag: launcher.flatMap { state?.configuration.launcherSlots[$0] } ?? 1)
+
     }
     @objc private func copyPublic() {
         guard let value = state?.configuration.publicKeys[key] else { return }
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(value, forType: .string)
-    }
-    @objc private func assignKey() {
-        guard let state, let launcher = launchers.selectedItem?.representedObject as? String else { return }
-        submit(generation: state.configuration.generation, action: "launcher", slot: assignedKey.selectedTag(), launcher: launcher)
     }
     @objc private func renameKey() {
         guard !busy, let config = state?.configuration, let window = view.window, window.attachedSheet == nil else { return }

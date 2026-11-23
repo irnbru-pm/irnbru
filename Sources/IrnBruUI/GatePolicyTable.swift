@@ -12,12 +12,6 @@ import IrnBruAuthorization
     private let tool: CredentialTool
     private let save: ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void
     private var snapshot: ApprovalSnapshot?
-    public var visibleLauncherIDs: Set<String>? {
-        didSet {
-            guard oldValue != visibleLauncherIDs else { return }
-            render()
-        }
-    }
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
     private var busy = false
@@ -56,7 +50,7 @@ import IrnBruAuthorization
         drafts.filter { $0.launcher == launcher }.reduce(baseRule(launcher)) { $1.change.applying(to: $0) }
     }
     private func name(_ launcher: String?) -> String {
-        guard let launcher else { return visibleLauncherIDs == nil ? "Default Policy" : "Default Policy (all keys)" }
+        guard let launcher else { return "Default Policy" }
         let identifier = launcherBundleIdentifier(launcher)
         if let saved = snapshot?.launcherNames[launcher], !saved.isEmpty, saved != launcher, saved != identifier { return saved }
         if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
@@ -120,7 +114,7 @@ import IrnBruAuthorization
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
         addFull(table, to: self)
         guard let snapshot else { return }
-        let launchers = (visibleLauncherIDs.map { snapshot.policyLauncherIDs.intersection($0) } ?? snapshot.policyLauncherIDs).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+        let launchers = snapshot.policyLauncherIDs.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in launchers.map(Optional.some) + [nil] {
             addFull(separator(), to: table)
             addFull(policyRow(launcher), to: table)

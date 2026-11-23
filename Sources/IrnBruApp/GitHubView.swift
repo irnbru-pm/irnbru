@@ -11,8 +11,6 @@ import IrnBruAuthorization
     private var nextAccountRefresh = Date.distantPast
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
-    var launcherAdded: ((String) -> Void)?
-    private let signingKey = GPGApprovalKeyPicker()
     private let requests = NSPopUpButton()
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
@@ -27,7 +25,6 @@ import IrnBruAuthorization
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     let policyTable: GatePolicyTable
-    var policyLaunchersChanged: ((Set<String>) -> Void)?
     let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
     private let temporary = NSStackView()
     private var editor: GateEditor?
@@ -37,7 +34,7 @@ import IrnBruAuthorization
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
         self.tool = tool
         self.peer = peer
-        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { edits, completion in
+        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : (tool == "gpg" || tool.hasPrefix("gpg/")) ? .gpg : .ssh) { edits, completion in
             guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
             service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
         }
@@ -68,7 +65,7 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
-        for item in [policyTable, addLauncher, touchID, requests, signingKey, scroll,
+        for item in [policyTable, addLauncher, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -97,7 +94,6 @@ import IrnBruAuthorization
 
     @objc private func addSelectedLauncher(_ item: NSMenuItem) {
         guard let snapshot = launcherMenuSnapshot, let window = view.window, let service = peer() else { return }
-        let added = launcherAdded
         addLauncher.isEnabled = false
         Task {
             defer { addLauncher.isEnabled = true }
@@ -134,7 +130,6 @@ import IrnBruAuthorization
                 }
                 VerifiedLaunchersView.remember([id])
                 error.stringValue = ""
-                added?(id)
                 refresh()
             } catch {
                 self.error.stringValue = error.localizedDescription
@@ -205,7 +200,6 @@ import IrnBruAuthorization
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
-        policyLaunchersChanged?(snapshot.policyLauncherIDs)
         policyTable.update(snapshot)
         touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
@@ -238,7 +232,6 @@ import IrnBruAuthorization
     private var selectedID: UUID? { (requests.selectedItem?.representedObject as? String).flatMap(UUID.init(uuidString:)) }
     private var selected: ApprovalSummary? { state?.requests.first { $0.id == selectedID } }
     @objc private func selectRequest() {
-        signingKey.show(selected)
         let empty = requests.numberOfItems == 0
         requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? ""
@@ -256,12 +249,11 @@ import IrnBruAuthorization
     private func showEditor() {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
-        let picker = GPGApprovalKeyPicker(request: request, selectedSlot: signingKey.selectedSlot)
         editingRequest = request.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh, parents: parents, signingKey: picker) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : (tool == "gpg" || tool.hasPrefix("gpg/")) ? .gpg : .ssh, parents: parents, signingKey: request.signingKeyName) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
-            self.sendDecision(request.id, action: "configureAndAllow", configuration: data, slot: picker.selectedSlot)
+            self.sendDecision(request.id, action: "configureAndAllow", configuration: data)
         }
         window.beginSheet(editor!.window)
     }
@@ -274,13 +266,9 @@ import IrnBruAuthorization
     private func decide(_ action: String) {
         guard let id = selectedID else { return }
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
-        sendDecision(id, action: action, configuration: nil, slot: signingKey.selectedSlot)
+        sendDecision(id, action: action, configuration: nil)
     }
-    private func sendDecision(_ id: UUID, action: String, configuration: Data?, slot: Int?) {
-        if let slot {
-            peer()?.decideGPGApproval(id.uuidString, signingSlot: slot, action: action, configuration: configuration, reply: completion)
-        } else {
-            peer()?.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: configuration, reply: completion)
-        }
+    private func sendDecision(_ id: UUID, action: String, configuration: Data?) {
+        peer()?.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: configuration, reply: completion)
     }
 }

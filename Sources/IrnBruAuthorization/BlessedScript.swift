@@ -162,7 +162,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
     }
     public func allows(gate: String, classification: SecretGateRequestClassification) -> Bool {
         // SSH policy storage retains its credential-name key; declarations use the public per-key gate ID.
-        let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : (gate == "gpg" ? "gpg-signing" : gate)
+        let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : ((gate == "gpg" || gate.hasPrefix("gpg/")) ? "gpg-signing" : gate)
         return capabilities[declaredGate]?.allows(classification) == true
     }
 }

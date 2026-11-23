@@ -18,11 +18,11 @@ execution. Disconnection or stale authority prevents signature release.
 
 Each OpenPGP credential stores its private key,
 passphrase, and public key together in one atomic private Keychain value. The
-helper's management interface returns only public metadata. The first key is the default. The closest Verified Launcher in
-the live ancestry with an explicit assignment selects the signing key. If that
-credential is missing, signing fails. Selection
-is separate from authorization. There is one signing gate: Approval Required by
-default, Allow Signing for automatic local-write authorization, and explicit Deny.
+helper's management interface returns only public metadata. Each key has its own signing gate.
+Git can select a stored key by primary fingerprint. Otherwise the first key in
+creation order with a matching verified launcher is selected, falling back to
+the first key. The helper evaluates the selected gate once. Approval or denial
+ends policy selection. See [GPG signing](../gpg-signing.md).
 Existing task-scoped temporary access and per-machine biometric policy apply.
 
 A separate signed, hardened, unentitled child reuses AV4's OpenPGP parser and

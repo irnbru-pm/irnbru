@@ -11,8 +11,8 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let tool: CredentialTool
     public let id: UUID
     public let operation: CredentialOperation
-    public private(set) var key: String
-    public private(set) var credentialRevision: UUID?
+    public let key: String
+    public let credentialRevision: UUID?
     public let evidence: ExecutionEvidence
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
@@ -50,13 +50,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
             classification = AWSInvocation.classification(evidence.arguments, chain: awsChain)
         }
     }
-    public func selectingGPGKey(slot: Int, revision: UUID) throws -> Self {
-        guard tool == .gpg, operation == .use, slot > 0 else { throw AuthorizationFailure("Invalid signing key selection.") }
-        var selected = self
-        selected.key = GPGConfiguration.account(slot)
-        selected.credentialRevision = revision
-        return selected
-    }
+
 
 }
 

@@ -45,7 +45,7 @@ import Security
         ssh.openDetails = { [weak self] in self?.server.showTool("ssh"); self?.openApp() }
         let gpg = GPGService(authentication: approvals, appURL: appURL)
         self.gpg = gpg
-        gpg.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
+        gpg.openDetails = { [weak self] slot in self?.server.showTool(GPGConfiguration.gateID(slot)); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
@@ -85,20 +85,20 @@ import Security
         statusItem.button?.image = statusImage
         statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
         var ghGrants: [IrnBruAuthorization.GrantSummary] = []
-        var gpgGrants: [IrnBruAuthorization.GrantSummary] = []
+        var gpgGrants: [Int: [IrnBruAuthorization.GrantSummary]] = [:]
         var awsGrants: [IrnBruAuthorization.GrantSummary] = []
         let refreshGrants = { [weak self] in
-            let grants = ghGrants + awsGrants + gpgGrants
+            let grants = ghGrants + awsGrants + gpgGrants.values.flatMap { $0 }
             self?.grantDisplay.update(grants)
             self?.statusItem.button?.title = grants.isEmpty ? "" : "Write Access"
         }
         grantDisplay.action = { id, action in
-            if gpgGrants.contains(where: { $0.id == id }) { try? gpg.approvals.controlTemporary(id, action: action) }
+            if let slot = gpgGrants.first(where: { $0.value.contains { $0.id == id } })?.key { try? gpg.gates[slot]?.controlTemporary(id, action: action) }
             else if awsGrants.contains(where: { $0.id == id }) { try? awsApprovals.controlTemporary(id, action: action) }
             else { try? approvals.controlTemporary(id, action: action) }
         }
         approvals.grantsChanged = { ghGrants = $0; refreshGrants() }
-        gpg.approvals.grantsChanged = { gpgGrants = $0; refreshGrants() }
+        gpg.grantsChanged = { gpgGrants[$0] = $1; refreshGrants() }
         awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
         statusItem.button?.setAccessibilityLabel("IrnBru")
         let menu = NSMenu()
