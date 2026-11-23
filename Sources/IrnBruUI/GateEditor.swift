@@ -15,7 +15,7 @@ import IrnBruAuthorization
     private let tool: CredentialTool
 
     public init(policy: GateConfiguration, launcher fixedLauncher: String? = nil, name: String = "",
-         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], onRemove: (() -> Void)? = nil, save: @escaping (GateEdit) -> Void) {
+         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], signingKey: GPGApprovalKeyPicker? = nil, onRemove: (() -> Void)? = nil, save: @escaping (GateEdit) -> Void) {
         let combined = !parents.isEmpty
         let launcher = parents.first?.requirement ?? fixedLauncher
         self.onRemove = onRemove
@@ -49,7 +49,10 @@ import IrnBruAuthorization
         cancel.keyEquivalent = "\u{1b}"
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
         if combined { views.insert(parentPicker, at: 1) }
-        if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
+        if combined, let signingKey, !signingKey.isHidden {
+            views.append(signingKey)
+            views.append(NSTextField(wrappingLabelWithString: "This key signs the pending request once. The saved access rule applies to this launcher across all signing keys. Future requests use the launcher's assigned key."))
+        } else if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         let buttons = NSStackView(views: [cancel, confirm])
         if onRemove != nil {
             let remove = NSButton(title: "Remove Launcher…", target: self, action: #selector(removeLauncher))
@@ -62,7 +65,7 @@ import IrnBruAuthorization
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
-        window.setContentSize(NSSize(width: 540, height: combined ? 360 : 260))
+        window.setContentSize(NSSize(width: 540, height: combined ? (signingKey?.isHidden == false ? 410 : 360) : 260))
     }
     @objc private func selectParent() {
         guard let requirement = parentPicker.selectedItem?.representedObject as? String else { return }

@@ -423,9 +423,11 @@ import IrnBruUI
         guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
         let parents = entry.request.evidence.configurableParents
         guard !parents.isEmpty else { return }
-        let editor = GateEditor(policy: policy, tool: tool, parents: parents) { [weak self] edit in
+        let picker = GPGApprovalKeyPicker(request: summary(entry), selectedSlot: signingSlot)
+        let editor = GateEditor(policy: policy, tool: tool, parents: parents, signingKey: picker) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
-                Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data, signingSlot: signingSlot) }
+                let slot = picker.selectedSlot
+                Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data, signingSlot: slot) }
             }
         editors[id] = editor
         card.beginSheet(editor.window)

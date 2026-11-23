@@ -256,12 +256,12 @@ import IrnBruAuthorization
     private func showEditor() {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
-        let slot = signingKey.selectedSlot
+        let picker = GPGApprovalKeyPicker(request: request, selectedSlot: signingKey.selectedSlot)
         editingRequest = request.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh, parents: parents) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh, parents: parents, signingKey: picker) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
-            self.sendDecision(request.id, action: "configureAndAllow", configuration: data, slot: slot)
+            self.sendDecision(request.id, action: "configureAndAllow", configuration: data, slot: picker.selectedSlot)
         }
         window.beginSheet(editor!.window)
     }

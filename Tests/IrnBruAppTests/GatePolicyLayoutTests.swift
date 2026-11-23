@@ -159,3 +159,24 @@ import Testing
     picker.show(nil)
     #expect(picker.isHidden && picker.selectedSlot == nil)
 }
+
+@Test @MainActor func configureGPGGateUsesKeySelectedInSheet() throws {
+    _ = NSApplication.shared
+    var request = ApprovalSummary(id: UUID(), title: "", credential: GPGConfiguration.account(1),
+        launcher: "ChatGPT", classification: "", details: "", canGrantTenMinutes: false, canDenyTwoMinutes: false)
+    request.gpgKeys = ["Personal", "Work", "Release"]
+    let picker = GPGApprovalKeyPicker(request: request, selectedSlot: 2)
+    var approvedSlot: Int?
+    let editor = GateEditor(policy: GateConfiguration(), tool: .gpg,
+        parents: [ApprovalLauncher(requirement: "chatgpt", name: "ChatGPT", pid: 42)], signingKey: picker) { _ in
+            approvedSlot = picker.selectedSlot
+        }
+    #expect(picker.window === editor.window)
+    #expect(picker.selectedSlot == 2)
+    let menu = try #require(picker.arrangedSubviews.last as? NSPopUpButton)
+    menu.selectItem(withTag: 3)
+    let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
+    let actions = try #require(stack.arrangedSubviews.last as? NSStackView)
+    try #require(actions.arrangedSubviews.last as? NSButton).performClick(nil)
+    #expect(approvedSlot == 3)
+}

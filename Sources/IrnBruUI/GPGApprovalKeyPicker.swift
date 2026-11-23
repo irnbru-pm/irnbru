@@ -13,6 +13,11 @@ import IrnBruAuthorization
         addArrangedSubview(picker)
         isHidden = true
     }
+    public convenience init(request: ApprovalSummary, selectedSlot: Int?) {
+        self.init()
+        show(request)
+        if let selectedSlot { picker.selectItem(withTag: selectedSlot) }
+    }
     required init?(coder: NSCoder) { nil }
 
     public func show(_ request: ApprovalSummary?) {
