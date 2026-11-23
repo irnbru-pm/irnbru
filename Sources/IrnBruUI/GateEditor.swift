@@ -8,15 +8,17 @@ import IrnBruAuthorization
     private let policy: GateConfiguration
     private var launcher: String?
     private let parentPicker = NSPopUpButton()
+    private let onRemove: (() -> Void)?
     private let save: (GateEdit) -> Void
     private let accessValues: [SecretGateProtection?]
     private let denialValues: [SecretGateProtection?]
     private let tool: CredentialTool
 
     public init(policy: GateConfiguration, launcher fixedLauncher: String? = nil, name: String = "",
-         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], save: @escaping (GateEdit) -> Void) {
+         tool: CredentialTool = .gh, parents: [ApprovalLauncher] = [], onRemove: (() -> Void)? = nil, save: @escaping (GateEdit) -> Void) {
         let combined = !parents.isEmpty
         let launcher = parents.first?.requirement ?? fixedLauncher
+        self.onRemove = onRemove
         self.tool = tool; self.policy = policy; self.launcher = launcher; self.save = save
         denialValues = (tool == .ssh || tool == .gpg) ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
         accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : tool == .gpg ? [.noAccess, .readOnlyAndLocalWrites] : GateConfiguration.levels).map(Optional.some)
@@ -48,8 +50,15 @@ import IrnBruAuthorization
         var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
         if combined { views.insert(parentPicker, at: 1) }
         if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
-        views.append(NSStackView(views: [cancel, confirm]))
+        let buttons = NSStackView(views: [cancel, confirm])
+        if onRemove != nil {
+            let remove = NSButton(title: "Remove Launcher…", target: self, action: #selector(removeLauncher))
+            buttons.insertArrangedSubview(remove, at: 0)
+            buttons.insertArrangedSubview(NSView(), at: 1)
+        }
+        views.append(buttons)
         let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        if onRemove != nil { buttons.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
@@ -76,6 +85,10 @@ import IrnBruAuthorization
         }
     }
     public func dismiss() { window.sheetParent?.endSheet(window); window.orderOut(nil) }
+    @objc private func removeLauncher() {
+        dismiss()
+        onRemove?()
+    }
     @objc private func cancel() { dismiss() }
     @objc private func commit() {
         let edit = GateEdit(revision: policy.revision, launcher: launcher,

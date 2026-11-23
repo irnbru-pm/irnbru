@@ -135,8 +135,7 @@ import IrnBruAuthorization
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
             let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 24).isActive = true; icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
             let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
-            let remove = actionButton("Remove \(name(launcher))…", symbol: "trash") { [weak self] in self?.removeReference(launcher) }
-            let heading = NSStackView(views: [icon, title, settings, remove])
+            let heading = NSStackView(views: [icon, title, settings])
             heading.alignment = .centerY
             heading.spacing = 4
             title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -147,7 +146,7 @@ import IrnBruAuthorization
             let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
             if !details.isEmpty {
                 let subtitle = label(details.joined(separator: " · "), secondary: true)
-                subtitle.lineBreakMode = .byCharWrapping
+                subtitle.lineBreakMode = .byWordWrapping
                 addFull(subtitle, to: identity)
             }
         } else {
@@ -198,7 +197,8 @@ import IrnBruAuthorization
 
     private func configure(_ launcher: String) {
         guard let snapshot, let window, window.attachedSheet == nil else { return }
-        editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), tool: tool) { [weak self] edit in
+        editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), tool: tool,
+            onRemove: { [weak self] in self?.removeReference(launcher) }) { [weak self] edit in
             guard let self else { return }; self.submit(edit, draft: nil)
         }
         window.beginSheet(editor!.window)

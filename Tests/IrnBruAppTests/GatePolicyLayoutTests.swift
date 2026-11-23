@@ -6,7 +6,7 @@ import Testing
 @Test(arguments: [CredentialTool.gh, .aws, .ssh, .gpg])
 @MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling(tool: CredentialTool) throws {
     _ = NSApplication.shared
-    let launcher = #"identifier "com.apple.finder""#
+    let launcher = #"identifier "com.apple.finder" and certificate leaf[subject.OU] = Q6L2SF6YDW"#
     let policy = GateConfiguration(launchers: [
         launcher: LauncherRule(access: .readOnly, runtime: .hardened),
     ])
@@ -37,12 +37,22 @@ import Testing
     let launcherTitle = try #require(heading.arrangedSubviews[1] as? NSTextField)
     let subtitle = try #require(launcherIdentity.arrangedSubviews.last as? NSTextField)
     #expect(launcherTitle.stringValue == "Finder")
-    #expect(subtitle.stringValue == "com.apple.finder")
-    #expect(heading.arrangedSubviews.compactMap { ($0 as? NSButton)?.toolTip } == ["Settings for Finder", "Remove Finder…"])
+    #expect(subtitle.stringValue == "com.apple.finder · Q6L2SF6YDW")
+    #expect(heading.arrangedSubviews.compactMap { ($0 as? NSButton)?.toolTip } == ["Settings for Finder"])
     let defaultIdentity = try #require(policyRows[1].arrangedSubviews.first as? NSStackView)
     let defaultTitle = try #require(defaultIdentity.arrangedSubviews.first as? NSTextField)
     #expect(abs(defaultTitle.convert(.zero as NSPoint, to: view).x - launcherTitle.convert(.zero as NSPoint, to: view).x) < 1)
-    #expect(subtitle.lineBreakMode == .byCharWrapping)
+    #expect(subtitle.lineBreakMode == .byWordWrapping)
+    let settings = try #require(heading.arrangedSubviews.last as? NSButton)
+    settings.performClick(nil)
+    let sheet = try #require(window.attachedSheet)
+    let stack = try #require(sheet.contentView?.subviews.first as? NSStackView)
+    let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
+    let remove = try #require(buttons.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Remove Launcher…" })
+    remove.performClick(nil)
+    let confirmation = try #require(window.attachedSheet)
+    #expect(confirmation !== sheet)
+    window.endSheet(confirmation, returnCode: .alertSecondButtonReturn)
 }
 
 @Test @MainActor func gateRowsRequireAnExplicitLauncherReference() {
