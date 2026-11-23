@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruUI
 import IrnBruCore
 import IrnBruAuthorization
 
@@ -18,6 +19,9 @@ import IrnBruAuthorization
     private let socket = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
     private let gateContainer = NSStackView()
+    private let gateContent = NSStackView()
+    private let emptyPolicy = GatePolicyTable(tool: .ssh) { _, completion in completion("Key is not enrolled.") }
+    private let gateMessage = NSTextField(wrappingLabelWithString: "")
     private var gate: GitHubView?
     private var gateID: String?
     private var rows: [SSHKeyRow] { state?.keys ?? [] }
@@ -28,6 +32,10 @@ import IrnBruAuthorization
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
+        gateContent.orientation = .vertical; gateContent.alignment = .leading
+        gateContent.addArrangedSubview(emptyPolicy)
+        gateContent.addArrangedSubview(gateMessage)
+        ToolLayout.addExecutionControl(gateContent, to: gateContainer)
         enabled.setAccessibilityLabel("Use IrnBru as your SSH agent")
         enabled.isEnabled = false
         enabled.controlSize = .regular
@@ -90,19 +98,25 @@ import IrnBruAuthorization
             guard let data, data.count <= 256 * 1024, let state = try? JSONDecoder().decode(SSHAgentSnapshot.self, from: data) else {
                 self.message.stringValue = error ?? "SSH Agent unavailable."; return
             }
-            let previous = self.row?.path, changed = self.rows != state.keys
-            self.enabled.isEnabled = !self.busy
-            self.state = state; self.enabled.state = state.configuration.enabled ? .on : .off
-            self.socket.stringValue = "Socket: \(state.socketPath)"
-            if changed {
-                self.table.reloadData()
-                if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
-                    self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-                } else { self.table.deselectAll(nil) }
-            }
-            if let error = state.error { self.message.stringValue = error }
-            self.selectKey()
+            self.update(state)
         } }
+    }
+    func update(_ state: SSHAgentSnapshot) {
+        let previous = row?.path, changed = rows != state.keys
+        enabled.isEnabled = !busy
+        let selectFirst = rows.isEmpty
+        self.state = state; enabled.state = state.configuration.enabled ? .on : .off
+        socket.stringValue = "Socket: \(state.socketPath)"
+        if changed {
+            table.reloadData()
+            if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            } else if selectFirst && !state.keys.isEmpty {
+                table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            } else { table.deselectAll(nil) }
+        }
+        if let error = state.error { message.stringValue = error }
+        selectKey()
     }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
@@ -134,12 +148,21 @@ import IrnBruAuthorization
             return "\(row.path)\n\(fingerprint)" + (selected.map { "\nScript capability gate: \($0.gateID)" } ?? "")
         } ?? "Select a key. Encrypted Ed25519 and ECDSA OpenSSH keys are supported."
         let id = selected?.gateID
+        gateContainer.isHidden = row == nil
+        emptyPolicy.isHidden = id != nil
+        gateMessage.isHidden = id != nil
+        if let row, id == nil {
+            gateMessage.stringValue = row.supported ? "Import this key’s passphrase to configure execution control." : row.status
+        }
         guard gateID != id else { return }
-        gate?.stopRefreshing(); gate = nil; gateID = id
-        for child in gateContainer.arrangedSubviews { gateContainer.removeArrangedSubview(child); child.removeFromSuperview() }
+        gate?.stopRefreshing()
+        gate?.view.removeFromSuperview()
+        gate = nil; gateID = id
         if let id {
             let gate = GitHubView(tool: id, peer: peer); self.gate = gate
-            ToolLayout.addExecutionControl(gate.view, to: gateContainer)
+            gateContent.addArrangedSubview(gate.view)
+            gate.view.widthAnchor.constraint(equalTo: gateContent.widthAnchor).isActive = true
+            gate.refresh()
         }
     }
     @objc private func copyPublic() {

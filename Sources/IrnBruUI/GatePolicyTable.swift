@@ -29,6 +29,7 @@ import IrnBruAuthorization
     public init(tool: CredentialTool, save: @escaping ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void) {
         self.tool = tool; self.save = save; super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 14
+        render()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     public func dismiss() { editor?.dismiss(); editor = nil }
@@ -112,18 +113,18 @@ import IrnBruAuthorization
     private func render() {
         clear(self)
         actions.removeAll()
-        guard let snapshot else { return }
         let table = vertical([], spacing: 0)
         let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool == .gh || tool == .aws) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
+        addFull(table, to: self)
+        guard let snapshot else { return }
         let launchers = (visibleLauncherIDs.map { snapshot.policyLauncherIDs.intersection($0) } ?? snapshot.policyLauncherIDs).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in launchers.map(Optional.some) + [nil] {
             addFull(separator(), to: table)
             addFull(policyRow(launcher), to: table)
         }
-        addFull(table, to: self)
         for item in draftToolbarItems { item.isEnabled = !busy }
         notifyToolbar()
         if !message.isEmpty { let error = label(message); error.textColor = .systemRed; addFull(error, to: self) }

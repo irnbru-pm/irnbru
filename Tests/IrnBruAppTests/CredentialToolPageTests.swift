@@ -1,4 +1,6 @@
 import AppKit
+import IrnBruAuthorization
+import IrnBruUI
 import Testing
 @testable import IrnBruApp
 
@@ -188,4 +190,35 @@ import Testing
             #expect(abs(rect.maxX - reference.maxX) <= 1)
         }
     }
+}
+
+@Test @MainActor func sshExecutionControlsFollowKeySelection() throws {
+    _ = NSApplication.shared
+    let ssh = SSHView { nil }
+    let credential = SSHAgentCredential(name: "Work", publicKey: "ssh-ed25519 AQID")
+    let snapshot = SSHAgentSnapshot(configuration: .init(enabled: false, credentials: [credential]),
+        socketPath: "/tmp/agent.sock", error: nil, keys: [
+            SSHKeyRow(path: "personal", status: "Supported", supported: true),
+            SSHKeyRow(path: "work", status: "Enrolled", credentialID: credential.id),
+        ])
+    ssh.update(snapshot)
+    let section = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
+        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control"
+    })
+    let card = try #require(section.arrangedSubviews.last as? NSStackView)
+    let content = try #require(card.arrangedSubviews.first as? NSStackView)
+    let emptyTable = try #require(content.arrangedSubviews.first as? GatePolicyTable)
+    #expect(ssh.table.selectedRow == 0)
+    #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
+    ssh.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    #expect(!section.isHidden)
+    #expect(emptyTable.isHidden)
+    let enrolledControls = try #require(content.arrangedSubviews.last as? NSStackView)
+    #expect(enrolledControls.arrangedSubviews.contains { $0 is GatePolicyTable })
+    ssh.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(enrolledControls.superview == nil)
+    #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
+    ssh.table.deselectAll(nil)
+    ssh.update(snapshot)
+    #expect(section.isHidden)
 }
