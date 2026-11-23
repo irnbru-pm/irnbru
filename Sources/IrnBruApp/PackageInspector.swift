@@ -50,6 +50,9 @@ private struct PackageInspectorDetails: View {
                 if let repository = metadata?.repository {
                     Link(destination: repository) { linkLabel("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
                 }
+                if let version = row.updateVersion, version != row.version, let notes = metadata?.releaseNotesURL {
+                    Link(destination: notes) { linkLabel("Release Notes", systemImage: "doc.text") }
+                }
                 if let folder = PackageInspectorMetadata.installedFolder(row.name) {
                     Button {
                         NSWorkspace.shared.open(folder)
@@ -210,6 +213,17 @@ struct PackageInspectorMetadata {
         }
         json = String(decoding: try JSONSerialization.data(withJSONObject: document,
             options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+    }
+
+    var releaseNotesURL: URL? {
+        for case let url? in [repository, homepage] where url.host?.lowercased() == "github.com" {
+            guard let match = url.path().wholeMatch(of: #/\/([\w-]+)\/([\w.-]+)\/?/#) else { continue }
+            var repo = String(match.2)
+            if repo.hasSuffix(".git") { repo.removeLast(4) }
+            guard !repo.isEmpty, repo != ".", repo != ".." else { continue }
+            return URL(string: "https://github.com/\(match.1)/\(repo)/releases/latest")
+        }
+        return nil
     }
 
     static func installedFolder(_ name: String) -> URL? {

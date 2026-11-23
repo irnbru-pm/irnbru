@@ -47,3 +47,16 @@ import Testing
         "https://example.org/image.png?a=1&b=2")
     #expect(PackageInspectorMetadata.openGraphImage(in: "<title>Project</title>", relativeTo: page) == nil)
 }
+
+@Test func inspectorBuildsLatestReleaseLinkFromGitHubMetadata() throws {
+    let latest = "https://github.com/cli/cli/releases/latest"
+    for (json, expected) in [
+        (#"{"repository":"https://github.com/cli/cli.git/","homepage":"https://github.com/other/project"}"#, latest),
+        (#"{"homepage":"https://github.com/cli/cli#readme"}"#, latest),
+        (#"{"repository":"https://gitlab.com/cli/cli"}"#, nil),
+        (#"{"homepage":"https://github.com/cli"}"#, nil),
+    ] {
+        let metadata = try PackageInspectorMetadata(data: Data(json.utf8))
+        #expect(metadata.releaseNotesURL?.absoluteString == expected)
+    }
+}
