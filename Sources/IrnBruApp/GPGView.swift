@@ -3,14 +3,16 @@ import SwiftUI
 import IrnBruCore
 import IrnBruAuthorization
 
-@MainActor final class GPGView: NSObject {
+@MainActor final class GPGView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     private let peer: () -> EngineService?
     private var state: GPGSnapshot?
+    private var loadedSlot: Int?
     private var busy = false
     private var loading = false
     private var timer: Timer?
-    private let slot = NSPopUpButton()
+    private let table = NSTableView()
+    private var selectedSlot: Int { max(1, table.selectedRow + 1) }
     private let launchers = NSPopUpButton()
     private let assignedKey = NSPopUpButton()
     private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
@@ -21,53 +23,91 @@ import IrnBruAuthorization
     private let gate: GitHubView
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; gate = GitHubView(tool: "gpg", peer: peer); super.init()
-        view.orientation = .vertical; view.alignment = .leading; view.spacing = 10
-        slot.setAccessibilityLabel("GPG credential")
-        slot.target = self; slot.action = #selector(selectKey)
+        view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
+        table.dataSource = self; table.delegate = self; table.rowHeight = 30
+        table.usesAlternatingRowBackgroundColors = true; table.allowsEmptySelection = false
+        table.setAccessibilityLabel("GPG signing keys")
+        for title in ["Signing key", "Verified Launchers"] {
+            let column = NSTableColumn(identifier: .init(title))
+            column.title = title; column.width = 220; column.minWidth = 110
+            table.addTableColumn(column)
+        }
+        let scroll = NSScrollView()
+        scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+        scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
         launchers.setAccessibilityLabel("GPG Verified Launcher"); launchers.target = self; launchers.action = #selector(selection)
         assignedKey.setAccessibilityLabel("Assigned signing key"); assignedKey.target = self; assignedKey.action = #selector(assignKey)
         let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let command = NSHostingView(rootView: TerminalSnippet(command: "git config --global gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg"))
+        command.sizingOptions = [.minSize, .intrinsicContentSize]
         let note = NSTextField(wrappingLabelWithString: "Run this command to use IrnBru as your default Git signing program.")
         let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers use the first signing key unless you assign another. Signing approval applies to every key.")
         launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
         for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), NSStackView(views: [NSTextField(labelWithString: "Signing key:"), assignedKey])] { launcherOptions.addArrangedSubview(item) }
-        view.addArrangedSubview(ToolLayout.section("Signing key", [NSStackView(views: [NSTextField(labelWithString: "Key:"), slot]), status, NSStackView(views: [generate, add, copy])]))
-        ToolLayout.addExecutionControl(gate.view, to: view)
-        view.addArrangedSubview(ToolLayout.section("Configuration", [
-            ToolLayout.disclosure("Git setup", [note, command]),
-            ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions]),
-        ]))
-        view.addArrangedSubview(message)
+        let setup = ToolLayout.section("Sign Git commits with IrnBru", [note, command], bordered: true)
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
+        let heading = NSTextField(labelWithString: "Signing keys")
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        let actions = NSStackView(views: [NSView(), generate, add, copy])
+        for item in [setup, heading, scroll, actions, status] {
+            view.addArrangedSubview(item)
+        }
+        for item in [setup, scroll] {
+            item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        }
+        actions.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
+        ToolLayout.addExecutionControl(gate.view, to: view)
+        view.addArrangedSubview(ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions]))
+        view.addArrangedSubview(message)
+        refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
-    private var key: String { GPGConfiguration.account(slot.selectedTag()) }
+    private var key: String { GPGConfiguration.account(selectedSlot) }
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        state.map { $0.configuration.keyCount + 1 } ?? 0
+    }
+    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
+        guard let state else { return nil }
+        let configuration = state.configuration
+        let number = row + 1
+        if tableColumn?.identifier.rawValue == "Signing key" {
+            return number > configuration.keyCount ? "New signing key…" : title(for: number)
+        }
+        guard number <= configuration.keyCount else { return "" }
+        let launchers = Set(state.launchers.keys).union(configuration.launcherSlots.keys)
+        let count = launchers.filter { (configuration.launcherSlots[$0] ?? 1) == number }.count
+        return String(count)
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) { selection(); refresh() }
     private func title(for number: Int) -> String { number == 1 ? "Key 1 (default)" : "Key \(number)" }
     private func refresh() {
         guard !loading, !busy, let peer = peer() else { return }; loading = true
-        peer.gpgState(max(1, slot.selectedTag())) { [weak self] data, error in Task { @MainActor in
-            guard let self else { return }; self.loading = false
+        let requestedSlot = selectedSlot
+        peer.gpgState(requestedSlot) { [weak self] data, error in Task { @MainActor in
+            guard let self else { return }
+            defer {
+                self.loading = false
+                if requestedSlot != self.selectedSlot { self.refresh() }
+            }
             guard let data, data.count <= 2 * 1024 * 1024, let state = try? JSONDecoder().decode(GPGSnapshot.self, from: data) else { self.message.stringValue = error ?? "GPG signing unavailable."; return }
             let previous = self.launchers.selectedItem?.representedObject as? String
-            if self.state?.configuration.generation != state.configuration.generation {
-                let selected = self.slot.selectedTag()
-                self.slot.removeAllItems()
+            let changed = self.state?.configuration.generation != state.configuration.generation || self.state?.launchers != state.launchers
+            let selected = self.selectedSlot
+            self.loadedSlot = requestedSlot
+            self.state = state
+            if changed {
+                self.table.reloadData()
+                self.table.selectRowIndexes(IndexSet(integer: min(selected - 1, state.configuration.keyCount)), byExtendingSelection: false)
                 self.assignedKey.removeAllItems()
                 for index in 0..<state.configuration.keyCount {
-                    let number = index + 1
-                    for picker in [self.slot, self.assignedKey] {
-                        picker.addItem(withTitle: self.title(for: number))
-                        picker.lastItem?.tag = number
-                    }
+                    self.assignedKey.addItem(withTitle: self.title(for: index + 1))
+                    self.assignedKey.lastItem?.tag = index + 1
                 }
-                self.slot.addItem(withTitle: state.configuration.keyCount == 0 ? self.title(for: 1) : "New signing key…")
-                self.slot.lastItem?.tag = state.configuration.keyCount + 1
-                self.slot.selectItem(withTag: max(1, selected))
             }
-            self.state = state; self.launchers.removeAllItems()
+            self.launchers.removeAllItems()
             for requirement in Set(state.launchers.keys).union(state.configuration.launcherSlots.keys).sorted() {
                 let item = NSMenuItem(title: state.launchers[requirement] ?? requirement, action: nil, keyEquivalent: "")
                 item.representedObject = requirement
@@ -78,10 +118,11 @@ import IrnBruAuthorization
             self.selection()
         } }
     }
-    @objc private func selectKey() { selection(); refresh() }
     @objc private func selection() {
-        if slot.selectedTag() > (state?.configuration.keyCount ?? 0) {
+        if selectedSlot > (state?.configuration.keyCount ?? 0) {
             status.stringValue = "Generate or import a signing key."
+        } else if loadedSlot != selectedSlot {
+            status.stringValue = "Loading public key…"
         } else if state?.configuration.publicKeys[key] != nil {
             status.stringValue = "Signing key stored in IrnBru. Copy its public key to register it with GitHub or another verifier."
         } else {
@@ -122,8 +163,8 @@ import IrnBruAuthorization
     }
     private func ask(credential: String?, followingPicker: Bool = false) {
         guard !busy, let window = view.window, followingPicker || window.attachedSheet == nil else { return }
-        guard let state, slot.selectedItem != nil else { return }
-        let number = slot.selectedTag()
+        guard let state, table.selectedRow >= 0 else { return }
+        let number = selectedSlot
         let alert = NSAlert(); alert.messageText = "\(credential == nil ? "Generate" : "Import") signing key \(number)?"
         let replacement = number <= state.configuration.keyCount ? "This replaces any key in this slot. " : ""
         alert.informativeText = replacement + "Keep an independent backup of imported keys. IrnBru only exports public keys."

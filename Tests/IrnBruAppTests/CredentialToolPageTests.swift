@@ -152,3 +152,37 @@ import Testing
     navigation.selectGeneral()
     #expect(window.toolbar?.items.contains(secrets.refreshItem) == false)
 }
+
+@Test @MainActor func gpgSectionsShareSSHPageMargins() throws {
+    _ = NSApplication.shared
+    let preference = "selectedNavigationPage"
+    let saved = UserDefaults.standard.object(forKey: preference)
+    defer { UserDefaults.standard.set(saved, forKey: preference) }
+    let ssh = SSHView { nil }
+    let gpg = GPGView { nil }
+    let navigation = ToolNavigation(pages: [
+        ("SSH Agent", "key", [ssh.view]),
+        ("GPG Signing", "signature", [gpg.view]),
+    ])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    let setup = try #require(gpg.view.arrangedSubviews.first)
+    let table = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let execution = try #require(gpg.view.arrangedSubviews.first { ($0 as? NSTextField)?.stringValue == "Execution Control" })
+    let group = gpg.view.arrangedSubviews[gpg.view.arrangedSubviews.firstIndex(of: execution)! + 1]
+    #expect(setup.layer?.borderWidth == 1)
+    for width in [920, 1316] {
+        window.setContentSize(NSSize(width: width, height: 620))
+        navigation.selectTool("ssh")
+        navigation.view.layoutSubtreeIfNeeded()
+        let reference = ssh.view.convert(ssh.view.bounds, to: nil)
+        navigation.selectTool("gpg")
+        navigation.view.layoutSubtreeIfNeeded()
+        for section in [setup, table, group] {
+            let rect = section.convert(section.bounds, to: nil)
+            #expect(abs(rect.minX - reference.minX) <= 1)
+            #expect(abs(rect.maxX - reference.maxX) <= 1)
+        }
+    }
+}

@@ -68,9 +68,9 @@ import AppKit
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages" || page.title == "Secrets", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "GPG Signing": "Sign commits without exposing your private key.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
-            let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent"].contains(page.title)
+            let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
             let stack = NSStackView(views: (hasOwnHeader ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
             stack.translatesAutoresizingMaskIntoConstraints = false
@@ -253,10 +253,10 @@ import AppKit
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
-    static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil) -> NSStackView {
+    static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil, bordered: Bool = false) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        return card([heading] + views, accessory: accessory, bordered: accessory != nil)
+        return card([heading] + views, accessory: accessory, bordered: bordered || accessory != nil)
     }
     static func card(_ views: [NSView], accessory: NSView? = nil, alignment: NSLayoutConstraint.Attribute = .centerY, bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
         var content = views
