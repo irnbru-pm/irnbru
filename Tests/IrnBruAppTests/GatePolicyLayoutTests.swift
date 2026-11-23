@@ -1,4 +1,5 @@
 import AppKit
+@testable import IrnBruApp
 @testable import IrnBruAuthorization
 import IrnBruUI
 import Testing
@@ -132,6 +133,15 @@ import Testing
     table.update(ApprovalSnapshot(requests: [], credentials: [],
         policy: GateConfiguration(defaultAccess: .readOnlyAndLocalWrites), error: nil))
 
+    let pref = "selectedNavigationPage"
+    let saved = UserDefaults.standard.object(forKey: pref)
+    defer { UserDefaults.standard.set(saved, forKey: pref) }
+    let navigation = ToolNavigation(pages: [("GPG Signing", "signature", [table]), ("General", "gearshape", [])])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    navigation.installToolbar(on: window)
+    navigation.selectTool("gpg")
     func handle(_ label: String, in view: NSView) -> NSView? {
         if view.accessibilityLabel() == label { return view }
         return view.subviews.lazy.compactMap { handle(label, in: $0) }.first
@@ -141,6 +151,20 @@ import Testing
     let allow = try #require(handle("Allow through", in: table))
     #expect(allow.accessibilityPerformDecrement())
     #expect(try !#require(handle("Deny from", in: table)).isHidden)
+    let toolbar = try #require(window.toolbar)
+    #expect(toolbar.items.suffix(2).map(\.label) == ["Revert", "Review Changes"])
+    navigation.selectGeneral()
+    #expect(!toolbar.items.contains { $0.label == "Revert" })
+    navigation.selectTool("gpg")
+    let review = try #require(toolbar.items.last)
+    #expect(NSApp.sendAction(try #require(review.action), to: review.target, from: review))
+    let sheet = try #require(window.attachedSheet)
+    #expect(sheet.title == "Review Changes")
+    window.endSheet(sheet)
+    let revert = try #require(toolbar.items.first { $0.label == "Revert" })
+    #expect(NSApp.sendAction(try #require(revert.action), to: revert.target, from: revert))
+    #expect(!toolbar.items.contains { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) })
+
 }
 
 @Test @MainActor func gpgApprovalKeepsSelectedKeyDuringRefresh() throws {

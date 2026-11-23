@@ -89,6 +89,29 @@ import IrnBruAuthorization
         return button
     }
     @objc private func invoke(_ sender: NSButton) { guard actions.indices.contains(sender.tag), !busy else { return }; actions[sender.tag]() }
+    public static let draftItemIDs = ["RevertPolicyChanges", "ReviewPolicyChanges"].map(NSToolbarItem.Identifier.init(rawValue:))
+    private lazy var draftItems = zip(Self.draftItemIDs, ["Revert", "Review Changes"]).map { id, title in
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.title = title; item.label = title; item.isBordered = true
+        item.target = self; item.action = id == Self.draftItemIDs.first ? #selector(revertDrafts) : #selector(openReview)
+        item.autovalidates = false
+        return item
+    }
+    public var draftToolbarItems: [NSToolbarItem] { drafts.isEmpty ? [] : draftItems }
+    public static let draftToolbarChanged = Notification.Name("GatePolicyDraftToolbarChanged")
+
+    private func notifyToolbar() {
+        NotificationCenter.default.post(name: Self.draftToolbarChanged, object: self)
+    }
+    public override func viewDidHide() { super.viewDidHide(); notifyToolbar() }
+    public override func viewDidUnhide() { super.viewDidUnhide(); notifyToolbar() }
+    public override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); notifyToolbar() }
+
+    @objc private func revertDrafts() {
+        guard !busy else { return }
+        drafts.removeAll()
+        render()
+    }
     private func render() {
         clear(self)
         actions.removeAll()
@@ -104,10 +127,8 @@ import IrnBruAuthorization
             addFull(policyRow(launcher), to: table)
         }
         addFull(table, to: self)
-        if !drafts.isEmpty {
-            let footer = NSStackView(views: [label("\(drafts.count) proposed change\(drafts.count == 1 ? "" : "s")"), NSView(), button("Revert") { [weak self] in self?.drafts.removeAll(); self?.render() }, button("Review Changes") { [weak self] in self?.openReview() }])
-            addFull(footer, to: self)
-        }
+        for item in draftToolbarItems { item.isEnabled = !busy }
+        notifyToolbar()
         if !message.isEmpty { let error = label(message); error.textColor = .systemRed; addFull(error, to: self) }
         window?.recalculateKeyViewLoop()
         focusBoundary = nil
@@ -185,7 +206,14 @@ import IrnBruAuthorization
                 addFull(subtitle, to: identity)
             }
         }
-        if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
+        if drafts.contains(where: { $0.launcher == launcher }) {
+            let edited = NSTextField(labelWithAttributedString: NSAttributedString(string: "EDITED", attributes: [
+                .font: NSFont.systemFont(ofSize: 9, weight: .regular), .kern: 1,
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+            if let last = heading.arrangedSubviews.last { heading.setCustomSpacing(5, after: last) }
+            heading.addArrangedSubview(edited)
+        }
         let controls = vertical([])
         let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
         let track = GatePolicyTrack(tool: tool, access: access, denial: rule.denial) { [weak self] allow, boundary in
@@ -235,8 +263,8 @@ import IrnBruAuthorization
         }
         window.beginSheet(editor!.window)
     }
-    private func openReview() {
-        guard let window, window.attachedSheet == nil else { return }
+    @objc private func openReview() {
+        guard !busy, !drafts.isEmpty, let window, window.attachedSheet == nil else { return }
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "Review Changes"; panel.isReleasedWhenClosed = false
         reviewWindow = panel; renderReview(); window.beginSheet(panel)

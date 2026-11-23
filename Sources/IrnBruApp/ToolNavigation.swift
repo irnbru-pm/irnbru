@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruUI
 
 @MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate {
     private let table = NSTableView()
@@ -36,11 +37,11 @@ import AppKit
         if page.title == "Packages" { return packageToolbarItems }
         if page.title == "Secrets" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
-        return (page.views.first as? CredentialToolPage)?.toolbarItems ?? []
+        return draftItems + ((page.views.first as? CredentialToolPage)?.toolbarItems ?? [])
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
+        GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -125,7 +126,33 @@ import AppKit
             }
         }
     }
+    private var draftItems: [NSToolbarItem] {
+        func visibleTable(in view: NSView) -> GatePolicyTable? {
+            guard view.window != nil, !view.isHidden else { return nil }
+            if let table = view as? GatePolicyTable { return table }
+            for child in view.subviews {
+                if let table = visibleTable(in: child) { return table }
+            }
+            return nil
+        }
+        return visibleTable(in: detail.view)?.draftToolbarItems ?? []
+    }
+    @objc private func draftToolbarChanged(_ notification: Notification) {
+        guard isViewLoaded, let toolbar = view.window?.toolbar else { return }
+        let desired = draftItems
+        let current = toolbar.items.filter { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) }
+        guard !current.elementsEqual(desired, by: { $0 === $1 }) else { return }
+        for index in toolbar.items.indices.reversed() where GatePolicyTable.draftItemIDs.contains(toolbar.items[index].itemIdentifier) {
+            toolbar.removeItem(at: index)
+        }
+        let start = toolbar.items.lastIndex { $0.itemIdentifier == .flexibleSpace }.map { $0 + 1 } ?? toolbar.items.count
+        for (offset, item) in desired.enumerated() {
+            toolbar.insertItem(withItemIdentifier: item.itemIdentifier, at: start + offset)
+        }
+    }
     func installToolbar(on window: NSWindow) {
+        NotificationCenter.default.addObserver(self, selector: #selector(draftToolbarChanged(_:)),
+            name: GatePolicyTable.draftToolbarChanged, object: nil)
         let toolbar = NSToolbar(identifier: "MainToolbar")
         toolbar.delegate = self; toolbar.displayMode = .iconOnly
         window.toolbar = toolbar; window.toolbarStyle = .unified
