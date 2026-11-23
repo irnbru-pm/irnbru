@@ -229,6 +229,9 @@ import ServiceManagement
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let deselect = edit.addItem(withTitle: "Deselect All", action: #selector(deselectPackages), keyEquivalent: "a")
+        deselect.keyEquivalentModifierMask = [.option, .command]
+        deselect.target = self
 
         let view = submenu("View")
         let sidebar = view.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
@@ -254,10 +257,14 @@ import ServiceManagement
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(deselectPackages): NSApp.keyWindow?.firstResponder === packagesView.table && packagesView.table.numberOfSelectedRows > 0
         case #selector(installPackage): window.attachedSheet == nil && packagesView.canChangePackages
         case #selector(upgradeOutdatedPackages): window.attachedSheet == nil && packagesView.canUpgradeOutdatedPackages
         default: true
         }
+    }
+    @objc private func deselectPackages() {
+        packagesView.table.deselectAll(nil)
     }
     @objc private func installPackage() {
         showPackages()

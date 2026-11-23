@@ -88,11 +88,18 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(!view.canUpgradeOutdatedPackages)
     view.rows += [row("a", upgrade: .bottle("a")), row("gh", upgrade: gh), row("aws-cli", upgrade: aws)]
     view.table.reloadData()
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    let button = try #require(view.upgradeItem.view as? NSButton)
+    #expect(button.title == "Upgrade Selected")
+    #expect(!button.isEnabled)
     if useMenuCommand {
-        view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         #expect(view.canUpgradeOutdatedPackages)
         view.upgradeOutdatedPackages()
     } else {
+        view.table.deselectAll(nil)
+        #expect(button.title == "Upgrade All")
+        #expect(button.isEnabled)
+        #expect(view.upgradeItem.badge == .count(3))
         view.upgradeSelectedOrAll()
     }
     #expect(!view.canUpgradeOutdatedPackages)
@@ -307,10 +314,10 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(finish != nil)
     finish?("Updated", nil)
     for _ in 0..<100 {
-        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade All" { break }
         try await Task.sleep(for: .milliseconds(10))
     }
-    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade All")
 }
 
 @Test(arguments: ["Installation canceled.", "node is running; upgrade deferred."])
@@ -327,11 +334,11 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     packages.rows = [row("node", upgrade: .bottle("node")), row("other", upgrade: .bottle("other"))]
     packages.upgradeSelectedOrAll()
     for _ in 0..<100 {
-        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade" { break }
+        if (packages.upgradeItem.view as? NSButton)?.title == "Upgrade All" { break }
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(attempted == 1)
-    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade")
+    #expect((packages.upgradeItem.view as? NSButton)?.title == "Upgrade All")
     #expect(window.attachedSheet == nil)
 }
 

@@ -93,7 +93,7 @@ import SwiftUI
     var displayedRows: [Row] { hideDependencies ? rows.filter { !dependencies.contains($0.name) || $0.upgrade != nil } : rows }
     let refreshItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesRefresh"))
     let upgradeItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesUpgrade"))
-    private let upgradeButton = NSButton(title: "Upgrade", target: nil, action: nil)
+    private let upgradeButton = NSButton(title: "Upgrade All", target: nil, action: nil)
     private var upgrading = false {
         didSet { if !upgrading { operationProgress = nil } }
     }
@@ -549,11 +549,11 @@ import SwiftUI
         updateInspector()
         let count = upgradeSelection.filter { $0.upgrade != nil }.count
         upgradeItem.badge = count > 0 ? .count(count) : nil
-        let scope = table.selectedRowIndexes.isEmpty ? "all" : "selected"
-        let description = "Upgrade \(count) \(scope) outdated packages"
+        let scope = table.selectedRowIndexes.isEmpty ? "All" : "Selected"
+        let description = "Upgrade \(count) \(scope.lowercased()) outdated packages"
         upgradeItem.label = description; upgradeItem.toolTip = description
         upgradeButton.setAccessibilityLabel(description)
-        upgradeButton.title = upgrading ? "Working…" : "Upgrade"
+        upgradeButton.title = upgrading ? "Working…" : "Upgrade \(scope)"
         installer.isEnabled = !installerBusy && !upgrading
         installItem.isEnabled = canChangePackages
         upgradeButton.isEnabled = canChangePackages && count > 0
