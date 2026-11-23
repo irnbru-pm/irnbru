@@ -215,3 +215,10 @@ Escalate only choices that change agreed product behavior or security boundaries
   accessibility class. General settings are creation defaults, not a description
   of existing secrets. Distinguish sync eligibility from confirmed cloud delivery.
   See [ADR 0053](adr/0053-new-secret-keychain-defaults.md).
+
+## Planned per-helper library validation settings
+
+Allow each selected helper to have its own library-validation exception. Match
+the exception to the verified helper that launched the command, so enabling it
+for Codex (Aperitif) grants no exception to ChatGPT itself or its other helpers.
+Account for existing bundle-wide choices when migrating saved launcher settings.

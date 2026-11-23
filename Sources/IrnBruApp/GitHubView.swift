@@ -114,7 +114,9 @@ import IrnBruAuthorization
                     let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: item.title)
                     id = scan.requirement
                     if next.launchers[id] == nil {
-                        var preferences = LauncherPreferences(name: scan.preferences.name, path: scan.preferences.path)
+                        var preferences = item.title == "ChatGPT"
+                            ? VerifiedLaunchersView.chatGPTDefaults(from: scan.preferences)
+                            : LauncherPreferences(name: scan.preferences.name, path: scan.preferences.path)
                         preferences.parentSigner = scan.preferences.parentSigner
                         preferences.listedTools = []
                         next.launchers[id] = preferences

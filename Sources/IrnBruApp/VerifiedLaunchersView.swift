@@ -219,6 +219,20 @@ import IrnBruUI
         return result
     }
 
+    static func chatGPTDefaults(from scanned: LauncherPreferences) -> LauncherPreferences {
+        var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
+        defaults.parentSigner = scanned.parentSigner
+        defaults.allowLibraryValidationDisabled = true
+        let selected = (scanned.helperSigners ?? [:]).filter { path, signer in
+            guard signer.team == "2DC432GLL2" else { return false }
+            return signer.identifier == "codex" || (signer.identifier == "com.openai.codex.helper"
+                && path.hasSuffix("/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"))
+        }
+        defaults.helpers = scanned.helpers.filter { selected[$0.key] != nil }
+        defaults.helperSigners = selected
+        return defaults
+    }
+
     private func inspect(_ url: URL, expecting id: String?, preset: String? = nil) {
         scan?.cancel()
         message("Checking launcher identity for \(url.lastPathComponent)…")
@@ -278,7 +292,8 @@ import IrnBruUI
     private(set) var draft: LauncherPreferences
     private var scannedSigners: [String: HelperSigner] = [:]
     private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
-    private let info = NSButton()
+    private let libraryInfo = NSButton()
+    private let outsideInfo = NSButton()
     private let initialGate = NSPopUpButton()
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
     private var candidates: [String: String]?
@@ -287,7 +302,7 @@ import IrnBruUI
     private let title = NSTextField(labelWithString: "")
     private let identity = NSTextField(wrappingLabelWithString: "")
     private let libraries = NSButton(checkboxWithTitle: "Allow with library validation disabled", target: nil, action: nil)
-    private let libraryNote = NSTextField(wrappingLabelWithString: "Third-party plug-ins loaded by this launcher can use its gate permissions.")
+    private let libraryNote = "This setting applies to the launcher and its selected helpers. Third-party plug-ins loaded by them can use the launcher’s gate permissions."
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
@@ -337,23 +352,25 @@ import IrnBruUI
         libraries.allowsMixedState = legacyLibraries && draft.allowLibraryValidationDisabled == nil
         libraries.state = libraries.allowsMixedState ? .mixed : draft.allowLibraryValidationDisabled == true ? .on : .off
         libraries.target = self; libraries.action = #selector(editLibraries)
-        libraries.toolTip = libraryNote.stringValue
-        libraryNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize); libraryNote.textColor = .secondaryLabelColor
+        libraries.toolTip = libraryNote
+        let libraryControls = NSStackView(views: [libraries, libraryInfo])
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
         outside.target = self; outside.action = #selector(editOutside)
         outside.state = draft.allowOutsideBundle == true ? .on : .off
-        info.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About helpers outside the parent bundle")
-        info.isBordered = false; info.target = self; info.action = #selector(showOutsideInfo)
-        let outsideControls = NSStackView(views: [outside, info])
+        for (button, description) in [(libraryInfo, "About disabled library validation"), (outsideInfo, "About helpers outside the parent bundle")] {
+            button.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: description)
+            button.isBordered = false; button.target = self; button.action = #selector(showInfo(_:))
+        }
+        let outsideControls = NSStackView(views: [outside, outsideInfo])
         initialGate.addItems(withTitles: ["GitHub CLI", "AWS CLI", "GPG Signing"])
         initialGate.setAccessibilityLabel("Initial tool gate")
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
         gateRow.isHidden = !newEntry
-        for item in [header, identity, gateRow, libraries, libraryNote, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
+        for item in [header, identity, gateRow, libraryControls, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -364,7 +381,6 @@ import IrnBruUI
             details.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 16), details.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             details.topAnchor.constraint(equalTo: icon.topAnchor), details.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
             header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(equalTo: details.widthAnchor),
-            libraryNote.widthAnchor.constraint(equalTo: details.widthAnchor),
             helperList.widthAnchor.constraint(equalTo: details.widthAnchor)
         ])
         helperList.isHidden = true; updateControls()
@@ -380,13 +396,13 @@ import IrnBruUI
         if outside.state == .on, candidates == nil { inspect?(appURL) }
         updateControls()
     }
-    @objc private func showOutsideInfo() {
-        let label = NSTextField(wrappingLabelWithString: "All selected helpers may use this launcher’s gate policies when run from another location. IrnBru verifies the running helper’s signed identity and the installed parent app. This also applies to matching signed copies and versions of those helpers.")
+    @objc private func showInfo(_ sender: NSButton) {
+        let label = NSTextField(wrappingLabelWithString: sender === libraryInfo ? libraryNote : "All selected helpers may use this launcher’s gate policies when run from another location. IrnBru verifies the running helper’s signed identity and the installed parent app. This also applies to matching signed copies and versions of those helpers.")
         let stack = NSStackView(views: [label]); stack.edgeInsets = .init(top: 12, left: 14, bottom: 12, right: 14)
         label.widthAnchor.constraint(equalToConstant: 280).isActive = true
         let controller = NSViewController(); controller.view = stack
         let popover = NSPopover(); popover.contentViewController = controller; popover.behavior = .transient
-        popover.show(relativeTo: info.bounds, of: info, preferredEdge: .maxY)
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
     func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
@@ -400,9 +416,15 @@ import IrnBruUI
         identity.toolTip = scanned.path
         candidates = scanned.helpers
         scannedSigners = scanned.helperSigners ?? [:]
+        if preset == "ChatGPT" {
+            let defaults = VerifiedLaunchersView.chatGPTDefaults(from: scanned)
+            draft.helpers.merge(defaults.helpers) { _, selected in selected }
+            draft.allowLibraryValidationDisabled = defaults.allowLibraryValidationDisabled
+            libraries.allowsMixedState = false
+            libraries.state = .on
+        }
         for (path, signer) in scannedSigners {
-            let recommended = (preset == "ChatGPT" && signer.identifier == "codex" && signer.team == "2DC432GLL2")
-                || (preset == "Claude" && signer.identifier == "com.anthropic.claude-code" && signer.team == "Q6L2SF6YDW")
+            let recommended = preset == "Claude" && signer.identifier == "com.anthropic.claude-code" && signer.team == "Q6L2SF6YDW"
             if recommended { draft.helpers[path] = scanned.helpers[path] }
             if draft.helpers[path] == scanned.helpers[path] { rememberSigner(signer, path: path) }
         }
@@ -491,10 +513,9 @@ import IrnBruUI
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         let pathOnly = draft.parentSigner == nil && draft.path.hasPrefix("/opt/bru/") && appURL?.pathExtension != "app"
-        libraries.isHidden = pathOnly
+        libraries.superview?.isHidden = pathOnly
         disclosure.isHidden = pathOnly
         if pathOnly { helperList.isHidden = true }
-        libraryNote.isHidden = pathOnly || libraries.state == .off
         outside.superview?.isHidden = appURL?.pathExtension != "app"
         didEdit?()
     }

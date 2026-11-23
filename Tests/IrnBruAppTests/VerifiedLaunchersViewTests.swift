@@ -125,3 +125,20 @@ import Testing
         #expect(draft == expected)
     }
 }
+
+@Test @MainActor func chatGPTPresetSelectsCodexAndAperitif() {
+    let codex = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    let helpers = "Contents/Frameworks/Codex Framework.framework/Versions/123/Helpers/"
+    let aperitif = helpers + "Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
+    let renderer = helpers + "Codex (Renderer).app/Contents/MacOS/Codex (Renderer)"
+    let helperSigner = HelperSigner(identifier: "com.openai.codex.helper", team: "2DC432GLL2")
+    var scan = LauncherPreferences(name: "ChatGPT", path: "/Applications/ChatGPT.app")
+    scan.helpers = [codex: "cli", aperitif: "helper", renderer: "helper", "other": "other"]
+    scan.helperSigners = [codex: HelperSigner(identifier: "codex", team: "2DC432GLL2"),
+                          aperitif: helperSigner, renderer: helperSigner,
+                          "other": HelperSigner(identifier: "codex", team: "OTHER")]
+    let preset = VerifiedLaunchersView.chatGPTDefaults(from: scan)
+    #expect(preset.helpers == [codex: "cli", aperitif: "helper"])
+    #expect(preset.helperSigners == scan.helperSigners?.filter { preset.helpers[$0.key] != nil })
+    #expect(preset.allowLibraryValidationDisabled == true)
+}
