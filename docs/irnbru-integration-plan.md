@@ -118,6 +118,12 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    executable and explain that a process running as root can replace it. Use the
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
+8. Ask for confirmation when the user chooses menu-bar Quit while a persistent
+   gate is running or an approval request is pending, including one from an
+   `irn` script. Name the active gate or pending approval so the user can see
+   what quitting would interrupt. Make **Keep Running** the default and preserve
+   the active work if selected. Verify that **Quit** stops the services and
+   that quitting while idle skips the prompt.
 
 ## Release gate for launcher and helper versions
 
