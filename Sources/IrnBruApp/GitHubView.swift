@@ -9,6 +9,9 @@ import IrnBruAuthorization
     private let tool: String
     private var githubAccountLabels: [String: Set<String>] = [:]
     private var nextAccountRefresh = Date.distantPast
+    private let addLauncher = NSButton()
+    private var launcherMenuSnapshot: LauncherSettingsSnapshot?
+    var launcherAdded: ((String) -> Void)?
     private let requests = NSPopUpButton()
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
@@ -59,7 +62,12 @@ import IrnBruAuthorization
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
         for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
-        for item in [policyTable, touchID, requests, scroll,
+        addLauncher.bezelStyle = .accessoryBarAction
+        addLauncher.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Add Verified Launcher")
+        addLauncher.setAccessibilityLabel("Add Verified Launcher")
+        addLauncher.toolTip = "Add Verified Launcher"
+        addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
+        for item in [policyTable, addLauncher, touchID, requests, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -68,6 +76,53 @@ import IrnBruAuthorization
         }
         selectRequest()
     }
+    @objc private func showLauncherMenu() {
+        guard let peer = peer() else { error.stringValue = "Connect to the menu helper to add a launcher."; return }
+        addLauncher.isEnabled = false
+        peer.launcherSettings { [weak self] data, failure in Task { @MainActor in
+            guard let self else { return }
+            self.addLauncher.isEnabled = true
+            guard self.addLauncher.window != nil else { return }
+            guard let data, let snapshot = try? JSONDecoder().decode(LauncherSettingsSnapshot.self, from: data) else {
+                self.error.stringValue = failure ?? "Launcher settings unavailable."
+                return
+            }
+            self.launcherMenuSnapshot = snapshot
+            let menu = NSMenu()
+            VerifiedLaunchersView.fillMenu(menu, target: self, action: #selector(GitHubView.reviewLauncher(_:)), snapshot: snapshot)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: self.addLauncher.bounds.minY), in: self.addLauncher)
+        } }
+    }
+
+    @objc private func reviewLauncher(_ item: NSMenuItem) {
+        guard let snapshot = launcherMenuSnapshot, let window = view.window, window.attachedSheet == nil else { return }
+        let page = VerifiedLaunchersView(gateID: tool, peer: peer)
+        page.present(snapshot)
+        let alert = NSAlert()
+        alert.messageText = "Add Verified Launcher"
+        let save = alert.addButton(withTitle: "Add Launcher")
+        let cancel = alert.addButton(withTitle: "Cancel")
+        save.isEnabled = false
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 320))
+        scroll.hasVerticalScroller = true
+        scroll.documentView = page.view
+        page.view.translatesAutoresizingMaskIntoConstraints = false
+        page.view.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
+        alert.accessoryView = scroll
+        page.saveEnabledChanged = { save.isEnabled = $0 }
+        let added = launcherAdded
+        page.didSave = { [weak self, weak window, weak sheet = alert.window] id in
+            if let window, let sheet { window.endSheet(sheet) }
+            added?(id)
+            self?.refresh()
+        }
+        alert.beginSheetModal(for: window) { [page] _ in page.invalidate() }
+        save.target = page; save.action = #selector(VerifiedLaunchersView.saveChanges)
+        // Keep the review open while its authenticated save is in flight.
+        page.savingChanged = { cancel.isEnabled = !$0 }
+        page.selectPreset(item)
+    }
+
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); policyTable.dismiss() }
     func invalidate() {
         fetch = nil; state = nil

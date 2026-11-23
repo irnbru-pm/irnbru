@@ -91,3 +91,33 @@ import Testing
     page.invalidate()
     #expect(list.arrangedSubviews.isEmpty)
 }
+
+@Test @MainActor func executionControlAddsRecentLaunchersToTheCurrentGate() throws {
+    _ = NSApplication.shared
+    let id = "example.launcher"
+    let recent = "recentVerifiedLauncherIDs"
+    let defaults = UserDefaults.standard
+    let saved = defaults.object(forKey: recent)
+    defer { defaults.set(saved, forKey: recent) }
+    defaults.set([id], forKey: recent)
+    var settings = LauncherSettings()
+    var prefs = LauncherPreferences(name: "Example", path: "/Applications/Example.app")
+    prefs.listedTools = ["gh"]
+    prefs.detached = true
+    settings.launchers[id] = prefs
+    let snapshot = LauncherSettingsSnapshot(settings: settings, known: [:], legacyDetached: [])
+    for gate in ["gh", "aws", "gpg", "ssh-agent/example"] {
+        let control = GitHubView(tool: gate) { nil }
+        #expect(control.view.arrangedSubviews.contains { $0.accessibilityLabel() == "Add Verified Launcher" })
+        control.stopRefreshing()
+        let page = VerifiedLaunchersView(gateID: gate) { nil }
+        page.present(snapshot)
+        let toolbar = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
+        #expect(toolbar.menu.items.first?.title == "Recent Launchers")
+        let item = try #require(toolbar.menu.items.first { $0.representedObject as? String == id })
+        page.selectPreset(item)
+        let draft = try #require(page.pendingSettings?.launchers[id])
+        #expect(draft.toolReferences == Set(["gh", gate]))
+        #expect(draft.detached == true)
+    }
+}

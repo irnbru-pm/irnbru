@@ -18,9 +18,14 @@ import IrnBruUI
     private var generation = UUID()
     private var rescanRequested = false
     private var loading = false
-    private var saving = false
+    private var saving = false { didSet { savingChanged?(saving) } }
+    var savingChanged: ((Bool) -> Void)?
 
-    init(peer: @escaping () -> EngineService?) {
+    private let gateID: String?
+    var didSave: ((String) -> Void)?
+    var saveEnabledChanged: ((Bool) -> Void)?
+    init(gateID: String? = nil, peer: @escaping () -> EngineService?) {
+        self.gateID = gateID
         self.peer = peer
         super.init()
         for stack in [view, list] {
@@ -35,10 +40,7 @@ import IrnBruUI
         save.autovalidates = false; save.target = self; save.action = #selector(saveChanges)
         reload.target = self; reload.action = #selector(refreshLaunchers)
         choose.showsIndicator = false
-        for name in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] {
-            let item = choose.menu.addItem(withTitle: name, action: #selector(selectPreset(_:)), keyEquivalent: "")
-            item.target = self
-        }
+        Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
         let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.")
         let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.")
         overview.textColor = .secondaryLabelColor
@@ -48,6 +50,7 @@ import IrnBruUI
         introduction.columnSpacing = 24
         introduction.yPlacement = .top
         introduction.xPlacement = .fill
+        introduction.isHidden = gateID != nil
         view.addArrangedSubview(introduction)
         introduction.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         overview.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
@@ -87,6 +90,8 @@ import IrnBruUI
     func present(_ next: LauncherSettingsSnapshot) {
         let previous = snapshot
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
+        Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
+        if gateID != nil { message(""); return }
         let ids = Set(next.known.keys).union(next.settings.launchers.keys)
         for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.settings.launchers[id] != nil || previous?.known[id] != nil) {
             row.removeFromSuperview(); rows[id] = nil
@@ -109,8 +114,11 @@ import IrnBruUI
         rows[id]?.removeFromSuperview()
         let isNew = snapshot?.settings.launchers[id] == nil && snapshot?.known[id] == nil
         var prefs = prefs
-        if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
-        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew, legacy: snapshot?.legacyDetached.contains(id) == true,
+        if let gateID {
+            let existing = snapshot?.settings.launchers[id]
+            prefs.listedTools = (existing?.toolReferences ?? []).union([gateID])
+        } else if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
+        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew && gateID == nil, legacy: snapshot?.legacyDetached.contains(id) == true,
                                       legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
@@ -148,7 +156,38 @@ import IrnBruUI
         }
     }
 
-    @objc private func selectPreset(_ item: NSMenuItem) {
+    static func fillMenu(_ menu: NSMenu, target: AnyObject, action: Selector, snapshot: LauncherSettingsSnapshot?) {
+        menu.removeAllItems()
+        let saved = snapshot?.settings.launchers ?? [:]
+        let recent = UserDefaults.standard.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
+        let ordered = recent.filter { saved[$0] != nil }
+        func add(_ title: String, id: String? = nil) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = id
+        }
+        if !ordered.isEmpty {
+            menu.addItem(.sectionHeader(title: "Recent Launchers"))
+            for id in ordered { add(saved[id]!.name, id: id) }
+            menu.addItem(.separator())
+        }
+        let others = saved.keys.filter { !ordered.contains($0) }.sorted { (saved[$0]!.name, $0) < (saved[$1]!.name, $1) }
+        if !others.isEmpty {
+            menu.addItem(.sectionHeader(title: "Verified Launchers"))
+            for id in others { add(saved[id]!.name, id: id) }
+            menu.addItem(.separator())
+        }
+        for title in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] { add(title) }
+    }
+
+    @objc func selectPreset(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String, let prefs = snapshot?.settings.launchers[id] {
+            if gateID != nil {
+                _ = install(id, prefs)
+                updateSaveButton()
+            } else if let row = rows[id] { row.scrollToVisible(row.bounds) }
+            return
+        }
         let url: URL?
         switch item.title {
         case "ChatGPT": url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
@@ -188,7 +227,7 @@ import IrnBruUI
                 default: break
                 }
                 let key = result.requirement
-                let row = rows[key] ?? install(key, LauncherPreferences(name: result.preferences.name, path: ""))
+                let row = rows[key] ?? install(key, snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: ""))
                 row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
                 message("")
@@ -199,7 +238,7 @@ import IrnBruUI
     }
 
     var pendingSettings: LauncherSettings? {
-        let edits = rows.filter { $0.value.hasEdits }
+        let edits = rows.filter { gateID != nil || $0.value.hasEdits }
         guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
         for (id, row) in edits { next.launchers[id] = row.draft }
         return next
@@ -207,25 +246,37 @@ import IrnBruUI
 
     private func updateSaveButton() {
         save.isEnabled = !saving && pendingSettings != nil
+        saveEnabledChanged?(save.isEnabled)
         save.toolTip = rows.values.contains { $0.hasEdits && $0.missingSigner }
             ? "Refresh the helper list or deselect helpers whose signing identity is unavailable."
             : "Save all launcher changes"
     }
 
-    @objc private func saveChanges() {
+    @objc func saveChanges() {
         guard !saving, let next = pendingSettings, let peer = peer() else { return }
         guard let data = try? JSONEncoder().encode(next) else { return }
+        let ids = rows.keys.filter { gateID != nil || rows[$0]?.hasEdits == true }.sorted()
         saving = true; loading = false; generation = UUID()
         let token = generation
-        save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
+        save.isEnabled = false; saveEnabledChanged?(false); reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
         for row in rows.values { row.isEditable = false }
         message("Saving…")
         peer.setLauncherSettings(data) { [weak self] error in
             Task { @MainActor in
                 guard let self, token == self.generation else { return }
                 self.saving = false
+                if error == nil {
+                    let defaults = UserDefaults.standard
+                    let old = defaults.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
+                    defaults.set(Array((ids + old.filter { !ids.contains($0) }).prefix(10)), forKey: "recentVerifiedLauncherIDs")
+                    if let id = ids.first, let didSave = self.didSave { didSave(id); return }
+                }
                 self.message(error ?? "")
-                self.refresh()
+                if self.gateID == nil { self.refresh() }
+                else {
+                    for row in self.rows.values { row.isEditable = true }
+                    self.updateSaveButton()
+                }
             }
         }
     }

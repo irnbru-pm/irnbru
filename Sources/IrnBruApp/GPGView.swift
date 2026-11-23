@@ -97,6 +97,11 @@ import IrnBruAuthorization
         return policyLaunchers?.filter { configuration.slot(for: [$0]) == slot }
     }
     private func updateGate() {
+        let slot = selectedSlot
+        gate.launcherAdded = { [weak self, configuration = state?.configuration] id in
+            guard let self, let configuration, configuration.slot(for: [id]) != slot else { return }
+            self.submit(generation: configuration.generation, action: "launcher", slot: slot, launcher: id)
+        }
         gate.policyTable.visibleLauncherIDs = launchers(for: selectedSlot) ?? []
         gateContainer.isHidden = selectedSlot > (state?.configuration.keyCount ?? 0)
     }
