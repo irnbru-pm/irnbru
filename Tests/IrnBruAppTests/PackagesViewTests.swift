@@ -342,19 +342,24 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(window.attachedSheet == nil)
 }
 
-@Test @MainActor func packagesSidebarBadgeIncludesDeferredUpdatesAndClearsAtZero() throws {
+@Test @MainActor func packagesSidebarBadgeMatchesUpgradeAllAndExcludesDeferredUpdates() throws {
     _ = NSApplication.shared
     let packages = makePackagesView()
     let navigation = ToolNavigation(pages: [("Packages", "shippingbox", [packages.view])])
     packages.outdatedCountChanged = navigation.setOutdatedCount
     var deferred = row("deferred", upgrade: .bottle("deferred"))
     deferred.deferredUntil = .distantFuture
-    packages.rows = [row("current"), deferred]
+    packages.rows = [row("current"), row("ready", upgrade: .bottle("ready")), deferred]
+    packages.updateUpgradeButton()
     let cell = try #require(navigation.tableView(NSTableView(), viewFor: nil, row: 0) as? NSTableCellView)
     let badge = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first { $0 !== cell.imageView })
     #expect(badge.image?.accessibilityDescription == "1 outdated")
     #expect(!badge.isHidden)
-    packages.invalidate()
+    let button = try #require(packages.upgradeItem.view as? NSButton)
+    #expect(button.image?.accessibilityDescription == badge.image?.accessibilityDescription)
+    packages.rows = [deferred]
+    packages.updateUpgradeButton()
+    #expect(button.image == nil)
     #expect(badge.isHidden)
 }
 
