@@ -66,3 +66,43 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     prefs.path = folder.appendingPathComponent("Missing.app").path
     #expect(try !representsParent())
 }
+
+@Test func ordinaryUnsignedExecutablesCannotEnrollByPath() async throws {
+    let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: CommandLine.arguments[0]), to: copy)
+    defer { try? FileManager.default.removeItem(at: copy) }
+    #expect(!ProtectedLauncher.accepts(copy))
+    #expect(!ProtectedLauncher.accepts(URL(fileURLWithPath: "/opt/bru-other/bin/rg")))
+    await #expect(throws: AuthorizationFailure.self) { try await LauncherScan.inspect(copy) }
+}
+
+// A real bottle exercises the installed bin symlink, permissions, and kernel process path.
+@Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/bru/bin/rg")))
+func protectedBottleLauncherRequiresExactEnrollment() async throws {
+    let bin = URL(fileURLWithPath: "/opt/bru/bin/rg")
+    let scan = try await LauncherScan.inspect(bin)
+    #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
+    #expect(scan.preferences.parentSigner == nil)
+    let process = Process()
+    process.executableURL = bin
+    process.arguments = ["pattern", "-"]
+    let input = Pipe()
+    process.standardInput = input
+    try process.run()
+    defer { try? input.fileHandleForWriting.close(); process.waitUntilExit() }
+    let execution = try ProcessExecution.capture(process.processIdentifier)
+    var settings = LauncherSettings()
+    #expect(try verifiedLaunchers(execution, settings: settings).isEmpty)
+    settings.launchers[scan.requirement] = scan.preferences
+    let launcher = try #require(verifiedLaunchers(execution, settings: settings).first)
+    #expect(launcher.requirement == scan.requirement)
+    #expect(launcher.runtime == .protectedInstallation)
+    var evidence = ExecutionEvidence(kind: .github, target: execution, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [launcher], arguments: ["pr", "list"], workingDirectory: "/")
+    evidence.settings = settings
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    #expect(GateConfiguration().decision(for: request) == .allow)
+    #expect(GateConfiguration(defaultDenial: .noAccess).decision(for: request) == .deny)
+    settings.launchers[scan.requirement]?.path = bin.path + "-other"
+    #expect(try verifiedLaunchers(execution, settings: settings).isEmpty)
+}
