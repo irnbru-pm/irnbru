@@ -33,7 +33,7 @@ import Testing
     #expect(menu.items.map(\.title) == ["Upgrade", "", "Uninstall…"])
     #expect(menu.items.first?.representedObject as? String == "outdated")
     #expect(menu.items.last?.representedObject as? String == "outdated")
-    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesUpgrade", "PackagesInfo"])
+    #expect(view.toolbarItems.map(\.itemIdentifier.rawValue) == ["PackagesSummary", "PackagesUpgrade", "PackagesFilter", "PackagesInstall", "PackagesRefresh", "PackagesInfo"])
     // A selection containing only current packages has nothing to upgrade.
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.updateUpgradeButton()

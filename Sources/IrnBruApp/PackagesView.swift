@@ -114,7 +114,7 @@ import SwiftUI
         item.autovalidates = false
         return item
     }()
-    var toolbarItems: [NSToolbarItem] { [summaryItem, filterItem, installItem, refreshItem, upgradeItem, infoItem] }
+    var toolbarItems: [NSToolbarItem] { [summaryItem, upgradeItem, filterItem, installItem, refreshItem, infoItem] }
     private lazy var inspector = NSHostingView(rootView: PackageInspector(row: nil))
     private var tableFullWidth: NSLayoutConstraint!
     private var inspectorLayout: [NSLayoutConstraint] = []
