@@ -191,10 +191,83 @@ Start with gh under irnbru-pm without moving Automic Vault repositories. Follow
 the [Isotope release plan](isotope-release-plan.md) for source bootstrap, exact
 release provenance, controlled signing and the later pinned-artifact transition.
 
-Third-party taps are a planned compatibility increment after the core bottle
-path: explicit enrollment, namespaced sources and reviewed metadata acquisition.
-They are separate from [Isotope release hosting](isotope-builder.md); no tap
-support is enabled yet.
+## Next increment: third-party tap formulae
+
+Support explicitly enrolled taps through an IrnBru-maintained Homebrew formula
+DSL running in Ruby. Keep core on its JSON path. Support bottles and vendor
+archives on Apple Silicon; see the [bottle survey](tap-parser-survey-2026-11-23.tsv)
+and [vendor archive survey](tap-vendor-archive-survey.md) for the initial cases.
+
+1. **Resolve a pinned formula.** Enroll the repository explicitly. Bind the
+   qualified name, aliases, tap commit and formula path throughout dependency
+   resolution, approval, inventory and updates. Load the read-only tap snapshot
+   with a pinned Ruby runtime and our DSL in a fresh sandbox, active before
+   the first Ruby file loads. Allow local helpers such as AWS's
+   `require_relative` inside the snapshot. Give resolution private scratch
+   space and no network, credentials or access to the live prefix. Validate
+   its output independently, including artifact URL and digest, target,
+   dependencies, conflicts, keg-only status and required hooks. Report unknown
+   DSL calls with the source location. Verify that the CLI works on a Mac
+   without Homebrew installed.
+2. **Prepare the approved graph.** The trusted supervisor fetches and verifies
+   the approved artifacts. Launch each Ruby install with a fresh profile, one
+   writable unpublished keg and scratch, read-only approved inputs and
+   dependencies, and no network or credentials. Pour bottles without invoking
+   their source-build method. For vendor archives, start with Railway's copy
+   and Terraform's supplied completion text. Preserve privileged validation,
+   sealing and publication. Exercise install, outdated, upgrade and uninstall,
+   including a collision with core and an upgrade that changes the tap commit.
+3. **Make execution explicit.** Report required post-install hooks as unsupported
+   in the first increment. A recipe that tries to execute a staged program
+   must stop before it runs. For the Bun increment, surface the concrete
+   executable and invocation in review and bind authorization to that artifact
+   and operation. An invocation first discovered during preparation requires
+   a new review before retry. Descendants inherit the same confinement. Test
+   denies for writes to sibling kegs, the live prefix and user files, and for
+   network or credential access.
+
+### Deliverable: re-entrant daily DSL compatibility script
+
+Build `scripts/check-tap-dsl` alongside the DSL and fixtures. The daily agent
+invokes this command and reports its findings. The script owns discovery,
+execution, comparison and reporting so a developer can reproduce the same run
+locally. Deliver the daily invocation after the checker passes its recovery tests.
+
+- **Inputs and resume.** On a new run, resolve exact commits for Homebrew/brew,
+  homebrew/core, the tap fixtures and IrnBru. Record the target macOS/architecture,
+  Ruby and checker versions and comparison configuration in a manifest. Print
+  the run ID and a replay command. Calling again after interruption resumes
+  the same manifest, even if upstream moved overnight. Checkpoint completed
+  cases atomically, retry incomplete cases, and coordinate overlapping callers.
+  Replaying a completed run returns its report. A changed input creates a new
+  run; a transient fetch failure leaves the check incomplete.
+- **Core comparison.** On each supported target, compare our evaluated model
+  with pinned Homebrew's own evaluation of the same core recipes. Cover the
+  whole catalog, including new formulae. Compare versions/revisions, bottle or
+  source choice, digest, dependencies and their kinds, requirements, conflicts,
+  keg-only behavior and hook presence. Record expected capability exclusions
+  explicitly. A successful evaluation with a wrong field is a mismatch.
+- **Tap and installation comparisons.** Keep pinned regressions and compare the
+  latest tap revisions daily. Use Terraform for static writes, AWS EC2 Instance
+  Selector for a local JSON provider, Dart for wrappers, Bun for subprocess
+  review and MongoDB for hook rejection. Run representative permitted installs
+  using identical inputs in disposable environments with each implementation.
+  Compare normalized paths, bytes, modes and symlink targets. Verify explicit
+  denial for unsupported cases. Confine upstream evaluation on the reference
+  side too; the checker needs no publishing or signing credentials.
+- **Agent handoff.** Write a machine-readable report and short summary with
+  counts by outcome, newly introduced or resolved differences, and per-case
+  replay commands. Distinguish matching behavior, expected exclusions, semantic
+  drift and infrastructure failures. Return distinct exit statuses for clean,
+  drift and incomplete runs. A first run reports all differences. The daily
+  check must never bless a new baseline, advance package pins or broaden
+  permissions automatically. The existing daily post-install pin checks below
+  still apply.
+- **Acceptance.** Inject a wrong dependency into a fixture and verify the
+  report identifies the exact field. Interrupt a catalog run, resume after an
+  upstream ref changes, invoke it concurrently, and replay a finished run.
+  Verify one consistent report for the pinned inputs and that failed or
+  unvisited cases cannot produce a clean result.
 
 ## Casks are permanently out of scope
 
