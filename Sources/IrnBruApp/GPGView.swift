@@ -46,11 +46,13 @@ import IrnBruAuthorization
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let command = NSHostingView(rootView: TerminalSnippet(command: "git config --global gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg"))
         command.sizingOptions = [.minSize, .intrinsicContentSize]
+        let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
+        let keyGuidance = NSTextField(wrappingLabelWithString: "Use the default key for your own commits. Create a separate key for each agent and assign it under Launcher key assignments so you can tell who signed each commit.")
         let note = NSTextField(wrappingLabelWithString: "Run this command to use IrnBru as your default Git signing program.")
         let selectorNote = NSTextField(wrappingLabelWithString: "Verified Launchers use the first signing key unless you assign another. Signing approval applies to every key.")
         launcherOptions.orientation = .vertical; launcherOptions.alignment = .leading; launcherOptions.spacing = 10
         for item in [NSStackView(views: [NSTextField(labelWithString: "Verified Launcher:"), launchers]), NSStackView(views: [NSTextField(labelWithString: "Signing key:"), assignedKey])] { launcherOptions.addArrangedSubview(item) }
-        let setup = ToolLayout.section("Sign Git commits with IrnBru", [note, command], bordered: true)
+        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, keyGuidance, note, command], bordered: true)
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
         let heading = NSTextField(labelWithString: "Signing keys")
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
