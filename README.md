@@ -125,61 +125,26 @@ and [positioning][positioning].
 [architecture]: https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md
 [positioning]: https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md
 
+## FAQ
+
+1. How is this like and unlike Homebrew?
+
+We use Homebrew packages, its dependency graph and its install hooks.
+Installation is managed by a macOS privileged helper, package roots are prepared
+by a custom UNIX user/group inside a sandbox, install hooks are processed
+deterministically, not via Ruby scripts, we maintain exceptions, updating daily
+for special cases. Packages install as root to `/opt/bru`. We do not support
+casks. Most other Homebrew features are supported.
+
+Additionally we provide installation control, execution control and secrets
+control.
+
+&nbsp;
+
+
 ## Tool integrations
 
-GitHub CLI and AWS CLI download when you install them. The app contains reviewed
-version pins and our AWS launcher; downloaded packages are verified and cached
-for retries. First installation requires internet access.
-
-### `aws`
-
-**Today:** We ship the vendor-signed AWS CLI with a small signed launcher, not an
-AWS CLI fork. Our credential provider keeps access keys in protected Keychain
-custody per named profile, supplies short-lived STS credentials, and supports MFA
-and chained roles. The Credentials table discovers profiles in `~/.aws/config`
-and `~/.aws/credentials`; import copies selected access keys without modifying
-those files. Use `aws --profile work` or `AWS_PROFILE=work`. Role profiles use
-their protected source profile; missing profiles never fall back to `default`.
-IAM Identity Center profiles with `sso_session` use browser sign-in and automatic
-refresh through IrnBru. SSO tokens stay in the helper’s device-local Keychain;
-AWS CLI receives temporary role credentials through `credential_process`.
-
-```sh
-aws sso login --profile work   # optional: the first approved command signs in
-aws sts get-caller-identity --profile work
-aws sso logout --profile work # removes this session from IrnBru
-```
-
-Use an existing modern SSO profile in `~/.aws/config`; see the
-[configuration example](docs/aws-sso.md). Logout affects every profile sharing
-that IrnBru session. Already-issued credentials remain valid until AWS expires
-them. Legacy inline SSO profiles and external credential providers remain
-unsupported.
-Verified Launcher policies distinguish reads, writes, and credential disclosure;
-commands that need the original access keys require **Elevated Secret
-Application**.
-
-To sign in with an AWS console identity, run `aws login` or
-`aws login --profile personal --region us-east-1`. Complete sign-in in your
-browser and paste the AWS verification code into IrnBru. Subsequent commands
-such as `aws sts get-caller-identity --profile personal` use that session.
-IrnBru keeps the refresh token and signing key in the helper’s Keychain and
-refreshes temporary credentials after command approval. When AWS expires the
-session, run `aws login` again with the same profile.
-
-Use `aws logout --profile personal` to remove the local session. Credentials
-already issued expire on AWS’s schedule. Keep separate profiles for console
-login and long-lived access keys when an operation requires the original keys.
-
-### `gh`
-
-**Today:** We ship a signed, patched GitHub CLI—an Isotope. Credential storage and
-retrieval go through IrnBru’s helper and protected Keychain, with approval based
-on the Verified Launcher and command. Reading, writing, and revealing a token
-with `gh auth token` are separate authorization decisions. Releases are pinned
-and verified before installation.
-
-**Planned:** Automate daily upstream checks and reviewed Isotope builds/releases,
-keeping patches minimal. Publishing a release must not silently change the
-accepted package pin or grant credential access. See the
-[release plan](docs/isotope-release-plan.md).
+- [AWS CLI](docs/aws.md) supplies temporary credentials for the selected profile and gates commands that need the original access keys.
+- [GitHub CLI](docs/gh.md) keeps tokens in the protected Keychain and gates reads, writes, and token disclosure separately.
+- [GPG signing](docs/gpg-signing.md) lets Git sign commits and tags with a launcher-selected OpenPGP key held by IrnBru.
+- [SSH Agent](docs/ssh-agent.md) gates SSH authentication per key while keeping encrypted private keys in `~/.ssh`.
