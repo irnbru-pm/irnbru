@@ -119,6 +119,28 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
 
+## Release gate for launcher and helper versions
+
+- [ ] Give each IrnBru-managed component its own monotonically increasing
+  internal version, independent of the app release and any upstream tool
+  version. This includes the AWS credential launcher (`IrnBruAWS`, installed
+  as `aws`), the separate `bru` CLI, and each shipped helper. Record component
+  versions in the release catalog and installed receipts.
+- [ ] Ship version-based update decisions from the first public release.
+  A newer upstream version or internal component version makes an update
+  available. Rebuilding or re-signing the same versions must leave them
+  current. Never use binary equality or digest differences to decide whether
+  an update is due, including for legacy receipts. Define their migration
+  before launch. Continue verifying digests and signatures for integrity.
+- [ ] Make `scripts/publish.sh` compare each component's source, shared
+  dependencies and build inputs with the previous published release. If a
+  change affects a component and its internal version has not increased,
+  stop publication and name the component that needs a bump. Apply the same
+  check when finishing a draft release.
+- [ ] Verify the AWS CLI case end to end. With upstream fixed at `2.39.3`,
+  a rebuild alone must offer no update. Bumping only the launcher must offer
+  one clearly labeled launcher update and clear it after installation.
+
 ## Required installer review before release
 
 Before go-live, record the decision and test result for each case. For any
