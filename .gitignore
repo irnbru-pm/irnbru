@@ -6,6 +6,9 @@ build/
 *.provisionprofile
 *.mobileprovision
 
+__pycache__/
+/Sources/IrnBruInstallation/GeneratedGcloudPin.swift
+
 /Native/SSHKey/target/
 
 /Native/GPGKey/target/
