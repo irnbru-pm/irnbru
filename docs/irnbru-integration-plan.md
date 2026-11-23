@@ -196,10 +196,16 @@ path: explicit enrollment, namespaced sources and reviewed metadata acquisition.
 They are separate from [Isotope release hosting](isotope-builder.md); no tap
 support is enabled yet.
 
+## Casks are permanently out of scope
+
+IrnBru manages formulae, including the formulae we plan to support from
+third-party taps. Casks have a different installation and update lifecycle.
+A separate tool named `cask` could manage them independently.
+
 ## Deferred
 
 Remote Mac/iPhone approvals; general execution-control expansion; npm protections;
-services, casks, source builds and incompatible hooks; physical generation
+services, source builds and incompatible hooks; physical generation
 deletion and cleanup. No system `/etc` or `/var` publication is planned.
 Automatic Homebrew update policy and same-version rebuild discovery remain
 deferred. Bulk toolbar upgrades keep the existing per-operation review boundaries.
