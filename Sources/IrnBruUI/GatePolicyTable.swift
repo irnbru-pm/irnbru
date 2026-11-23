@@ -119,7 +119,7 @@ import IrnBruAuthorization
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
         let launchers = (visibleLauncherIDs.map { snapshot.policyLauncherIDs.intersection($0) } ?? snapshot.policyLauncherIDs).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
-        for launcher in [nil] + launchers.map(Optional.some) {
+        for launcher in launchers.map(Optional.some) + [nil] {
             addFull(separator(), to: table)
             addFull(policyRow(launcher), to: table)
         }
