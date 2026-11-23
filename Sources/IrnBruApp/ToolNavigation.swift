@@ -5,9 +5,21 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     private let packagesBadge = NSImageView()
+    private let selectedPackagesCount = NSTextField(labelWithString: "")
+
     func setOutdatedCount(_ count: Int) {
         packagesBadge.image = OutdatedPackageBadge.image(count: count)
-        packagesBadge.isHidden = count == 0
+        selectedPackagesCount.stringValue = count.formatted()
+        selectedPackagesCount.setAccessibilityLabel("\(count.formatted()) outdated")
+        updatePackagesCountVisibility()
+    }
+
+    private func updatePackagesCountVisibility() {
+        let row = table.selectedRow
+        let selected = pages.indices.contains(row) && pages[row].title == "Packages"
+        let hasUpdates = packagesBadge.image != nil
+        packagesBadge.isHidden = !hasUpdates || selected
+        selectedPackagesCount.isHidden = !hasUpdates || !selected
     }
 
     var didSelectPage: ((String) -> Void)?
@@ -164,10 +176,17 @@ import AppKit
         }
         if isPackages, packagesBadge.superview !== cell {
             packagesBadge.translatesAutoresizingMaskIntoConstraints = false
+            selectedPackagesCount.translatesAutoresizingMaskIntoConstraints = false
+            selectedPackagesCount.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+            selectedPackagesCount.textColor = .secondaryLabelColor
             cell.addSubview(packagesBadge)
+            cell.addSubview(selectedPackagesCount)
+            updatePackagesCountVisibility()
             NSLayoutConstraint.activate([
                 packagesBadge.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
                 packagesBadge.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                selectedPackagesCount.centerXAnchor.constraint(equalTo: packagesBadge.centerXAnchor),
+                selectedPackagesCount.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
         }
         cell.textField?.stringValue = pages[row].title
@@ -183,6 +202,7 @@ import AppKit
     func selectPackages() { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
+        updatePackagesCountVisibility()
         let row = table.selectedRow
         guard scrolls.indices.contains(row) else { return }
         for child in detail.view.subviews { child.removeFromSuperview() }

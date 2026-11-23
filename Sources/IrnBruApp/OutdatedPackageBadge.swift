@@ -5,7 +5,7 @@ import AppKit
         guard count > 0 else { return nil }
         let number = NSAttributedString(string: count.formatted(), attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
-            .foregroundColor: NSColor.systemOrange.blended(withFraction: 0.60, of: .black) ?? .labelColor,
+            .foregroundColor: NSColor.systemOrange.blended(withFraction: 0.76, of: .black) ?? .labelColor,
         ])
         let textSize = number.size()
         let height: CGFloat = 16

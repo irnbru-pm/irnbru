@@ -345,7 +345,14 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 @Test @MainActor func packagesSidebarBadgeMatchesUpgradeAllAndExcludesDeferredUpdates() throws {
     _ = NSApplication.shared
     let packages = makePackagesView()
-    let navigation = ToolNavigation(pages: [("Packages", "shippingbox", [packages.view])])
+    let savedPage = UserDefaults.standard.string(forKey: "selectedNavigationPage")
+    defer { UserDefaults.standard.set(savedPage, forKey: "selectedNavigationPage") }
+    let navigation = ToolNavigation(pages: [
+        ("Packages", "shippingbox", [packages.view]),
+        ("General", "gearshape", [NSView()]),
+    ])
+    _ = navigation.view
+    navigation.selectGeneral()
     packages.outdatedCountChanged = navigation.setOutdatedCount
     var deferred = row("deferred", upgrade: .bottle("deferred"))
     deferred.deferredUntil = .distantFuture
@@ -357,7 +364,19 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(!badge.isHidden)
     let button = try #require(packages.upgradeItem.view as? NSButton)
     #expect(button.image?.accessibilityDescription == badge.image?.accessibilityDescription)
+    let selectedCount = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0 !== cell.textField })
+    #expect(selectedCount.isHidden)
+    navigation.selectPackages()
+    #expect(badge.isHidden)
+    #expect(!selectedCount.isHidden)
+    #expect(selectedCount.stringValue == "1")
+    #expect(selectedCount.textColor == .secondaryLabelColor)
+    navigation.selectGeneral()
+    #expect(!badge.isHidden)
+    #expect(selectedCount.isHidden)
+    navigation.selectPackages()
     packages.rows = [deferred]
+    #expect(selectedCount.isHidden)
     packages.updateUpgradeButton()
     #expect(button.image == nil)
     #expect(badge.isHidden)
