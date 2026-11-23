@@ -127,17 +127,29 @@ and [positioning][positioning].
 
 ## FAQ
 
-1. How is this like and unlike Homebrew?
+### How is IrnBru like Homebrew?
 
-We use Homebrew packages, its dependency graph and its install hooks.
-Installation is managed by a macOS privileged helper, package roots are prepared
-by a custom UNIX user/group inside a sandbox, install hooks are processed
-deterministically, not via Ruby scripts, we maintain exceptions, updating daily
-for special cases. Packages install as root to `/opt/bru`. We do not support
-casks. Most other Homebrew features are supported.
+We use Homebrew’s formula names, prebuilt packages (bottles), and dependency
+graph. If you use `brew install jq`, the equivalent is `bru install jq`.
+Dependencies come with it, `bru list` shows what’s installed, and
+`bru upgrade jq` updates it. Packages live in versioned directories (kegs),
+with an `opt` link that points to the active version.
 
-Additionally we provide installation control, execution control and secrets
-control.
+### How is IrnBru unlike Homebrew?
+
+- **Who owns the install?** You run `bru` as your normal user. A dedicated
+  account prepares packages in a sandbox, and a privileged macOS helper
+  publishes the approved files under `/opt/bru`. The files belong to root,
+  so an agent running as you can’t overwrite an installed tool.
+- **What runs during installation?** We translate Homebrew’s install hooks
+  into deterministic file operations. Special cases get individually reviewed
+  exceptions, which we maintain daily. We install formulae from bottles and
+  exclude casks. See [package compatibility](docs/package-compatibility.md).
+- **What can an agent do?** You choose which apps and agents can install
+  packages, including through `npm` and `uv`. Installing a tool grants no
+  authority to use its credentials. For example, you can let an agent read
+  pull requests with `gh` and require your fingerprint before it can reveal
+  the token. You can also approve requests from another Mac or your iPhone.
 
 &nbsp;
 
