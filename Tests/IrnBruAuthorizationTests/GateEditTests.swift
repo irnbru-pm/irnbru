@@ -112,3 +112,15 @@ import Testing
     #expect(try edit.applying(to: policy).launchers.isEmpty)
     #expect(throws: (any Error).self) { try edit.applying(to: policy, requiredLauncher: "editor") }
 }
+
+@Test func gateEditsSaveTogetherAgainstOneRevision() throws {
+    let policy = GateConfiguration()
+    let rule = LauncherRule(access: .readOnly, runtime: .hardened)
+    let defaults = GateEdit(revision: policy.revision, launcher: nil, rule: rule)
+    let launcher = GateEdit(revision: policy.revision, launcher: "agent", rule: rule)
+    let updated = try [defaults, launcher].applying(to: policy)
+    #expect(updated.defaultAccess == .readOnly)
+    #expect(updated.launchers["agent"] == rule)
+    #expect(throws: (any Error).self) { try [defaults, launcher].applying(to: updated) }
+    #expect(throws: (any Error).self) { try [launcher, launcher].applying(to: policy) }
+}

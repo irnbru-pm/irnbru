@@ -44,3 +44,19 @@ public struct GateEdit: Codable, Sendable {
         return updated
     }
 }
+
+extension Array where Element == GateEdit {
+    public func applying(to policy: GateConfiguration) throws -> GateConfiguration {
+        guard let first else { throw AuthorizationFailure("No gate changes to save.") }
+        if count == 1 { return try first.applying(to: policy) }
+        var next = policy
+        var seen = Set<String?>()
+        for edit in self {
+            guard edit.revision == policy.revision, edit.remove != true, seen.insert(edit.launcher).inserted else {
+                throw AuthorizationFailure("Invalid or stale gate changes.")
+            }
+            next = try GateEdit(revision: next.revision, launcher: edit.launcher, rule: edit.rule).applying(to: next)
+        }
+        return next
+    }
+}

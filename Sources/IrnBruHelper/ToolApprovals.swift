@@ -355,15 +355,22 @@ import IrnBruUI
     func editGate(_ data: Data, removeReference: ((String, UUID?, () throws -> Void) throws -> Void)? = nil) async throws {
         if let startupError { throw startupError }
         guard data.count <= 128 * 1024, !stopped else { throw AuthorizationFailure("Invalid gate edit.") }
-        let edit = try JSONDecoder().decode(GateEdit.self, from: data)
-        let replacement = try edit.applying(to: policy)
-        let listed = try edit.launcher.flatMap { try LauncherSettings.load().launchers[$0] }?.toolReferences.contains(gateID) == true
-        guard edit.launcher == nil || listed || launcherNames[edit.launcher!] != nil || policy.launchers[edit.launcher!] != nil else { throw AuthorizationFailure("Unknown Launcher.") }
+        let decoder = JSONDecoder()
+        let edits = try (try? decoder.decode([GateEdit].self, from: data)) ?? [decoder.decode(GateEdit.self, from: data)]
+        let replacement = try edits.applying(to: policy)
+        let revision = policy.revision
         try await authenticate()
-        guard !stopped, policy.revision == edit.revision else { throw AuthorizationFailure("The gate changed during review.") }
+        guard !stopped, policy.revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
+        let settings = try LauncherSettings.load()
+        for id in edits.compactMap(\.launcher) {
+            guard settings.launchers[id]?.toolReferences.contains(gateID) == true || launcherNames[id] != nil || policy.launchers[id] != nil else {
+                throw AuthorizationFailure("Unknown Launcher.")
+            }
+        }
+        let edit = edits[0]
         if edit.remove == true, let id = edit.launcher {
             guard let removeReference else { throw AuthorizationFailure("Use the tool’s gate settings to remove a launcher.") }
-            guard listed || policy.launchers[id] != nil else { throw AuthorizationFailure("The launcher is no longer referenced by this gate.") }
+            guard settings.launchers[id]?.toolReferences.contains(gateID) == true || policy.launchers[id] != nil else { throw AuthorizationFailure("The launcher is no longer referenced by this gate.") }
             try removeReference(id, edit.launcherSettingsRevision) { try self.persist(replacement) }
             launcherNames.removeValue(forKey: id); launcherPaths.removeValue(forKey: id)
         } else { try persist(replacement) }

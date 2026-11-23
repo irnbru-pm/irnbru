@@ -10,37 +10,35 @@ import IrnBruAuthorization
         var isDenial: Bool { if case .denial = change { true } else { false } }
     }
     private let tool: CredentialTool
-    private let save: (GateEdit, @escaping @MainActor (String?) -> Void) -> Void
+    private let save: ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void
     private var snapshot: ApprovalSnapshot?
     public var visibleLauncherIDs: Set<String>? {
         didSet {
             guard oldValue != visibleLauncherIDs else { return }
             render()
-            if reviewWindow != nil { renderReview() }
         }
     }
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
     private var busy = false
-    private var reviewWindow: NSPanel?
     private var editor: GateEditor?
     private var message = ""
     private var focusBoundary: (String?, Bool)?
     private var actions: [() -> Void] = []
 
-    public init(tool: CredentialTool, save: @escaping (GateEdit, @escaping @MainActor (String?) -> Void) -> Void) {
+    public init(tool: CredentialTool, save: @escaping ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void) {
         self.tool = tool; self.save = save; super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 14
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-    public func dismiss() { closeReview(); editor?.dismiss(); editor = nil }
+    public func dismiss() { editor?.dismiss(); editor = nil }
     public func update(_ value: ApprovalSnapshot) {
         guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.listedLaunchers != value.listedLaunchers || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
         if let old = snapshot, old.policy.revision != value.policy.revision {
             if let expected, expected.defaultAccess == value.policy.defaultAccess,
                expected.defaultDenial == value.policy.defaultDenial, expected.launchers == value.policy.launchers,
                expected.requireTouchID == value.policy.requireTouchID {
-                self.expected = nil; busy = false
+                drafts.removeAll(); self.expected = nil; busy = false
             } else {
                 drafts.removeAll(); expected = nil; busy = false
                 message = "The gate changed. Review its current policy before making further changes."
@@ -48,7 +46,6 @@ import IrnBruAuthorization
             editor?.dismiss(); editor = nil
         }
         snapshot = value; render()
-        if reviewWindow != nil { renderReview() }
     }
     private func baseRule(_ launcher: String?) -> LauncherRule {
         guard let policy = snapshot?.policy else { return LauncherRule(access: .noAccess, runtime: .hardened) }
@@ -89,11 +86,11 @@ import IrnBruAuthorization
         return button
     }
     @objc private func invoke(_ sender: NSButton) { guard actions.indices.contains(sender.tag), !busy else { return }; actions[sender.tag]() }
-    public static let draftItemIDs = ["RevertPolicyChanges", "ReviewPolicyChanges"].map(NSToolbarItem.Identifier.init(rawValue:))
-    private lazy var draftItems = zip(Self.draftItemIDs, ["Revert", "Review Changes"]).map { id, title in
+    public static let draftItemIDs = ["RevertPolicyChanges", "SavePolicyChanges"].map(NSToolbarItem.Identifier.init(rawValue:))
+    private lazy var draftItems = zip(Self.draftItemIDs, ["Revert", "Save"]).map { id, title in
         let item = NSToolbarItem(itemIdentifier: id)
         item.title = title; item.label = title; item.isBordered = true
-        item.target = self; item.action = id == Self.draftItemIDs.first ? #selector(revertDrafts) : #selector(openReview)
+        item.target = self; item.action = id == Self.draftItemIDs.first ? #selector(revertDrafts) : #selector(saveDrafts)
         item.autovalidates = false
         return item
     }
@@ -251,7 +248,7 @@ import IrnBruAuthorization
         alert.informativeText = "The gate’s remaining rules will apply. Removing the last reference also removes this launcher’s saved helper settings."
         alert.addButton(withTitle: "Remove"); alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.submit(edit, draft: nil) }
+            if response == .alertFirstButtonReturn { self?.submit([edit]) }
         }
     }
 
@@ -259,61 +256,31 @@ import IrnBruAuthorization
         guard let snapshot, let window, window.attachedSheet == nil else { return }
         editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), tool: tool,
             onRemove: { [weak self] in self?.removeReference(launcher) }) { [weak self] edit in
-            guard let self else { return }; self.submit(edit, draft: nil)
+            guard let self else { return }; self.submit([edit])
         }
         window.beginSheet(editor!.window)
     }
-    @objc private func openReview() {
-        guard !busy, !drafts.isEmpty, let window, window.attachedSheet == nil else { return }
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = "Review Changes"; panel.isReleasedWhenClosed = false
-        reviewWindow = panel; renderReview(); window.beginSheet(panel)
-    }
-    private func closeReview() { if let panel = reviewWindow { panel.sheetParent?.endSheet(panel); panel.orderOut(nil) }; reviewWindow = nil }
-    private func description(_ draft: Draft) -> String {
-        let base = baseRule(draft.launcher)
-        func title(_ value: SecretGateProtection) -> String { GatePolicyRegions.title(value, tool: tool) }
-        func deny(_ value: SecretGateProtection?) -> String { value.map { $0 == .noAccess ? "All operations" : title($0) } ?? "None" }
-        switch draft.change {
-        case .access(let value): return "Allow ≤ \(title(base.access ?? snapshot!.policy.defaultAccess)) → \(title(value))"
-        case .denial(let value): return "Deny ≥ \(deny(base.denial)) → \(deny(value))"
-        case .signing(let value, let denied): return "\(base.denial == nil ? title(base.access ?? snapshot!.policy.defaultAccess) : "Deny") → \(denied ? "Deny" : title(value))"
+    @objc private func saveDrafts() {
+        guard let snapshot, !drafts.isEmpty else { return }
+        let edits = Set(drafts.map(\.launcher)).map { launcher in
+            GateEdit(revision: snapshot.policy.revision, launcher: launcher, rule: effectiveRule(launcher))
         }
+        submit(edits)
     }
-    private func renderReview() {
-        guard let panel = reviewWindow else { return }
-        let stack = vertical([label("Review Changes", size: 20, bold: true), label("Apply each change separately. Unapplied changes remain pending. Each change is authenticated by the menu bar helper.", size: 13, secondary: true)], spacing: 16)
-        let changes = vertical([], spacing: 16)
-        for draft in drafts {
-            let apply = button(busy ? "Waiting for Approval…" : "Apply") { [weak self] in self?.apply(draft) }
-            addFull(vertical([label(name(draft.launcher), size: 13, bold: true), NSStackView(views: [label(description(draft), size: 13), NSView(), apply]), separator()]), to: changes)
-        }
-        if drafts.isEmpty { changes.addArrangedSubview(label("✓  Changes applied", size: 13)) }
-        let scroll = NSScrollView(); scroll.drawsBackground = false; scroll.hasVerticalScroller = true
-        changes.translatesAutoresizingMaskIntoConstraints = false
-        let document = PolicyDocument(); document.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(changes); scroll.documentView = document
-        NSLayoutConstraint.activate([document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor), changes.leadingAnchor.constraint(equalTo: document.leadingAnchor), changes.trailingAnchor.constraint(equalTo: document.trailingAnchor), changes.topAnchor.constraint(equalTo: document.topAnchor), changes.bottomAnchor.constraint(equalTo: document.bottomAnchor)])
-        addFull(scroll, to: stack); scroll.heightAnchor.constraint(equalToConstant: 230).isActive = true
-        if !message.isEmpty { let error = label(message); error.textColor = .systemRed; addFull(error, to: stack) }
-        let done = button("Done") { [weak self] in self?.closeReview(); self?.render() }; done.keyEquivalent = "\u{1b}"
-        addFull(NSStackView(views: [NSView(), done]), to: stack)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let content = NSView(); panel.contentView = content; content.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24), stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24), stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24)])
-    }
-    private func apply(_ draft: Draft) {
-        guard let snapshot, drafts.contains(where: { $0.id == draft.id && $0.change == draft.change }) else { return }
-        submit(GateEdit(revision: snapshot.policy.revision, launcher: draft.launcher, rule: draft.change.applying(to: baseRule(draft.launcher))), draft: draft)
-    }
-    private func submit(_ edit: GateEdit, draft: Draft?) {
-        guard !busy, let snapshot, let replacement = try? edit.applying(to: snapshot.policy) else { return }
-        busy = true; expected = replacement; message = ""; render(); renderReview()
-        save(edit) { [weak self] failure in
-            guard let self else { return }
-            if let failure { self.busy = false; self.expected = nil; self.message = failure }
-            else { if let draft { self.drafts.removeAll { $0.id == draft.id } } }
-            self.render(); self.renderReview()
+    private func submit(_ edits: [GateEdit]) {
+        guard !busy, let snapshot else { return }
+        do {
+            let replacement = try edits.applying(to: snapshot.policy)
+            busy = true; expected = replacement; message = ""; render()
+            save(edits) { [weak self] failure in
+                guard let self, self.expected?.revision == replacement.revision else { return }
+                if let failure { self.busy = false; self.expected = nil; self.message = failure }
+                else { self.drafts.removeAll() }
+                self.render()
+            }
+        } catch {
+            message = error.localizedDescription
+            render()
         }
     }
 }
@@ -344,8 +311,6 @@ import IrnBruAuthorization
         NSEdgeInsets(top: 0, left: 1, bottom: 0, right: -1)
     }
 }
-
-@MainActor private final class PolicyDocument: NSView { override var isFlipped: Bool { true } }
 
 public func launcherBundleIdentifier(_ requirement: String) -> String? {
     capture(#"identifier (?:"([^"]+)"|([^\s()]+))"#, in: requirement)

@@ -37,8 +37,8 @@ import IrnBruAuthorization
     init(tool: String = "gh", peer: @escaping () -> EngineService?) {
         self.tool = tool
         self.peer = peer
-        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { edit, completion in
-            guard let service = peer(), let data = try? JSONEncoder().encode(edit) else { completion("Approval service unavailable."); return }
+        policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : tool == "gpg" ? .gpg : .ssh) { edits, completion in
+            guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
             service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
         }
         super.init()

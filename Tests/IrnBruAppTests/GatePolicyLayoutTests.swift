@@ -129,7 +129,8 @@ import Testing
 
 @Test @MainActor func reducingFullSigningAccessRevealsDenialHandle() throws {
     _ = NSApplication.shared
-    let table = GatePolicyTable(tool: .gpg) { _, _ in }
+    var submitted: [GateEdit] = []
+    let table = GatePolicyTable(tool: .gpg) { edits, done in submitted = edits; done(nil) }
     table.update(ApprovalSnapshot(requests: [], credentials: [],
         policy: GateConfiguration(defaultAccess: .readOnlyAndLocalWrites), error: nil))
 
@@ -152,17 +153,14 @@ import Testing
     #expect(allow.accessibilityPerformDecrement())
     #expect(try !#require(handle("Deny from", in: table)).isHidden)
     let toolbar = try #require(window.toolbar)
-    #expect(toolbar.items.suffix(2).map(\.label) == ["Revert", "Review Changes"])
+    #expect(toolbar.items.suffix(2).map(\.label) == ["Revert", "Save"])
     navigation.selectGeneral()
     #expect(!toolbar.items.contains { $0.label == "Revert" })
     navigation.selectTool("gpg")
-    let review = try #require(toolbar.items.last)
-    #expect(NSApp.sendAction(try #require(review.action), to: review.target, from: review))
-    let sheet = try #require(window.attachedSheet)
-    #expect(sheet.title == "Review Changes")
-    window.endSheet(sheet)
-    let revert = try #require(toolbar.items.first { $0.label == "Revert" })
-    #expect(NSApp.sendAction(try #require(revert.action), to: revert.target, from: revert))
+    let save = try #require(toolbar.items.last)
+    #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
+    #expect(window.attachedSheet == nil)
+    #expect(submitted.count == 1)
     #expect(!toolbar.items.contains { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) })
 
 }
