@@ -145,8 +145,14 @@ import IrnBruAuthorization
             let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
             let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
             if !details.isEmpty {
-                let subtitle = label(details.joined(separator: " · "), secondary: true)
+                let subtitle = label(details.joined(separator: " "), secondary: true)
                 subtitle.lineBreakMode = .byWordWrapping
+                if let team {
+                    let text = NSMutableAttributedString(attributedString: subtitle.attributedStringValue)
+                    let range = (text.string as NSString).range(of: team, options: [.backwards, .anchored])
+                    text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
+                    subtitle.attributedStringValue = text
+                }
                 addFull(subtitle, to: identity)
             }
         } else {

@@ -37,7 +37,10 @@ import Testing
     let launcherTitle = try #require(heading.arrangedSubviews[1] as? NSTextField)
     let subtitle = try #require(launcherIdentity.arrangedSubviews.last as? NSTextField)
     #expect(launcherTitle.stringValue == "Finder")
-    #expect(subtitle.stringValue == "com.apple.finder · Q6L2SF6YDW")
+    #expect(subtitle.stringValue == "com.apple.finder Q6L2SF6YDW")
+    let text = subtitle.attributedStringValue
+    let teamStart = try #require(text.string.range(of: "Q6L2SF6YDW"))
+    #expect(text.attribute(.foregroundColor, at: NSRange(teamStart, in: text.string).location, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     #expect(heading.arrangedSubviews.compactMap { ($0 as? NSButton)?.toolTip } == ["Settings for Finder"])
     let defaultIdentity = try #require(policyRows[1].arrangedSubviews.first as? NSStackView)
     let defaultTitle = try #require(defaultIdentity.arrangedSubviews.first as? NSTextField)
