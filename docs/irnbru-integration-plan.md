@@ -114,6 +114,11 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    > configuration from `/etc`. For shell completions, you can configure Bash
    > or another shell to load its completion scripts directly from `/opt/bru/etc`.
 
+7. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
+   executable and explain that a process running as root can replace it. Use the
+   actual verification method so vendor-signed launchers installed in the same
+   directory receive the usual signed-launcher presentation.
+
 ## Required installer review before release
 
 Before go-live, record the decision and test result for each case. For any

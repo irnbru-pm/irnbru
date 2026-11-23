@@ -88,6 +88,18 @@ configuration. IrnBru brings just-works to approval policy for *all* tools.
 > STS credentials, supports MFA and chained roles, and separately gates commands
 > that may need your original access keys as **Elevated Secret Application**.
 
+### Verified Launchers
+
+IrnBru normally identifies a launcher by its code signature. In **Verified
+Launchers**, you can also use **Add Launcher** to select a native executable
+installed under `/opt/bru`, then **Save Changes**. IrnBru checks the resolved
+file and its parent directories for root ownership and write protection. If a
+package upgrade points the command at a new versioned path, select it again.
+
+A process running as root can replace the executable at an enrolled path.
+For stronger publisher identity, enable **Prefer codesigned vendor’d binaries
+over Homebrew core when applicable** in General settings.
+
 ## Irn Scripts
 
 Add some YAML front matter to a script to:
