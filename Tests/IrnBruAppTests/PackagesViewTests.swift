@@ -345,14 +345,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 @Test @MainActor func packagesSidebarBadgeMatchesUpgradeAllAndExcludesDeferredUpdates() throws {
     _ = NSApplication.shared
     let packages = makePackagesView()
-    let savedPage = UserDefaults.standard.string(forKey: "selectedNavigationPage")
-    defer { UserDefaults.standard.set(savedPage, forKey: "selectedNavigationPage") }
-    let navigation = ToolNavigation(pages: [
-        ("Packages", "shippingbox", [packages.view]),
-        ("General", "gearshape", [NSView()]),
-    ])
-    _ = navigation.view
-    navigation.selectPackages()
+    let navigation = ToolNavigation(pages: [("Packages", "shippingbox", [packages.view])])
     packages.outdatedCountChanged = navigation.setOutdatedCount
     var deferred = row("deferred", upgrade: .bottle("deferred"))
     deferred.deferredUntil = .distantFuture
@@ -364,12 +357,6 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(!badge.isHidden)
     let button = try #require(packages.upgradeItem.view as? NSButton)
     #expect(button.image?.accessibilityDescription == badge.image?.accessibilityDescription)
-    let plainSize = try #require(OutdatedPackageBadge.image(count: 1)?.size)
-    #expect(badge.image?.size.height == plainSize.height + 2)
-    navigation.selectGeneral()
-    #expect(badge.image?.size == plainSize)
-    navigation.selectPackages()
-    #expect(badge.image?.size.height == plainSize.height + 2)
     packages.rows = [deferred]
     packages.updateUpgradeButton()
     #expect(button.image == nil)

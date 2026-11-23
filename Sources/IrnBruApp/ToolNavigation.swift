@@ -5,18 +5,9 @@ import AppKit
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     private let packagesBadge = NSImageView()
-    private var outdatedCount = 0
-
     func setOutdatedCount(_ count: Int) {
-        outdatedCount = count
-        updatePackagesBadge()
-    }
-
-    private func updatePackagesBadge() {
-        let row = table.selectedRow
-        let selected = pages.indices.contains(row) && pages[row].title == "Packages"
-        packagesBadge.image = OutdatedPackageBadge.image(count: outdatedCount, outlined: selected)
-        packagesBadge.isHidden = outdatedCount == 0
+        packagesBadge.image = OutdatedPackageBadge.image(count: count)
+        packagesBadge.isHidden = count == 0
     }
 
     var didSelectPage: ((String) -> Void)?
@@ -192,7 +183,6 @@ import AppKit
     func selectPackages() { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
-        updatePackagesBadge()
         let row = table.selectedRow
         guard scrolls.indices.contains(row) else { return }
         for child in detail.view.subviews { child.removeFromSuperview() }
