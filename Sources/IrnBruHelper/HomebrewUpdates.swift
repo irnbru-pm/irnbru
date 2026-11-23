@@ -37,6 +37,9 @@ enum HomebrewUpdates {
                 guard result.count <= 1024 * 1024 else { throw InstallError.message("Package update response is too large.") }
             }
             process.waitUntilExit()
+            if process.terminationReason == .uncaughtSignal {
+                throw InstallError.message("Homebrew update checker stopped with signal \(process.terminationStatus). Try refreshing.")
+            }
             guard process.terminationStatus == 0 else { throw InstallError.message("Homebrew update check failed or timed out. Try again.") }
             return result
         }.value

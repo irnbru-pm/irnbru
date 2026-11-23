@@ -118,6 +118,10 @@ import SwiftUI
     private lazy var inspector = NSHostingView(rootView: PackageInspector(row: nil))
     private var tableFullWidth: NSLayoutConstraint!
     private var inspectorLayout: [NSLayoutConstraint] = []
+    private static let catalogDescriptions: [String: String] = {
+        guard let catalog = try? PackageCatalog.local() else { return [:] }
+        return catalog.packages.reduce(into: [:]) { $0[$1.name] = $1.desc }
+    }()
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
@@ -293,6 +297,7 @@ import SwiftUI
         if let checkedAt = snapshot.checkedAt {
             labels.append("Checked " + checkedAt.formatted(date: .omitted, time: .shortened))
         }
+        if snapshot.errors["updates"] != nil { labels.append("Update check failed") }
         for text in labels {
             let label = NSTextField(labelWithString: text)
             label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -499,7 +504,7 @@ import SwiftUI
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
                     majorUpgradeDeadline: deadline(package: package.name, installed: package.version,
                         candidate: update?.status == "available" ? update?.latest : nil, timestamp: update?.majorUpgradeDeadline),
-                    description: String((checked[package.name]?.description ?? "").prefix(2048))
+                    description: String((checked[package.name]?.description ?? Self.catalogDescriptions[package.name] ?? "").prefix(2048))
                         .components(separatedBy: .controlCharacters).joined(separator: " "),
                     updateVersion: update?.status == "available" ? update?.latest : nil,
                     size: package.size.flatMap(Int64.init), totalSize: totalSizes[package.name],

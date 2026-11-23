@@ -429,7 +429,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     snapshot.errors["updates"] = "Offline"
     packages.apply(snapshot)
     #expect(packages.summaryLabels.prefix(2) == ["2 installed", "1 package hidden"])
-    #expect(packages.summaryLabels.last?.hasPrefix("Checked ") == true)
+    #expect(packages.summaryLabels.contains { $0.hasPrefix("Checked ") })
     let heading = try #require(packages.summaryItem.view as? NSStackView)
     let badges = try #require(heading.arrangedSubviews.last as? NSStackView)
     #expect(heading.fittingSize.width > 100)
@@ -494,15 +494,15 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     _ = NSApplication.shared
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
-    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"2"},{"name":"b","version":"1"},{"name":"c","version":"1"}]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","status":"current","description":"Zebra\ntool"},{"name":"b","installed":"1","status":"current","description":"Apple tool"},{"name":"c","installed":"1","status":"current"}]}"#.utf8)
+    snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"2"},{"name":"b","version":"1"},{"name":"uncatalogued-fixture","version":"1"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","status":"current","description":"Zebra\ntool"},{"name":"b","installed":"1","status":"current","description":"Apple tool"},{"name":"uncatalogued-fixture","installed":"1","status":"current"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(packages.rows.map(\.description) == ["Zebra tool", "Apple tool", ""])
     let column = try #require(packages.table.tableColumns.first { $0.title == "Description" })
     let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
     #expect(cell.textField?.stringValue == "Zebra tool")
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Description", ascending: true)]
-    #expect(packages.rows.map(\.name) == ["c", "b", "a"])
+    #expect(packages.rows.map(\.name) == ["uncatalogued-fixture", "b", "a"])
 }
 
 @Test @MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget() throws {
@@ -721,4 +721,25 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     view.upgradeSelectedOrAll()
     #expect(targets == [.bottle("new-major")])
+}
+
+@Test @MainActor func updateFailureShowsCatalogDescriptionAndVisibleError() throws {
+    let packages = makePackagesView()
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = packages.view
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"ack","version":"3.10.0"}]}"#.utf8)
+    snapshot.errors["updates"] = "Homebrew update check failed."
+    packages.apply(snapshot, installerStatus: .enabled)
+    packages.view.layoutSubtreeIfNeeded()
+    #expect(packages.rows.first?.description.isEmpty == false)
+    func label(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.stringValue.contains("Homebrew update check failed.") { return field }
+        return view.subviews.lazy.compactMap { label(in: $0) }.first
+    }
+    let error = try #require(label(in: packages.view))
+    #expect(packages.summaryLabels.contains("Update check failed"))
+    #expect(error.visibleRect.width > 0)
+    #expect(error.visibleRect.height > 0)
 }

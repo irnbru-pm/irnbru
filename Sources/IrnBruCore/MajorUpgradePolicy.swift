@@ -3,9 +3,15 @@ import Foundation
 public enum MajorUpgradePolicy {
     private static let domain = "dev.mxcl.irnbru"
     private static let setting = "deferMajorUpgrades"
+    // macOS treats the bundled bru executable as part of the main app's defaults domain.
+    private static var preferences: UserDefaults {
+        if Bundle.main.bundleIdentifier == domain { return .standard }
+        return UserDefaults(suiteName: domain) ?? .standard
+    }
+
     public static var enabled: Bool {
-        get { UserDefaults(suiteName: domain)?.object(forKey: setting) as? Bool ?? true }
-        set { UserDefaults(suiteName: domain)?.set(newValue, forKey: setting) }
+        get { preferences.object(forKey: setting) as? Bool ?? true }
+        set { preferences.set(newValue, forKey: setting) }
     }
 
     // A packaging revision (2.0.0_1) is not an upstream patch.
@@ -23,7 +29,7 @@ public enum MajorUpgradePolicy {
 
     public static func deadline(package: String, major: Int, catalogDate: Date?, now: Date = .now,
                                 defaults: UserDefaults? = nil) -> Date {
-        let store = defaults ?? UserDefaults(suiteName: domain)!
+        let store = defaults ?? preferences
         let key = "majorUpgradeFirstSeen.\(package).\(major)"
         let previous = store.object(forKey: key) as? Date
         let earliest = min(previous ?? now, catalogDate ?? now, now)
