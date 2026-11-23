@@ -74,7 +74,7 @@ import Security
             } catch { print(error.localizedDescription); exit(1) }
         }
         let service = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "dev.mxcl.irnbru.signing-validation"
-        guard ["dev.mxcl.irnbru.signing-validation", "dev.mxcl.irnbru.aws-sso"].contains(service) else { exit(5) }
+        guard ["dev.mxcl.irnbru.signing-validation", "dev.mxcl.irnbru.aws-sso", "dev.mxcl.irnbru.gcloud-oauth"].contains(service) else { exit(5) }
         let store = VaultStore(service: service)
         let sentinel = Data("Synthetic IrnBru signing validation value".utf8)
         do {
@@ -82,7 +82,7 @@ import Security
             case "write": try store.write(sentinel, account: account)
             case "read":
                 guard try store.read(account) == sentinel else { exit(2) }
-                if service == "dev.mxcl.irnbru.aws-sso" {
+                if service != "dev.mxcl.irnbru.signing-validation" {
                     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                         kSecAttrAccount as String: account, kSecAttrAccessGroup as String: VaultStore.accessGroup,
                         kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true]

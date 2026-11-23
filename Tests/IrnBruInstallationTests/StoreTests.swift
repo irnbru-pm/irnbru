@@ -336,3 +336,22 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         #expect(try store.state().installed == catalog)
     }
 }
+
+@Test func gcloudArtifactPublicationAndRemoval() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let archiveURL = root.appendingPathComponent("Isotopes/gcloud/build/gcloud.tgz")
+    // Signing and the live SDK are optional on ordinary Swift-only CI.
+    guard FileManager.default.fileExists(atPath: archiveURL.path) else { return }
+    let archive = try Data(contentsOf: archiveURL)
+    try fixture { _, store in
+        #expect(throws: (any Error).self) { try store.publishGcloud(archive: Data("wrong".utf8), replacing: nil) }
+        _ = try store.publishGcloud(archive: archive, replacing: nil)
+        #expect(try store.gcloudState().installed == GcloudPackage.catalog)
+        #expect(throws: (any Error).self) { try store.publishGcloud(archive: archive, replacing: nil) }
+        let plan = try store.removalPlan(["gcloud"])
+        _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
+        #expect(try store.gcloudState().installed == nil)
+        _ = try store.publishGcloud(archive: archive, replacing: nil)
+        #expect(try store.gcloudState().installed == GcloudPackage.catalog)
+    }
+}

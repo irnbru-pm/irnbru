@@ -158,7 +158,7 @@ pub fn run() -> Result<()> {
             let updates = runtime.block_on(async {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
-            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?];
+            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?, request("managed-state", "gcloud")?];
             let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
             upgrade_targets_using(&targets, request)?;
         }
@@ -172,7 +172,7 @@ pub fn run() -> Result<()> {
             for name in names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
                 let reply = match name.as_str() {
-                    "gh" => request("managed-upgrade", "gh"),
+                    "gh" | "gcloud" => request("managed-upgrade", name),
                     "aws" | "awscli" => request("managed-upgrade", "aws"),
                     _ => request("bottle-upgrade", name),
                 }?;
@@ -187,7 +187,7 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-fn upgrade_targets(updates: &Value, managed: &[Value; 2], defer_majors: bool) -> Result<Vec<(String, String)>> {
+fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Result<Vec<(String, String)>> {
     // Do not silently claim a complete upgrade if any discovery check failed.
     write_outdated(updates, &mut std::io::sink())?;
     let mut targets = Vec::new();
@@ -198,7 +198,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2], defer_majors: bool) ->
             targets.push(("bottle-upgrade".into(), name.into()));
         }
     }
-    for (tool, snapshot) in ["gh", "aws"].into_iter().zip(managed) {
+    for (tool, snapshot) in ["gh", "aws", "gcloud"].into_iter().zip(managed) {
         let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
         let installed = state.get("installed");
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
@@ -241,7 +241,7 @@ fn status() -> Result<()> {
             package["path"].as_str().ok_or("invalid package path")?.to_owned(),
         ));
     }
-    for (package, command) in [("gh", "gh"), ("awscli", "aws")] {
+    for (package, command) in [("gh", "gh"), ("awscli", "aws"), ("gcloud", "gcloud")] {
         let value = request("state", command)?;
         if let Some(version) = value["installed"]["version"].as_str() {
             rows.push((package.to_owned(), version.to_owned(), format!("/opt/bru/bin/{command}")));

@@ -292,11 +292,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, reply: reply)
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard ["gh", "aws"].contains(tool) else { reply(nil, "Unknown managed package."); return }
-        toolUpdateState(tool, reply: reply)
+        guard ["gh", "aws", "gcloud"].contains(tool) else { reply(nil, "Unknown managed package."); return }
+        Task { @MainActor in do { reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard ["gh", "aws"].contains(tool),
+        guard ["gh", "aws", "gcloud"].contains(tool),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
         }
@@ -449,7 +449,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false, window: PackageOperationWindow? = nil) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            installation.perform(package == .aws ? "aws-install" : "install", foreground: foreground, progress: { [packageProgress] message in
+            installation.perform(package == .gcloud ? "gcloud-install" : package == .aws ? "aws-install" : "install", foreground: foreground, progress: { [packageProgress] message in
                 packageProgress(message)
                 if let window { Task { @MainActor in window.progress(message) } }
             }) { result, failure in

@@ -22,7 +22,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
-            guard BottlePlan.validName(package.name), !["bru", "gh", "awscli"].contains(package.name),
+            guard BottlePlan.validName(package.name), !["bru", "gh", "awscli", "gcloud"].contains(package.name),
                   package.version.utf8.count <= 128, !package.version.isEmpty,
                   package.version.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }),
                   Catalog.validDigest(package.bottle_digest), Catalog.validDigest(package.metadata_digest),

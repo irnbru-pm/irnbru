@@ -11,6 +11,7 @@ import Security
     private var server: Server!
     private var packages: PackageServer?
     private let grantDisplay = GrantDisplay()
+    private var gcloud: GcloudService?
     private var github: GitHubService?
     private var aws: AWSService?
     private var gpg: GPGService?
@@ -47,9 +48,10 @@ import Security
         self.gpg = gpg
         gpg.approvals.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
+        gcloud = GcloudService(approvals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
-        do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); credentialServiceStarted = true }
+        do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); try gcloud?.start(); credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
         let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
@@ -136,7 +138,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        BlessingService.shared.stop(); github?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
+        BlessingService.shared.stop(); github?.stop(); gcloud?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

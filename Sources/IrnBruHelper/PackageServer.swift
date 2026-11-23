@@ -54,7 +54,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
     static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
-        let name = tool == "aws" ? "AWS CLI" : "GitHub CLI"
+        let name = ManagedPackage(rawValue: tool)?.name ?? tool
         let alert = NSAlert()
         alert.messageText = "Upgrade \(name)?"
         alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"

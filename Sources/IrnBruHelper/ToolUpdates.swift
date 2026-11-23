@@ -50,14 +50,14 @@ import IrnBruInstallation
     }
     func update(candidate: String, replacing: String, tool: String = "gh", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         if let startupError { throw startupError }
-        guard !busy, candidate == (tool == "aws" ? AWSCatalog.artifactDigest : Catalog.current.digest) else { throw InstallError.message("Update busy or candidate changed.") }
+        guard !busy, candidate == ManagedPackage(rawValue: tool)?.candidate?.digest else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
         return try await publish(replacing: replacing, tool: tool, foreground: foreground, progress: progress)
     }
     private func publish(replacing: String, tool: String = "gh", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         defer { PackageSnapshotCache.shared.changed() }
         return try await withCheckedThrowingContinuation { continuation in
-            installer.perform(tool == "aws" ? "aws-update" : "update", replacing: replacing, foreground: foreground, progress: progress) { result, failure in
+            installer.perform(tool == "gcloud" ? "gcloud-update" : tool == "aws" ? "aws-update" : "update", replacing: replacing, foreground: foreground, progress: progress) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }

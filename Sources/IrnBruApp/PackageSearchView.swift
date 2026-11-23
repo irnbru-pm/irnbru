@@ -94,6 +94,8 @@ import IrnBruUI
 
     func show(packages: [PackageCatalog.Package]) {
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        self.packages["gcloud"] = .init(name: "gcloud", desc: "Google Cloud CLI with protected user OAuth.",
+            homepage: "https://cloud.google.com/sdk/gcloud", executables: ["gcloud"])
         catalogStatus = nil
         refreshKeepingSelection()
     }

@@ -16,6 +16,8 @@ public enum InstallationIdentity {
 
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func gcloudInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func publishGcloud(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishAWS(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)

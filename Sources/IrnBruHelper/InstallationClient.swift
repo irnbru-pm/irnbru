@@ -57,14 +57,14 @@ final class InstallationClient: Sendable {
                 do {
                     guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Open Packages in IrnBru to enable or update the privileged helper.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
-                    guard tool == "aws" ? state.candidate.digest == AWSCatalog.artifactDigest : state.candidate == Catalog.current else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
+                    guard state.candidate == ManagedPackage(rawValue: tool)?.candidate || (tool == "aws" && state.candidate.digest == AWSCatalog.artifactDigest) else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
                     continuation.resume(returning: state)
                 } catch { continuation.resume(throwing: error) }
             }
             connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
+            if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
@@ -86,6 +86,8 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
+        case "gcloud-install", "gcloud-update":
+            proxy.publishGcloud(GcloudPackage.catalog.digest, replacing: replacing, reply: finish)
         case "aws-install", "aws-update":
             guard let payload else { finish(nil, "Missing package."); return }
             proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
