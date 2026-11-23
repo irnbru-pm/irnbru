@@ -291,6 +291,7 @@ import IrnBruUI
     private let baseline: LauncherPreferences
     private(set) var draft: LauncherPreferences
     private var scannedSigners: [String: HelperSigner] = [:]
+    private let outsideNote = "An app bundle is the .app folder that contains the app and its helper programs. Turn this on to let a selected helper use the launcher’s gate permissions when it runs from another folder. IrnBru verifies the installed app and the helper’s signing identity, so copies and other versions with the same identity can qualify."
     private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
     private let libraryInfo = NSButton()
     private let outsideInfo = NSButton()
@@ -302,7 +303,7 @@ import IrnBruUI
     private let title = NSTextField(labelWithString: "")
     private let identity = NSTextField(wrappingLabelWithString: "")
     private let libraries = NSButton(checkboxWithTitle: "Allow with library validation disabled", target: nil, action: nil)
-    private let libraryNote = "This setting applies to the launcher and its selected helpers. Third-party plug-ins loaded by them can use the launcher’s gate permissions."
+    private let libraryNote = "Library validation is a macOS check that normally lets a process load only code signed by Apple or its own developer. Turn this on to let the launcher and its selected helpers qualify for gate permissions even when they disable that check. Third-party plug-ins they load can then use those permissions."
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
@@ -397,7 +398,7 @@ import IrnBruUI
         updateControls()
     }
     @objc private func showInfo(_ sender: NSButton) {
-        let label = NSTextField(wrappingLabelWithString: sender === libraryInfo ? libraryNote : "All selected helpers may use this launcher’s gate policies when run from another location. IrnBru verifies the running helper’s signed identity and the installed parent app. This also applies to matching signed copies and versions of those helpers.")
+        let label = NSTextField(wrappingLabelWithString: sender === libraryInfo ? libraryNote : outsideNote)
         let stack = NSStackView(views: [label]); stack.edgeInsets = .init(top: 12, left: 14, bottom: 12, right: 14)
         label.widthAnchor.constraint(equalToConstant: 280).isActive = true
         let controller = NSViewController(); controller.view = stack
