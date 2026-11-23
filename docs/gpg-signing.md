@@ -29,6 +29,20 @@ needs the corresponding public key.
 
 ## Key selection and approval
 
+Git can request a specific OpenPGP key before the signing program runs.
+Replace `<fingerprint>` with the key’s OpenPGP fingerprint in either command.
+
+| Scope | Git command |
+| --- | --- |
+| Set the signing key for this repository | `git config --local user.signingKey <fingerprint>` |
+| Request the signing key for one commit | `git commit --gpg-sign=<fingerprint>` |
+
+Git passes its selection to the signer. IrnBru currently chooses the key from
+its launcher assignments even when Git supplies a fingerprint. When approval
+is required, use the **Signing key** picker to choose a different key for
+that signature. See Git’s [signing key configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-usersigningKey)
+and [commit signing options](https://git-scm.com/docs/git-commit#Documentation/git-commit.txt--Sltkey-idgt).
+
 Slot 1 is the default. Assign another slot to a Verified Launcher in the GPG
 Signing view to use a different identity. The closest launcher with an explicit
 assignment wins. A missing assigned key stops signing. Check the slot assignment
