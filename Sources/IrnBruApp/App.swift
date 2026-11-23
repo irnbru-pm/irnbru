@@ -111,6 +111,7 @@ import ServiceManagement
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
+        packagesView.outdatedCountChanged = navigation.setOutdatedCount
         navigation.didSelectPage = { [weak self] page in
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }

@@ -142,7 +142,10 @@ import SwiftUI
              - (" kB" as NSString).size(withAttributes: attributes).width
     }()
 
-    var rows: [Row] = []
+    var outdatedCountChanged: ((Int) -> Void)?
+    var rows: [Row] = [] {
+        didSet { outdatedCountChanged?(rows.count { $0.upgrade != nil }) }
+    }
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
     }
@@ -577,7 +580,8 @@ import SwiftUI
     func updateUpgradeButton() {
         updateInspector()
         let count = upgradeSelection.filter { $0.upgrade != nil }.count
-        upgradeItem.badge = count > 0 ? .count(count) : nil
+        upgradeButton.image = OutdatedPackageBadge.image(count: count)
+        upgradeButton.imagePosition = count > 0 ? .imageTrailing : .noImage
         let scope = table.selectedRowIndexes.isEmpty ? "All" : "Selected"
         let description = "Upgrade \(count) \(scope.lowercased()) outdated packages"
         upgradeItem.label = description; upgradeItem.toolTip = description

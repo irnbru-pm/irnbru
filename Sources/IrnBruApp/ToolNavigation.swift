@@ -4,6 +4,12 @@ import AppKit
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
+    private let packagesBadge = NSImageView()
+    func setOutdatedCount(_ count: Int) {
+        packagesBadge.image = OutdatedPackageBadge.image(count: count)
+        packagesBadge.isHidden = count == 0
+    }
+
     var didSelectPage: ((String) -> Void)?
     var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
@@ -145,7 +151,8 @@ import AppKit
             label.textColor = .secondaryLabelColor
             return label
         }
-        let identifier = NSUserInterfaceItemIdentifier("SidebarTool")
+        let isPackages = pages[row].title == "Packages"
+        let identifier = NSUserInterfaceItemIdentifier(isPackages ? "SidebarPackages" : "SidebarTool")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
         if cell.textField == nil {
             cell.identifier = identifier
@@ -154,6 +161,14 @@ import AppKit
             icon.setAccessibilityElement(false)
             cell.addSubview(label); cell.addSubview(icon)
             cell.textField = label; cell.imageView = icon
+        }
+        if isPackages, packagesBadge.superview !== cell {
+            packagesBadge.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(packagesBadge)
+            NSLayoutConstraint.activate([
+                packagesBadge.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                packagesBadge.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
         }
         cell.textField?.stringValue = pages[row].title
         cell.imageView?.image = NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)

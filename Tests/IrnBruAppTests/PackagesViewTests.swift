@@ -99,7 +99,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         view.table.deselectAll(nil)
         #expect(button.title == "Upgrade All")
         #expect(button.isEnabled)
-        #expect(view.upgradeItem.badge == .count(3))
+        #expect((view.upgradeItem.view as? NSButton)?.image?.accessibilityDescription == "3 outdated")
         view.upgradeSelectedOrAll()
     }
     #expect(!view.canUpgradeOutdatedPackages)
@@ -342,6 +342,22 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(window.attachedSheet == nil)
 }
 
+@Test @MainActor func packagesSidebarBadgeIncludesDeferredUpdatesAndClearsAtZero() throws {
+    _ = NSApplication.shared
+    let packages = makePackagesView()
+    let navigation = ToolNavigation(pages: [("Packages", "shippingbox", [packages.view])])
+    packages.outdatedCountChanged = navigation.setOutdatedCount
+    var deferred = row("deferred", upgrade: .bottle("deferred"))
+    deferred.deferredUntil = .distantFuture
+    packages.rows = [row("current"), deferred]
+    let cell = try #require(navigation.tableView(NSTableView(), viewFor: nil, row: 0) as? NSTableCellView)
+    let badge = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first { $0 !== cell.imageView })
+    #expect(badge.image?.accessibilityDescription == "1 outdated")
+    #expect(!badge.isHidden)
+    packages.invalidate()
+    #expect(badge.isHidden)
+}
+
 @Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
     _ = NSApplication.shared
     var calls: [[PackagesView.Upgrade]] = []
@@ -351,12 +367,12 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     view.rows = [row("a", upgrade: .bottle("a")), row("b"), row("c", upgrade: .bottle("c")), row("d", upgrade: .bottle("d"))]
     view.table.reloadData(); view.updateUpgradeButton()
     #expect(view.table.allowsMultipleSelection)
-    #expect(view.upgradeItem.badge == .count(3))
+    #expect((view.upgradeItem.view as? NSButton)?.image?.accessibilityDescription == "3 outdated")
     view.table.selectRowIndexes(IndexSet([0, 1, 2]), byExtendingSelection: false)
-    #expect(view.upgradeItem.badge == .count(2))
+    #expect((view.upgradeItem.view as? NSButton)?.image?.accessibilityDescription == "2 outdated")
     view.table.sortDescriptors = [NSSortDescriptor(key: "Package", ascending: false)]
     #expect(Set(view.table.selectedRowIndexes.map { view.displayedRows[$0].name }) == ["a", "b", "c"])
-    #expect(view.upgradeItem.badge == .count(2))
+    #expect((view.upgradeItem.view as? NSButton)?.image?.accessibilityDescription == "2 outdated")
     view.upgradeSelectedOrAll()
     for _ in 0..<100 {
         if !calls.isEmpty { break }
