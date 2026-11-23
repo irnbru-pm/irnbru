@@ -180,6 +180,9 @@ import ServiceManagement
         let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
+            let deferMajorUpgrades = MajorUpgradePolicy.enabled
+            self.deferMajors.state = deferMajorUpgrades ? .on : .off
+            self.packagesView.majorUpgradePreferenceChanged(enabled: deferMajorUpgrades)
             self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
             self.keychainSettings.refresh()
             self.packagesView.refresh()

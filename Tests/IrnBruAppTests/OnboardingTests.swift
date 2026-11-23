@@ -298,16 +298,17 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     if let alert = wizard.window.attachedSheet { wizard.window.endSheet(alert) }
 }
 
-@Test @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice() {
+@Test(arguments: [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool) {
     _ = NSApplication.shared
     let revision = UUID()
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), delegate: false)
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), delegate: false, deferMajorUpgrades: deferMajorUpgrades)
     #expect(view.sync.state == .off)
     #expect(view.unlocked.state == .off)
     #expect(view.ecosystem.state == .off)
+    #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
     view.sync.state = .on
     #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, revision: revision))
-    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 3)
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 4)
 }
 
 @Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {
