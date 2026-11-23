@@ -83,7 +83,7 @@ import Security
         statusImage?.size = NSSize(width: 18, height: 18)
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
-        statusItem.button?.font = .systemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .light)
+        statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
         var ghGrants: [IrnBruAuthorization.GrantSummary] = []
         var gpgGrants: [IrnBruAuthorization.GrantSummary] = []
         var awsGrants: [IrnBruAuthorization.GrantSummary] = []
