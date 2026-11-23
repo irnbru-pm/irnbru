@@ -156,7 +156,15 @@ with an `opt` link that points to the active version.
 
 ## Tool integrations
 
-- [AWS CLI](docs/aws.md) supplies temporary credentials for the selected profile and gates commands that need the original access keys.
-- [GitHub CLI](docs/gh.md) keeps tokens in the protected Keychain and gates reads, writes, and token disclosure separately.
-- [GPG signing](docs/gpg-signing.md) lets Git sign commits and tags with a launcher-selected OpenPGP key held by IrnBru.
-- [SSH Agent](docs/ssh-agent.md) gates SSH authentication per key while keeping encrypted private keys in `~/.ssh`.
+- [AWS CLI](docs/aws.md) \
+  Supplies temporary credentials for the selected profile and gates commands
+  that need the original access keys.
+- [GitHub CLI](docs/gh.md) \
+  Keeps tokens in the protected Keychain and gates reads, writes, and token
+  disclosure separately.
+- [GPG signing](docs/gpg-signing.md) \
+  Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
+  IrnBru.
+- [SSH Agent](docs/ssh-agent.md) \
+  Gates SSH authentication per key while keeping encrypted private keys in
+  `~/.ssh`.
