@@ -1,0 +1,61 @@
+# Google Cloud CLI
+
+IrnBru packages Google's CLI with a private Python runtime and a small credential-store adapter. You sign in through Google's browser flow. IrnBru stores the resulting user OAuth credential in the menu helper's private macOS Keychain group and asks before an installed gcloud process can use, replace or remove it. Each approval is for one credential operation. A command can prompt more than once.
+
+## Install and use
+
+On Apple silicon, enable the privileged installer in IrnBru and keep the menu helper running. Install the reviewed package and confirm which command your shell selects.
+
+```sh
+bru install gcloud
+command -v gcloud                    # /opt/bru/bin/gcloud
+gcloud --version
+gcloud auth login
+gcloud auth list
+gcloud projects list
+gcloud auth revoke
+```
+
+The first version supports those commands for ordinary user OAuth in the default Google universe. Use `--account=EMAIL` to select a signed-in account for a service command, for example `gcloud projects list --account=me@example.com --format=json`. The bootstrap also accepts `--project=ID`, `--billing-project=ID`, `--help` and `--quiet` after the supported command. The SDK still checks whether an option applies to that command. A new service command needs review before this build will run it.
+
+The approval shows the operation, account, project, billing project, command, working directory and observed launcher. **Deny** ends the credential request. An approval and any configured biometric check must complete while the original process, credential, policy revision and installed generation are still current. Help and account listing can run without releasing an OAuth credential.
+
+Use an explicit configuration directory when trying the Isotope alongside another gcloud installation, for example `export CLOUDSDK_CONFIG="$HOME/.config/irnbru-gcloud"`. The SDK can write ordinary configuration, including the active account. The adapter keeps account names in `irnbru_accounts.json` in that directory. Existing Google credential databases, ADC files and other installations' sessions need separate review. Installation performs no import or deletion. To end an old session, revoke it using the installation that created it before signing in again.
+
+## What the signature covers
+
+Google distributes this macOS SDK as an archive. Its `bin/gcloud` entry point is a shell script. The optional Python installer that SDK 592.0.0 downloads is signed by the Python Software Foundation. That signature identifies a general-purpose interpreter and establishes no relationship between a running script and the SDK.
+
+This integration uses two pinned inputs, Google's arm64 SDK 592.0.0 and the standalone CPython 3.13.18 distribution used by the AV blueprint. The builder verifies both archive digests, removes the general-purpose Python and SDK launchers, adds the bootstrap and credential adapter, links the native entry point, signs the native code with Hardened Runtime and seals the bundle. The final artifact carries IrnBru's Developer ID. The SDK's OAuth and cloud command implementations remain upstream. [Source pins](../Isotopes/gcloud/upstream.json) · [AV implementation used for the port](https://github.com/automic-vault/gcloud/tree/09e4814) · [AV custody decision](https://github.com/automic-vault/automic-vault/blob/6d64d5c4/docs/adr/0082-gcloud-isotope-custody.md)
+
+The app carries the signed bundle as a compressed resource. The Swift installer and helper compile in the archive digest, archive size and signed code hash for that build. After installation approval, the privileged installer checks the digest before unpacking, verifies the bundle signature and code hash, and publishes the complete generation under `/opt/bru/pkg/gcloud/<digest>/Gcloud.app`. It switches `/opt/bru/bin/gcloud` with a rename. The installer executes no SDK or Python installer scripts.
+
+At startup the native executable checks its installed path, protected ownership and permissions, contained links and bundle signature. It starts Python in isolated mode with a fixed home and bootstrap. User site packages, Python startup hooks and bytecode writes are disabled. The dedicated XPC service authenticates the live native client, including the build's code hash, audit identity and installed path. The native client authenticates the helper. A copied bundle or invocation of a stock Python interpreter cannot obtain a protected credential through this service. [Native entry point](../Isotopes/gcloud/isotope/main.cc) · [Helper](../Sources/IrnBruHelper/GcloudService.swift)
+
+## OAuth lifecycle
+
+| Operation | What happens |
+| --- | --- |
+| Login | Google's normal browser flow obtains the user credential. The adapter checks the OAuth client, universe, token endpoints and serialized fields. The helper stores the approved refresh credential under an account-specific key in its private, non-synchronizing Keychain service. |
+| Use | The helper compares the signed client's request with its live invocation and displays the resolved account and project. After approval, the credential goes to that gcloud process. Access tokens stay in memory. |
+| Refresh | A rotated refresh credential requires a new approved write. The helper compares the previously loaded value before replacement. A failed rotation clears the new in-memory access token and aborts the operation. |
+| Revoke | The user approves use of the credential to contact Google's revoke endpoint. Local deletion requires approval and a match with the previously loaded credential. If Google has already revoked the session and local removal is denied, the local record may still be listed. |
+
+The adapter intercepts the SDK's store, SQLite access-token cache, legacy credential writer and ADC export path. Helper failure, denial and a missing credential have distinct outcomes. The SDK can treat a confirmed missing credential as logged out. A denied request cannot retry against the stock on-disk store. ADC, service-account keys, federation, impersonation, custom auth endpoints, external token sources, components, companion tools and token-printing commands are outside this implementation. Once the approved process receives a credential, its Google permissions remain those of the underlying OAuth grant. [Adapter](../Isotopes/gcloud/isotope/av_store.py)
+
+## Updates, removal and validation
+
+Use `bru upgrade gcloud` after updating IrnBru to a build with a new candidate. The helper authorizes the active generation matching its own pin. Use `bru uninstall gcloud` to remove the public command. The package store retains old generations, and uninstall preserves Keychain records. Revoke sessions before uninstalling if you want to remove the corresponding credentials.
+
+Maintainers can build and check the integration from the repository root:
+
+```sh
+python3 Isotopes/gcloud/scripts/build.py
+swift test
+bash scripts/test-keychain.sh
+bash scripts/build-app.sh --stage
+```
+
+The Isotope builder runs the real SDK dispatcher and fixture-based credential-store tests on a fresh build. It reuses a cached signed archive for matching source inputs. To exercise a fresh signing run, move `Isotopes/gcloud/build/inputs.json` aside before running the builder. The signed-archive Swift integration test exercises publication, stale installation, uninstall and reinstallation in a temporary package store. The Keychain probe uses a unique synthetic account to check helper access and rejection of unentitled executable identities.
+
+Before releasing a new SDK or adapter, review the credential hooks and command catalog, build the signed app and exercise a disposable Google account on a Mac with the protected installation. Verify two-account selection, a successful and denied API read, refresh, revoke, helper absence and an upgrade. Check the isolated config directory for credential databases and legacy token files. Fixture tests cover refresh-token rotation deterministically. Browser login and Google's actual token service require a live acceptance run.

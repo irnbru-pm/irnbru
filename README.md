@@ -6,9 +6,8 @@ IrnBru is Homebrew rebuilt for agents.
   - Root owned installs gated by your fingerprint.
   - Unified, consistent install control for `npm`, `uv` and beyond.
 - **Agents MUST NOT read your credentials**
-  - We forked and patched all credential bearing packages (eg. `gh`, `aws`,
-    etc.)
-  - Now they store their secrets in the macOS keychain.
+  - Managed CLIs such as `gh`, `aws` and `gcloud` route protected credential
+    operations through IrnBru’s Keychain-backed helper.
 - **Agents MUST obtain human approval**
   - Application of secrets is almost as important as the secret itself.
   - All sensitive usage of secrets imposes an IrnBru Approval Gate secured with
@@ -174,6 +173,9 @@ with an `opt` link that points to the active version.
 - [GitHub CLI](docs/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
+- [Google Cloud CLI](docs/gcloud.md) \
+  Keeps user OAuth credentials in the helper’s Keychain and asks before gcloud
+  can use, replace or remove them.
 - [GPG signing](docs/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.
