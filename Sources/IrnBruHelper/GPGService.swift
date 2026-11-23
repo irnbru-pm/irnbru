@@ -46,6 +46,15 @@ private final class GPGPeer: @unchecked Sendable {
             configuration.keyCount = max(configuration.keyCount, storedSlots.max() ?? 0)
         } catch { startupError = error }
     }
+    private func knownLaunchers() throws -> [String: String] {
+        let settings = try LauncherSettings.load()
+        var names = approvals.launcherNames
+        for id in approvals.policy.launchers.keys { names[id] = names[id] ?? id }
+        for (id, launcher) in settings.launchers where launcher.toolReferences.contains(approvals.gateID) {
+            names[id] = launcher.name
+        }
+        return names
+    }
     func snapshot(slot: Int) throws -> Data {
         var presented = configuration
         presented.publicKeys = [:]
@@ -58,7 +67,7 @@ private final class GPGPeer: @unchecked Sendable {
                 presented.publicKeys[key] = credential.publicKey
             }
         }
-        return try JSONEncoder().encode(GPGSnapshot(configuration: presented, launchers: approvals.launcherNames, error: startupError?.localizedDescription))
+        return try JSONEncoder().encode(GPGSnapshot(configuration: presented, launchers: try knownLaunchers(), error: startupError?.localizedDescription))
     }
     func change(_ data: Data) async throws {
         if let startupError { throw startupError }
@@ -74,7 +83,7 @@ private final class GPGPeer: @unchecked Sendable {
         let key = GPGConfiguration.account(edit.slot)
         switch edit.action {
         case "launcher":
-            guard edit.slot <= next.keyCount, let launcher = edit.launcher, approvals.launcherNames[launcher] != nil || next.launcherSlots[launcher] != nil else { throw AuthorizationFailure("Unknown Verified Launcher.") }
+            guard edit.slot <= next.keyCount, let launcher = edit.launcher, try knownLaunchers()[launcher] != nil || next.launcherSlots[launcher] != nil else { throw AuthorizationFailure("Unknown Verified Launcher.") }
             next.launcherSlots[launcher] = edit.slot
         case "generate", "import":
             next.keyCount = max(next.keyCount, edit.slot)

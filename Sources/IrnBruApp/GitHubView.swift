@@ -22,7 +22,8 @@ import IrnBruAuthorization
     private let allow = NSButton(title: "Allow", target: nil, action: nil)
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
-    private let policyTable: GatePolicyTable
+    let policyTable: GatePolicyTable
+    var policyLaunchersChanged: ((Set<String>) -> Void)?
     let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
     private let temporary = NSStackView()
     private var editor: GateEditor?
@@ -130,6 +131,7 @@ import IrnBruAuthorization
             requests.lastItem?.representedObject = request.id.uuidString
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
+        policyLaunchersChanged?(snapshot.policyLauncherIDs)
         policyTable.update(snapshot)
         touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off

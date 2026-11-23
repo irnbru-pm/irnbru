@@ -12,6 +12,13 @@ import IrnBruAuthorization
     private let tool: CredentialTool
     private let save: (GateEdit, @escaping @MainActor (String?) -> Void) -> Void
     private var snapshot: ApprovalSnapshot?
+    public var visibleLauncherIDs: Set<String>? {
+        didSet {
+            guard oldValue != visibleLauncherIDs else { return }
+            render()
+            if reviewWindow != nil { renderReview() }
+        }
+    }
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
     private var busy = false
@@ -51,7 +58,7 @@ import IrnBruAuthorization
         drafts.filter { $0.launcher == launcher }.reduce(baseRule(launcher)) { $1.change.applying(to: $0) }
     }
     private func name(_ launcher: String?) -> String {
-        guard let launcher else { return "Default Policy" }
+        guard let launcher else { return visibleLauncherIDs == nil ? "Default Policy" : "Default Policy (all keys)" }
         let identifier = launcherBundleIdentifier(launcher)
         if let saved = snapshot?.launcherNames[launcher], !saved.isEmpty, saved != launcher, saved != identifier { return saved }
         if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
@@ -91,7 +98,7 @@ import IrnBruAuthorization
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
         for case let item as NSTextField in columns.arrangedSubviews { item.alignment = .center }
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
-        let launchers = (snapshot.listedLaunchers ?? []).union(snapshot.policy.launchers.keys).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+        let launchers = (visibleLauncherIDs.map { snapshot.policyLauncherIDs.intersection($0) } ?? snapshot.policyLauncherIDs).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         for launcher in [nil] + launchers.map(Optional.some) {
             addFull(separator(), to: table)
             addFull(policyRow(launcher), to: table)

@@ -169,8 +169,11 @@ import Testing
     window.contentViewController = navigation
     let setup = try #require(gpg.view.arrangedSubviews.first)
     let table = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
-    let execution = try #require(gpg.view.arrangedSubviews.first { ($0 as? NSTextField)?.stringValue == "Execution Control" })
-    let group = gpg.view.arrangedSubviews[gpg.view.arrangedSubviews.firstIndex(of: execution)! + 1]
+    let execution = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
+        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control"
+    })
+    execution.isHidden = false
+    let group = try #require(execution.arrangedSubviews.last)
     #expect(setup.layer?.borderWidth == 1)
     for width in [920, 1316] {
         window.setContentSize(NSSize(width: width, height: 620))

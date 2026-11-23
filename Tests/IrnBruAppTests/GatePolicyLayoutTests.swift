@@ -85,6 +85,17 @@ import Testing
     snapshot.launcherNames[#"identifier "com.example.new""#] = "New Launcher"
     view.update(snapshot)
     #expect(launcherIDs(in: view) == [parent, custom])
+    let signing = GatePolicyTable(tool: .gpg) { _, _ in }
+    var keys = GPGConfiguration()
+    keys.launcherSlots[custom] = 2
+    signing.update(snapshot)
+    for slot in [1, 2, 3, 1] {
+        let visible = snapshot.policyLauncherIDs.filter { keys.slot(for: [$0]) == slot }
+        signing.visibleLauncherIDs = visible
+        #expect(launcherIDs(in: signing) == visible)
+        #expect(visible == (slot == 1 ? [parent] : slot == 2 ? [custom] : []))
+    }
+
 }
 
 @Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() throws {

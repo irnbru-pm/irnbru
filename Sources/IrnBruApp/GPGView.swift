@@ -7,6 +7,8 @@ import IrnBruAuthorization
     let view = NSStackView()
     private let peer: () -> EngineService?
     private var state: GPGSnapshot?
+    private var policyLaunchers: Set<String>?
+    private let gateContainer = NSStackView()
     private var loadedSlot: Int?
     private var busy = false
     private var loading = false
@@ -58,7 +60,18 @@ import IrnBruAuthorization
             item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         actions.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
-        ToolLayout.addExecutionControl(gate.view, to: view)
+        gateContainer.orientation = .vertical
+        gateContainer.alignment = .leading
+        ToolLayout.addExecutionControl(gate.view, to: gateContainer)
+        view.addArrangedSubview(gateContainer)
+        gateContainer.isHidden = true
+        gate.policyLaunchersChanged = { [weak self] ids in
+            guard let self, self.policyLaunchers != ids else { return }
+            self.policyLaunchers = ids
+            let rows = IndexSet(integersIn: 0..<(self.state?.configuration.keyCount ?? 0))
+            self.table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 1))
+            self.updateGate()
+        }
         view.addArrangedSubview(ToolLayout.disclosure("Launcher key assignments", [selectorNote, launcherEmpty, launcherOptions]))
         view.addArrangedSubview(message)
         refresh()
@@ -77,9 +90,15 @@ import IrnBruAuthorization
             return number > configuration.keyCount ? "New signing key…" : title(for: number)
         }
         guard number <= configuration.keyCount else { return "" }
-        let launchers = Set(state.launchers.keys).union(configuration.launcherSlots.keys)
-        let count = launchers.filter { (configuration.launcherSlots[$0] ?? 1) == number }.count
-        return String(count)
+        return launchers(for: number).map { String($0.count) } ?? "…"
+    }
+    private func launchers(for slot: Int) -> Set<String>? {
+        guard let configuration = state?.configuration else { return nil }
+        return policyLaunchers?.filter { configuration.slot(for: [$0]) == slot }
+    }
+    private func updateGate() {
+        gate.policyTable.visibleLauncherIDs = launchers(for: selectedSlot) ?? []
+        gateContainer.isHidden = selectedSlot > (state?.configuration.keyCount ?? 0)
     }
     func tableViewSelectionDidChange(_ notification: Notification) { selection(); refresh() }
     private func title(for number: Int) -> String { number == 1 ? "Key 1 (default)" : "Key \(number)" }
@@ -119,6 +138,7 @@ import IrnBruAuthorization
         } }
     }
     @objc private func selection() {
+        updateGate()
         if selectedSlot > (state?.configuration.keyCount ?? 0) {
             status.stringValue = "Generate or import a signing key."
         } else if loadedSlot != selectedSlot {
