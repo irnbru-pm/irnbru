@@ -133,11 +133,12 @@ import IrnBruAuthorization
         let iconToTitleSpacing: CGFloat = 8
         let identifier = launcher.flatMap(launcherBundleIdentifier)
         let image: NSImage
-        if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+        if launcher == nil {
+            image = LauncherIconView.defaultPolicyImage
+        } else if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
             image = NSWorkspace.shared.icon(forFile: url.path)
         } else {
-            let symbol = launcher == nil ? "square" : "app.dashed"
-            image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
+            image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
         }
         let icon = LauncherIconView(image: image)
         icon.widthAnchor.constraint(equalToConstant: iconSize).isActive = true
@@ -150,8 +151,6 @@ import IrnBruAuthorization
             icon.contentFilters = [filter]
         }
         if launcher == nil {
-            icon.contentTintColor = .tertiaryLabelColor
-            icon.symbolConfiguration = .init(pointSize: 17, weight: .regular)
             icon.setAccessibilityElement(false)
         }
         let heading = NSStackView(views: [icon, title])
@@ -285,6 +284,27 @@ import IrnBruAuthorization
 }
 
 @MainActor private final class LauncherIconView: NSImageView {
+    static let defaultPolicyImage = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { bounds in
+        // The visible app tile occupies 20 points within the 24-point icon canvas.
+        let tile = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4.5, yRadius: 4.5)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+        shadow.shadowBlurRadius = 1.25
+        shadow.shadowOffset = NSSize(width: 0, height: -0.75)
+        shadow.set()
+        NSColor.controlBackgroundColor.setFill()
+        tile.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        tile.addClip()
+        NSColor.tertiaryLabelColor.setStroke()
+        tile.lineWidth = 2
+        tile.stroke()
+        return true
+    }
+
+
     override var alignmentRectInsets: NSEdgeInsets {
         NSEdgeInsets(top: 0, left: 1, bottom: 0, right: -1)
     }
