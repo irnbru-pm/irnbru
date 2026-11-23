@@ -249,6 +249,11 @@ import Testing
     page.present(snapshot)
     #expect(table.numberOfRows == 2)
     for row in 0..<2 {
-        #expect(page.tableView(table, objectValueFor: column, row: row) as? String == snapshot.fingerprints[row + 1])
+        let cell = try #require(page.tableView(table, viewFor: column, row: row) as? NSTableCellView)
+        let label = try #require(cell.textField)
+        #expect(label.stringValue == snapshot.fingerprints[row + 1])
+        cell.frame = NSRect(x: 0, y: 0, width: column.width, height: table.rowHeight)
+        cell.layoutSubtreeIfNeeded()
+        #expect(abs(label.frame.midY - cell.bounds.midY) <= 1)
     }
 }

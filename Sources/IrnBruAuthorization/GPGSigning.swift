@@ -41,8 +41,7 @@ public struct GPGConfiguration: Codable, Sendable {
         }
     }
     public func displayName(for slot: Int) -> String {
-        let name = keyNames[slot] ?? "Key \(slot)"
-        return slot == 1 ? name + " (default)" : name
+        keyNames[slot] ?? "Key \(slot)"
     }
     public mutating func rename(slot: Int, to value: String) throws {
         let name = value.trimmingCharacters(in: .whitespacesAndNewlines)

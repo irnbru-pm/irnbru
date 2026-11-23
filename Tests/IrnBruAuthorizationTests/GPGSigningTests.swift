@@ -12,7 +12,7 @@ import Testing
     config.launcherSlots["terminal"] = 1
     config = try JSONDecoder().decode(GPGConfiguration.self, from: JSONEncoder().encode(config))
     #expect(config.displayName(for: 12) == "Work")
-    #expect(config.displayName(for: 1) == "Key 1 (default)")
+    #expect(config.displayName(for: 1) == "Key 1")
     #expect(throws: (any Error).self) { try config.rename(slot: 13, to: "Unknown") }
     #expect(config.publicKeys.isEmpty)
     for slot in 1...12 {

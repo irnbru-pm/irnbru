@@ -29,20 +29,16 @@ import IrnBruAuthorization
         table.setAccessibilityLabel("GPG signing keys")
         for title in ["Signing key", "Verified Launchers", "Fingerprint"] {
             let column = NSTableColumn(identifier: .init(title))
-            column.title = title
+            column.title = title == "Verified Launchers" ? "№ Verified Launchers" : title
             column.width = title == "Fingerprint" ? 420 : title == "Verified Launchers" ? 150 : 220
             column.minWidth = 110
             column.isEditable = false
-            if title == "Fingerprint", let cell = column.dataCell as? NSTextFieldCell {
-                cell.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-                cell.isSelectable = true
-            }
             table.addTableColumn(column)
         }
         let scroll = NSScrollView()
         scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
-        let generate = NSButton(title: "Generate Signing Key…", target: self, action: #selector(generateKey))
+        let generate = NSButton(title: "Generate New Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         status.isSelectable = true
         rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
@@ -52,13 +48,23 @@ import IrnBruAuthorization
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
         let keyGuidance = NSTextField(wrappingLabelWithString: "Under Automatic Signing, add a verified launcher and choose the key it can use without prompting. Remove its row to require approval again.")
         let note = NSTextField(wrappingLabelWithString: "Run this command to use IrnBru as your default Git signing program.")
-        let gitKey = NSTextField(wrappingLabelWithString: """
-            Git can request a key before signing. Replace <fingerprint> with the key’s OpenPGP fingerprint.
-            For this repository: git config --local user.signingKey <fingerprint>
-            For one commit: git commit --gpg-sign=<fingerprint>
-            If Git requests a different key, IrnBru asks before signing with it. Without an assignment or a requested key, IrnBru asks before using the default key.
-            """)
-        gitKey.isSelectable = true
+        let gitKey = NSHostingView(rootView: VStack(alignment: .leading, spacing: 8) {
+            Text("Choose a specific signing key").font(.headline)
+            Text("Replace <fingerprint> with a fingerprint from the table below.")
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("This repository")
+                    TerminalSnippet(command: "git config --local user.signingKey <fingerprint>", minHeight: 36)
+                }
+                GridRow {
+                    Text("One commit")
+                    TerminalSnippet(command: "git commit --gpg-sign=<fingerprint>", minHeight: 36)
+                }
+            }
+            Text("If Git requests a different key, IrnBru asks before using it. With no assignment or requested key, IrnBru asks before using the first key.")
+                .font(.callout).foregroundStyle(.secondary)
+        })
+        gitKey.sizingOptions = [.minSize, .intrinsicContentSize]
         let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, keyGuidance, note, command, gitKey], bordered: true)
         command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
         let heading = NSTextField(labelWithString: "Signing keys")
@@ -86,15 +92,36 @@ import IrnBruAuthorization
     func numberOfRows(in tableView: NSTableView) -> Int {
         state?.configuration.keyCount ?? 0
     }
-    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
-        guard let state else { return nil }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let state, let column = tableColumn else { return nil }
         let slot = row + 1
-        switch tableColumn?.identifier.rawValue {
-        case "Signing key": return state.configuration.displayName(for: slot)
-        case "Verified Launchers": return String(state.configuration.launcherSlots.values.count { $0 == slot })
-        case "Fingerprint": return state.fingerprints[slot] ?? "Unavailable"
+        let text: String
+        switch column.identifier.rawValue {
+        case "Signing key": text = state.configuration.displayName(for: slot)
+        case "Verified Launchers": text = String(state.configuration.launcherSlots.values.count { $0 == slot })
+        case "Fingerprint": text = state.fingerprints[slot] ?? "Unavailable"
         default: return nil
         }
+        let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
+        cell.identifier = column.identifier
+        if cell.textField == nil {
+            let label = NSTextField(labelWithString: "")
+            label.lineBreakMode = .byTruncatingTail
+            if column.identifier.rawValue == "Fingerprint" {
+                label.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+                label.isSelectable = true
+            }
+            label.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(label)
+            cell.textField = label
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+        }
+        cell.textField?.stringValue = text
+        return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { selection(); refresh() }
     private func refresh() {

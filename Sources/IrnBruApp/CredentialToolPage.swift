@@ -44,6 +44,7 @@ import SwiftUI
 
 struct TerminalSnippet: View {
     let command: String
+    var minHeight: CGFloat = 64
 
     var body: some View {
         Text("$ " + command)
@@ -51,7 +52,7 @@ struct TerminalSnippet: View {
             .textSelection(.enabled)
             .padding(.leading, 14)
             .padding(.trailing, 36)
-            .frame(minWidth: 240, minHeight: 64, alignment: .leading)
+            .frame(minWidth: 240, minHeight: minHeight, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 Button {
                     NSPasteboard.general.clearContents()
