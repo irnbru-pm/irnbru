@@ -74,7 +74,7 @@ usage.
 
 ## Applied Secret Usage
 
-> The secrets manager should know what the secrets *do*
+> The secrets manager should know *what the secrets do*.
 
 We categorize use of secrets in applicable tools so you can configure sensible
 defaults that prevent agents and malware deleting prod without a human in the

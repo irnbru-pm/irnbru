@@ -73,6 +73,7 @@ public enum SecretGateRequestClassification: String, Codable, CaseIterable, Send
 }
 
 public enum LauncherRuntimeProtection: Equatable, Sendable {
+    case protectedInstallation
     case hardened
     case hardenedWithLibraryValidationDisabled
     case hardenedRuntimeMissing
@@ -80,6 +81,8 @@ public enum LauncherRuntimeProtection: Equatable, Sendable {
 
     public var secretGateAdmissionRequirement: LauncherRuntimeRequirement? {
         switch self {
+        case .protectedInstallation:
+            .protectedInstallation
         case .hardened:
             .hardened
         case .hardenedWithLibraryValidationDisabled:
@@ -93,6 +96,8 @@ public enum LauncherRuntimeProtection: Equatable, Sendable {
 
     public var exposureDescription: String {
         switch self {
+        case .protectedInstallation:
+            "Root-protected installation under /opt/bru"
         case .hardened:
             "Hardened Runtime"
         case .hardenedWithLibraryValidationDisabled:
@@ -107,11 +112,14 @@ public enum LauncherRuntimeProtection: Equatable, Sendable {
 
 public enum LauncherRuntimeRequirement: String, Codable, Hashable, Sendable {
     case legacyUnchecked
+    case protectedInstallation
     case hardened
     case hardenedAllowingLibraryValidationDisabled
 
     public func allows(_ protection: LauncherRuntimeProtection) -> Bool {
         switch self {
+        case .protectedInstallation:
+            protection == .protectedInstallation
         case .legacyUnchecked:
             true
         case .hardened:

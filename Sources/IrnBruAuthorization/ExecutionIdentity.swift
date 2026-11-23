@@ -139,9 +139,18 @@ let excludedLauncherIdentifiers: Set<String> = [
 
 func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
-    guard let live = liveProcessSigningInformation(pid: execution.pid,
-        requirement: try requirement(launcherAnchor)),
-          live.matchesRequirement else { return [] }
+    let liveSigning = liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(launcherAnchor))
+    guard let live = liveSigning, live.matchesRequirement else {
+        let path = execution.path
+        let key = ProtectedLauncher.key(for: path)
+        let url = URL(fileURLWithPath: path)
+        guard path.hasPrefix("/opt/bru/"), let selected = settings.launchers[key],
+              selected.path.utf8.elementsEqual(path.utf8), ProtectedLauncher.accepts(url),
+              isLauncherHelperExecutable(at: url) else { return [] }
+        try execution.validate()
+        return [VerifiedLauncher(execution: execution, identifier: key, requirement: key,
+                                 runtime: .protectedInstallation, name: selected.name)]
+    }
     let info = live.information
     let runtime = launcherRuntimeProtection(signingInformation: info)
     guard runtime.allowsSecretGateAccess,

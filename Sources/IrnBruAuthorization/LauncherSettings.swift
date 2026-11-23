@@ -123,9 +123,19 @@ public struct LauncherScan: Sendable {
         let url = selected.standardizedFileURL.resolvingSymlinksInPath()
         let isApp = url.pathExtension == "app"
         guard isApp || ((try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-                        && FileManager.default.isExecutableFile(atPath: url.path) && isLauncherHelperExecutable(at: url)),
-              let parent = identity(at: url) else {
-            throw AuthorizationFailure("Choose a signed application or executable with an eligible runtime.")
+                        && FileManager.default.isExecutableFile(atPath: url.path) && isLauncherHelperExecutable(at: url)) else {
+            throw AuthorizationFailure("Choose a signed application or a native executable.")
+        }
+        guard let parent = identity(at: url) else {
+            // Keep the existing exclusions and runtime requirements for vendor-signed code.
+            var code: SecStaticCode?
+            if !isApp, ProtectedLauncher.accepts(url),
+               SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+               SecStaticCodeCheckValidity(code, [], try IrnBruAuthorization.requirement(launcherAnchor)) != errSecSuccess {
+                return Self(requirement: ProtectedLauncher.key(for: url.path),
+                            preferences: LauncherPreferences(name: url.lastPathComponent, path: url.path))
+            }
+            throw AuthorizationFailure("Choose an eligible signed launcher or a protected executable installed under /opt/bru.")
         }
         if !isApp, SecStaticCodeCheckValidity(parent.code, [], try IrnBruAuthorization.requirement("anchor apple")) == errSecSuccess {
             throw AuthorizationFailure("Choose the application bundle for an Apple platform launcher.")

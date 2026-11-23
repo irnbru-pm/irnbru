@@ -39,7 +39,7 @@ import IrnBruUI
             let item = choose.menu.addItem(withTitle: name, action: #selector(selectPreset(_:)), keyEquivalent: "")
             item.target = self
         }
-        let overview = NSTextField(wrappingLabelWithString: "Verified Launchers are signed apps and executables that IrnBru recognizes at each tool’s authorization gate. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.")
+        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.")
         let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
@@ -172,19 +172,19 @@ import IrnBruUI
 
     private func inspect(_ url: URL, expecting id: String?, preset: String? = nil) {
         scan?.cancel()
-        message("Checking signed executables in \(url.lastPathComponent)…")
+        message("Checking launcher identity for \(url.lastPathComponent)…")
         scan = Task {
             do {
                 let result = try await LauncherScan.inspect(url)
                 try Task.checkCancellation()
-                guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s signing identity changed.") }
+                guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 switch preset {
                 case "ChatGPT":
                     guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
                 case "Claude":
                     guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
                 case "herdr":
-                    guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the signed herdr executable or app.") }
+                    guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the herdr executable or signed app.") }
                 default: break
                 }
                 let key = result.requirement
@@ -448,7 +448,11 @@ import IrnBruUI
         disclosure.title = "Nested helpers (\(draft.helpers.count))"
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
-        libraryNote.isHidden = libraries.state == .off
+        let pathOnly = draft.parentSigner == nil && draft.path.hasPrefix("/opt/bru/") && appURL?.pathExtension != "app"
+        libraries.isHidden = pathOnly
+        disclosure.isHidden = pathOnly
+        if pathOnly { helperList.isHidden = true }
+        libraryNote.isHidden = pathOnly || libraries.state == .off
         outside.superview?.isHidden = appURL?.pathExtension != "app"
         didEdit?()
     }

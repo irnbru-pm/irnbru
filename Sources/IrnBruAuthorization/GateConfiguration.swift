@@ -39,6 +39,11 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         let classification = request.classification
         let candidates = resolved ?? request.evidence.launchers
         func runtimeAllows(_ launcher: VerifiedLauncher) -> Bool {
+            if launcher.runtime == .protectedInstallation {
+                let path = launcher.execution.path
+                return launcher.requirement == ProtectedLauncher.key(for: path)
+                    && request.evidence.settings.launchers[launcher.requirement]?.path == path
+            }
             let requirement: LauncherRuntimeRequirement
             if let allowed = request.evidence.settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
                 requirement = allowed ? .hardenedAllowingLibraryValidationDisabled : .hardened
