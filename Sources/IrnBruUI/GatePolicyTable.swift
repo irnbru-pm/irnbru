@@ -111,33 +111,48 @@ import IrnBruAuthorization
         controls.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -206).isActive = true
         return row
     }
+    private func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> NSButton {
+        let control = button(title, action: action)
+        control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        control.imagePosition = .imageOnly
+        control.controlSize = .small
+        control.bezelStyle = .accessoryBarAction
+        control.showsBorderOnlyWhileMouseInside = true
+        control.toolTip = title
+        control.setAccessibilityLabel(title)
+        control.isEnabled = !busy && drafts.isEmpty
+        return control
+    }
     private func policyRow(_ launcher: String?) -> NSView {
         let rule = effectiveRule(launcher)
         let access = rule.access ?? snapshot!.policy.defaultAccess
         let title = label(name(launcher), size: 13, bold: true)
-        let identity = vertical([title])
-        let iconWidth: CGFloat = 34
-        let iconSpacing: CGFloat = 12
-        var identityView: NSView = identity
+        let identity = vertical([])
         if let launcher {
             title.toolTip = launcher
-            if let identifier = launcherBundleIdentifier(launcher), title.stringValue != identifier {
-                let subtitle = label(identifier, secondary: true)
-                subtitle.lineBreakMode = .byCharWrapping
-                addFull(subtitle, to: identity)
-            }
-            if let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher) {
-                let signing = label("Team " + team, secondary: true); signing.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-                addFull(signing, to: identity)
-            }
             let image: NSImage
             if let bundle = launcherBundleIdentifier(launcher), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { image = NSWorkspace.shared.icon(forFile: url.path) }
             else { image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
-            let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: iconWidth).isActive = true; icon.heightAnchor.constraint(equalToConstant: iconWidth).isActive = true
-            let withIcon = NSStackView(views: [icon, identity]); withIcon.alignment = .top; withIcon.spacing = iconSpacing
-            identity.widthAnchor.constraint(equalToConstant: 144).isActive = true; identityView = withIcon
+            let icon = NSImageView(image: image); icon.widthAnchor.constraint(equalToConstant: 24).isActive = true; icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
+            let remove = actionButton("Remove \(name(launcher))…", symbol: "trash") { [weak self] in self?.removeReference(launcher) }
+            let heading = NSStackView(views: [icon, title, settings, remove])
+            heading.alignment = .centerY
+            heading.spacing = 4
+            title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            identity.addArrangedSubview(heading)
+            heading.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor).isActive = true
+            let identifier = launcherBundleIdentifier(launcher)
+            let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
+            let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
+            if !details.isEmpty {
+                let subtitle = label(details.joined(separator: " · "), secondary: true)
+                subtitle.lineBreakMode = .byCharWrapping
+                addFull(subtitle, to: identity)
+            }
         } else {
-            identity.edgeInsets.left = iconWidth + iconSpacing
+            identity.addArrangedSubview(title)
+            identity.edgeInsets.left = 28
         }
         if drafts.contains(where: { $0.launcher == launcher }) { let edited = label("Edited", bold: true); edited.textColor = .controlAccentColor; identity.addArrangedSubview(edited) }
         let controls = vertical([])
@@ -155,29 +170,11 @@ import IrnBruAuthorization
         if let focusBoundary, focusBoundary.0 == launcher {
             track.restoreFocus(toAllow: focusBoundary.1)
         }
-        if let launcher {
-            func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> NSButton {
-                let control = button(title, action: action)
-                control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-                control.imagePosition = .imageOnly
-                control.controlSize = .small
-                control.bezelStyle = .accessoryBarAction
-                control.showsBorderOnlyWhileMouseInside = true
-                control.toolTip = title
-                control.setAccessibilityLabel(title)
-                control.isEnabled = !busy && drafts.isEmpty
-                return control
-            }
-            let settings = actionButton("Settings for \(name(launcher))", symbol: "gearshape") { [weak self] in self?.configure(launcher) }
-            let remove = actionButton("Remove \(name(launcher))…", symbol: "trash") { [weak self] in self?.removeReference(launcher) }
-            let actions = NSStackView(views: [NSView(), settings, remove])
-            addFull(actions, to: controls)
-        }
         if tool == .gh || tool == .aws {
             let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
             if regions.allowEnd > regions.denyStart { addFull(label("Denial overrides overlapping allow levels.", secondary: true), to: controls) }
         }
-        return row(identity: identityView, controls: controls)
+        return row(identity: identity, controls: controls)
     }
     private func stage(_ change: GatePolicyChange, launcher: String?) {
         guard !busy else { return }

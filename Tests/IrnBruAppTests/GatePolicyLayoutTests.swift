@@ -3,13 +3,14 @@ import AppKit
 import IrnBruUI
 import Testing
 
-@Test @MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling() throws {
+@Test(arguments: [CredentialTool.gh, .aws, .ssh, .gpg])
+@MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling(tool: CredentialTool) throws {
     _ = NSApplication.shared
     let launcher = #"identifier "com.apple.finder""#
     let policy = GateConfiguration(launchers: [
         launcher: LauncherRule(access: .readOnly, runtime: .hardened),
     ])
-    let view = GatePolicyTable(tool: .aws) { _, _ in }
+    let view = GatePolicyTable(tool: tool) { _, _ in }
     var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
     snapshot.launcherNames = [launcher: "com.apple.finder"]
     view.update(snapshot)
@@ -26,20 +27,22 @@ import Testing
     let header = try #require(rows.arrangedSubviews.first as? NSStackView)
     let columns = try #require(header.arrangedSubviews.last as? NSStackView)
     let lastColumn = try #require(columns.arrangedSubviews.last as? NSTextField)
-    #expect(lastColumn.stringValue == "Unknown")
+    if tool == .gh || tool == .aws { #expect(lastColumn.stringValue == "Unknown") }
     #expect(lastColumn.bounds.width > 0)
     #expect(abs(lastColumn.frame.maxX - columns.bounds.maxX) <= 2)
     let policyRows = rows.arrangedSubviews.compactMap { $0 as? NSStackView }
     #expect(policyRows.count == 3)
     let launcherIdentity = try #require(policyRows.last?.arrangedSubviews.first as? NSStackView)
-    let labels = try #require(launcherIdentity.arrangedSubviews.last as? NSStackView)
-    let fields = labels.arrangedSubviews.compactMap { $0 as? NSTextField }
-    #expect(fields.map(\.stringValue) == ["Finder", "com.apple.finder"])
+    let heading = try #require(launcherIdentity.arrangedSubviews.first as? NSStackView)
+    let launcherTitle = try #require(heading.arrangedSubviews[1] as? NSTextField)
+    let subtitle = try #require(launcherIdentity.arrangedSubviews.last as? NSTextField)
+    #expect(launcherTitle.stringValue == "Finder")
+    #expect(subtitle.stringValue == "com.apple.finder")
+    #expect(heading.arrangedSubviews.compactMap { ($0 as? NSButton)?.toolTip } == ["Settings for Finder", "Remove Finder…"])
     let defaultIdentity = try #require(policyRows[1].arrangedSubviews.first as? NSStackView)
     let defaultTitle = try #require(defaultIdentity.arrangedSubviews.first as? NSTextField)
-    let launcherTitle = try #require(fields.first)
     #expect(abs(defaultTitle.convert(.zero as NSPoint, to: view).x - launcherTitle.convert(.zero as NSPoint, to: view).x) < 1)
-    #expect(fields.last?.lineBreakMode == .byCharWrapping)
+    #expect(subtitle.lineBreakMode == .byCharWrapping)
 }
 
 @Test @MainActor func gateRowsRequireAnExplicitLauncherReference() {
