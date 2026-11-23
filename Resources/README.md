@@ -7,8 +7,8 @@
 - `MenuBarSource.png`: imagegen's transparent, monochrome adaptation of the
   app icon's layered cube emblem.
 - `NSMenuItem.png` and `NSMenuItem@2x.png`: 18-point template images generated
-  with `swift scripts/prepare-menu-icon.swift`; active temporary Write Access
-  retains its orange tint and text.
+  with `swift scripts/prepare-menu-icon.swift`. The icon follows the menu bar
+  foreground color, with a “Write Access” label while a grant is active.
 
 The main application and menu-bar helper deliberately use different artwork.
 

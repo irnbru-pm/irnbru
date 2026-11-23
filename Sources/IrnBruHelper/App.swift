@@ -83,6 +83,7 @@ import Security
         statusImage?.size = NSSize(width: 18, height: 18)
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
+        statusItem.button?.font = .systemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .light)
         var ghGrants: [IrnBruAuthorization.GrantSummary] = []
         var gpgGrants: [IrnBruAuthorization.GrantSummary] = []
         var awsGrants: [IrnBruAuthorization.GrantSummary] = []
@@ -90,7 +91,6 @@ import Security
             let grants = ghGrants + awsGrants + gpgGrants
             self?.grantDisplay.update(grants)
             self?.statusItem.button?.title = grants.isEmpty ? "" : "Write Access"
-            self?.statusItem.button?.contentTintColor = grants.isEmpty ? nil : .systemOrange
         }
         grantDisplay.action = { id, action in
             if gpgGrants.contains(where: { $0.id == id }) { try? gpg.approvals.controlTemporary(id, action: action) }
