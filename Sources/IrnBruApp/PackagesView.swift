@@ -142,9 +142,14 @@ import SwiftUI
              - (" kB" as NSString).size(withAttributes: attributes).width
     }()
 
+    weak var navigationWindow: NSWindow?
+    var installedPackagesChanged: ((Set<String>) -> Void)?
     var outdatedCountChanged: ((Int) -> Void)?
     var rows: [Row] = [] {
-        didSet { outdatedCountChanged?(bulkUpgrades.count) }
+        didSet {
+            outdatedCountChanged?(bulkUpgrades.count)
+            installedPackagesChanged?(Set(rows.map(\.name)))
+        }
     }
     private var operationResult: String? {
         didSet { showToast(operationResult, key: "result") }
@@ -446,7 +451,7 @@ import SwiftUI
         showToast("Reconnect to the helper to view installed packages.", key: "status")
     }
     func pollSnapshot() {
-        guard checking || view.window?.isVisible == true else { return }
+        guard checking || (navigationWindow ?? view.window)?.isVisible == true else { return }
         refresh()
     }
     @objc func refresh() { loadSnapshot(force: false) }

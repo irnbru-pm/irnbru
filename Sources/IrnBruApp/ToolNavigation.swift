@@ -5,6 +5,9 @@ import IrnBruUI
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
+    private let requiredPackages = ["GitHub CLI": "gh", "AWS CLI": "awscli"]
+    private var installedPackages: Set<String> = []
+    private var pendingSelection: Int?
     private let packagesBadge = NSImageView()
     private let selectedPackagesCount = NSTextField(labelWithString: "")
 
@@ -100,9 +103,32 @@ import IrnBruUI
         case "Credentials": "Secrets"
         default: storedSelection
         }
+        updateToolRows()
         let row = pages.firstIndex { $0.title == selected && !$0.symbol.isEmpty } ?? 0
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let hidden = table.hiddenRowIndexes.contains(row)
+        table.selectRowIndexes(IndexSet(integer: hidden ? 0 : row), byExtendingSelection: false)
         showSelection()
+        if hidden { pendingSelection = row }
+    }
+    func setInstalledPackages(_ names: Set<String>) {
+        installedPackages = names
+        if isViewLoaded { updateToolRows() }
+    }
+
+    private func updateToolRows() {
+        let hidden = IndexSet(pages.indices.filter { row in
+            guard let name = requiredPackages[pages[row].title] else { return false }
+            return !installedPackages.contains(name)
+        })
+        let previous = table.hiddenRowIndexes
+        if table.selectedRow >= 0, hidden.contains(table.selectedRow) { selectPackages() }
+        if hidden != previous {
+            table.hideRows(at: hidden.subtracting(previous), withAnimation: [])
+            table.unhideRows(at: previous.subtracting(hidden), withAnimation: [])
+        }
+        if let row = pendingSelection, !hidden.contains(row) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
     }
     static func fitContents(_ stack: NSStackView) {
         guard stack.orientation == .vertical else {
@@ -224,11 +250,13 @@ import IrnBruUI
     func selectTool(_ tool: String) {
         guard let title = ["gh": "GitHub CLI", "aws": "AWS CLI", "ssh": "SSH Agent", "gpg": "GPG Signing"][tool],
               let row = pages.firstIndex(where: { $0.title == title }) else { return }
+        if table.hiddenRowIndexes.contains(row) { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
     func selectPackages() { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
+        pendingSelection = nil
         updatePackagesCountVisibility()
         let row = table.selectedRow
         guard scrolls.indices.contains(row) else { return }

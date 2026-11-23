@@ -45,6 +45,11 @@ import Testing
     window.contentViewController = navigation
     navigation.installToolbar(on: window)
 
+    #expect(window.title == "Packages")
+    let sidebar = try #require((navigation.splitViewItems[0].viewController.view as? NSScrollView)?.documentView as? NSTableView)
+    #expect(sidebar.hiddenRowIndexes == IndexSet([1, 2]))
+    navigation.setInstalledPackages(["gh", "awscli"])
+    #expect(sidebar.hiddenRowIndexes.isEmpty)
     #expect(window.title == "GitHub CLI")
     #expect(window.toolbar?.items.filter { $0.target === github }.map(\.label) == ["Homepage", "Source on GitHub"])
     navigation.selectTool("aws")
@@ -82,7 +87,13 @@ import Testing
         #expect(table.frame.maxX == card.frame.maxX)
         #expect(abs(actions.convert(actions.bounds, to: ssh.view).maxX - card.frame.maxX) <= 1)
     }
-    navigation.selectGeneral()
+    navigation.setInstalledPackages(["awscli"])
+    navigation.selectTool("gh")
+    #expect(window.title == "SSH Agent")
+    navigation.selectTool("aws")
+    #expect(window.title == "AWS CLI")
+    navigation.setInstalledPackages([])
+    #expect(window.title == "Packages")
     #expect(window.toolbar?.items.contains { $0.target === aws } == false)
 }
 
@@ -98,6 +109,7 @@ import Testing
         ("Packages", "shippingbox", [NSView()]),
         ("GitHub CLI", "terminal", [github]),
     ])
+    navigation.setInstalledPackages(["gh", "awscli"])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1316, height: 800),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentViewController = navigation
