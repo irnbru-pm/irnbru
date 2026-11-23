@@ -159,7 +159,7 @@ pub fn run() -> Result<()> {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
             let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?];
-            let targets = upgrade_targets(&updates, &managed)?;
+            let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
             upgrade_targets_using(&targets, request)?;
         }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
@@ -187,12 +187,12 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String, String)>> {
+fn upgrade_targets(updates: &Value, managed: &[Value; 2], defer_majors: bool) -> Result<Vec<(String, String)>> {
     // Do not silently claim a complete upgrade if any discovery check failed.
     write_outdated(updates, &mut std::io::sink())?;
     let mut targets = Vec::new();
     for package in updates["packages"].as_array().ok_or("invalid update results")? {
-        if package["status"] == "available" && !deferred(package["majorUpgradeDeadline"].as_f64()) {
+        if package["status"] == "available" && !(defer_majors && deferred(package["majorUpgradeDeadline"].as_f64())) {
             let name = package["name"].as_str().ok_or("invalid package name")?;
             policy::core_name(name)?;
             targets.push(("bottle-upgrade".into(), name.into()));
@@ -204,7 +204,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String,
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
             let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
             let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
-            if old != new && !deferred(snapshot["majorUpgradeDeadline"].as_f64()) {
+            if old != new && !(defer_majors && deferred(snapshot["majorUpgradeDeadline"].as_f64())) {
                 targets.push(("managed-upgrade".into(), tool.into()));
             }
         }
@@ -214,7 +214,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value; 2]) -> Result<Vec<(String,
 
 fn deferred(deadline: Option<f64>) -> bool {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    deadline.is_some_and(|date| date > now.as_secs_f64()) && unsafe { bru_defer_major_upgrades() }
+    deadline.is_some_and(|date| date > now.as_secs_f64())
 }
 
 fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
@@ -351,8 +351,9 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
-                        let timestamp = catalog.version_date(name, upstream).await.unwrap_or_default();
-                        Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, CString::new(timestamp)?.as_ptr()) })
+                        let timestamp = catalog.version_date(name, upstream).await
+                            .and_then(|date| CString::new(date).ok()).unwrap_or_default();
+                        Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, timestamp.as_ptr()) })
                     } else { None };
                     serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state,"majorUpgradeDeadline":deadline,
                         "description":latest.metadata["desc"].as_str(),
@@ -399,14 +400,25 @@ mod update_tests {
             {"name":"dep","installed":"1","latest":"2","status":"available"},
             {"name":"current","status":"current"}]});
         let managed = [serde_json::json!({"installation":{"installed":{"digest":"old"},"candidate":{"digest":"new"}}}), serde_json::json!({"installation":{"installed":null}})];
-        let targets = upgrade_targets(&updates, &managed).unwrap();
+        let targets = upgrade_targets(&updates, &managed, true).unwrap();
         assert_eq!(targets, vec![("bottle-upgrade".into(), "dep".into()), ("managed-upgrade".into(), "gh".into())]);
         let mut calls = Vec::new();
         assert!(upgrade_targets_using(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }).is_err());
         assert_eq!(calls, ["dep"]);
-        assert!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed).is_err());
+        assert!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).is_err());
         let current = serde_json::json!({"installation":{"installed":{"digest":"same"},"candidate":{"digest":"same"}}});
-        assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current]).unwrap().is_empty());
+        assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current], true).unwrap().is_empty());
+    }
+
+    #[test]
+    fn upgrade_all_respects_bottle_and_managed_deadlines() {
+        let future = 4102444800_u64;
+        let updates = serde_json::json!({"packages":[{"name":"dep","installed":"1","latest":"2",
+            "status":"available","majorUpgradeDeadline":future}]});
+        let managed = [serde_json::json!({"installation":{"installed":{"digest":"old"},"candidate":{"digest":"new"}},
+            "majorUpgradeDeadline":future}), serde_json::json!({"installation":{"installed":null}})];
+        assert!(upgrade_targets(&updates, &managed, true).unwrap().is_empty());
+        assert_eq!(upgrade_targets(&updates, &managed, false).unwrap().len(), 2);
     }
 
     #[test]

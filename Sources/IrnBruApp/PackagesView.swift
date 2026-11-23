@@ -89,6 +89,7 @@ import SwiftUI
     let installItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesInstall"))
     let filterItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("PackagesFilter"))
     private let filterButton = NSButton(image: NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: "Hide Dependencies")!, target: nil, action: nil)
+    private var deferMajors = MajorUpgradePolicy.enabled
     private var hideDependencies: Bool
     private var dependencies = Set<String>()
     private var lastSnapshot: PackageSnapshot?
@@ -355,7 +356,8 @@ import SwiftUI
         toastCards.removeValue(forKey: key)?.removeFromSuperview()
     }
 
-    func majorUpgradePreferenceChanged() {
+    func majorUpgradePreferenceChanged(enabled: Bool) {
+        deferMajors = enabled
         if let lastSnapshot { apply(lastSnapshot) }
     }
 
@@ -530,7 +532,6 @@ import SwiftUI
             }
         }
         let now = Date.now
-        let deferMajors = MajorUpgradePolicy.enabled
         for index in next.indices {
             next[index].deferredUntil = next[index].majorUpgradeDeadline.flatMap { deferMajors && $0 > now ? $0 : nil }
         }

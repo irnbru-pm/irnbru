@@ -289,7 +289,7 @@ import ServiceManagement
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on
-        packagesView.majorUpgradePreferenceChanged()
+        packagesView.majorUpgradePreferenceChanged(enabled: deferMajors.state == .on)
     }
     @objc private func changePreferVendoredBinaries() {
         UserDefaults.standard.set(preferVendoredBinaries.state == .on, forKey: "preferVendoredBinariesWhenCodesigned")

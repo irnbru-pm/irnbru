@@ -169,7 +169,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let packages = makePackagesView()
     var snapshot = IrnBruCore.PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1","latest":"2","majorUpgradeDeadline":1,"status":"available"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(packages.rows.first?.upgrade == .bottle("jq"))
     snapshot.refreshing = true
@@ -369,7 +369,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let view = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"implicit","version":"1"}],"dependencies":["libuv","implicit"],"explicit":["node"]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"2","status":"available"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"libuv","installed":"1","latest":"2","majorUpgradeDeadline":1,"status":"available"}]}"#.utf8)
     view.apply(snapshot)
     #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
     #expect(view.displayedRows.first?.upgrade == .bottle("libuv"))
@@ -428,7 +428,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     snapshot.checkedAt = Date()
     snapshot.errors["updates"] = "Offline"
     packages.apply(snapshot)
-    #expect(packages.summaryLabels.prefix(2) == ["2 installed", "1 dependencies hidden"])
+    #expect(packages.summaryLabels.prefix(2) == ["2 installed", "1 package hidden"])
     #expect(packages.summaryLabels.last?.hasPrefix("Checked ") == true)
     let heading = try #require(packages.summaryItem.view as? NSStackView)
     let badges = try #require(heading.arrangedSubviews.last as? NSStackView)
@@ -457,7 +457,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(packages.toastMessages == ["Showing last available results. Offline"])
     let filter = try #require(packages.filterItem.view as? NSButton)
     filter.performClick(nil)
-    #expect(!packages.summaryLabels.contains("1 dependencies hidden"))
+    #expect(!packages.summaryLabels.contains("1 package hidden"))
     packages.invalidate()
     #expect(packages.summaryLabels.isEmpty)
 }
@@ -510,7 +510,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1_2"}]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1_2","latest":"2_12","status":"available"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1_2","latest":"2_12","majorUpgradeDeadline":1,"status":"available"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(!packages.table.tableColumns.contains { $0.title == "Updates" })
     let column = try #require(packages.table.tableColumns.first { $0.title == "Installed" })
@@ -608,7 +608,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1","size":"10456000","installedAt":"100000","requestedBy":"parent"},{"name":"b","version":"1","size":"524288","installedAt":"200000"}],"explicit":["a","b"]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available","license":"MIT"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","majorUpgradeDeadline":1,"status":"available","license":"MIT"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(packages.rows.first?.installReason == "Installed explicitly")
     #expect(packages.rows.first?.size == 10456000)
@@ -696,4 +696,29 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(cell.textField?.stringValue == "10 kB")
     packages.table.sortDescriptors = [try #require(column.sortDescriptorPrototype)]
     #expect(packages.displayedRows.map(\.name) == ["standalone", "app"])
+}
+
+@Test @MainActor func deferredMajorCanBeSelectedForExplicitUpgrade() throws {
+    _ = NSApplication.shared
+    var targets: [PackagesView.Upgrade] = []
+    let view = makePackagesView(performUpgrade: { selection, _ in targets = selection })
+    view.majorUpgradePreferenceChanged(enabled: true)
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"new-major","version":"1"}],"explicit":["new-major"]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"new-major","installed":"1","latest":"2.0.0","status":"available","majorUpgradeDeadline":4102444800}]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.displayedRows.isEmpty)
+    #expect(!view.canUpgradeOutdatedPackages)
+    view.upgradeOutdatedPackages()
+    #expect(targets.isEmpty)
+    view.majorUpgradePreferenceChanged(enabled: false)
+    #expect(view.canUpgradeOutdatedPackages)
+    #expect(view.displayedRows.map(\.name) == ["new-major"])
+    view.majorUpgradePreferenceChanged(enabled: true)
+    #expect(!view.canUpgradeOutdatedPackages)
+    try #require(view.filterItem.view as? NSButton).performClick(nil)
+    #expect(view.displayedRows.first?.deferredUntil != nil)
+    view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    view.upgradeSelectedOrAll()
+    #expect(targets == [.bottle("new-major")])
 }

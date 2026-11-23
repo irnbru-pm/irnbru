@@ -110,8 +110,8 @@ impl Catalog {
         let page = tokio::time::timeout(Duration::from_secs(3), self.json(&url, MAX_METADATA_BYTES))
             .await.ok()?.ok()??;
         let release = &page["data"]["versionFreshness"]["packageManager"];
-        (release["version"].as_str()? == version)
-            .then(|| release["updatedAt"].as_str().map(str::to_owned)).flatten()
+        if release["version"].as_str()? != version { return None; }
+        release["updatedAt"].as_str().map(str::to_owned)
     }
 
     pub async fn fetch(&self, name: &str) -> Result<Package, String> {
@@ -370,6 +370,7 @@ mod tests {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap(),
+            freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),
         }
     }
@@ -522,6 +523,7 @@ mod tests {
         });
         let catalog = Catalog {
             client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            freshness_base_url: format!("http://{address}/brew"),
             base_url: format!("http://{address}"),
         };
         let error = catalog.fetch("large").await.unwrap_err();
@@ -594,6 +596,7 @@ mod isotope_tests {
             .await;
         let catalog = Catalog {
             client: reqwest::Client::new(),
+            freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),
         };
         let packages = catalog.resolve(&["parent".into()]).await.unwrap();
@@ -626,6 +629,7 @@ mod isotope_alias_tests {
             .await;
         let catalog = Catalog {
             client: reqwest::Client::new(),
+            freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),
         };
         let packages = catalog.resolve(&["alias".into()]).await.unwrap();
