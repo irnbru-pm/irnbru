@@ -63,10 +63,11 @@ a Verified Launcher's GitHub and AWS access. Edits from a harness page and the c
 tool page update the same underlying gate policy for that Verified Launcher.
 These are two views of one policy, not separate permissions or copies of rules.
 
-Both pages distinguish inherited Default Policy from explicit Launcher-specific
-overrides. Show the applicable inherited value, for example “Uses default: Read
-Only,” and provide an explicit action to customize it. Displaying an inherited
-value must not materialize an override or stop future default changes applying.
+Adding a Verified Launcher to a tool copies that gate’s current automatic-access
+and denial boundaries. Future default edits apply to requests without a matching
+row. For the nearest verified launcher, an explicit helper row takes precedence
+over its verified endorsement by a parent. An unendorsed helper uses its own row
+or the tool default. Observing a process creates no policy row.
 
 Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under

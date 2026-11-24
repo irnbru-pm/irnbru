@@ -44,7 +44,7 @@ import IrnBruAuthorization
     }
     private func baseRule(_ launcher: String?) -> LauncherRule {
         guard let policy = snapshot?.policy else { return LauncherRule(access: .noAccess, runtime: .hardened) }
-        return launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil, denial: launcher == nil ? policy.defaultDenial : nil, runtime: .hardened)
+        return launcher.flatMap { policy.launchers[$0] } ?? policy.defaultRule
     }
     private func effectiveRule(_ launcher: String?) -> LauncherRule {
         drafts.filter { $0.launcher == launcher }.reduce(baseRule(launcher)) { $1.change.applying(to: $0) }
@@ -133,7 +133,7 @@ import IrnBruAuthorization
     }
     private func policyRow(_ launcher: String?) -> NSView {
         let rule = effectiveRule(launcher)
-        let access = rule.access ?? snapshot!.policy.defaultAccess
+        let access = rule.access ?? .noAccess
         let accessory = launcher.map { id in
             actionButton("Settings for \(name(id))", symbol: "gearshape") { [weak self] in self?.configure(id) }
         }

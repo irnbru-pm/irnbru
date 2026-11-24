@@ -27,6 +27,7 @@ public struct GateEdit: Codable, Sendable {
             guard requiredLauncher == nil, let launcher else { throw AuthorizationFailure("Invalid launcher removal.") }
             rules.removeValue(forKey: launcher)
         } else if let launcher {
+            guard rule.access != nil else { throw AuthorizationFailure("Choose an automatic access level.") }
             var next = rule
             next.runtime = rules[launcher]?.runtime ?? .hardened
             next.allowDetachedProcesses = rules[launcher]?.allowDetachedProcesses ?? false

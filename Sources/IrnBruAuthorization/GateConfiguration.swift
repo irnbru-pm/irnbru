@@ -34,22 +34,42 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     private static func validDenial(_ value: SecretGateProtection?) -> Bool {
         value.map { levels.contains($0) || $0 == .unknownOnly } ?? true
     }
+    public var defaultRule: LauncherRule {
+        LauncherRule(access: defaultAccess, denial: defaultDenial, runtime: .hardened)
+    }
+
+    // Enrollment and its initial policy are saved together in launcher settings.
+    // Subsequent gate edits take precedence over that starting point.
+    public func includingEnrollments(in settings: LauncherSettings, gate: String) -> Self {
+        var result = self
+        for (id, prefs) in settings.launchers where prefs.toolReferences.contains(gate) && result.launchers[id] == nil {
+            result.launchers[id] = prefs.initialPolicies?[gate] ?? defaultRule
+        }
+        for (id, rule) in result.launchers where rule.access == nil {
+            result.launchers[id]?.access = defaultAccess
+        }
+        return result
+    }
+
+    public func orderedLaunchers(_ candidates: [VerifiedLauncher]) -> [VerifiedLauncher] {
+        // An endorsed parent identity and the helper's own identity describe
+        // the same live execution. Only an explicit helper row overrides it.
+        guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
+              launchers[helperID] != nil,
+              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID })
+        else { return candidates }
+        var ordered = candidates
+        ordered.insert(ordered.remove(at: index), at: 0)
+        return ordered
+    }
+
     public func decision(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> GateDecision {
         guard request.operation == .use else { return .approvalRequired }
-        let classification = request.classification
-        let candidates = resolved ?? request.evidence.launchers
-        // An ancestor's explicit denial cannot be bypassed by a nearer Launcher.
-        if let denial = defaultDenial, Self.denies(classification, threshold: denial) { return .deny }
-        for launcher in candidates {
-            if let denial = launchers[launcher.requirement]?.denial, Self.denies(classification, threshold: denial) { return .deny }
-        }
-        for launcher in candidates {
-            guard let rule = launchers[launcher.requirement] else { continue }
-            guard request.evidence.admitsLauncher(launcher, legacyRule: rule) else { return .approvalRequired }
-            return (rule.access ?? defaultAccess).allows(classification) ? .allow : .approvalRequired
-        }
-        guard candidates.contains(where: { request.evidence.admitsLauncher($0, legacyRule: launchers[$0.requirement]) }) else { return .approvalRequired }
-        return defaultAccess.allows(classification) ? .allow : .approvalRequired
+        let launcher = orderedLaunchers(resolved ?? request.evidence.launchers).first
+        let rule = launcher.flatMap { launchers[$0.requirement] } ?? defaultRule
+        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return .deny }
+        guard let launcher, request.evidence.admitsLauncher(launcher, legacyRule: rule) else { return .approvalRequired }
+        return (rule.access ?? .noAccess).allows(request.classification) ? .allow : .approvalRequired
     }
     public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {
         evidence.kind != .sshClient && (evidence.settings.launchers[launcher.requirement]?.detached ?? launchers[launcher.requirement]?.allowDetachedProcesses ?? false)

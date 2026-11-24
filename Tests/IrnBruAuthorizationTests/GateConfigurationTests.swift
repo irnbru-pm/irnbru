@@ -2,21 +2,50 @@ import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
-@Test func inheritedDefaultsAndAncestorDenialsArePreserved() throws {
+@Test func enrolledPoliciesCopyBothBoundariesOncePerTool() throws {
+    var settings = LauncherSettings()
+    var gh = GateConfiguration(defaultAccess: .readOnly, defaultDenial: .fullIncludingSecretDumps)
+    let original = gh.defaultRule
+    var prefs = LauncherPreferences(name: "ChatGPT", path: "/ChatGPT")
+    prefs.listedTools = ["gh"]
+    settings.launchers["chatgpt"] = prefs
+    settings.captureEnrollmentPolicies(previous: LauncherSettings()) { _ in gh.defaultRule }
+    gh.defaultAccess = .noAccess
+    gh.defaultDenial = nil
+    let previous = settings
+    settings.addReference("chatgpt", to: "aws")
+    settings.launchers["claude"] = prefs
+    let aws = GateConfiguration(defaultAccess: .fullExceptSecretDumps)
+    settings.captureEnrollmentPolicies(previous: previous) { $0 == "aws" ? aws.defaultRule : gh.defaultRule }
+    let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(settings))
+    let effective = gh.includingEnrollments(in: saved, gate: "gh")
+    #expect(effective.launchers == ["chatgpt": original, "claude": gh.defaultRule])
+    #expect(aws.includingEnrollments(in: saved, gate: "aws").launchers == ["chatgpt": aws.defaultRule])
+    let edit = GateEdit(revision: gh.revision, launcher: nil, rule: aws.defaultRule)
+    #expect(try edit.applying(to: effective).launchers == effective.launchers)
+}
+
+@Test func nestedHelperUsesExplicitRowThenEndorsementThenDefault() throws {
     let process = try ProcessExecution.capture(getpid())
-    let child = VerifiedLauncher(execution: process, identifier: "child", requirement: "child", runtime: .hardened, name: "Child")
-    let ancestor = VerifiedLauncher(execution: process, identifier: "ancestor", requirement: "ancestor", runtime: .hardened, name: "Ancestor")
-    let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [], launchers: [child, ancestor], arguments: ["pr", "create"], workingDirectory: "/")
-    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
-    var config = GateConfiguration(defaultAccess: .fullExceptSecretDumps)
-    #expect(config.decision(for: request) == .allow)
-    config.launchers["child"] = LauncherRule(access: nil, runtime: .hardened)
-    #expect(config.decision(for: request) == .allow)
-    config.defaultAccess = .readOnly
-    #expect(config.decision(for: request) == .approvalRequired)
-    config.launchers["child"] = LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened)
-    config.launchers["ancestor"] = LauncherRule(access: nil, denial: .fullExceptSecretDumps, runtime: .hardened)
-    #expect(config.decision(for: request) == .deny)
+    let helper = VerifiedLauncher(execution: process, identifier: "helper", requirement: "helper", runtime: .hardened, name: "Helper")
+    let parent = VerifiedLauncher(execution: process, identifier: "parent", requirement: "parent", runtime: .hardened, name: "Parent")
+    var endorsement = parent
+    endorsement.endorsedHelperRequirement = helper.requirement
+    var config = GateConfiguration(defaultAccess: .noAccess, defaultDenial: .noAccess)
+    config.launchers["parent"] = LauncherRule(access: .readOnly, runtime: .hardened)
+    func decision(_ candidates: [VerifiedLauncher]) throws -> GateDecision {
+        let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [],
+                                         launchers: candidates, arguments: ["pr", "list"], workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+        return config.decision(for: request)
+    }
+    #expect(try decision([helper, parent]) == .deny)
+    #expect(try decision([endorsement, helper, parent]) == .allow)
+    #expect(try decision([parent]) == .allow)
+    #expect(config.launchers.count == 1)
+    config.launchers["helper"] = LauncherRule(access: .noAccess, runtime: .hardened)
+    #expect(try decision([endorsement, helper, parent]) == .approvalRequired)
+    #expect(try decision([helper, parent]) == .approvalRequired)
 }
 
 @Test func legacyUncheckedRulesCannotBeIntroduced() {
@@ -32,7 +61,7 @@ import Testing
         try policy.decision(for: CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence))
     }
     let ordinary = GateConfiguration()
-    let legacy = GateConfiguration(launchers: ["app": LauncherRule(access: nil, runtime: .hardenedAllowingLibraryValidationDisabled)])
+    let legacy = GateConfiguration(launchers: ["app": LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled)])
     #expect(try decide(ordinary) == .approvalRequired)
     #expect(try decide(legacy) == .allow)
     evidence.settings.launchers["app"] = LauncherPreferences(name: "App", path: "/Applications/App.app")
@@ -41,6 +70,6 @@ import Testing
     evidence.settings.launchers["app"]?.allowLibraryValidationDisabled = true
     #expect(try decide(ordinary) == .allow)
     #expect(try decide(GateConfiguration(defaultDenial: .noAccess)) == .deny)
-    let edit = GateEdit(revision: ordinary.revision, launcher: "app", rule: LauncherRule(access: nil, runtime: .hardenedAllowingLibraryValidationDisabled))
+    let edit = GateEdit(revision: ordinary.revision, launcher: "app", rule: LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled))
     #expect(try edit.applying(to: ordinary).launchers["app"]?.runtime == .hardened)
 }

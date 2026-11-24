@@ -23,17 +23,17 @@ import Testing
     #expect(unknown.denial(at: unknown.denyStart) == .unknownOnly)
 }
 
-@Test func editingDenialPreservesInheritedAccessAndRuntimeSettings() throws {
-    let original = LauncherRule(access: nil, runtime: .hardenedAllowingLibraryValidationDisabled, allowDetachedProcesses: true)
+@Test func editingDenialPreservesLauncherAccessAndRuntimeSettings() throws {
+    let original = LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled, allowDetachedProcesses: true)
     let edited = GatePolicyChange.denial(.unknownOnly).applying(to: original)
-    #expect(edited.access == nil)
+    #expect(edited.access == .readOnly)
     #expect(edited.runtime == original.runtime)
     #expect(edited.allowDetachedProcesses)
     #expect(edited.denial == .unknownOnly)
     let policy = GateConfiguration(launchers: ["launcher": original])
     let result = try GateEdit(revision: policy.revision, launcher: "launcher", rule: edited).applying(to: policy)
     #expect(result.defaultAccess == policy.defaultAccess)
-    #expect(result.launchers["launcher"]?.access == nil)
+    #expect(result.launchers["launcher"]?.access == .readOnly)
     #expect(throws: (any Error).self) {
         try GateEdit(revision: policy.revision, launcher: "launcher", rule: edited).applying(to: result)
     }

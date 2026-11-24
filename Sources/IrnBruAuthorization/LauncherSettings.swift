@@ -57,6 +57,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var helperSigners: [String: HelperSigner]?
     public var allowOutsideBundle: Bool?
     // Manually added launchers are listed in GitHub CLI until another gate references them.
+    public var initialPolicies: [String: LauncherRule]?
     public var listedTools: Set<String>?
     public var toolReferences: Set<String> { listedTools ?? ["gh"] }
     public var automaticSigningSlot: Int?
@@ -81,9 +82,21 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         launchers[launcher] = prefs
     }
 
+    public mutating func captureEnrollmentPolicies(previous: Self, defaultRule: (String) throws -> LauncherRule) rethrows {
+        for (id, prefs) in launchers {
+            let old = previous.launchers[id]
+            var policies = (old?.initialPolicies ?? [:]).filter { prefs.toolReferences.contains($0.key) }
+            for gate in prefs.toolReferences.subtracting(old?.toolReferences ?? []) {
+                policies[gate] = try defaultRule(gate)
+            }
+            launchers[id]?.initialPolicies = policies.isEmpty ? nil : policies
+        }
+    }
+
     public mutating func removeReference(_ launcher: String, from gate: String, hasOtherRule: Bool) {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
+            prefs.initialPolicies?.removeValue(forKey: gate)
             launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
@@ -105,7 +118,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
                   liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { continue }
             try execution.validate()
             return VerifiedLauncher(execution: execution, identifier: parent.identifier, requirement: parent.requirement,
-                                    runtime: runtime, name: app.deletingPathExtension().lastPathComponent, bundlePath: app.path)
+                                    runtime: runtime, name: app.deletingPathExtension().lastPathComponent, endorsedHelperRequirement: helper, bundlePath: app.path)
         }
         var external: (String, URL, String)?
         for (parentID, prefs) in launchers where prefs.allowOutsideBundle == true {
@@ -129,7 +142,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
               liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { return nil }
         try execution.validate()
         return VerifiedLauncher(execution: execution, identifier: identifier, requirement: parentID, runtime: runtime,
-                                name: url.deletingPathExtension().lastPathComponent, bundlePath: url.path)
+                                name: url.deletingPathExtension().lastPathComponent, endorsedHelperRequirement: helper, bundlePath: url.path)
     }
 }
 

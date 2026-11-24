@@ -10,7 +10,7 @@ import IrnBruAuthorization
     private let parentPicker = NSPopUpButton()
     private let onRemove: (() -> Void)?
     private let save: (GateEdit) -> Void
-    private let accessValues: [SecretGateProtection?]
+    private let accessValues: [SecretGateProtection]
     private let denialValues: [SecretGateProtection?]
 
     public init(policy: GateConfiguration, launcher fixedLauncher: String? = nil, name: String = "",
@@ -20,11 +20,11 @@ import IrnBruAuthorization
         self.onRemove = onRemove
         self.policy = policy; self.launcher = launcher; self.save = save
         denialValues = tool == .ssh ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
-        accessValues = (launcher == nil ? [] : [nil]) + (tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels).map(Optional.some)
+        accessValues = tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
-        access.addItems(withTitles: accessValues.map {  $0.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title } ?? "Inherit default" })
+        access.addItems(withTitles: accessValues.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title })
         access.setAccessibilityLabel("Automatic access")
         denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
         denial.setAccessibilityLabel("Denied operations")
@@ -69,9 +69,8 @@ import IrnBruAuthorization
         loadRule()
     }
     private func loadRule() {
-        let rule = launcher.flatMap { policy.launchers[$0] } ?? LauncherRule(access: launcher == nil ? policy.defaultAccess : nil,
-            denial: launcher == nil ? policy.defaultDenial : nil, runtime: .hardened)
-        access.selectItem(at: accessValues.firstIndex(of: rule.access) ?? 0)
+        let rule = launcher.flatMap { policy.launchers[$0] } ?? policy.defaultRule
+        access.selectItem(at: accessValues.firstIndex(of: rule.access ?? .noAccess) ?? 0)
         denial.selectItem(at: denialValues.firstIndex(of: rule.denial) ?? 0)
     }
     private static func denialTitle(_ level: SecretGateProtection) -> String {

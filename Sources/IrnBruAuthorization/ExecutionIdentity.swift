@@ -36,6 +36,7 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public let requirement: String
     public let runtime: LauncherRuntimeProtection
     public let name: String
+    public internal(set) var endorsedHelperRequirement: String? = nil
     public internal(set) var bundlePath: String? = nil
 }
 

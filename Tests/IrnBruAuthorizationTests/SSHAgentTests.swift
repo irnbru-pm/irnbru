@@ -33,7 +33,7 @@ import Testing
     #expect(throws: (any Error).self) { try CredentialRequest(operation: .save, key: request.key, credentialRevision: nil, evidence: evidence, proposedValue: "private", tool: .ssh, sshContext: "fixture") }
 }
 
-@Test func sshGateCanBeConfiguredForForkThroughGit() throws {
+@Test func sshGateOnlyUsesForkRuleWhenForkIsTheEffectiveLauncher() throws {
     func process(_ pid: Int32) -> ProcessExecution {
         var raw = AVProcessIdentity()
         raw.pid = pid
@@ -59,7 +59,8 @@ import Testing
                                             credentialRevision: UUID(), evidence: evidence, tool: .ssh, sshContext: "fixture")
         return updated.decision(for: request)
     }
-    #expect(try decision(chain) == .allow)
+    #expect(try decision(chain) == .approvalRequired)
+    #expect(try decision(evidence([fork])) == .allow)
     #expect(try decision(evidence([git])) == .approvalRequired)
     for ineligible in [nil, "ssh", "Other"] as [String?] {
         let edit = GateEdit(revision: policy.revision, launcher: ineligible, rule: allow)

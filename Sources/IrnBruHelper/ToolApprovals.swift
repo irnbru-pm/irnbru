@@ -84,9 +84,15 @@ import IrnBruUI
         try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: key)
     }
     private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
+    private func gatePolicy(in settings: LauncherSettings) -> GateConfiguration {
+        policy.includingEnrollments(in: settings, gate: gateID)
+    }
+    private func launcherCandidates(_ evidence: ExecutionEvidence) -> [VerifiedLauncher] {
+        tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
+    }
     func resolvedLaunchers(_ evidence: ExecutionEvidence) -> [VerifiedLauncher] {
-        if tool == .ssh { return evidence.launchers }
-        return provenance.resolve(evidence)
+        let candidates = launcherCandidates(evidence)
+        return tool == .gpg ? candidates : gatePolicy(in: evidence.settings).orderedLaunchers(candidates)
     }
     func rememberSigningLauncher(_ evidence: ExecutionEvidence) {
         provenance.remember(evidence, launchers: resolvedLaunchers(evidence))
@@ -133,7 +139,9 @@ import IrnBruUI
         try cancellation.validate()
         if ![.fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
-        let launchers = resolvedLaunchers(evidence)
+        let effectivePolicy = gatePolicy(in: evidence.settings)
+        let candidates = launcherCandidates(evidence)
+        let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
             launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
@@ -143,7 +151,7 @@ import IrnBruUI
         if tool == .gpg {
             let admitted = launchers.contains { $0.requirement == automaticSigner && evidence.admitsLauncher($0) }
             decision = admitted ? .allow : .approvalRequired
-        } else { decision = policy.decision(for: request, launchers: launchers) }
+        } else { decision = effectivePolicy.decision(for: request, launchers: launchers) }
         let script = try BlessingService.shared.context(for: evidence)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         let validateCombined = { try validateContext(); try script.validate() }
@@ -195,7 +203,8 @@ import IrnBruUI
         let summaries = order.compactMap { pending[$0].map(summary) }
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
         let names = tool == .fly ? try VaultStore.flyTokens.names().compactMap(FlyContext.app(forKey:)) : tool == .cf ? try VaultStore.cfOAuth.names().compactMap(CloudflareContext.profile(forKey:)) : tool == .gcloud ? try VaultStore.gcloudOAuth.names().compactMap(GcloudContext.account(forKey:)) : try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
-        var presented = policy
+        let settings = try LauncherSettings.load()
+        var presented = gatePolicy(in: settings)
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
         if let github {
@@ -205,7 +214,6 @@ import IrnBruUI
         }
         snapshot.grants = grants.snapshots().map(GrantSummary.init)
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
-        let settings = try LauncherSettings.load()
         let listed = settings.launchers.filter { $0.value.toolReferences.contains(gateID) }
         snapshot.launcherSettingsRevision = settings.revision
         snapshot.listedLaunchers = Set(listed.keys)
@@ -251,7 +259,7 @@ import IrnBruUI
             if action == "configureAndAllow" {
                 guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
-                replacement = try edit.applying(to: policy, for: entry.request.evidence)
+                replacement = try edit.applying(to: gatePolicy(in: entry.request.evidence.settings), for: entry.request.evidence)
             } else { replacement = nil }
             if action == "allowTenMinutes", grantScope(entry) == nil { throw AuthorizationFailure("Timed access is unavailable.") }
             let result = try fulfill(entry, replacement: replacement)
@@ -319,7 +327,11 @@ import IrnBruUI
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        if tool != .gpg, entry.request.operation == .use { provenance.remember(entry.request.evidence, launchers: entry.launchers) }
+        if tool != .gpg, tool != .ssh, entry.request.operation == .use {
+            let evidence = entry.request.evidence
+            let candidates = launcherCandidates(evidence)
+            provenance.remember(evidence, launchers: candidates)
+        }
         return result
     }
     func validateAWSRelease(evidence: ExecutionEvidence, chain: AWSProfileChain) throws {
@@ -356,11 +368,13 @@ import IrnBruUI
         guard data.count <= 128 * 1024, !stopped else { throw AuthorizationFailure("Invalid gate edit.") }
         let decoder = JSONDecoder()
         let edits = try (try? decoder.decode([GateEdit].self, from: data)) ?? [decoder.decode(GateEdit.self, from: data)]
-        let replacement = try edits.applying(to: policy)
+        let before = try LauncherSettings.load()
+        let replacement = try edits.applying(to: gatePolicy(in: before))
         let revision = policy.revision
         try await authenticate()
         guard !stopped, policy.revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
         let settings = try LauncherSettings.load()
+        guard settings.revision == before.revision else { throw AuthorizationFailure("Launcher settings changed before saving.") }
         for id in edits.compactMap(\.launcher) {
             guard settings.launchers[id]?.toolReferences.contains(gateID) == true || launcherNames[id] != nil || policy.launchers[id] != nil else {
                 throw AuthorizationFailure("Unknown Launcher.")
@@ -429,7 +443,7 @@ import IrnBruUI
         guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
         let parents = entry.request.evidence.configurableParents
         guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
-        let editor = GateEditor(policy: policy, tool: editableTool, parents: parents) { [weak self] edit in
+        let editor = GateEditor(policy: gatePolicy(in: entry.request.evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }

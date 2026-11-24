@@ -163,13 +163,22 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             var next = try JSONDecoder().decode(LauncherSettings.self, from: data)
             let auth = approvals.currentRevision
             try await approvals.authenticate()
+            let previous = try LauncherSettings.load()
             guard connected.withLock({ $0 }), auth == approvals.currentRevision,
-                  try LauncherSettings.load().revision == next.revision else {
+                  previous.revision == next.revision else {
                 throw AuthorizationFailure("Launcher settings changed. Review the current settings.")
             }
             guard next.launchers.values.allSatisfy({ prefs in
                 prefs.automaticSigningSlot.map { self.gpg.hasSigningKey($0) } ?? true
             }) else { throw AuthorizationFailure("Choose an existing GPG signing key.") }
+            try next.captureEnrollmentPolicies(previous: previous) { reference in
+                let target = try gate(reference)
+                guard target.isAvailable else { throw AuthorizationFailure("Gate policy is unavailable.") }
+                return target.policy.defaultRule
+            }
+            for gate in launcherGates {
+                try gate.policy.includingEnrollments(in: next, gate: gate.gateID).validate()
+            }
             next.revision = UUID()
             try LauncherSettings.store.write(JSONEncoder().encode(next), account: "settings")
             reply(nil)

@@ -88,7 +88,7 @@ import Testing
 
 @Test func ordinaryGateEditsCannotSetDetachedPreference() throws {
     let policy = GateConfiguration()
-    let edit = GateEdit(revision: policy.revision, launcher: "app", rule: LauncherRule(access: nil, runtime: .hardened, allowDetachedProcesses: true))
+    let edit = GateEdit(revision: policy.revision, launcher: "app", rule: LauncherRule(access: .readOnly, runtime: .hardened, allowDetachedProcesses: true))
     #expect(try edit.applying(to: policy).launchers["app"]?.allowDetachedProcesses == false)
 }
 
