@@ -36,7 +36,7 @@ import IrnBruCore
         snapshot.refreshing = true
         let id = generation
         Task {
-            for key in ["inventory", "gh", "aws", "gcloud", "cf", "fly"] + (checkUpdates ? ["updates"] : []) {
+            for key in ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl"] + (checkUpdates ? ["updates"] : []) {
                 guard generation == id else { break }
                 do {
                     let data = try await loader(key)

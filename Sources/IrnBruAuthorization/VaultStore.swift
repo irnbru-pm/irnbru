@@ -4,6 +4,8 @@ import Security
 // Only the menu helper receives this access-group entitlement. The app, installer,
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
+    public static let azure = VaultStore(service: "dev.mxcl.irnbru.azure-msal")
+    public static let digitalOcean = VaultStore(service: "dev.mxcl.irnbru.doctl-sessions")
     public static let flyTokens = VaultStore(service: "dev.mxcl.irnbru.fly-tokens")
     public static let cfOAuth = VaultStore(service: "dev.mxcl.irnbru.cf-oauth")
     public static let gcloudOAuth = VaultStore(service: "dev.mxcl.irnbru.gcloud-oauth")

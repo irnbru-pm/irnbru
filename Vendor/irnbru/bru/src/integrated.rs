@@ -158,7 +158,7 @@ pub fn run() -> Result<()> {
             let updates = runtime.block_on(async {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
-            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?, request("managed-state", "gcloud")?, request("managed-state", "cf")?, request("managed-state", "fly")?];
+            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?, request("managed-state", "gcloud")?, request("managed-state", "cf")?, request("managed-state", "fly")?, request("managed-state", "az")?, request("managed-state", "doctl")?];
             let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
             upgrade_targets_using(&targets, request)?;
         }
@@ -172,7 +172,8 @@ pub fn run() -> Result<()> {
             for name in names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
                 let reply = match name.as_str() {
-                    "gh" | "gcloud" | "cf" | "fly" => request("managed-upgrade", name),
+                    "gh" | "gcloud" | "azure-cli" => request("managed-upgrade", "az"),
+                    "az" | "doctl" | "cf" | "fly" => request("managed-upgrade", name),
                     "flyctl" => request("managed-upgrade", "fly"),
                     "aws" | "awscli" => request("managed-upgrade", "aws"),
                     _ => request("bottle-upgrade", name),
@@ -199,7 +200,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Re
             targets.push(("bottle-upgrade".into(), name.into()));
         }
     }
-    for (tool, snapshot) in ["gh", "aws", "gcloud", "cf", "fly"].into_iter().zip(managed) {
+    for (tool, snapshot) in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl"].into_iter().zip(managed) {
         let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
         let installed = state.get("installed");
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
@@ -242,7 +243,7 @@ fn status() -> Result<()> {
             package["path"].as_str().ok_or("invalid package path")?.to_owned(),
         ));
     }
-    for (package, command) in [("gh", "gh"), ("awscli", "aws"), ("gcloud", "gcloud"), ("cf", "cf"), ("fly", "fly")] {
+    for (package, command) in [("gh", "gh"), ("awscli", "aws"), ("gcloud", "gcloud"), ("cf", "cf"), ("fly", "fly"), ("az", "az"), ("doctl", "doctl")] {
         let value = request("state", command)?;
         if let Some(version) = value["installed"]["version"].as_str() {
             rows.push((package.to_owned(), version.to_owned(), format!("/opt/bru/bin/{command}")));

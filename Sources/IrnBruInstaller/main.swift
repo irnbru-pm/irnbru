@@ -284,6 +284,18 @@ final class Session: NSObject, InstallationService, Sendable {
     func publishCF(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishBundle(.cf, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func azInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.az), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishAz(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.az, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func doctlInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.doctl), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishDoctl(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.doctl, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.fly), nil) } catch { reply(nil, error.localizedDescription) } }
     }

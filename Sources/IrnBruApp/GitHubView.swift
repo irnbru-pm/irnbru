@@ -200,6 +200,7 @@ import IrnBruAuthorization
             }
             oauthAccounts.stringValue = labels.joined(separator: "\n")
         }
+        if tool == "az" || tool == "doctl" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved login." : snapshot.credentials.joined(separator: "\n") }
         if tool == "cf" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Cloudflare profiles." : snapshot.credentials.joined(separator: "\n") }
         if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot

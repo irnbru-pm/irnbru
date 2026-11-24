@@ -18,7 +18,7 @@ public struct LaunchAgent: Sendable {
             try PropertyListSerialization.data(fromPropertyList: [
                 "Label": Identity.service,
                 "ProgramArguments": [helperURL.path],
-                "MachServices": [PackageIdentity.service: true, Identity.service: true, "dev.mxcl.irnbru.approval": true, "dev.mxcl.irnbru.fly-approval": true, "dev.mxcl.irnbru.cf-approval": true, "dev.mxcl.irnbru.gcloud-approval": true, "dev.mxcl.irnbru.aws": true, "dev.mxcl.irnbru.gpg": true, "dev.mxcl.irnbru.scripts": true],
+                "MachServices": [PackageIdentity.service: true, Identity.service: true, "dev.mxcl.irnbru.approval": true, "dev.mxcl.irnbru.az-approval": true, "dev.mxcl.irnbru.doctl-approval": true, "dev.mxcl.irnbru.fly-approval": true, "dev.mxcl.irnbru.cf-approval": true, "dev.mxcl.irnbru.gcloud-approval": true, "dev.mxcl.irnbru.aws": true, "dev.mxcl.irnbru.gpg": true, "dev.mxcl.irnbru.scripts": true],
                 "RunAtLoad": true,
                 "ProcessType": "Interactive",
             ], format: .xml, options: 0)

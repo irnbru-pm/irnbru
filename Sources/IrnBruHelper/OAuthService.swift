@@ -14,7 +14,7 @@ import IrnBruInstallation
     init(_ approvals: ToolApprovals, package: SignedCLIPackage) {
         self.approvals = approvals
         self.package = package
-        store = package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
+        store = package == .az ? .azure : package == .doctl ? .digitalOcean : package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
     }
 
     func start() throws {
@@ -91,14 +91,16 @@ import IrnBruInstallation
         let data = Data(bytes: bytes, count: count)
         let cf = package == .cf ? try JSONDecoder().decode(CloudflareContext.self, from: data) : nil
         let fly = package == .fly ? try JSONDecoder().decode(FlyContext.self, from: data) : nil
+        let cloud = [.az, .doctl].contains(package) ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
         let request = try JSONDecoder().decode(FramedMessage.self, from: data)
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: package == .fly ? .fly : .cf)
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: package == .az ? .az : package == .doctl ? .doctl : package == .fly ? .fly : .cf)
         guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
             throw AuthorizationFailure("The managed installation changed.")
         }
         try cf?.validate(arguments: evidence.arguments)
         try fly?.validate(request.op, arguments: evidence.arguments)
-        guard let key = cf?.key ?? fly?.key else { throw AuthorizationFailure("Unknown credential profile.") }
+        let cloudKey = try cloud?.key(for: approvals.tool)
+        guard let key = cloudKey ?? cf?.key ?? fly?.key else { throw AuthorizationFailure("Unknown credential profile.") }
         let original = try store.read(key)
         // Interactive login submits a newly issued session without reading the previous secret.
         // Replacement still requires approval and the original is rechecked at commit.
@@ -107,10 +109,18 @@ import IrnBruInstallation
             guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any], dict.keys.contains("expected"),
                   request.expected.map({ Data($0.utf8) }) == original else { throw AuthorizationFailure("The saved credential changed.") }
         }
-        let validateValue = package == .fly ? FlyContext.validateToken : CloudflareContext.validateCredential
+        let validateValue: (String) throws -> Void
+        if cloud != nil {
+            validateValue = { value in
+                guard value.utf8.count <= 65536, (try JSONSerialization.jsonObject(with: Data(value.utf8))) is [String: Any] else {
+                    throw AuthorizationFailure("Invalid cloud credential record.")
+                }
+            }
+        } else if package == .fly { validateValue = { try FlyContext.validateToken($0) } }
+        else { validateValue = { try CloudflareContext.validateCredential($0) } }
         if let proposed = request.value { try validateValue(proposed) }
         try approvals.submit(operation: request.op, key: key, evidence: evidence, proposed: request.value,
-            cancellation: cancellation, cfContext: cf, flyContext: fly, performOAuth: { [store] in
+            cancellation: cancellation, cfContext: cf, flyContext: fly, cloudContext: cloud, performOAuth: { [store] in
                 switch request.op {
                 case .use:
                     guard let original else { return nil }

@@ -9,15 +9,17 @@ extension UnpreparedGcloud {
     static var codeHash: String { "" }
 }
 
+enum AzBuild: UnpreparedGcloud {}
+enum DoctlBuild: UnpreparedGcloud {}
 enum FlyBuild: UnpreparedGcloud {}
 
 public enum SignedCLIPackage: String, CaseIterable, Sendable {
-    case gcloud, cf, fly
-    public var catalog: Catalog { self == .fly ? FlyBuild.catalog : self == .gcloud ? GcloudBuild.catalog : Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447) }
-    public var codeHash: String { self == .fly ? FlyBuild.codeHash : self == .gcloud ? GcloudBuild.codeHash : "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476" }
+    case gcloud, cf, fly, az, doctl
+    public var catalog: Catalog { self == .az ? AzBuild.catalog : self == .doctl ? DoctlBuild.catalog : self == .fly ? FlyBuild.catalog : self == .gcloud ? GcloudBuild.catalog : Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447) }
+    public var codeHash: String { self == .az ? AzBuild.codeHash : self == .doctl ? DoctlBuild.codeHash : self == .fly ? FlyBuild.codeHash : self == .gcloud ? GcloudBuild.codeHash : "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476" }
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }
     var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : nil }
-    var bundleName: String { self == .fly ? "Fly.app" : self == .cf ? "Cf.app" : "Gcloud.app" }
+    var bundleName: String { self == .az ? "Az.app" : self == .doctl ? "Doctl.app" : self == .fly ? "Fly.app" : self == .cf ? "Cf.app" : "Gcloud.app" }
     func link(_ digest: String) -> String { "../pkg/\(rawValue)/\(digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
     public var executable: String { "/opt/bru/pkg/\(rawValue)/\(catalog.digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
     public func isActive() throws -> Bool {

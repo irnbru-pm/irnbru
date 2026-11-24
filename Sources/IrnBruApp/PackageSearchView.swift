@@ -95,6 +95,8 @@ import IrnBruUI
 
     func show(packages: [PackageCatalog.Package]) {
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        self.packages["az"] = .init(name: "az", desc: "Managed Azure public-cloud user session.", homepage: "https://learn.microsoft.com/cli/azure/", executables: ["az"])
+        self.packages["doctl"] = .init(name: "doctl", desc: "Managed DigitalOcean context.", homepage: "https://docs.digitalocean.com/reference/doctl/", executables: ["doctl"])
         self.packages["fly"] = .init(name: "fly", desc: "Fly.io CLI with protected login and execution control.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
         self.packages["cf"] = .init(name: "cf", desc: "Cloudflare CLI with protected OAuth profiles.",
             homepage: "https://developers.cloudflare.com/cf/", executables: ["cf", "cloudflare"])

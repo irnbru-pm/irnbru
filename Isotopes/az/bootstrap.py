@@ -40,7 +40,7 @@ os.environ.update(AZURE_CONFIG_DIR=str(Path.home() / '.azure-irnbru'),
                   AZURE_EXTENSION_DIR=str(resources / 'extensions'),
                   AZURE_EXTENSION_SYS_DIR=str(resources / 'extensions'),
                   AZURE_EXTENSION_USE_DYNAMIC_INSTALL='no', AZURE_AUTO_UPGRADE_ENABLE='no',
-                  AZURE_CORE_COLLECT_TELEMETRY='no', AZURE_LOGGING_ENABLE_LOG_FILE='no',
+                  AZURE_CORE_USE_COMMAND_INDEX='no', AZURE_CORE_COLLECT_TELEMETRY='no', AZURE_LOGGING_ENABLE_LOG_FILE='no',
                   AZURE_CORE_ENABLE_BROKER_ON_MAC='false')
 
 from azure.cli.core import cloud
@@ -71,6 +71,8 @@ identity.Identity._load_msal_token_cache = cache
 identity.Identity._load_msal_http_cache = lambda self: {}
 identity.load_secret_store = lambda *args: EmptyPrincipalStore()
 identity.Identity.login_with_service_principal = unsupported
+identity.Identity.login_with_username_password = unsupported
+cloud.AZURE_PUBLIC_CLOUD.profile = "latest"
 cloud.get_active_cloud = lambda cli_ctx=None: cloud.AZURE_PUBLIC_CLOUD
 
 if sys.argv[1:2] in (['extension'], ['upgrade'], ['interactive'], ['cloud']) or '--debug' in sys.argv:

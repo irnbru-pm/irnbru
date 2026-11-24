@@ -1,8 +1,31 @@
 diff --git i/commands/auth.go w/commands/auth.go
-index ddae471..74478e0 100644
+index ddae471..ad73670 100644
 --- i/commands/auth.go
 +++ w/commands/auth.go
-@@ -233,7 +233,14 @@ func RunAuthInit(retrieveUserTokenFunc func() (string, error)) func(c *CmdConfig
+@@ -183,6 +183,10 @@ To print the token for a different context, add `+"`"+`--context <name>`+"`"+`,
+ // XDG_CONFIG_HOME is not set, use $HOME/.config. On Windows use %APPDATA%/doctl/config.
+ func RunAuthInit(retrieveUserTokenFunc func() (string, error)) func(c *CmdConfig) error {
+ 	return func(c *CmdConfig) error {
++		server, err := c.Doit.GetString(c.NS, doctl.ArgTokenValidationServer)
++		if err != nil || server != TokenValidationServer || strings.TrimSuffix(doctl.ResolvedAPIURL(), "/") != "https://api.digitalocean.com" || Trace {
++			return fmt.Errorf("managed login requires DigitalOcean with tracing off")
++		}
+ 		token := c.getContextAccessToken()
+ 		context := strings.ToLower(Context)
+ 		if context == "" {
+@@ -212,11 +216,6 @@ func RunAuthInit(retrieveUserTokenFunc func() (string, error)) func(c *CmdConfig
+ 			return fmt.Errorf("Unable to initialize DigitalOcean API client with new token: %w", err)
+ 		}
+ 
+-		server, err := c.Doit.GetString(c.NS, doctl.ArgTokenValidationServer)
+-		if err != nil {
+-			return err
+-		}
+-
+ 		if _, err := c.OAuth().TokenInfo(server); err != nil {
+ 			template.Render(c.Out, `{{error crossmark}}{{nl}}{{nl}}`, nil)
+ 			return fmt.Errorf("Unable to use supplied token to access API: %w", err)
+@@ -233,7 +232,14 @@ func RunAuthInit(retrieveUserTokenFunc func() (string, error)) func(c *CmdConfig
  		// validated whatever its source: the prompt, --access-token, or
  		// DIGITALOCEAN_ACCESS_TOKEN. The latter two only ever reach the
  		// default context. Every other command leaves the credentials alone.
@@ -18,7 +41,7 @@ index ddae471..74478e0 100644
  		cfg.removeOAuthSession(context)
  
  		return cfg.write()
-@@ -257,6 +264,13 @@ func RunAuthRemove(c *CmdConfig) error {
+@@ -257,6 +263,13 @@ func RunAuthRemove(c *CmdConfig) error {
  		return err
  	}
  
@@ -102,7 +125,7 @@ index a549fe0..5e11d43 100644
  		cfg, err := NewCmdConfig(
  			cmdNS(c),
 diff --git i/commands/doit.go w/commands/doit.go
-index 210ea14..fe3eb79 100644
+index 210ea14..4bef58a 100644
 --- i/commands/doit.go
 +++ w/commands/doit.go
 @@ -142,6 +142,9 @@ func initConfig() {
@@ -115,7 +138,26 @@ index 210ea14..fe3eb79 100644
  	if cfgFile == "" {
  		cfgFile = filepath.Join(defaultConfigHome(), defaultConfigName)
  		viper.Set("config", cfgFile)
-@@ -164,7 +167,7 @@ var defaultConfigHome = func() string {
+@@ -153,6 +156,18 @@ func initConfig() {
+ 	Context = strings.ToLower(Context)
+ 
+ 	if _, err := os.Stat(cfgFile); err == nil {
++		cfg, err := loadConfigFile()
++		checkErr(err)
++		for k, v := range cfg.doc {
++			if strings.EqualFold(k, oauthTokensConfigKey) || strings.EqualFold(k, doctl.ArgAccessToken) && v != "" && v != nil {
++				checkErr(fmt.Errorf("managed doctl config contains credentials; use doctl auth login"))
++			}
++		}
++		for _, v := range cfg.contexts() {
++			if v != "" {
++				checkErr(fmt.Errorf("managed doctl contexts must contain names only"))
++			}
++		}
+ 		if err := viper.ReadInConfig(); err != nil {
+ 			checkErr(fmt.Errorf("config initialization failed: %w", err))
+ 		}
+@@ -164,7 +179,7 @@ var defaultConfigHome = func() string {
  	cfgDir, err := os.UserConfigDir()
  	checkErr(err)
  
@@ -126,10 +168,10 @@ index 210ea14..fe3eb79 100644
  func configHome() string {
 diff --git i/commands/irnbru.go w/commands/irnbru.go
 new file mode 100644
-index 0000000..18f59fb
+index 0000000..6d9db21
 --- /dev/null
 +++ w/commands/irnbru.go
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,114 @@
 +// This file is added only to the signed IrnBru build.
 +package commands
 +
@@ -143,6 +185,7 @@ index 0000000..18f59fb
 +	"syscall"
 +
 +	"github.com/digitalocean/doctl"
++	"github.com/digitalocean/doctl/internal/oauth"
 +	"github.com/spf13/viper"
 +)
 +
@@ -222,7 +265,11 @@ index 0000000..18f59fb
 +	}
 +	viper.Set(oauthTokensConfigKey, map[string]any{})
 +	if session.OAuth != nil {
-+		storeOAuthTokenState(context, session.OAuth)
++		state := session.OAuth
++		if state.Issuer != oauth.DefaultIssuer || state.ClientID != oauth.DefaultClientID || state.TokenEndpoint != oauth.ServerMetadataFor(oauth.DefaultIssuer).TokenEndpoint {
++			return errors.New("invalid DigitalOcean refresh destination")
++		}
++		storeOAuthTokenState(context, state)
 +	}
 +	return nil
 +}

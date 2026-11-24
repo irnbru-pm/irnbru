@@ -25,6 +25,8 @@ import ServiceManagement
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
+    private var azView: GitHubView!
+    private var doctlView: GitHubView!
     private var flyView: GitHubView!
     private var cfView: GitHubView!
     private var gcloudView: GitHubView!
@@ -80,6 +82,8 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
+        azView = GitHubView(tool: "az") { [weak self] in self?.managementPeer() }
+        doctlView = GitHubView(tool: "doctl") { [weak self] in self?.managementPeer() }
         flyView = GitHubView(tool: "fly") { [weak self] in self?.managementPeer() }
         cfView = GitHubView(tool: "cf") { [weak self] in self?.managementPeer() }
         gcloudView = GitHubView(tool: "gcloud") { [weak self] in self?.managementPeer() }
@@ -109,6 +113,14 @@ import ServiceManagement
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
+        let azPage = CredentialToolPage(
+            homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/az",
+            protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
+            credentials: [azView.oauthAccounts, NSTextField(labelWithString: "Sign in with az login.")], execution: azView.view)
+        let doctlPage = CredentialToolPage(
+            homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/doctl",
+            protections: ["Stores the DigitalOcean context in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
+            credentials: [doctlView.oauthAccounts, NSTextField(labelWithString: "Sign in with doctl auth login.")], execution: doctlView.view)
         let flyPage = CredentialToolPage(
             homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
             protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
@@ -122,6 +134,8 @@ import ServiceManagement
             ("TOOLS", "", []),
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
+            (CredentialTool.az.title, "cloud", [azPage]),
+            (CredentialTool.doctl.title, "cloud", [doctlPage]),
             (CredentialTool.fly.title, "paperplane", [flyPage]),
             (CredentialTool.cf.title, "cloud", [cfPage]),
             (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
@@ -406,7 +420,7 @@ import ServiceManagement
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); flyView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); doctlView.invalidate(); flyView.invalidate()
         scriptsView.invalidate(); secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()

@@ -2,14 +2,14 @@ import Foundation
 
 // Source selection is reviewed code, never inferred from an installed command name.
 public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
-    case jq, gh, aws, gcloud, cf, fly
+    case jq, gh, aws, gcloud, cf, fly, az, doctl
     public init?(installName: String) {
-        self.init(rawValue: installName == "awscli" ? "aws" : installName == "flyctl" ? "fly" : installName)
+        self.init(rawValue: installName == "azure-cli" ? "az" : installName == "awscli" ? "aws" : installName == "flyctl" ? "fly" : installName)
     }
-    public var name: String { self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : "jq" }
-    public var source: String { self == .aws ? "AWS + IrnBru" : self == .gh || self == .fly || self == .cf || self == .gcloud ? "IrnBru Isotope" : "Homebrew core" }
+    public var name: String { self == .az ? "Azure CLI" : self == .doctl ? "doctl" : self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : "jq" }
+    public var source: String { self == .aws ? "AWS + IrnBru" : self == .gh || self == .az || self == .doctl || self == .fly || self == .cf || self == .gcloud ? "IrnBru Isotope" : "Homebrew core" }
     public var candidate: Catalog? {
-        self == .fly ? SignedCLIPackage.fly.catalog : self == .cf ? SignedCLIPackage.cf.catalog : self == .gcloud ? SignedCLIPackage.gcloud.catalog : self == .aws ? Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0) : self == .gh ? .current : nil
+        SignedCLIPackage(rawValue: rawValue)?.catalog ?? ( self == .aws ? Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0) : self == .gh ? .current : nil)
     }
     public var command: String { "/opt/bru/bin/" + rawValue }
 }

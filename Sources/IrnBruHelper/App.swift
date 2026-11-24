@@ -11,6 +11,7 @@ import Security
     private var server: Server!
     private var packages: PackageServer?
     private let grantDisplay = GrantDisplay()
+    private var cloudServices: [OAuthService] = []
     private var fly: OAuthService?
     private var cf: OAuthService?
     private var gcloud: OAuthService?
@@ -40,9 +41,11 @@ import Security
         approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
         let awsApprovals = ToolApprovals(tool: .aws)
         let gcloudApprovals = ToolApprovals(tool: .gcloud)
+        let az = ToolApprovals(tool: .az)
+        let doctl = ToolApprovals(tool: .doctl)
         let flyApprovals = ToolApprovals(tool: .fly)
         let cfApprovals = ToolApprovals(tool: .cf)
-        for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] {
+        for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, az, doctl] {
             gate.machineAuthentication = { try await approvals.authenticate() }
             gate.machineRevision = { approvals.currentRevision }
             gate.machineTouchID = { approvals.requiresTouchID }
@@ -57,17 +60,18 @@ import Security
         gpg.approvals.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         gcloud = OAuthService(gcloudApprovals, package: .gcloud)
+        cloudServices = [OAuthService(az, package: .az), OAuthService(doctl, package: .doctl)]
         fly = OAuthService(flyApprovals, package: .fly)
         cf = OAuthService(cfApprovals, package: .cf)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
-        do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); try gcloud?.start(); try cf?.start(); try fly?.start(); credentialServiceStarted = true }
+        do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); try gcloud?.start(); try cf?.start(); try fly?.start(); for service in cloudServices { try service.start() }; credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
         let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, ssh: ssh, gpg: gpg)
+        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, cloudGates: ["az": az, "doctl": doctl], ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
         let updates = server.updates
         PackageSnapshotCache.shared.start { key in
@@ -96,7 +100,7 @@ import Security
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
         statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
-        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals]
+        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, az, doctl]
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
         for gate in gates {
             let tool = gate.tool.rawValue
@@ -151,7 +155,7 @@ import Security
     @objc private func quitAll() {
         guard !quitting else { return }
         quitting = true
-        BlessingService.shared.stop(); github?.stop(); gcloud?.stop(); cf?.stop(); fly?.stop(); aws?.stop(); ssh?.stop(); gpg?.stop()
+        BlessingService.shared.stop(); github?.stop(); gcloud?.stop(); cf?.stop(); fly?.stop(); cloudServices.forEach { $0.stop() }; aws?.stop(); ssh?.stop(); gpg?.stop()
         listener.suspend()
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {

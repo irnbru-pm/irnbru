@@ -17,4 +17,6 @@ __pycache__/
 
 /Sources/IrnBruInstallation/GeneratedAWSLauncher.swift
 
+/Sources/IrnBruInstallation/GeneratedAzPin.swift
+/Sources/IrnBruInstallation/GeneratedDoctlPin.swift
 /Sources/IrnBruInstallation/GeneratedFlyPin.swift

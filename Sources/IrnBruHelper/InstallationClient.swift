@@ -64,7 +64,7 @@ final class InstallationClient: Sendable {
             connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
+            if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
@@ -86,6 +86,10 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
+        case "az-install", "az-update":
+            proxy.publishAz(SignedCLIPackage.az.catalog.digest, replacing: replacing, reply: finish)
+        case "doctl-install", "doctl-update":
+            proxy.publishDoctl(SignedCLIPackage.doctl.catalog.digest, replacing: replacing, reply: finish)
         case "fly-install", "fly-update":
             proxy.publishFly(SignedCLIPackage.fly.catalog.digest, replacing: replacing, reply: finish)
         case "cf-install", "cf-update":
