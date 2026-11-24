@@ -87,7 +87,7 @@ import Testing
     #expect(!review.isEnabled)
     #expect(picker.packageToInstall == nil)
     let cell = try #require(picker.tableView(picker.table, viewFor: picker.table.tableColumns[0], row: 0) as? NSTableCellView)
-    #expect(cell.textField?.stringValue == "node · Installed")
+    #expect(cell.textField?.stringValue == "node  Homebrew core · Installed")
     #expect(picker.table.rowHeight <= 56)
     let information = try #require(cell.subviews.first { $0 is PackageInformationView })
     let description = try #require(information.subviews.compactMap { $0 as? NSTextField }.first)

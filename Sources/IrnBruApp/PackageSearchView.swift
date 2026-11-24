@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruInstallation
 import IrnBruUI
 
 @MainActor final class PackageSearchView: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
@@ -155,8 +156,15 @@ import IrnBruUI
         let identifier = NSUserInterfaceItemIdentifier("result")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PackageSearchCell ?? PackageSearchCell()
         cell.identifier = identifier
-        cell.title.stringValue = results[row] + (installed.contains(results[row]) ? " · Installed" : "")
-        if let package = packages[results[row]] {
+        let name = results[row]
+        let source = ManagedPackage(installName: name)?.source ?? "Homebrew core"
+        let title = NSMutableAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
+        let detail = "  " + source + (installed.contains(name) ? " · Installed" : "")
+        title.append(NSAttributedString(string: detail, attributes: [
+            .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor
+        ]))
+        cell.title.attributedStringValue = title
+        if let package = packages[name] {
             cell.information.show(description: package.desc, homepage: package.homepage)
         }
         return cell
@@ -170,7 +178,7 @@ import IrnBruUI
     override init(frame: NSRect) {
         super.init(frame: NSRect(x: 0, y: 0, width: 490, height: Self.height))
         title.frame = NSRect(x: 8, y: 25, width: 446, height: 20)
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.lineBreakMode = .byTruncatingTail
         title.autoresizingMask = [.width]
         information.autoresizingMask = [.width]
         addSubview(information); addSubview(title)

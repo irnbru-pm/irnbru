@@ -86,7 +86,7 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
         if compact {
             homepageButton.frame = NSRect(x: frame.width - 32, y: frame.height - 28, width: 24, height: 24)
             homepageButton.autoresizingMask = [.minXMargin, .minYMargin]
-            homepageButton.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
+            homepageButton.image = NSImage(systemSymbolName: "house", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
             homepageButton.imagePosition = .imageOnly
             homepageButton.contentTintColor = .linkColor
