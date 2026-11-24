@@ -1,10 +1,16 @@
-# Isotope sources
+# The daily fork release builder runs from the IrnBru checkout. Preview all candidates with `./scripts/build-isotopes.sh --all --dry-run`. Its maintenance clones and pending review are under `build/isotope-maintenance/`. This directory holds the inputs reviewed for shipping the app. [Daily release workflow](../docs/isotope-builder.md)
 
-Isotope source is pinned to published commits in IrnBru-owned forks:
+| Fork | App input | What to review at handoff |
+| --- | --- | --- |
+| [gh-cli](https://github.com/irnbru-pm/gh-cli/tree/irnbru) | [Release pin](gh-release.json) and `gh-cli` source submodule | Check Keychain routing and verified helper identity. See [GitHub CLI](../docs/gh.md) and the fork’s `IRNBRU.md`. |
+| [cf](https://github.com/irnbru-pm/cf/tree/irnbru) | [Release pin](cf-release.json) | Check device login, refresh, revocation, profile isolation, and the signed Node runtime. See [Cloudflare CLI](../docs/cf.md). |
+| [flyctl](https://github.com/irnbru-pm/flyctl/tree/irnbru) | [Upstream source pin](fly/upstream.json) and [app build patch](fly/upstream.patch) | Check browser login, refresh, logout, command classification and the broker boundary with descendants. See [flyctl](../docs/fly.md). |
 
-```sh
-./scripts/prepare-isotopes.sh
-```
+Google Cloud uses [pinned vendor inputs](gcloud/upstream.json) and the local credential adapter. AWS uses a signed vendor distribution. These follow their own package update workflows. [Google Cloud CLI](../docs/gcloud.md) · [AWS CLI](../docs/aws.md)
+
+## GitHub CLI source checkout
+
+Run `./scripts/prepare-isotopes.sh` to initialize the pinned gh submodule for development.
 
 `gh-cli` comes from [irnbru-pm/gh-cli](https://github.com/irnbru-pm/gh-cli),
 branch `irnbru`. Its pinned commit contains the reviewed credential-routing

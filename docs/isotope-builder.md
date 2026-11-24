@@ -8,13 +8,13 @@ Run from the IrnBru checkout. First bless the script using IrnBru's script CLI:
 
 ```sh
 bru bless "$PWD/scripts/build-isotopes.sh"
-./scripts/build-isotopes.sh --dry-run
-./scripts/build-isotopes.sh
+./scripts/build-isotopes.sh --all --dry-run
+./scripts/build-isotopes.sh --all
 ```
 
-The ordinary invocation is the future daily job. No scheduled job has been
-installed. The re-exec marker AV_RUN avoids recursion; it is not authorization.
-The helper verifies live Blessing and Launcher authority independently.
+The local Codex automation runs `--all` daily. For each tracked fork the builder selects the latest upstream release and the highest matching integration revision from published releases, drafts and the app’s pin. A new upstream version starts at revision one. Exit 0 completes the sweep. Exit 75 hands one pinned checkout to the agent. After review and continuation, rerun `--all` to process the remaining forks. An interrupted handoff is stored at `build/isotope-maintenance/pending-review.json` until the builder verifies its published release.
+
+The helper verifies the live script blessing and launcher authority. Re-bless a changed builder through IrnBru before running it.
 
 The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool flyctl` to discover releases from
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.

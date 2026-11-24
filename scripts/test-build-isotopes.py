@@ -155,12 +155,13 @@ class ReleaseTests(unittest.TestCase):
             gh.write_text("""#!/bin/sh
 case "$*" in
   *cloudflare/cf/releases/latest*) echo '{"tag_name":"cf@1.0.0-rc.4","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/cf/releases[?]*) echo '[]' ;;
   *irnbru-pm/cf/releases/tags/v1.0.0-rc.4-irnbru.1) echo '{"tag_name":"v1.0.0-rc.4-irnbru.1","draft":false,"prerelease":true}' ;;
   *superfly/flyctl/releases/latest*) echo '{"tag_name":"v0.5.16","draft":false,"prerelease":false}' ;;
   *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
   *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
   *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
-  *irnbru-pm/gh-cli/releases[?]*) echo '[]' ;;
+  *irnbru-pm/gh-cli/releases[?]*) echo '[{"tag_name":"v2.103.3-irnbru.7"}]' ;;
   *irnbru-pm/gh-cli/releases/tags/*)
     echo "HTTP ${FIXTURE_STATUS:-404}" >&2; exit 1 ;;
   *) echo "unexpected invocation" >&2; exit 99 ;;
@@ -182,11 +183,29 @@ esac
             self.assertIn("cloudflare/cf cf@1.0.0-rc.4 -> irnbru-pm/cf v1.0.0-rc.4-irnbru.1", cf.stdout)
             self.assertIn("Existing release requires verification", cf.stdout)
             self.assertFalse((root / "clones").exists())
+            daily = subprocess.run(command + ["--all"], cwd=SCRIPT.parents[1], env=env, capture_output=True, text=True)
+            self.assertEqual(daily.returncode, 0, daily.stderr)
+            self.assertIn("gh-cli v2.103.3-irnbru.7", daily.stdout)
+            self.assertIn("pm/cf v1.0.0-rc.4-irnbru.1", daily.stdout)
+            self.assertIn("pm/flyctl v0.5.16-irnbru.2", daily.stdout)
+            self.assertFalse((root / "clones").exists())
             env["FIXTURE_STATUS"] = "401"
             result = subprocess.run(command, env=env, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("401", result.stderr)
             self.assertFalse((root / "clones").exists())
+
+    def test_daily_handoff_records_only_the_pinned_review(self):
+        c = self.context
+        c["args"].all = True
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            c.update(root=root, source=root / "gh-cli")
+            with self.assertRaises(SystemExit) as stopped:
+                c["handoff"]()
+            self.assertEqual(stopped.exception.code, 75)
+            self.assertEqual(json.loads((root / "pending-review.json").read_text()),
+                             dict(tool="gh", tag=c["tag"], revision=1, upstream=c["upstream_sha"]))
 
     def test_interrupted_upload_resumes_without_replacing_assets(self):
         c = self.context

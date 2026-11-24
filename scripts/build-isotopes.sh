@@ -8,7 +8,8 @@
 set -euo pipefail
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'HELP'
-Usage: scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
+Usage: scripts/build-isotopes.sh --all [--dry-run] [--clone-root PATH]
+       scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
        scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
 
 Select --tool gh (default), --tool cf or --tool flyctl. Daily discovery prepares an upstream merge and exits 75 for review.
@@ -40,16 +41,46 @@ import tarfile
 import sys
 import tempfile
 
-PACKAGE = "gh"
-SERVICE = "dev.mxcl.irnbru.approval"
-FORK = "irnbru-pm/gh-cli"
-UPSTREAM = "cli/cli"  # GitHub's fork parent may be AV; never infer this.
+# The blessed script owns the publication destinations and signing identities.
+TOOLS = {
+    "gh": ("irnbru-pm/gh-cli", "cli/cli", "gh-darwin-arm64", "manifest.json", "dev.mxcl.irnbru.gh", "dev.mxcl.irnbru.approval"),
+    "cf": ("irnbru-pm/cf", "cloudflare/cf", "cf-darwin-arm64.tar.gz", "cf-release.json", "dev.mxcl.irnbru.cf", "dev.mxcl.irnbru.cf-approval"),
+    "flyctl": ("irnbru-pm/flyctl", "superfly/flyctl", "fly-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.fly", "dev.mxcl.irnbru.fly-approval"),
+}
 BRANCH = "irnbru"
-IDENTIFIER = "dev.mxcl.irnbru.gh"
 TEAM = "ZU76A67LGU"
 IDENTITY = "Developer ID Application: Max Howell (ZU76A67LGU)"
-ARTIFACT = "gh-darwin-arm64"
-MANIFEST = "manifest.json"
+
+def select_tool(tool):
+    global PACKAGE, FORK, UPSTREAM, ARTIFACT, MANIFEST, IDENTIFIER, SERVICE
+    PACKAGE = tool
+    FORK, UPSTREAM, ARTIFACT, MANIFEST, IDENTIFIER, SERVICE = TOOLS[tool]
+
+select_tool("gh")
+
+def daily_revision(version_tag):
+    # Respect an app's same-version integration revision, even before its first
+    # fork release (flyctl). A new upstream version starts at revision one.
+    pins = Path("Isotopes")
+    if PACKAGE == "flyctl":
+        version = "v" + json.loads((pins / "fly/upstream.json").read_text())["version"]
+    else:
+        version = json.loads((pins / (PACKAGE + "-release.json")).read_text())["release"]
+    pattern = re.compile(re.escape(version_tag) + r"-irnbru\.([1-9][0-9]*)")
+    pinned = pattern.fullmatch(version)
+    revision = int(pinned[1]) if pinned else 1
+    page = 1
+    while True:
+        releases = api(f"repos/{FORK}/releases?per_page=100&page={page}")
+        if not isinstance(releases, list):
+            raise RuntimeError("Cannot establish existing fork revisions.")
+        for release in releases:
+            match = pattern.fullmatch(release["tag_name"])
+            if match:
+                revision = max(revision, int(match[1]))
+        if len(releases) < 100:
+            return revision
+        page += 1
 
 def run(*args, cwd=None, env=None, check=True):
     result = subprocess.run(args, cwd=cwd, env=env, text=True,
@@ -214,6 +245,10 @@ def verify_remote(release, expected_source=None):
     return metadata
 
 def handoff():
+    if args.all:
+        with tempfile.NamedTemporaryFile(mode="w", dir=root, delete=False) as f:
+            json.dump({"tool": PACKAGE, "tag": tag, "revision": args.revision, "upstream": upstream_sha}, f)
+        Path(f.name).replace(root / "pending-review.json")
     print(f"""CONTROLLING AGENT ACTION REQUIRED
 Checkout: {source}
 Upstream: {UPSTREAM} {tag} ({upstream_sha})
@@ -264,28 +299,20 @@ def publish(output):
     print(f"Published and verified https://github.com/{FORK}/releases/tag/{release_tag}")
 
 parser = argparse.ArgumentParser(add_help=False)
-parser.add_argument("--tool", choices=("gh", "flyctl", "cf"), default="gh")
+selection = parser.add_mutually_exclusive_group()
+selection.add_argument("--tool", choices=TOOLS)
+selection.add_argument("--all", action="store_true")
 parser.add_argument("--dry-run", action="store_true")
 parser.add_argument("--continue", dest="resume", action="store_true")
 parser.add_argument("--tag")
 parser.add_argument("--commit")
-parser.add_argument("--revision", type=int, default=1)
+parser.add_argument("--revision", type=int)
 parser.add_argument("--clone-root", type=Path, default=Path("build/isotope-maintenance"))
 args = parser.parse_args()
-PACKAGE = args.tool
-if PACKAGE == "flyctl":
-    FORK = "irnbru-pm/flyctl"
-    UPSTREAM = "superfly/flyctl"
-    IDENTIFIER = "dev.mxcl.irnbru.fly"
-    SERVICE = "dev.mxcl.irnbru.fly-approval"
-    ARTIFACT = "fly-darwin-arm64.tar.gz"
-elif PACKAGE == "cf":
-    FORK = "irnbru-pm/cf"
-    UPSTREAM = "cloudflare/cf"
-    IDENTIFIER = "dev.mxcl.irnbru.cf"
-    SERVICE = "dev.mxcl.irnbru.cf-approval"
-    ARTIFACT = "cf-darwin-arm64.tar.gz"
-    MANIFEST = "cf-release.json"
+if args.all and (args.resume or args.revision is not None):
+    parser.error("--all selects revisions during discovery; resume an individual tool")
+if args.revision is None:
+    args.revision = 1
 if args.revision < 1 or (args.resume and (not args.tag or not args.commit)):
     parser.error("--continue requires --tag and --commit; revision must be positive")
 if not args.resume and (args.tag or args.commit):
@@ -293,9 +320,11 @@ if not args.resume and (args.tag or args.commit):
 if args.commit and not re.fullmatch("[0-9a-f]{40}", args.commit):
     parser.error("--commit must be a full commit SHA")
 
-try:
+def maintain(pending=None):
+    global tag, upstream_sha, release_tag, existing, source
+    requested = pending["tag"] if pending else args.tag
     upstream_release = api(f"repos/{UPSTREAM}/releases/" +
-                           (f"tags/{args.tag}" if args.resume else "latest"))
+                           (f"tags/{requested}" if requested else "latest"))
     if not upstream_release or upstream_release["draft"] or (upstream_release["prerelease"] and PACKAGE != "cf"):
         raise RuntimeError("No stable upstream release found.")
     tag = upstream_release["tag_name"]
@@ -307,19 +336,18 @@ try:
     if not re.fullmatch(version_pattern, tag):
         raise RuntimeError("Unexpected upstream tag; review required.")
     version_tag = "v" + tag[3:] if PACKAGE == "cf" else tag
+    if pending:
+        args.revision = pending["revision"]
+    elif args.all:
+        args.revision = daily_revision(version_tag)
     release_tag = f"{version_tag}-irnbru.{args.revision}"
     existing = release_state()
     if args.dry_run:
         print(f"{UPSTREAM} {tag} -> {FORK} {release_tag}")
         print("Existing release requires verification." if existing else "Would prepare source and stop for review.")
-        raise SystemExit(0)
+        return
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise RuntimeError("Build/release verification requires an Apple Silicon Mac.")
-    root = args.clone_root.expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    # Kernel-owned lock survives errors correctly; no stale lock-directory repair.
-    lock = (root / ".builder.lock").open("w")
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     source = root / FORK.split("/")[-1]
     if not source.exists():
         run("git", "clone", "--branch", BRANCH, f"https://github.com/{FORK}.git", str(source))
@@ -332,13 +360,19 @@ try:
     run("git", "fetch", "--no-tags", f"https://github.com/{UPSTREAM}.git",
         f"refs/tags/{tag}:{ref}", cwd=source)
     upstream_sha = git("rev-parse", f"{ref}^{{commit}}")
+    if pending and upstream_sha != pending["upstream"]:
+        raise RuntimeError("Upstream tag changed since review handoff.")
     if existing and not existing["draft"]:
         verify_remote(existing, args.commit)
         print(f"Verified existing {release_tag}; nothing to publish.")
-        raise SystemExit(0)
+        return
     if not args.resume:
+        if pending:
+            handoff()
         if existing:
             print("A draft exists; resume with its reviewed source commit.")
+            handoff()
+        if run("git", "rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=source, check=False).stdout.strip() == upstream_sha:
             handoff()
         clean()
         git("fetch", "--no-tags", "origin", BRANCH)
@@ -420,6 +454,23 @@ try:
             verify_pair(artifact_dir, args.commit)
             artifact_dir.rename(output)
     publish(output)
+
+try:
+    root = args.clone_root.expanduser().resolve()
+    if not args.dry_run:
+        root.mkdir(parents=True, exist_ok=True)
+        lock = (root / ".builder.lock").open("w")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    marker = root / "pending-review.json"
+    if args.all and marker.is_file():
+        pending = json.loads(marker.read_text())
+        select_tool(pending["tool"])
+        maintain(pending)
+        if not args.dry_run:
+            marker.unlink()
+    for tool in TOOLS if args.all else [args.tool or "gh"]:
+        select_tool(tool)
+        maintain()
 except (RuntimeError, OSError, ValueError, KeyError) as error:
     print(f"Isotope update stopped: {error}", file=sys.stderr)
     raise SystemExit(1)
