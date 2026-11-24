@@ -125,6 +125,13 @@ class ReleaseTests(unittest.TestCase):
                 c["verify_binary"](Path("/fixture"))
             config[key] = saved
 
+    def test_cf_prerelease_tracks_upstream_tag(self):
+        c = self.context
+        c.update(PACKAGE="cf", tag="cf@1.0.0-rc.4")
+        self.assertTrue(c["prerelease"]())
+        c["tag"] = "cf@1.0.0"
+        self.assertFalse(c["prerelease"]())
+
     def test_builder_reexecutes_bru_from_path_and_preserves_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -147,6 +154,8 @@ class ReleaseTests(unittest.TestCase):
             gh = root / "gh"
             gh.write_text("""#!/bin/sh
 case "$*" in
+  *cloudflare/cf/releases/latest*) echo '{"tag_name":"cf@1.0.0-rc.4","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/cf/releases/tags/v1.0.0-rc.4-irnbru.1) echo '{"tag_name":"v1.0.0-rc.4-irnbru.1","draft":false,"prerelease":true}' ;;
   *superfly/flyctl/releases/latest*) echo '{"tag_name":"v0.5.16","draft":false,"prerelease":false}' ;;
   *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
   *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
@@ -167,6 +176,11 @@ esac
             fly = subprocess.run(command + ["--tool", "flyctl", "--revision", "2"], env=env, capture_output=True, text=True)
             self.assertEqual(fly.returncode, 0, fly.stderr)
             self.assertIn("superfly/flyctl v0.5.16 -> irnbru-pm/flyctl v0.5.16-irnbru.2", fly.stdout)
+            self.assertFalse((root / "clones").exists())
+            cf = subprocess.run(command + ["--tool", "cf"], env=env, capture_output=True, text=True)
+            self.assertEqual(cf.returncode, 0, cf.stderr)
+            self.assertIn("cloudflare/cf cf@1.0.0-rc.4 -> irnbru-pm/cf v1.0.0-rc.4-irnbru.1", cf.stdout)
+            self.assertIn("Existing release requires verification", cf.stdout)
             self.assertFalse((root / "clones").exists())
             env["FIXTURE_STATUS"] = "401"
             result = subprocess.run(command, env=env, capture_output=True, text=True)

@@ -16,9 +16,9 @@ The ordinary invocation is the future daily job. No scheduled job has been
 installed. The re-exec marker AV_RUN avoids recursion; it is not authorization.
 The helper verifies live Blessing and Launcher authority independently.
 
-The default tool is `gh`. Select `--tool flyctl` to discover releases from
+The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool flyctl` to discover releases from
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
-The dedicated clones live under `build/isotope-maintenance/{gh-cli,flyctl}`. Use --clone-root for another maintenance directory. Do not point
+The dedicated clones live under `build/isotope-maintenance/{gh-cli,flyctl,cf}`. Use --clone-root for another maintenance directory. Do not point
 it at the app's detached Isotope submodule.
 
 ## Review and resume
@@ -54,6 +54,16 @@ and `manifest.json`. Verification checks the bundle seal, both Developer ID
 identifiers, Hardened Runtime, entitlements, architecture and reported version
 before publication and again on download. Fly artifacts use the separate
 `flyctl-releases` directory. App packaging still uses its pinned source and patch.
+
+For Cloudflare, run `scripts/build-isotopes.sh --tool cf --dry-run`. An upstream
+tag such as `cf@1.0.0-rc.4` maps to `v1.0.0-rc.4-irnbru.1` in `irnbru-pm/cf`.
+Release candidates stay marked as prereleases on the fork. Continuation installs
+the locked pnpm dependencies, runs the reviewed fork’s bundle build, then runs
+its package and credential-flow tests. The release contains
+`cf-darwin-arm64.tar.gz` and `cf-release.json`. Verification checks the launcher
+code hash against the manifest and permits the JIT entitlement only on the
+signed Node executable. Shipping new bytes requires updating the app’s reviewed
+pin in `Isotopes/cf-release.json`.
 
 An interrupted upload can resume the same draft and fill missing assets.
 Different existing bytes, an unexpected asset, changed source, moved upstream

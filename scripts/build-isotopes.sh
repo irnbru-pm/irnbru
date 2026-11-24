@@ -11,7 +11,7 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
 Usage: scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
        scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
 
-Select --tool gh (default) or --tool flyctl. Daily discovery prepares an upstream merge and exits 75 for review.
+Select --tool gh (default), --tool cf or --tool flyctl. Daily discovery prepares an upstream merge and exits 75 for review.
 Resume with the exact reviewed commit to test, build, sign and publish.
 Existing releases are verified; published assets and tags are never replaced.
 --dry-run reads GitHub metadata without cloning, building or publishing.
@@ -103,7 +103,7 @@ def digest(path):
             h.update(chunk)
     return h.hexdigest()
 
-def verify_code(path, identifier):
+def verify_code(path, identifier, expected_entitlements=None):
     rule = (f'anchor apple generic and certificate leaf[subject.OU] = "{TEAM}" '
             f'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
             f'and identifier "{identifier}"')
@@ -113,28 +113,29 @@ def verify_code(path, identifier):
     if not flags or not int(flags[1], 16) & 0x10000:
         raise RuntimeError("Artifact lacks Hardened Runtime.")
     entitlements = run("/usr/bin/codesign", "-d", "--entitlements", ":-", str(path)).stdout.strip()
-    if entitlements and plistlib.loads(entitlements.encode()):
+    if (plistlib.loads(entitlements.encode()) if entitlements else {}) != (expected_entitlements or {}):
         raise RuntimeError("Artifact has unexpected entitlements.")
     if run("/usr/bin/lipo", "-archs", str(path)).stdout.strip() != "arm64":
         raise RuntimeError("Expected only arm64.")
 def verify_binary(path):
-    if PACKAGE == "flyctl":
-        verify_flyctl(path)
-        return
+    if PACKAGE in ("flyctl", "cf"):
+        return verify_bundle(path)
     verify_code(path, IDENTIFIER)
     # Exercise the exact signed bytes, without credentials or network.
     version = run(str(path), "--version").stdout
     if release_tag not in version:
         raise RuntimeError("Artifact version does not match its release.")
 
-def verify_flyctl(path):
+def verify_bundle(path):
+    cf = PACKAGE == "cf"
+    bundle_name = "Cf.app" if cf else "Fly.app"
     # Downloaded archives are untrusted until their signed contents are verified.
     with tempfile.TemporaryDirectory() as temp, tarfile.open(path, "r:gz") as archive:
         root = Path(temp)
         for entry in archive:
             parts = entry.name.split("/")
-            if parts[0] != "Fly.app" or any(p in ("", ".", "..") for p in parts):
-                raise ValueError("Unexpected flyctl archive path")
+            if parts[0] != bundle_name or any(p in ("", ".", "..") for p in parts):
+                raise ValueError(f"Unexpected {PACKAGE} archive path")
             target = root.joinpath(*parts)
             if entry.isdir():
                 target.mkdir(parents=True, exist_ok=True)
@@ -144,18 +145,32 @@ def verify_flyctl(path):
                     shutil.copyfileobj(src, out)
                 target.chmod(0o755 if entry.mode & 0o111 else 0o644)
             else:
-                raise ValueError("Unexpected flyctl archive member type")
-        bundle = root / "Fly.app"
-        launcher = bundle / "Contents/MacOS/fly"
-        worker = bundle / "Contents/Helpers/fly-worker"
+                raise ValueError(f"Unexpected {PACKAGE} archive member type")
+        bundle = root / bundle_name
+        launcher = bundle / "Contents/MacOS" / ("cf" if cf else "fly")
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle))
         verify_code(launcher, IDENTIFIER)
-        verify_code(worker, IDENTIFIER + ".worker")
+        if cf:
+            verify_code(bundle / "Contents/Helpers/node", IDENTIFIER + ".node", {"com.apple.security.cs.allow-jit": True})
+        else:
+            verify_code(bundle / "Contents/Helpers/fly-worker", IDENTIFIER + ".worker")
         version = run(str(launcher), "--version").stdout.strip().split()
         # flyctl renders its prerelease revision with a hyphen.
-        expected = release_tag[1:].replace("-irnbru.", "-irnbru-")
+        expected = release_tag[1:] if cf else release_tag[1:].replace("-irnbru.", "-irnbru-")
         if not version or version[-1] != expected:
-            raise RuntimeError("flyctl version differs from reviewed release")
+            raise RuntimeError(f"{PACKAGE} version differs from reviewed release")
+        if cf:
+            return code_hash(bundle)
+
+def code_hash(bundle):
+    info = run("/usr/bin/codesign", "-dvvv", str(bundle)).stderr
+    match = re.search(r"^CDHash=([0-9a-f]{40})$", info, re.M)
+    if not match:
+        raise RuntimeError("Missing signed bundle code hash.")
+    return match[1]
+
+def prerelease():
+    return PACKAGE == "cf" and "-" in tag
 
 def verify_pair(directory, expected_source=None):
     metadata = json.loads((directory / MANIFEST).read_text())
@@ -175,11 +190,13 @@ def verify_pair(directory, expected_source=None):
     binary = directory / ARTIFACT
     if metadata.get("sha256") != digest(binary) or metadata.get("size") != binary.stat().st_size:
         raise RuntimeError("Release artifact digest/size mismatch.")
-    verify_binary(binary)
+    cdhash = verify_binary(binary)
+    if PACKAGE == "cf" and cdhash != metadata.get("cdhash"):
+        raise RuntimeError("Cloudflare bundle code hash differs from the manifest.")
     return metadata
 
 def verify_remote(release, expected_source=None):
-    if release["prerelease"] or release["tag_name"] != release_tag:
+    if release["prerelease"] != prerelease() or release["tag_name"] != release_tag:
         raise RuntimeError("Unexpected release metadata.")
     names = [asset["name"] for asset in release["assets"]]
     if sorted(names) != sorted([ARTIFACT, MANIFEST]):
@@ -221,6 +238,7 @@ def publish(output):
         f"{args.commit}:refs/tags/{release_tag}", cwd=source)
     if not existing:
         run("gh", "release", "create", release_tag, "--repo", FORK, "--verify-tag", "--draft",
+            *(["--prerelease"] if prerelease() else []),
             "--title", release_tag, "--notes", f"IrnBru {PACKAGE} Isotope from {UPSTREAM} {tag}, source {args.commit}.")
     current = release_state()
     if not current or not current["draft"]:
@@ -246,7 +264,7 @@ def publish(output):
     print(f"Published and verified https://github.com/{FORK}/releases/tag/{release_tag}")
 
 parser = argparse.ArgumentParser(add_help=False)
-parser.add_argument("--tool", choices=("gh", "flyctl"), default="gh")
+parser.add_argument("--tool", choices=("gh", "flyctl", "cf"), default="gh")
 parser.add_argument("--dry-run", action="store_true")
 parser.add_argument("--continue", dest="resume", action="store_true")
 parser.add_argument("--tag")
@@ -261,6 +279,13 @@ if PACKAGE == "flyctl":
     IDENTIFIER = "dev.mxcl.irnbru.fly"
     SERVICE = "dev.mxcl.irnbru.fly-approval"
     ARTIFACT = "fly-darwin-arm64.tar.gz"
+elif PACKAGE == "cf":
+    FORK = "irnbru-pm/cf"
+    UPSTREAM = "cloudflare/cf"
+    IDENTIFIER = "dev.mxcl.irnbru.cf"
+    SERVICE = "dev.mxcl.irnbru.cf-approval"
+    ARTIFACT = "cf-darwin-arm64.tar.gz"
+    MANIFEST = "cf-release.json"
 if args.revision < 1 or (args.resume and (not args.tag or not args.commit)):
     parser.error("--continue requires --tag and --commit; revision must be positive")
 if not args.resume and (args.tag or args.commit):
@@ -271,12 +296,18 @@ if args.commit and not re.fullmatch("[0-9a-f]{40}", args.commit):
 try:
     upstream_release = api(f"repos/{UPSTREAM}/releases/" +
                            (f"tags/{args.tag}" if args.resume else "latest"))
-    if not upstream_release or upstream_release["draft"] or upstream_release["prerelease"]:
+    if not upstream_release or upstream_release["draft"] or (upstream_release["prerelease"] and PACKAGE != "cf"):
         raise RuntimeError("No stable upstream release found.")
     tag = upstream_release["tag_name"]
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+    version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+"
+    if PACKAGE == "cf":
+        version_pattern = "cf@" + version_pattern + r"(?:-(?:rc|beta|alpha)\.[0-9]+)?"
+    else:
+        version_pattern = "v" + version_pattern
+    if not re.fullmatch(version_pattern, tag):
         raise RuntimeError("Unexpected upstream tag; review required.")
-    release_tag = f"{tag}-irnbru.{args.revision}"
+    version_tag = "v" + tag[3:] if PACKAGE == "cf" else tag
+    release_tag = f"{version_tag}-irnbru.{args.revision}"
     existing = release_state()
     if args.dry_run:
         print(f"{UPSTREAM} {tag} -> {FORK} {release_tag}")
@@ -321,7 +352,7 @@ try:
     if git("rev-parse", "HEAD") != args.commit:
         raise RuntimeError("HEAD differs from the reviewed --commit.")
     git("merge-base", "--is-ancestor", upstream_sha, "HEAD")
-    output = (root / "flyctl-releases" if PACKAGE == "flyctl" else root) / release_tag
+    output = (root / (PACKAGE + "-releases") if PACKAGE != "gh" else root) / release_tag
     output.parent.mkdir(exist_ok=True)
     if output.exists():
         # A partial local build is kept for inspection, never silently rebuilt.
@@ -330,15 +361,32 @@ try:
         with tempfile.TemporaryDirectory(prefix="irnbru-gh-build-", dir=root) as temporary:
             work = Path(temporary)
             # Export exactly the reviewed tree, excluding ignored/untracked files.
-            archive = run("git", "archive", "--format=tar", "--output", str(work / "source.tar"),
-                          args.commit, cwd=source)
             tree = work / "source"
-            tree.mkdir()
-            run("/usr/bin/tar", "-xf", str(work / "source.tar"), "-C", str(tree))
+            if PACKAGE == "cf":
+                # The reviewed cf build and package tests locate their root with Git.
+                run("git", "clone", "--local", "--no-checkout", str(source), str(tree))
+                run("git", "checkout", "--detach", args.commit, cwd=tree)
+            else:
+                run("git", "archive", "--format=tar", "--output", str(work / "source.tar"), args.commit, cwd=source)
+                tree.mkdir()
+                run("/usr/bin/tar", "-xf", str(work / "source.tar"), "-C", str(tree))
             artifact_dir = work / "release"
             artifact_dir.mkdir()
             binary = artifact_dir / ARTIFACT
-            if PACKAGE == "flyctl":
+            if PACKAGE == "cf":
+                run("pnpm", "install", "--frozen-lockfile", cwd=tree)
+                script = "packages/cli/isotope/build.sh"
+                run("/bin/bash", script, cwd=tree)
+                run("/bin/bash", "packages/cli/isotope/tests/package.sh", cwd=tree)
+                run("python3", "packages/cli/isotope/tests/flows.py", cwd=tree)
+                release_dir = tree / ".irnbru-release"
+                shutil.copyfile(release_dir / ARTIFACT, binary)
+                node_archive, = release_dir.glob("node-v*-darwin-arm64.tar.gz")
+                cf_metadata = dict(cdhash=code_hash(release_dir / "Cf.app"),
+                    node=node_archive.name[len("node-v"):-len("-darwin-arm64.tar.gz")],
+                    node_archive_sha256=digest(node_archive))
+                build_info = {"script": script}
+            elif PACKAGE == "flyctl":
                 run("go", "test", "-mod=readonly", "./internal/irnbru", "./internal/config", "./internal/command/status", cwd=tree)
                 run("/bin/bash", "isotope/build.sh", cwd=tree)
                 shutil.copyfile(tree / ".irnbru-release" / ARTIFACT, binary)
@@ -362,9 +410,12 @@ try:
                 sha256=digest(binary), size=binary.stat().st_size, identifier=IDENTIFIER, team=TEAM,
                 architecture="arm64", minimum_macos="27.0",
                 approval_service=SERVICE,
-                go=run("go", "version", cwd=tree).stdout.strip(),
                 xcode=run("xcodebuild", "-version").stdout.strip(),
                 build=build_info)
+            if PACKAGE == "cf":
+                metadata.update(cf_metadata)
+            else:
+                metadata["go"] = run("go", "version", cwd=tree).stdout.strip()
             (artifact_dir / MANIFEST).write_text(json.dumps(metadata, indent=2) + "\n")
             verify_pair(artifact_dir, args.commit)
             artifact_dir.rename(output)
