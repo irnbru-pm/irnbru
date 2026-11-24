@@ -27,7 +27,7 @@ def run(*args, **kwargs):
 
 
 def prepare():
-    inputs = [Path(__file__), root / "upstream.json", *sorted((root / "cmd").rglob("*.go")), *sorted((root / "isotope").iterdir())]
+    inputs = [Path(__file__), root / "upstream.json", root / "upstream.patch", root / "test_dispatch.py", *sorted((root / "isotope").iterdir())]
     key = [digest(path) for path in inputs]
     key += [subprocess.check_output(cmd, text=True).strip() for cmd in (["go", "version"], ["xcodebuild", "-version"])]
     prior = json.loads(receipt.read_text()) if receipt.is_file() else {}
@@ -44,14 +44,15 @@ def prepare():
                 downloaded.replace(source)
             run("tar", "-xzf", source, "-C", work)
             tree = work / ("flyctl-" + lock["commit"])
-            shutil.copytree(root / "cmd/irnbru-fly", tree / "cmd/irnbru-fly")
+            run("patch", "-s", "-p1", "-i", root / "upstream.patch", cwd=tree)
             shutil.copytree(root / "isotope", tree / "isotope")
-            run("go", "test", "-mod=readonly", "./cmd/irnbru-fly", "./internal/command/status", cwd=tree)
+            run("go", "test", "-mod=readonly", "./internal/irnbru", "./internal/config", "./internal/command/status", cwd=tree)
             run("bash", tree / "isotope/build.sh")
             artifact = tree / ".irnbru-release/fly-darwin-arm64.tar.gz"
             run("tar", "-xzf", artifact, "-C", work)
             bundle = work / "Fly.app"
             run("codesign", "--verify", "--strict", "--deep", "-R=anchor apple generic and identifier \"dev.mxcl.irnbru.fly\" and certificate leaf[subject.OU] = \"ZU76A67LGU\"", bundle)
+            run("python3", root / "test_dispatch.py", bundle / "Contents/Helpers/fly-worker")
             info = subprocess.check_output(["codesign", "-dvvv", bundle], stderr=subprocess.STDOUT, text=True)
             cdhash = re.search(r"^CDHash=([a-f0-9]{40})$", info, re.M)[1]
             prior = dict(inputs=key, sha256=digest(artifact), cdhash=cdhash)

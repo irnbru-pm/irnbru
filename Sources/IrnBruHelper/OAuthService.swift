@@ -100,10 +100,12 @@ import IrnBruInstallation
         try fly?.validate(request.op, arguments: evidence.arguments)
         guard let key = cf?.key ?? fly?.key else { throw AuthorizationFailure("Unknown credential profile.") }
         let original = try store.read(key)
-        if fly != nil, request.op == .save, original != nil { throw AuthorizationFailure("Forget the existing Fly app credential before importing another.") }
-        if cf != nil, request.op != .use {
+        // Interactive login submits a newly issued session without reading the previous secret.
+        // Replacement still requires approval and the original is rechecked at commit.
+        let newLogin = request.op == .save && fly?.app == nil && ["flyctl auth login", "flyctl auth signup"].contains(fly?.command ?? "")
+        if (cf != nil || fly?.app == nil), request.op != .use, !newLogin {
             guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any], dict.keys.contains("expected"),
-                  request.expected.map({ Data($0.utf8) }) == original else { throw AuthorizationFailure("The Cloudflare profile changed.") }
+                  request.expected.map({ Data($0.utf8) }) == original else { throw AuthorizationFailure("The saved credential changed.") }
         }
         let validateValue = package == .fly ? FlyContext.validateToken : CloudflareContext.validateCredential
         if let proposed = request.value { try validateValue(proposed) }

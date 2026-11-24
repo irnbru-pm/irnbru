@@ -173,8 +173,8 @@ with an `opt` link that points to the active version.
 - [GitHub CLI](docs/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
-- [Fly.io CLI](docs/fly.md) \
-  Shows Fly app status using an app-scoped, read-only token held by the helper.
+- [flyctl](docs/fly.md) \
+  Uses Fly’s browser login and command tree. IrnBru stores the session in Keychain and gates access by launcher and command.
 - [Cloudflare CLI](docs/cf.md) \
   Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
 - [Google Cloud CLI](docs/gcloud.md) \

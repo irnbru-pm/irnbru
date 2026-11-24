@@ -111,8 +111,8 @@ import ServiceManagement
             credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
         let flyPage = CredentialToolPage(
             homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/superfly/flyctl",
-            protections: ["Stores a read-only Fly permission token for each enrolled app.", "Authorizes Fly app status by Verified Launcher."],
-            credentials: [flyView.oauthAccounts, NSTextField(labelWithString: "Enroll with fly auth import --app APP.")], execution: flyView.view)
+            protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
+            credentials: [flyView.oauthAccounts, NSTextField(labelWithString: "Sign in with flyctl auth login.")], execution: flyView.view)
         let cfPage = CredentialToolPage(
             homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],

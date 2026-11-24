@@ -191,7 +191,7 @@ import IrnBruAuthorization
             githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
             nextAccountRefresh = Date().addingTimeInterval(60)
         }
-        if tool == "fly" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No enrolled Fly apps." : snapshot.credentials.joined(separator: "\n") }
+        if tool == "fly" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved flyctl login." : snapshot.credentials.joined(separator: "\n") }
         if tool == "cf" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Cloudflare profiles." : snapshot.credentials.joined(separator: "\n") }
         if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot

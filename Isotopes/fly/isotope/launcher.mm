@@ -77,7 +77,15 @@ int main(int argc, char **argv) {
         std::vector<const char *> args = {worker.fileSystemRepresentation};
         for (int i=1; i<argc; ++i) args.push_back(argv[i]);
         args.push_back(nullptr);
-        const char *env[] = {"PATH=/usr/bin:/bin", "LANG=en_US.UTF-8", "HOME=/var/empty", nullptr};
+        NSString *home = NSHomeDirectory();
+        NSString *homeEnv = [@"HOME=" stringByAppendingString:home];
+        NSString *configEnv = [@"FLY_CONFIG_DIR=" stringByAppendingString:[home stringByAppendingPathComponent:@".fly/irnbru"]];
+        std::vector<const char *> env = {"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/bru/bin:/opt/homebrew/bin", "LANG=en_US.UTF-8", "FLY_SEND_METRICS=false", homeEnv.fileSystemRepresentation, configEnv.fileSystemRepresentation};
+        for (NSString *key in @[@"FLY_API_TOKEN", @"FLY_ACCESS_TOKEN"]) {
+            const char *value = getenv(key.UTF8String);
+            if (value && *value) env.push_back([[key stringByAppendingFormat:@"=%s", value] UTF8String]);
+        }
+        env.push_back(nullptr);
         for (int fd = 0; fd < 3; ++fd) {
             if (fcntl(fd, F_GETFD) < 0 && open("/dev/null", O_RDWR) != fd) return 1;
         }
@@ -88,11 +96,10 @@ int main(int argc, char **argv) {
         posix_spawn_file_actions_t actions; posix_spawnattr_t attr;
         if (posix_spawn_file_actions_init(&actions) || posix_spawnattr_init(&attr) ||
             posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT) ||
-            posix_spawn_file_actions_addchdir(&actions, "/") ||
             posix_spawn_file_actions_adddup2(&actions, pair[1], 3)) return 1;
         for (int fd=0; fd<3; fd++) if (fcntl(fd,F_GETFD) >= 0 && posix_spawn_file_actions_addinherit_np(&actions,fd)) return 1;
         pid_t child;
-        int status = posix_spawn(&child,worker.fileSystemRepresentation,&actions,&attr,const_cast<char **>(args.data()),const_cast<char **>(env));
+        int status = posix_spawn(&child,worker.fileSystemRepresentation,&actions,&attr,const_cast<char **>(args.data()),const_cast<char **>(env.data()));
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr); close(pair[1]);
         if (status) { fprintf(stderr,"Could not start the signed Fly worker (%d)\n",status); return 1; }
         uint32_t length;

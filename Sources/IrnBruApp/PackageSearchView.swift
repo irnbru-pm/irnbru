@@ -94,7 +94,7 @@ import IrnBruUI
 
     func show(packages: [PackageCatalog.Package]) {
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        self.packages["fly"] = .init(name: "fly", desc: "Fly.io app status with protected tokens.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
+        self.packages["fly"] = .init(name: "fly", desc: "Fly.io CLI with protected login and execution control.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
         self.packages["cf"] = .init(name: "cf", desc: "Cloudflare CLI with protected OAuth profiles.",
             homepage: "https://developers.cloudflare.com/cf/", executables: ["cf", "cloudflare"])
         self.packages["gcloud"] = .init(name: "gcloud", desc: "Google Cloud CLI with protected user OAuth.",

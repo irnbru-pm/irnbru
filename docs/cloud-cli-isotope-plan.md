@@ -36,7 +36,7 @@ Reuse the installed-tool sidebar, launcher rules, temporary grants and standard 
 
 ### Fly.io implementation
 
-The [Fly.io CLI integration](fly.md) documents token enrollment, app status, the signed build, and validation.
+The shipped design uses Fly’s dispatcher and normal account login. The signed worker brokers session storage and execution approvals with IrnBru. [flyctl integration](fly.md)
 
 ## Remaining cloud coverage
 

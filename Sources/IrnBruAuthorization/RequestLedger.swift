@@ -8,7 +8,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
         case .gh: "GitHub CLI"
         case .aws: "AWS CLI"
         case .cf: "Cloudflare CLI"
-        case .fly: "Fly.io CLI"
+        case .fly: "flyctl"
         case .gcloud: "Google Cloud CLI"
         case .ssh: "SSH Agent"
         case .gpg: "GPG Signing"
@@ -38,6 +38,8 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
 
+    public private(set) var safeFlyCommand: String?
+
     public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, sshContext: String? = nil) throws {
         guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
@@ -56,7 +58,10 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         if tool == .fly {
             guard evidence.kind == .fly, let flyContext else { throw AuthorizationFailure("Missing Fly app context.") }
             try flyContext.validate(operation, arguments: evidence.arguments)
-            context = "Fly app: " + flyContext.app
+            context = flyContext.app.map { "Fly app: " + $0 } ?? "Fly.io login session"
+            if let path = flyContext.command, ["flyctl auth login", "flyctl auth signup", "flyctl secrets set"].contains(path) {
+                safeFlyCommand = path
+            }
         } else if tool == .cf {
             guard evidence.kind == .cf, let cfContext else { throw AuthorizationFailure("Missing Cloudflare execution context.") }
             try cfContext.validate(arguments: evidence.arguments)
@@ -77,7 +82,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
         if operation != .use { classification = .unknown }
-        else if tool == .fly { classification = .readOnly }
+        else if tool == .fly { classification = flyContext?.classify(evidence.arguments) ?? .unknown }
         else if tool == .cf {
             let arguments = evidence.arguments
             classification = arguments == ["zones", "list"] || arguments == ["accounts", "list"] ? .readOnly : .unknown

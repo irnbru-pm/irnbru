@@ -1,0 +1,639 @@
+diff --git a/agent/client.go b/agent/client.go
+index 853d91c..58126c6 100644
+--- a/agent/client.go
++++ b/agent/client.go
+@@ -7,6 +7,7 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io"
+ 	"net"
+ 	"os"
+@@ -187,7 +188,7 @@ type Client struct {
+ var errDone = errors.New("done")
+ 
+ func (c *Client) do(ctx context.Context, fn func(net.Conn) error) (err error) {
+-	if c.agentRefusedTokens {
++	if irnbru.Enabled || c.agentRefusedTokens {
+ 		return c.doNoTokens(ctx, fn)
+ 	}
+ 
+diff --git a/agent/start.go b/agent/start.go
+index 93963d0..d2b4d47 100644
+--- a/agent/start.go
++++ b/agent/start.go
+@@ -3,6 +3,7 @@ package agent
+ import (
+ 	"context"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io/fs"
+ 	"os"
+ 	"os/exec"
+@@ -48,7 +49,7 @@ func StartDaemon(ctx context.Context) (*Client, error) {
+ 	env = append(env, "FLY_NO_UPDATE_CHECK=1")
+ 
+ 	// if our tokens came from the config file, let agent get them there too
+-	if toks := config.Tokens(ctx); toks.FromFile() == "" {
++	if toks := config.Tokens(ctx); !irnbru.Enabled && toks.FromFile() == "" {
+ 		env = append(env, fmt.Sprintf("FLY_API_TOKEN=%s", config.Tokens(ctx).All()))
+ 	}
+ 
+diff --git a/flyctl/flyctl.go b/flyctl/flyctl.go
+index b34f38d..9adb15c 100644
+--- a/flyctl/flyctl.go
++++ b/flyctl/flyctl.go
+@@ -2,6 +2,7 @@ package flyctl
+ 
+ import (
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"os"
+ 	"path"
+ 	"slices"
+@@ -87,6 +88,11 @@ func initViper() {
+ 		viper.BindEnv(key)
+ 	}
+ 
++	if irnbru.Enabled {
++		viper.Set(ConfigAPIBaseURL, "https://api.fly.io")
++		viper.Set(ConfigFlapsBaseUrl, "https://api.machines.dev")
++		viper.Set(ConfigRegistryHost, "registry.fly.io")
++	}
+ 	fly.SetBaseURL(viper.GetString(ConfigAPIBaseURL))
+ 	fly.SetErrorLog(viper.GetBool(ConfigGQLErrorLogging))
+ 	fly.SetInstrumenter(instrument.ApiAdapter)
+diff --git a/internal/cli/cli.go b/internal/cli/cli.go
+index 70b5219..859d916 100644
+--- a/internal/cli/cli.go
++++ b/internal/cli/cli.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"html/template"
+ 	"os"
+ 	"runtime/debug"
+@@ -45,18 +46,20 @@ func Run(ctx context.Context, io *iostreams.IOStreams, args ...string) int {
+ 	setNeverPromptFromEnv(io)
+ 	ctx = iostreams.NewContext(ctx, io)
+ 
+-	err := logger.InitLogFile()
+-	if err != nil {
+-		term2.Debugf("failed to initialize file logger: %s", err)
+-	} else {
+-		defer func() {
+-			err := logger.CloseLogFile()
+-			if err != nil {
+-				term2.Debugf("failed to close file logger: %s", err)
+-			}
+-		}()
+-	}
++	if !irnbru.Enabled {
++		err := logger.InitLogFile()
++		if err != nil {
++			term2.Debugf("failed to initialize file logger: %s", err)
++		} else {
++			defer func() {
++				err := logger.CloseLogFile()
++				if err != nil {
++					term2.Debugf("failed to close file logger: %s", err)
++				}
++			}()
++		}
+ 
++	}
+ 	ctx = logger.NewContext(ctx, logger.FromEnv(io.ErrOut).AndLogToFile())
+ 	// initialize the background task runner early so command preparers can start running stuff immediately
+ 	ctx = task.NewWithContext(ctx)
+@@ -94,7 +97,7 @@ func Run(ctx context.Context, io *iostreams.IOStreams, args ...string) int {
+ 
+ 	cs := io.ColorScheme()
+ 
+-	cmd, err = root.ExecuteContextC(ctx, cmd)
++	cmd, err := root.ExecuteContextC(ctx, cmd)
+ 
+ 	if cmd != nil {
+ 		metrics.RecordCommandFinish(cmd, err != nil)
+diff --git a/internal/command/auth/webauth/webauth.go b/internal/command/auth/webauth/webauth.go
+index f5294f7..5b55f20 100644
+--- a/internal/command/auth/webauth/webauth.go
++++ b/internal/command/auth/webauth/webauth.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io"
+ 	"os"
+ 	"time"
+@@ -65,7 +66,9 @@ func SaveToken(ctx context.Context, token string) error {
+ 	if ac, err := agent.DefaultClient(ctx); err == nil {
+ 		_ = ac.Kill(ctx)
+ 	}
+-	config.Clear(state.ConfigFile(ctx))
++	if !irnbru.Enabled {
++		config.Clear(state.ConfigFile(ctx))
++	}
+ 
+ 	if err := persistAccessToken(ctx, token); err != nil {
+ 		return err
+diff --git a/internal/command/command.go b/internal/command/command.go
+index fbf72c1..adbf28c 100644
+--- a/internal/command/command.go
++++ b/internal/command/command.go
+@@ -6,6 +6,7 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io/fs"
+ 	"os"
+ 	"path/filepath"
+@@ -109,6 +110,17 @@ func newRunE(fn Runner, preparers ...preparers.Preparer) func(*cobra.Command, []
+ 	}
+ 
+ 	return func(cmd *cobra.Command, _ []string) (err error) {
++		if irnbru.Enabled {
++			irnbru.SelectCommand(cmd.CommandPath())
++			switch cmd.CommandPath() {
++			case "flyctl version upgrade":
++				return fmt.Errorf("%s is unavailable with a managed session", cmd.CommandPath())
++			}
++			if cmd.Flags().Changed("access-token") && (cmd.CommandPath() == "flyctl auth login" || cmd.CommandPath() == "flyctl auth logout" || cmd.CommandPath() == "flyctl auth signup") {
++				return fmt.Errorf("omit the inline token when changing a managed login")
++			}
++
++		}
+ 		ctx, inheritedTrace := tracing.ExtractProcessContext(cmd.Context())
+ 		ctx = NewContext(ctx, cmd)
+ 		ctx = flag.NewContext(ctx, cmd.Flags())
+@@ -297,6 +309,9 @@ func loadCache(ctx context.Context) (context.Context, error) {
+ }
+ 
+ func startQueryingForNewRelease(ctx context.Context) (context.Context, error) {
++	if irnbru.Enabled {
++		return ctx, nil
++	}
+ 	logger := logger.FromContext(ctx)
+ 
+ 	cache := cache.FromContext(ctx)
+@@ -393,6 +408,9 @@ func shouldIgnore(ctx context.Context, cmds [][]string) bool {
+ }
+ 
+ func promptAndAutoUpdate(ctx context.Context) (context.Context, error) {
++	if irnbru.Enabled {
++		return ctx, nil
++	}
+ 	cfg := config.FromContext(ctx)
+ 	if shouldIgnore(ctx, [][]string{
+ 		{"version"},
+@@ -537,6 +555,9 @@ func killOldAgent(ctx context.Context) (context.Context, error) {
+ }
+ 
+ func startMetrics(ctx context.Context) (context.Context, error) {
++	if irnbru.Enabled {
++		return ctx, nil
++	}
+ 	metrics.RecordCommandContext(ctx)
+ 	recordTokenScopedIDs(ctx)
+ 
+diff --git a/internal/command/root/root.go b/internal/command/root/root.go
+index 12ed99e..403be02 100644
+--- a/internal/command/root/root.go
++++ b/internal/command/root/root.go
+@@ -3,6 +3,7 @@ package root
+ 
+ import (
+ 	"context"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"log"
+ 	"os"
+ 	"path/filepath"
+@@ -90,6 +91,9 @@ func New() *cobra.Command {
+ 		exe = "fly"
+ 	} else {
+ 		exe = filepath.Base(exePath)
++		if irnbru.Enabled {
++			exe = "flyctl"
++		}
+ 	}
+ 
+ 	root := command.New(exe, short, long, run)
+diff --git a/internal/config/config.go b/internal/config/config.go
+index e7047a1..e3a68b3 100644
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -3,6 +3,7 @@ package config
+ import (
+ 	"context"
+ 	"errors"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io/fs"
+ 	"sync"
+ 	"time"
+@@ -137,6 +138,23 @@ func Load(ctx context.Context, path string) (*Config, error) {
+ 	// Finally, apply command line options, overriding any previous setting
+ 	cfg.applyFlags(flagctx.FromContext(ctx))
+ 
++	if irnbru.Enabled {
++		cfg.AutoUpdate = false
++		cfg.SendMetrics = false
++		external := flagctx.FromContext(ctx).Changed(flagnames.AccessToken) || env.First(AccessTokenEnvKey, APITokenEnvKey) != ""
++		if external {
++			return cfg, nil
++		}
++		cfg.Tokens = new(tokens.Tokens)
++		if !irnbru.NeedsSession() {
++			return cfg, nil
++		}
++		session, err := irnbru.Read()
++		if err != nil {
++			return nil, err
++		}
++		cfg.Tokens = tokens.ParseFromFile(session, path)
++	}
+ 	return cfg, nil
+ }
+ 
+diff --git a/internal/config/file.go b/internal/config/file.go
+index 8bbf254..1e8b4f0 100644
+--- a/internal/config/file.go
++++ b/internal/config/file.go
+@@ -3,6 +3,7 @@ package config
+ import (
+ 	"bytes"
+ 	"context"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"io"
+ 	"maps"
+ 	"os"
+@@ -19,6 +20,9 @@ import (
+ )
+ 
+ func ReadAccessToken(path string) (string, error) {
++	if irnbru.Enabled {
++		return irnbru.Read()
++	}
+ 	s := struct {
+ 		AccessToken string `yaml:"access_token"`
+ 	}{}
+@@ -32,6 +36,9 @@ func ReadAccessToken(path string) (string, error) {
+ // SetAccessToken sets the value of the access token at the configuration file
+ // found at path.
+ func SetAccessToken(path, token string) error {
++	if irnbru.Enabled {
++		return irnbru.Change("save", token)
++	}
+ 	return set(path, map[string]any{
+ 		AccessTokenFileKey: token,
+ 	})
+@@ -41,6 +48,9 @@ func SetAccessToken(path, token string) error {
+ // began, returning the disk tokens on mismatch so the monitor can adopt them.
+ // Compare parsed tokens because config files may include a scheme prefix.
+ func setAccessTokenIfUnchanged(path string, before, updated *tokens.Tokens) (current *tokens.Tokens, err error) {
++	if irnbru.Enabled {
++		return nil, irnbru.Change("save", updated.All())
++	}
+ 	unlock, err := filemu.Lock(context.Background(), lockPath())
+ 	if err != nil {
+ 		return nil, err
+@@ -78,6 +88,9 @@ func SetLastLogin(path string, timestamp time.Time) error {
+ // SetMetricsToken sets the value of the metrics token at the configuration file
+ // found at path.
+ func SetMetricsToken(path, token string) error {
++	if irnbru.Enabled {
++		return nil
++	}
+ 	return set(path, map[string]any{
+ 		MetricsTokenFileKey: token,
+ 	})
+@@ -136,6 +149,11 @@ func SetAppSecretsMinvers(path string, minvers AppSecretsMinvers) error {
+ // Clear clears the access token, metrics token, last login timestamp, and wireguard-related keys of the configuration
+ // file found at path.
+ func Clear(path string) (err error) {
++	if irnbru.Enabled {
++		if err := irnbru.Change("delete", ""); err != nil {
++			return err
++		}
++	}
+ 	return set(path, map[string]any{
+ 		AccessTokenFileKey:      "",
+ 		MetricsTokenFileKey:     "",
+diff --git a/internal/config/tokens.go b/internal/config/tokens.go
+index c78d420..69bdd86 100644
+--- a/internal/config/tokens.go
++++ b/internal/config/tokens.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"maps"
+ 	"slices"
+ 	"strconv"
+@@ -163,6 +164,9 @@ func commitTokenRefresh(m *tokenMonitor, t, before, updated *tokens.Tokens, file
+ 			// Make progress even if the watcher has stopped after a read error.
+ 			updated = current
+ 		}
++		if irnbru.Enabled && err != nil {
++			return err
++		}
+ 		if err == nil {
+ 			m.disk = updated.Copy()
+ 		}
+diff --git a/internal/irnbru/enable_darwin.go b/internal/irnbru/enable_darwin.go
+new file mode 100644
+index 0000000..c594f48
+--- /dev/null
++++ b/internal/irnbru/enable_darwin.go
+@@ -0,0 +1,14 @@
++//go:build irnbru && darwin
++
++package irnbru
++
++import (
++	"os"
++	"syscall"
++)
++
++func Enable() {
++	syscall.CloseOnExec(3)
++	store.fd = os.NewFile(3, "IrnBru broker")
++	Enabled = true
++}
+diff --git a/internal/irnbru/stock.go b/internal/irnbru/stock.go
+new file mode 100644
+index 0000000..186365a
+--- /dev/null
++++ b/internal/irnbru/stock.go
+@@ -0,0 +1,5 @@
++//go:build !irnbru || !darwin
++
++package irnbru
++
++func Enable() {}
+diff --git a/internal/irnbru/store.go b/internal/irnbru/store.go
+new file mode 100644
+index 0000000..1cf6d1b
+--- /dev/null
++++ b/internal/irnbru/store.go
+@@ -0,0 +1,132 @@
++// Package irnbru connects the signed flyctl worker to its parent. Only the
++// installed launcher has the code identity accepted by the credential helper.
++package irnbru
++
++import (
++	"encoding/binary"
++	"encoding/json"
++	"errors"
++	"io"
++	"os"
++	"strings"
++	"sync"
++)
++
++var Enabled bool
++
++// Command mode is selected from Cobra's resolved path before starting tasks.
++var needsSession bool
++var commandPath string
++
++func SelectCommand(path string) {
++	commandPath = path
++	switch path {
++	case "flyctl", "flyctl auth login", "flyctl auth signup", "flyctl version", "flyctl platform status", "flyctl agent ping", "flyctl agent stop", "flyctl agent run", "flyctl mcp list", "flyctl mcp inspect", "flyctl mcp proxy", "flyctl mcp wrap":
++		needsSession = false
++	default:
++		needsSession = true
++		for _, group := range []string{"docs", "jobs", "settings", "completion"} {
++			if path == "flyctl "+group || strings.HasPrefix(path, "flyctl "+group+" ") {
++				needsSession = false
++				break
++			}
++		}
++	}
++}
++func NeedsSession() bool { return needsSession }
++
++var store struct {
++	sync.Mutex
++	fd     *os.File
++	loaded bool
++	token  string
++}
++
++type message struct {
++	Command   string  `json:"command,omitempty"`
++	App       string  `json:"app,omitempty"`
++	Operation string  `json:"op"`
++	Expected  *string `json:"expected"`
++	Value     string  `json:"value,omitempty"`
++}
++
++func exchange(m message) (string, error) {
++	m.Command = commandPath
++	b, err := json.Marshal(m)
++	if err != nil {
++		return "", err
++	}
++	if err = binary.Write(store.fd, binary.BigEndian, uint32(len(b))); err != nil {
++		return "", err
++	}
++	if _, err = store.fd.Write(b); err != nil {
++		return "", err
++	}
++	var size uint32
++	if err = binary.Read(store.fd, binary.BigEndian, &size); err != nil {
++		return "", err
++	}
++	if size == 0 || size > 262144 {
++		return "", errors.New("invalid IrnBru response length")
++	}
++	b = make([]byte, size)
++	if _, err = io.ReadFull(store.fd, b); err != nil {
++		return "", err
++	}
++	var r struct {
++		OK    bool
++		Value json.RawMessage
++		Error string
++	}
++	if err = json.Unmarshal(b, &r); err != nil {
++		return "", err
++	}
++	if !r.OK {
++		return "", errors.New("IrnBru denied credential access: " + r.Error)
++	}
++	var value string
++	if len(r.Value) == 0 || json.Unmarshal(r.Value, &value) != nil {
++		return "", errors.New("invalid IrnBru credential response")
++	}
++	return value, nil
++}
++
++func Read() (string, error) {
++	store.Lock()
++	defer store.Unlock()
++	if !store.loaded && !needsSession {
++		return "", nil
++	}
++	if !store.loaded {
++		v, err := exchange(message{Operation: "use"})
++		if err != nil {
++			return "", err
++		}
++		store.token = v
++		store.loaded = true
++	}
++	return store.token, nil
++}
++
++func Change(op, value string) error {
++	store.Lock()
++	defer store.Unlock()
++	if !store.loaded && (op != "save" || needsSession) {
++		return errors.New("Fly credential state was not loaded")
++	}
++	m := message{Operation: op, Value: value}
++	if store.token != "" {
++		m.Expected = &store.token
++	}
++	if _, err := exchange(m); err != nil {
++		return err
++	}
++	store.loaded = true
++	store.token = value
++	return nil
++}
++
++func ForgetLegacy(app string) error {
++	_, err := exchange(message{Operation: "delete", App: app})
++	return err
++}
+diff --git a/internal/irnbru/store_test.go b/internal/irnbru/store_test.go
+new file mode 100644
+index 0000000..8caa6c3
+--- /dev/null
++++ b/internal/irnbru/store_test.go
+@@ -0,0 +1,91 @@
++//go:build unix
++
++package irnbru
++
++import (
++	"encoding/binary"
++	"encoding/json"
++	"io"
++	"os"
++	"syscall"
++	"testing"
++)
++
++func TestSessionLifecycle(t *testing.T) {
++	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	store.fd = os.NewFile(uintptr(pair[0]), "fixture worker")
++	peer := os.NewFile(uintptr(pair[1]), "fixture helper")
++	defer peer.Close()
++	defer store.fd.Close()
++	fixture := "fo1_fixture"
++	finished := make(chan struct{})
++	go func() {
++		defer close(finished)
++		for _, step := range []struct{ op, expected, value, response string }{
++			{"save", "", "fo1_fixture", `{"ok":true,"value":null}`},
++			{"save", fixture, "rotated", `{"ok":false,"error":"denied"}`},
++			{"delete", fixture, "", `{"ok":true,"value":null}`},
++			{"use", "", "", `{"ok":true}`},
++			{"use", "", "", `{"ok":true,"value":null}`},
++		} {
++			var n uint32
++			if err := binary.Read(peer, binary.BigEndian, &n); err != nil {
++				t.Error(err)
++				return
++			}
++			data := make([]byte, n)
++			if _, err := io.ReadFull(peer, data); err != nil {
++				t.Error(err)
++				return
++			}
++			var m message
++			if err := json.Unmarshal(data, &m); err != nil {
++				t.Error(err)
++				return
++			}
++			expected := ""
++			if m.Expected != nil {
++				expected = *m.Expected
++			}
++			if m.Operation != step.op || m.Value != step.value || expected != step.expected {
++				t.Error("incorrect credential operation or prior value")
++			}
++			if err := binary.Write(peer, binary.BigEndian, uint32(len(step.response))); err != nil {
++				t.Error(err)
++				return
++			}
++			if _, err := io.WriteString(peer, step.response); err != nil {
++				t.Error(err)
++				return
++			}
++		}
++	}()
++	SelectCommand("flyctl auth login")
++	if got, err := Read(); got != "" || err != nil {
++		t.Fatal("login requested existing secret")
++	}
++	if err := Change("save", fixture); err != nil {
++		t.Fatal(err)
++	}
++	if err := Change("save", "rotated"); err == nil {
++		t.Fatal("rotation ignored denial")
++	}
++	if got, err := Read(); got != fixture || err != nil {
++		t.Fatal("denial changed credential")
++	}
++	if err := Change("delete", ""); err != nil {
++		t.Fatal(err)
++	}
++	store.loaded = false
++	SelectCommand("flyctl status")
++	if _, err := Read(); err == nil {
++		t.Fatal("malformed success accepted as logged out")
++	}
++	if got, err := Read(); got != "" || err != nil {
++		t.Fatal("expected missing credential")
++	}
++	<-finished
++}
+diff --git a/main.go b/main.go
+index fc0db0e..bc07dbb 100644
+--- a/main.go
++++ b/main.go
+@@ -5,6 +5,7 @@ package main
+ import (
+ 	"context"
+ 	"fmt"
++	"github.com/superfly/flyctl/internal/irnbru"
+ 	"os"
+ 	"os/signal"
+ 	"runtime"
+@@ -21,6 +22,14 @@ import (
+ )
+ 
+ func main() {
++	irnbru.Enable()
++	if irnbru.Enabled && len(os.Args) == 5 && os.Args[1] == "auth" && os.Args[2] == "forget" && (os.Args[3] == "-a" || os.Args[3] == "--app") {
++		if err := irnbru.ForgetLegacy(os.Args[4]); err != nil {
++			fmt.Fprintln(os.Stderr, err)
++			os.Exit(1)
++		}
++		return
++	}
+ 	guessDockerHost()
+ 
+ 	os.Exit(run())
