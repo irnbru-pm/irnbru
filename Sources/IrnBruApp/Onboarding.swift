@@ -35,17 +35,26 @@ struct OnboardingDiscovery {
     let formulae: [String]
     let notes: [String]
     var indirectDependencyCount = 0
-    var credentialFormulae: [String] = []
+    var credentialPackages: [String] = []
 
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
         let fm = FileManager.default
-        let tools = ["gh", "aws"].filter { tool in
+        let tools = CredentialTool.allCases.filter { $0.packageName != nil }.map(\.rawValue).filter { tool in
             paths.filter { $0.hasPrefix("/") }.contains { fm.isExecutableFile(atPath: $0 + "/" + tool) }
         }
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
-        var credentialFormulae = Set<String>()
+        var credentialPackages = Set<String>()
         for prefix in prefixes {
+            // Only this cask has a reviewed managed replacement.
+            for token in ["gcloud-cli", "google-cloud-sdk"] {
+                let receipt = URL(fileURLWithPath: prefix).appendingPathComponent("Caskroom/\(token)/.metadata/INSTALL_RECEIPT.json")
+                if let data = try? Data(contentsOf: receipt),
+                   let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (fields["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
+                    credentialPackages.insert("gcloud")
+                }
+            }
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
             do {
@@ -62,7 +71,7 @@ struct OnboardingDiscovery {
                         explicit.insert(name)
                         // Only core receipts can safely map a local name to the core installer.
                         if requested.contains(where: { ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core" }) {
-                            if ["gh", "awscli"].contains(name) { credentialFormulae.insert(name) }
+                            if ["gh", "awscli"].contains(name) { credentialPackages.insert(name) }
                             else { formulae.insert(name) }
                         } else { notes.append("\(name): custom tap; migrate manually.") }
                     } else if receipts.contains(where: { $0["installed_as_dependency"] as? Bool == true }) {
@@ -71,7 +80,7 @@ struct OnboardingDiscovery {
                 }
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
-        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count, credentialFormulae: credentialFormulae.sorted())
+        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count, credentialPackages: credentialPackages.sorted())
     }
 }
 
@@ -100,7 +109,7 @@ struct OnboardingDiscovery {
         progress.defaults.stringArray(forKey: "onboardingSelectedTools") ?? discovery.tools
     }
     private var movedCredentialTools = Set<String>()
-    private var remainingCredentialTools: [String] { discovery.credentialFormulae.filter { !movedCredentialTools.contains($0) } }
+    private var remainingCredentialTools: [String] { discovery.credentialPackages.filter { !movedCredentialTools.contains($0) } }
     private var migratingCredentialTools = false
     private weak var pickerAction: NSButton?
     private let toolTabs = NSSegmentedControl()
@@ -125,6 +134,7 @@ struct OnboardingDiscovery {
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !accountTools.isEmpty) }
     private let github: PackageInstallView
+    private let gcloud: PackageInstallView
     private let aws: UpdateView
     private let credentials: AWSCredentialView
 
@@ -134,10 +144,11 @@ struct OnboardingDiscovery {
         defaults.register(defaults: ["preferEcosystemPackageManagers": true])
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
+        gcloud = PackageInstallView(package: .gcloud, compact: true, peer: peer, enableInstaller: enableHelper)
         aws = UpdateView(tool: "aws", compact: true, peer: peer)
         credentials = AWSCredentialView(compact: true, peer: peer)
         super.init()
-        for field in [github.status, aws.status, credentials.status] {
+        for field in [github.status, gcloud.status, aws.status, credentials.status] {
             field.usesAlerts = true
         }
         window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
@@ -212,7 +223,7 @@ struct OnboardingDiscovery {
     func disconnected(_ message: String) {
         settingsRequest = UUID(); settingsBusy = false
         updateMigrationControls()
-        github.invalidate(); aws.invalidate(); credentials.invalidate()
+        github.invalidate(); gcloud.invalidate(); aws.invalidate(); credentials.invalidate()
         updateHelperStatus("Helper disconnected.")
         if migrating {
             migrationFailed(migratingCredentialTools ? "Connection lost. Review the saved credentials before retrying." : "Connection lost. An approved installation may have completed. Check Packages before retrying.")
@@ -291,12 +302,12 @@ struct OnboardingDiscovery {
                 add(migrationProgress)
                 break
             }
-            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Homebrew and its installed copies stay in place.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !discovery.credentialFormulae.isEmpty)
+            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Homebrew and its installed copies stay in place.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !discovery.credentialPackages.isEmpty)
             migrationChoice("Migrate credential tools and their credentials", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingCredentialTools.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
         case .tools:
             toolTabs.segmentCount = accountTools.count
-            for (index, tool) in accountTools.enumerated() { toolTabs.setLabel(tool == "gh" ? "GitHub CLI" : "AWS CLI", forSegment: index) }
+            for (index, tool) in accountTools.enumerated() { toolTabs.setLabel(CredentialTool(rawValue: tool)?.title ?? tool, forSegment: index) }
             if !accountTools.indices.contains(toolTabs.selectedSegment) { toolTabs.selectedSegment = 0 }
             if accountTools.count > 1 { add(toolTabs) }
             let tool = accountTools[toolTabs.selectedSegment]
@@ -310,6 +321,12 @@ struct OnboardingDiscovery {
                 instruction.textColor = .secondaryLabelColor
                 add(migrationSection("2. Sign in", [instruction, command]))
                 note("Your existing GitHub CLI installation stays in place.")
+            } else if tool == "gcloud" {
+                add(migrationSection("1. Install Google Cloud CLI", [gcloud.view])); gcloud.refresh()
+                let move = NSButton(title: movedCredentialTools.contains("gcloud") ? "Google Cloud accounts checked" : "Move Google Cloud accounts…", target: self, action: #selector(moveGoogleAccounts))
+                move.isEnabled = !movedCredentialTools.contains("gcloud")
+                add(migrationSection("2. Move existing accounts", [move]))
+                note("Move user OAuth credentials from ~/.config/gcloud into IrnBru’s Keychain. You can also sign in with /opt/bru/bin/gcloud auth login.")
             } else {
                 note("Install IrnBru’s AWS CLI, then choose a profile to copy into protected Keychain custody.")
                 add(migrationSection("1. Install AWS CLI", [aws.view])); aws.refresh()
@@ -362,9 +379,9 @@ struct OnboardingDiscovery {
         let alert = NSAlert()
         alert.messageText = credentialToolsOnly ? "Choose insecure packages to migrate" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
-            ? "Select packages to install immutably to `/opt/bru`. Credential migration happens in the next step."
-            : "Select packages to install immutably to `/opt/bru`. Casks and custom taps require manual migration. Credential migration (if any) happens in the next step. All packages are downloaded *fresh* for providence."
-        let tools = (credentialToolsOnly ? remainingCredentialTools : discovery.credentialFormulae).map {
+            ? "Select packages to install immutably to `/opt/bru`. IrnBru then moves their supported credentials into Keychain."
+            : "Select packages to install immutably to `/opt/bru`. Google Cloud CLI is the only supported cask. You can migrate credentials after installation."
+        let tools = (credentialToolsOnly ? remainingCredentialTools : discovery.credentialPackages).map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
             return box
@@ -398,11 +415,26 @@ struct OnboardingDiscovery {
             let chosen = tools.filter { $0.state == .on }.map(\.title)
             if !credentialToolsOnly {
                 self.progress.defaults.removeObject(forKey: "onboardingProtectedCommands")
-                self.progress.defaults.set(chosen.map { $0 == "awscli" ? "aws" : "gh" }, forKey: "onboardingSelectedTools")
+                self.progress.defaults.set(chosen.compactMap { ManagedPackage(installName: $0)?.rawValue }, forKey: "onboardingSelectedTools")
             }
             self.migratePackages(boxes.filter { $0.state == .on }.map(\.title), moveCredentials: credentialToolsOnly)
         }
     }
+    @objc private func moveGoogleAccounts() {
+        guard let peer = peer(), !settingsBusy else { return }
+        settingsBusy = true
+        updateMigrationControls()
+        peer.moveHomebrewCredentials("gcloud") { [weak self] failure in
+            Task { @MainActor in
+                guard let self else { return }
+                self.settingsBusy = false
+                if let failure { Self.showError(failure, in: self.window) }
+                else { self.movedCredentialTools.insert("gcloud") }
+                self.render()
+            }
+        }
+    }
+
     private var pickerBoxes: [NSButton] = []
     private func moveCredentials(for tools: [String], id: UUID) {
         guard let peer = peer() else { migrationFailed("Reconnect to the helper before moving credentials."); return }

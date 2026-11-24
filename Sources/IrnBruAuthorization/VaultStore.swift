@@ -56,6 +56,19 @@ public struct VaultStore: Sendable {
             throw AuthorizationFailure("IrnBru already has different credentials for this account. The original was kept.")
         }
     }
+    func insertGoogleCredential(_ data: Data, account: String) throws {
+        var attributes = query(account)
+        attributes.merge(KeychainDefaults(syncEnabled: false).creationAttributes) { _, new in new }
+        attributes[kSecValueData as String] = data
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecDuplicateItem { try check(status); return }
+        guard let existing = try read(account),
+              let stored = try JSONSerialization.jsonObject(with: existing) as? NSDictionary,
+              let imported = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
+              stored == imported else {
+            throw AuthorizationFailure("IrnBru already has a different Google credential for this account. The source record was kept.")
+        }
+    }
     // Updating a value must never change the item's original sync or lock policy.
     static func valueUpdate(_ data: Data) -> [String: Any] { [kSecValueData as String: data] }
     private func existingQuery(_ account: String) throws -> [String: Any]? {

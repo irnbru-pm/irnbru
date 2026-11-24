@@ -38,10 +38,29 @@ import Testing
     let found = OnboardingDiscovery.scan(prefixes: [root.path], paths: [bin.path])
     #expect(found.tools == ["gh"])
     #expect(found.formulae == ["jq"])
-    #expect(found.credentialFormulae == ["awscli", "gh"])
+    #expect(found.credentialPackages == ["awscli", "gh"])
     #expect(found.notes.count == 1)
     #expect(found.notes.first?.contains("custom") == true)
     #expect(OnboardingDiscovery.scan(prefixes: [], paths: []).tools.isEmpty)
+}
+
+@Test func onboardingMapsOnlyTheOfficialGoogleCloudCaskToGcloud() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func install(_ token: String, tap: String) throws {
+        let metadata = root.appendingPathComponent("Caskroom/\(token)/.metadata")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: ["source": ["tap": tap]])
+            .write(to: metadata.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    func scan() -> [String] { OnboardingDiscovery.scan(prefixes: [root.path], paths: []).credentialPackages }
+    try install("unrelated", tap: "homebrew/cask")
+    try install("gcloud-cli", tap: "custom/tap")
+    #expect(scan().isEmpty)
+    try install("google-cloud-sdk", tap: "homebrew/cask")
+    #expect(scan() == ["gcloud"])
+    try install("gcloud-cli", tap: "homebrew/cask")
+    #expect(scan() == ["gcloud"])
 }
 
 @Test @MainActor func onboardingSheetFitsAndRestoresOptionalStep() throws {
@@ -224,7 +243,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
     let found = OnboardingDiscovery.scan(prefixes: [root.appendingPathComponent("arm").path, root.appendingPathComponent("intel").path], paths: [])
     #expect(found.formulae == ["jq"])
-    #expect(found.credentialFormulae.isEmpty)
+    #expect(found.credentialPackages.isEmpty)
     #expect(found.indirectDependencyCount == 2)
     #expect(found.notes.isEmpty)
 }
@@ -237,7 +256,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let progress = OnboardingProgress(defaults: defaults)
     progress.step = .homebrew
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
-                            discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialFormulae: ["gh"]), finished: {})
+                            discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialPackages: ["gh", "gcloud"]), finished: {})
     wizard.reviewMigrationFailures(["poppler": "gnupg: unsupported step"])
     let failure = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(failure, returnCode: .alertSecondButtonReturn)
@@ -255,6 +274,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let entries = migrationButtons(tools.contentView!)
     #expect(entries.contains { $0.title == "Install Tools and Move Credentials" && $0.isEnabled })
     #expect(entries.contains { $0.title == "gh" && $0.state == .on })
+    #expect(entries.contains { $0.title == "gcloud" && $0.state == .on })
     #expect(!entries.contains { $0.title == "ripgrep" })
     wizard.window.endSheet(tools, returnCode: .alertSecondButtonReturn)
     #expect(progress.step == .homebrew)

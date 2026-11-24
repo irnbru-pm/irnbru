@@ -10,9 +10,13 @@ public struct GcloudContext: Decodable {
         guard universe == "googleapis.com", !account.isEmpty, account.utf8.count <= 240,
               [account, project, billing_project].compactMap({ $0 }).allSatisfy({
                   $0.utf8.count <= 240 && $0.rangeOfCharacter(from: .controlCharacters) == nil
-              }), key == "GCLOUD_AUTH_" + account.utf8.map({ String(format: "%02X", $0) }).joined() else {
+              }), key == Self.key(for: account) else {
             throw AuthorizationFailure("Invalid gcloud account or destination.")
         }
+    }
+
+    static func key(for account: String) -> String {
+        "GCLOUD_AUTH_" + account.utf8.map { String(format: "%02X", $0) }.joined()
     }
 
     public static func account(forKey key: String) -> String? {

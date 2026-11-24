@@ -174,12 +174,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
-            guard tool == "awscli" || tool == "gh" else { throw IPCError.invalidSnapshot }
+            guard ["awscli", "gh", "gcloud"].contains(tool) else { throw IPCError.invalidSnapshot }
             let revision = approvals.currentRevision
             try await approvals.authenticate()
             guard connected.withLock({ $0 }), approvals.currentRevision == revision else { throw IPCError.invalidSnapshot }
             if tool == "gh" { try HomebrewCredentialMigration.moveGitHub() }
-            else { try HomebrewCredentialMigration.moveAWS() }
+            else if tool == "gcloud" {
+                guard try GcloudPackage.isActive() else { throw AuthorizationFailure("Install the managed Google Cloud CLI before moving credentials.") }
+                try HomebrewCredentialMigration.moveGcloud()
+            } else { try HomebrewCredentialMigration.moveAWS() }
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
