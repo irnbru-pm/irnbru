@@ -110,7 +110,7 @@ import ServiceManagement
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
         let flyPage = CredentialToolPage(
-            homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/superfly/flyctl",
+            homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
             protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
             credentials: [flyView.oauthAccounts, NSTextField(labelWithString: "Sign in with flyctl auth login.")], execution: flyView.view)
         let cfPage = CredentialToolPage(
