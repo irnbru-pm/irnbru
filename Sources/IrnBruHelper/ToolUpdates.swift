@@ -57,7 +57,7 @@ import IrnBruInstallation
     private func publish(replacing: String, tool: String = "gh", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         defer { PackageSnapshotCache.shared.changed() }
         return try await withCheckedThrowingContinuation { continuation in
-            installer.perform(tool == "gcloud" ? "gcloud-update" : tool == "aws" ? "aws-update" : "update", replacing: replacing, foreground: foreground, progress: progress) { result, failure in
+            installer.perform(tool == "cf" ? "cf-update" : tool == "gcloud" ? "gcloud-update" : tool == "aws" ? "aws-update" : "update", replacing: replacing, foreground: foreground, progress: progress) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }

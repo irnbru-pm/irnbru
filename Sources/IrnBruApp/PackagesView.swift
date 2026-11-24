@@ -524,7 +524,7 @@ import SwiftUI
                     latestVersion: checked[package.name]?.latest ?? "")
             }
         }
-        for tool in ["gh", "aws", "gcloud"] {
+        for tool in ["gh", "aws", "gcloud", "cf"] {
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
             let name = tool == "aws" ? "awscli" : tool
@@ -538,10 +538,10 @@ import SwiftUI
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
                     majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
                         candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
-                    description: tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : "GitHub’s command-line tool.",
+                    description: tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : "GitHub’s command-line tool.",
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
-                    installType: "Explicit", license: tool != "gh" ? "Apache-2.0" : "MIT",
+                    installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : tool != "gh" ? "Apache-2.0" : "MIT",
                     latestVersion: state.candidate.version))
             }
         }

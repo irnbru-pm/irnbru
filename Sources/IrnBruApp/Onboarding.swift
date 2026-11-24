@@ -40,7 +40,7 @@ struct OnboardingDiscovery {
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
         let fm = FileManager.default
-        let tools = CredentialTool.allCases.filter { $0.packageName != nil }.map(\.rawValue).filter { tool in
+        let tools = [CredentialTool.gh, .aws, .gcloud].map(\.rawValue).filter { tool in
             paths.filter { $0.hasPrefix("/") }.contains { fm.isExecutableFile(atPath: $0 + "/" + tool) }
         }
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []

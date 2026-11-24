@@ -31,7 +31,7 @@ import Testing
         protections: [], credentials: [], execution: NSView())
     let gcloudGate = GitHubView(tool: "gcloud") { nil }
     let gcloud = CredentialToolPage(homepage: "https://example.invalid/gcloud", source: "https://example.invalid/gcloud/source",
-        protections: [], credentials: [gcloudGate.googleAccounts], execution: gcloudGate.view)
+        protections: [], credentials: [gcloudGate.oauthAccounts], execution: gcloudGate.view)
     let awsCredentials = AWSCredentialView { nil }
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
         protections: [], credentials: [awsCredentials.view], execution: NSView(), additionalToolbarItems: [awsCredentials.refreshItem])

@@ -14,7 +14,7 @@ CACHE = ROOT / 'build/build-cache.json'
 # Inputs consumed by build-app.sh and its preparation scripts. Some Rust fixtures
 # are embedded in the shipped executable via include_str!, so keep them here.
 APP_INPUTS = (
-    'Package*.swift', 'Sources', 'Isotopes/gcloud', 'Isotopes/gh-release.json',
+    'Package*.swift', 'Sources', 'Isotopes/gcloud', 'Isotopes/gh-release.json', 'Isotopes/cf-release.json',
     'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Vendor/irnbru/Cargo.*', 'Vendor/irnbru/.cargo', 'Vendor/irnbru/rust-toolchain*',

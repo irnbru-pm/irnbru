@@ -64,7 +64,7 @@ final class InstallationClient: Sendable {
             connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
+            if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
@@ -86,8 +86,10 @@ final class InstallationClient: Sendable {
             finish(nil, "Installer unavailable."); return
         }
         switch operation {
+        case "cf-install", "cf-update":
+            proxy.publishCF(SignedCLIPackage.cf.catalog.digest, replacing: replacing, reply: finish)
         case "gcloud-install", "gcloud-update":
-            proxy.publishGcloud(GcloudPackage.catalog.digest, replacing: replacing, reply: finish)
+            proxy.publishGcloud(SignedCLIPackage.gcloud.catalog.digest, replacing: replacing, reply: finish)
         case "aws-install", "aws-update":
             guard let payload else { finish(nil, "Missing package."); return }
             proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)

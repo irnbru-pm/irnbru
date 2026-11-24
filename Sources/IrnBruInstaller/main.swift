@@ -150,16 +150,16 @@ actor Installer {
         throw InstallError.message("The legacy jq installer is disabled. Use bru install jq with the current app.")
     }
 
-    func gcloudState() throws -> Data {
+    func bundleState(_ package: SignedCLIPackage) throws -> Data {
         try setupStore()
-        return try JSONEncoder().encode(store!.gcloudState())
+        return try JSONEncoder().encode(store!.bundleState(package))
     }
-    func publishGcloud(_ digest: String, replacing: String) throws -> String {
-        guard digest == GcloudPackage.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid gcloud candidate.") }
+    func publishBundle(_ package: SignedCLIPackage, _ digest: String, replacing: String) throws -> String {
+        guard digest == package.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid signed CLI candidate.") }
         try setupStore()
         let contents = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let archive = try resource(contents.appendingPathComponent("Resources/Isotopes/gcloud.tgz"), limit: GcloudPackage.catalog.size)
-        return try store!.publishGcloud(archive: archive, replacing: replacing.isEmpty ? nil : replacing)
+        let archive = try resource(contents.appendingPathComponent("Resources/Isotopes/\(package.rawValue).tgz"), limit: package.catalog.size)
+        return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing)
     }
     func awsState() throws -> Data {
         try setupStore()
@@ -272,10 +272,17 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.installJQ(candidate: candidate), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func gcloudInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.gcloudState(), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { do { reply(try await installer.bundleState(.gcloud), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func publishGcloud(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishGcloud(digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { do { reply(try await installer.publishBundle(.gcloud, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+
+    func cfInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.cf), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishCF(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.cf, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }

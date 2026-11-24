@@ -25,6 +25,7 @@ import ServiceManagement
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
+    private var cfView: GitHubView!
     private var gcloudView: GitHubView!
     private var awsView: GitHubView!
     private var secretsView: SecretsView!
@@ -78,6 +79,7 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
+        cfView = GitHubView(tool: "cf") { [weak self] in self?.managementPeer() }
         gcloudView = GitHubView(tool: "gcloud") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         secretsView = SecretsView { [weak self] in self?.managementPeer() }
@@ -104,12 +106,17 @@ import ServiceManagement
         let gcloudPage = CredentialToolPage(
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [gcloudView.googleAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
+            credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
+        let cfPage = CredentialToolPage(
+            homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
+            protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
+            credentials: [cfView.oauthAccounts, NSTextField(labelWithString: "Sign in with cf auth login.")], execution: cfView.view)
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("TOOLS", "", []),
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
+            (CredentialTool.cf.title, "cloud", [cfPage]),
             (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
@@ -392,7 +399,7 @@ import ServiceManagement
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate()
         secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()

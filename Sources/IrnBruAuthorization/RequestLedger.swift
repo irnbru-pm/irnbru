@@ -1,12 +1,13 @@
 import Foundation
 
 public enum CredentialTool: String, CaseIterable, Sendable {
-    case gh, aws, gcloud, ssh, gpg
+    case gh, aws, cf, gcloud, ssh, gpg
 
     public var title: String {
         switch self {
         case .gh: "GitHub CLI"
         case .aws: "AWS CLI"
+        case .cf: "Cloudflare CLI"
         case .gcloud: "Google Cloud CLI"
         case .ssh: "SSH Agent"
         case .gpg: "GPG Signing"
@@ -15,7 +16,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
 
     public var packageName: String? {
         switch self {
-        case .gh, .gcloud: rawValue
+        case .gh, .gcloud, .cf: rawValue
         case .aws: "awscli"
         case .ssh, .gpg: nil
         }
@@ -36,8 +37,8 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
 
-    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, sshContext: String? = nil) throws {
-        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
+    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, sshContext: String? = nil) throws {
+        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
@@ -51,7 +52,13 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
-        if tool == .gcloud {
+        if tool == .cf {
+            guard evidence.kind == .cf, let cfContext else { throw AuthorizationFailure("Missing Cloudflare execution context.") }
+            try cfContext.validate(arguments: evidence.arguments)
+            context = "Profile: \(cfContext.profile)\nCommand: cf \(cfContext.operation)" +
+                (cfContext.account.isEmpty ? "" : "\nAccount: " + cfContext.account) +
+                (cfContext.zone.isEmpty ? "" : "\nZone: " + cfContext.zone)
+        } else if tool == .gcloud {
             guard evidence.kind == .gcloud, let gcloudContext else { throw AuthorizationFailure("Missing gcloud execution context.") }
             try gcloudContext.validate(key: key)
             context = "Account: \(gcloudContext.account)\nProject: \(gcloudContext.project ?? "default")\nBilling project: \(gcloudContext.billing_project ?? "default")"
@@ -65,6 +72,10 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
         if operation != .use { classification = .unknown }
+        else if tool == .cf {
+            let arguments = evidence.arguments
+            classification = arguments == ["zones", "list"] || arguments == ["accounts", "list"] ? .readOnly : .unknown
+        }
         else if tool == .gcloud { classification = GcloudContext.classification(evidence.arguments) }
         else if tool == .gpg { classification = .localWrite }
         else if tool == .ssh { classification = .mutating }

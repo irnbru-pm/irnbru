@@ -13,7 +13,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         connection.exportedInterface = NSXPCInterface(with: PackageService.self)
         connection.remoteObjectInterface = NSXPCInterface(with: PackageProgress.self)
         let peer = Peer(connection: connection)
-        let session = Session(engine: server.engine, installation: server.installation, approvals: server.approvals, awsApprovals: server.awsApprovals, gcloudApprovals: server.gcloudApprovals, updates: server.updates, ssh: server.ssh, gpg: server.gpg, reviewPackageInstall: true, packageApprovalNotice: {
+        let session = Session(engine: server.engine, installation: server.installation, approvals: server.approvals, awsApprovals: server.awsApprovals, gcloudApprovals: server.gcloudApprovals, cfApprovals: server.cfApprovals, updates: server.updates, ssh: server.ssh, gpg: server.gpg, reviewPackageInstall: true, packageApprovalNotice: {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.humanApprovalRequired()
         }, packagePreparationNotice: {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.preparationStarted()

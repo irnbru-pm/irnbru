@@ -30,8 +30,10 @@ public struct RemovalPlan: Codable, Sendable {
                     next = try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)])
                 } else if item.name == "gh" {
                     next = ["bin/gh": "../pkg/gh/\(item.generation)/gh"]
-                } else if item.name == "gcloud" {
-                    next = ["bin/gcloud": GcloudPackage.link(item.generation)]
+                } else if let package = SignedCLIPackage(rawValue: item.name) {
+                    var bundleLinks = ["bin/" + item.name: package.link(item.generation)]
+                    if package == .cf { bundleLinks["bin/cloudflare"] = "cf" }
+                    next = bundleLinks
                 } else if item.name == "awscli" {
                     next = ["bin/aws": "../pkg/awscli/\(item.generation)/bin/aws"]
                 } else { throw BottlePlan.invalid() }
@@ -102,8 +104,9 @@ extension InstallationStore {
             let value = try awsManifest(digest, tree: fd)
             all.append(.init(name: "awscli", generation: digest, version: value.version, receipt: nil))
         }
-        if names.contains("gcloud"), let active = try activeGcloud() {
-            all.append(.init(name: "gcloud", generation: active.digest, version: active.version, receipt: nil))
+        for package in SignedCLIPackage.allCases where names.contains(package.rawValue) {
+            guard let active = try activeBundle(package) else { continue }
+            all.append(.init(name: package.rawValue, generation: active.digest, version: active.version, receipt: nil))
         }
         let selected = all.filter { names.contains($0.name) }
         let selections = try commandSelections(adding: [], requesting: [], removing: Set(selected.map(\.name)))
@@ -153,14 +156,14 @@ extension InstallationStore {
             guard plan.names.contains(item.name), item.receipt == nil ? Catalog.validDigest(item.generation) : PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
             let fd = try packageDirectory(item.name, create: false); defer { close(fd) }
             if let data = item.receipt {
-                guard !["bru", "gh", "awscli", "gcloud"].contains(item.name) else { throw BottlePlan.invalid() }
+                guard !["bru", "gh", "awscli", "gcloud", "cf"].contains(item.name) else { throw BottlePlan.invalid() }
                 let manifest = try PreparedGeneration.decode(data)
                 let generation = try treeParent([item.generation, "unused"], root: fd, create: false, protected: true); defer { close(generation) }
                 try verifyPreparedGeneration(generation, data: data, manifest: manifest)
             } else if item.name == "gh" {
                 guard try installedCatalog(item.generation, at: fd).version == item.version else { throw BottlePlan.invalid() }
-            } else if item.name == "gcloud" {
-                guard try gcloudReceipt(item.generation).version == item.version else { throw BottlePlan.invalid() }
+            } else if let package = SignedCLIPackage(rawValue: item.name) {
+                guard try bundleReceipt(package, item.generation).version == item.version else { throw BottlePlan.invalid() }
             } else if item.name == "awscli" {
                 guard try awsManifest(item.generation, tree: fd).version == item.version else { throw BottlePlan.invalid() }
             } else { throw BottlePlan.invalid() }

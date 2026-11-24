@@ -1,7 +1,7 @@
 import Foundation
 
 public enum GatePolicyTool: String, Sendable {
-    case gh, aws, gcloud, ssh
+    case gh, aws, cf, gcloud, ssh
     public var title: String { CredentialTool(rawValue: rawValue)!.title }
 }
 
@@ -15,13 +15,13 @@ public struct GatePolicyRegions {
         let levels = Self.levels(for: tool)
         self.levels = levels
         columnCount = levels.count + (tool != .ssh ? 1 : 0)
-        allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? ((tool == .aws || tool == .gcloud) && protection == .readOnlyAndLocalWrites ? 1 : 0)
-        denyStart = denial == .unknownOnly ? (tool != .ssh ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? ((tool == .aws || tool == .gcloud) && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
+        allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? ((tool == .aws || tool == .cf || tool == .gcloud) && protection == .readOnlyAndLocalWrites ? 1 : 0)
+        denyStart = denial == .unknownOnly ? (tool != .ssh ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? ((tool == .aws || tool == .cf || tool == .gcloud) && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
     }
     public static func levels(for tool: GatePolicyTool) -> [SecretGateProtection] {
         switch tool {
         case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
-        case .aws, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
+        case .aws, .cf, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .ssh: [.fullExceptSecretDumps]
         }
     }

@@ -4,18 +4,23 @@ import IrnBruAuthorization
 import IrnBruInstallation
 @preconcurrency import XPC
 
-/// Each authenticated connection serves one request from the installed native gcloud.
-@MainActor final class GcloudService {
+/// Each authenticated connection serves one request from an installed OAuth CLI.
+@MainActor final class OAuthService {
     private let approvals: ToolApprovals
-    private let store = VaultStore.gcloudOAuth
+    private let store: VaultStore
+    private let package: SignedCLIPackage
     private var listener: xpc_connection_t?
 
-    init(_ approvals: ToolApprovals) { self.approvals = approvals }
+    init(_ approvals: ToolApprovals, package: SignedCLIPackage) {
+        self.approvals = approvals
+        self.package = package
+        store = package == .cf ? .cfOAuth : .gcloudOAuth
+    }
 
     func start() throws {
-        let server = xpc_connection_create_mach_service("dev.mxcl.irnbru.gcloud-approval", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
-        guard xpc_connection_set_peer_code_signing_requirement(server, GcloudPackage.requirement) == 0 else {
-            throw AuthorizationFailure("Cannot authenticate gcloud clients.")
+        let server = xpc_connection_create_mach_service("dev.mxcl.irnbru.\(package.rawValue)-approval", .main, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER))
+        guard xpc_connection_set_peer_code_signing_requirement(server, package.requirement) == 0 else {
+            throw AuthorizationFailure("Cannot authenticate \(package.rawValue) clients.")
         }
         listener = server
         xpc_connection_set_event_handler(server) { [weak self] event in
@@ -45,10 +50,18 @@ import IrnBruInstallation
                 guard let response = xpc_dictionary_create_reply(message) else { return }
                 do {
                     guard let self, av_xpc_message_matches_execution(message, execution.pid, execution.version, execution.uid, execution.session) else {
-                        throw AuthorizationFailure("The gcloud caller changed.")
+                        throw AuthorizationFailure("The OAuth caller changed.")
+                    }
+                    if self.package == .cf {
+                        try self.handleCF(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
+                        return
                     }
                     try self.handle(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
                 } catch {
+                    if let self, self.package == .cf {
+                        self.replyCF(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                        return
+                    }
                     xpc_dictionary_set_bool(response, "ok", false)
                     xpc_dictionary_set_string(response, "error", error.localizedDescription)
                     xpc_connection_send_message(peer, response)
@@ -56,6 +69,66 @@ import IrnBruInstallation
             }
         }
         xpc_connection_activate(peer)
+    }
+
+    struct CFMessage: Decodable {
+        let op: CredentialOperation
+        let expected: String?
+        let value: String?
+    }
+
+    private func replyCF(_ fields: [String: Any], peer: xpc_connection_t, response: xpc_object_t) {
+        guard let data = try? JSONSerialization.data(withJSONObject: fields) else { xpc_connection_cancel(peer); return }
+        data.withUnsafeBytes { xpc_dictionary_set_data(response, "response", $0.baseAddress, $0.count) }
+        xpc_connection_send_message(peer, response)
+    }
+
+    private func handleCF(_ message: xpc_object_t, peer: xpc_connection_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
+        var count = 0
+        guard let bytes = xpc_dictionary_get_data(message, "request", &count), (1...262144).contains(count), approvals.isAvailable else {
+            throw AuthorizationFailure("Invalid Cloudflare request or approval service unavailable.")
+        }
+        let data = Data(bytes: bytes, count: count)
+        let context = try JSONDecoder().decode(CloudflareContext.self, from: data)
+        let request = try JSONDecoder().decode(CFMessage.self, from: data)
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: .cf)
+        guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
+            throw AuthorizationFailure("The Cloudflare installation changed.")
+        }
+        try context.validate(arguments: evidence.arguments)
+        let key = context.key
+        let original = try store.read(key)
+        if request.op != .use {
+            guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any], dict.keys.contains("expected"),
+                  request.expected.map({ Data($0.utf8) }) == original else { throw AuthorizationFailure("The Cloudflare profile changed.") }
+        }
+        if let proposed = request.value { try CloudflareContext.validateCredential(proposed) }
+        try approvals.submit(operation: request.op, key: key, evidence: evidence, proposed: request.value,
+            cancellation: cancellation, cfContext: context, performOAuth: { [store] in
+                switch request.op {
+                case .use:
+                    guard let original else { return nil }
+                    guard let value = String(data: original, encoding: .utf8) else { throw AuthorizationFailure("Invalid stored Cloudflare profile.") }
+                    try CloudflareContext.validateCredential(value)
+                    return value
+                case .save:
+                    guard let value = request.value else { throw AuthorizationFailure("Missing Cloudflare OAuth record.") }
+                    try store.write(Data(value.utf8), account: key)
+                case .delete: try store.delete(key)
+                }
+                return nil
+            }, validateContext: { [store, package] in
+                guard try store.read(key) == original, try package.isActive() else { throw AuthorizationFailure("The Cloudflare credential or installation changed.") }
+            }, notify: {
+                let event = xpc_dictionary_create_empty()
+                xpc_dictionary_set_bool(event, "review", true)
+                xpc_connection_send_message(peer, event)
+            }, finish: { result, _ in
+                switch result {
+                case .success(let value): self.replyCF(["ok": true, "value": value as Any? ?? NSNull()], peer: peer, response: response)
+                case .failure(let error): self.replyCF(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                }
+            })
     }
 
     private func handle(_ message: xpc_object_t, peer: xpc_object_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
@@ -71,8 +144,8 @@ import IrnBruInstallation
         let key = try string("key", limit: 492)
         let context = try JSONDecoder().decode(GcloudContext.self, from: Data(string("gcloud_context", limit: 8192).utf8))
         try context.validate(key: key)
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: GcloudPackage.executable, kind: .gcloud)
-        guard evidence.target == execution, evidence.targetCodeHash.hexString == GcloudPackage.codeHash,
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: SignedCLIPackage.gcloud.executable, kind: .gcloud)
+        guard evidence.target == execution, evidence.targetCodeHash.hexString == SignedCLIPackage.gcloud.codeHash,
               try string("target", limit: 4096) == execution.path,
               try string("cwd", limit: 4096) == evidence.workingDirectory,
               let args = xpc_dictionary_get_value(message, "args"), xpc_get_type(args) == XPC_TYPE_ARRAY,
@@ -96,7 +169,7 @@ import IrnBruInstallation
         }
         let operation: CredentialOperation = op == "keys" ? .use : op == "gcloud-save" ? .save : .delete
         try approvals.submit(operation: operation, key: key, evidence: evidence, proposed: proposed,
-            cancellation: cancellation, gcloudContext: context, performGcloud: { [store] in
+            cancellation: cancellation, gcloudContext: context, performOAuth: { [store] in
                 switch operation {
                 case .save:
                     guard let proposed else { throw AuthorizationFailure("Missing Google OAuth credential.") }
@@ -110,7 +183,7 @@ import IrnBruInstallation
                 }
                 return nil
             }, validateContext: { [store] in
-                guard try store.read(key) == original, try GcloudPackage.isActive() else {
+                guard try store.read(key) == original, try SignedCLIPackage.gcloud.isActive() else {
                     throw AuthorizationFailure("The gcloud installation or credential changed.")
                 }
             }, notify: {

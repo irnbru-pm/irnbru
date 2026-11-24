@@ -14,7 +14,7 @@ import IrnBruAuthorization
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     private let requests = NSPopUpButton()
-    let googleAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
+    let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
     private let approvalScroll = NSScrollView()
@@ -151,7 +151,7 @@ import IrnBruAuthorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
         fetch = nil; state = nil
-        googleAccounts.stringValue = "Connect to the helper to view accounts."
+        oauthAccounts.stringValue = "Connect to the helper to view accounts."
         if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
@@ -191,7 +191,8 @@ import IrnBruAuthorization
             githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
             nextAccountRefresh = Date().addingTimeInterval(60)
         }
-        if tool == "gcloud" { googleAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
+        if tool == "cf" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Cloudflare profiles." : snapshot.credentials.joined(separator: "\n") }
+        if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot
         if tool == "gh" {
             let entries = (snapshot.githubCredentials ?? []).map { entry in
