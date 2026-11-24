@@ -79,6 +79,14 @@ import Security
         let sentinel = Data("Synthetic IrnBru signing validation value".utf8)
         do {
             switch mode {
+            case "google-import":
+                guard service == "dev.mxcl.irnbru.gcloud-oauth", try store.read(account) == nil else { exit(2) }
+                let original = Data(#"{"refresh_token":"fixture"}"#.utf8)
+                try store.insertGoogleCredential(original, account: account)
+                defer { try? store.delete(account) }
+                try store.insertGoogleCredential(Data(#"{ "refresh_token": "fixture" }"#.utf8), account: account)
+                guard (try? store.insertGoogleCredential(Data(#"{"refresh_token":"other"}"#.utf8), account: account)) == nil,
+                      try store.read(account) == original else { exit(2) }
             case "write": try store.write(sentinel, account: account)
             case "read":
                 guard try store.read(account) == sentinel else { exit(2) }

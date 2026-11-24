@@ -8,8 +8,9 @@ extension HomebrewCredentialMigration {
     }
 
     static func moveGcloud(directory: URL, save: (Data, String) throws -> Void) throws {
+        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("credentials.db").path) else { return }
+        let directory = try resolvedPath(directory)
         let source = directory.appendingPathComponent("credentials.db")
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
         // Match the Python adapter's account-index lock. Keep SQLite's writer lock until
         // Keychain and the index are durable, so a retry can finish a partial move.
         let lock = open(directory.appendingPathComponent("irnbru_accounts.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
@@ -67,6 +68,13 @@ extension HomebrewCredentialMigration {
         try db.statement("COMMIT")
     }
 
+    // Foundation abbreviates /private/var back to /var. SQLite's NOFOLLOW also checks ancestors.
+    private static func resolvedPath(_ url: URL) throws -> URL {
+        guard let path = realpath(url.path, nil) else { throw AuthorizationFailure("Cannot resolve the Google Cloud configuration path.") }
+        defer { free(path) }
+        return URL(fileURLWithFileSystemRepresentation: path, isDirectory: url.hasDirectoryPath, relativeTo: nil)
+    }
+
     private static func cleanGoogleLegacyFiles(directory: URL, account: String, credential: [String: Any]) throws {
         let legacy = directory.appendingPathComponent("legacy_credentials").appendingPathComponent(account)
         guard let token = credential["refresh_token"] as? String,
@@ -76,7 +84,7 @@ extension HomebrewCredentialMigration {
         for name in ["adc.json", ".boto", "singlestore_bq.json"] {
             let file = legacy.appendingPathComponent(name)
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
-            guard file.resolvingSymlinksInPath().path == directory.resolvingSymlinksInPath().appendingPathComponent("legacy_credentials").appendingPathComponent(account).appendingPathComponent(name).path else {
+            guard try resolvedPath(file).path == file.path else {
                 throw AuthorizationFailure("Review the redirected Google Cloud legacy credential before retrying.")
             }
             let data = try Data(contentsOf: file)
@@ -89,7 +97,7 @@ extension HomebrewCredentialMigration {
                 matches = fields?["refresh_token"] as? String == token
             }
             guard matches, try Data(contentsOf: file) == data else {
-                throw AuthorizationFailure("Review the different legacy credential in \\(name) for \\(account) before retrying migration.")
+                throw AuthorizationFailure("Review the different legacy credential in \(name) for \(account) before retrying migration.")
             }
             try FileManager.default.removeItem(at: file)
         }

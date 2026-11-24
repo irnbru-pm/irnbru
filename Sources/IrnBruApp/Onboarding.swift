@@ -421,12 +421,15 @@ struct OnboardingDiscovery {
         }
     }
     @objc private func moveGoogleAccounts() {
-        guard let peer = peer(), !settingsBusy else { return }
+        guard !settingsBusy else { return }
+        guard let peer = peer() else { settingsFailed("Reconnect to the helper to move Google Cloud accounts."); return }
         settingsBusy = true
+        settingsRequest = UUID()
+        let id = settingsRequest
         updateMigrationControls()
         peer.moveHomebrewCredentials("gcloud") { [weak self] failure in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.settingsRequest == id else { return }
                 self.settingsBusy = false
                 if let failure { Self.showError(failure, in: self.window) }
                 else { self.movedCredentialTools.insert("gcloud") }

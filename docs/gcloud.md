@@ -26,7 +26,17 @@ The initial policy allows read-only use by an admitted launcher. The classifier 
 
 The approval shows the operation, account, project, billing project, command, working directory and observed launcher. **Deny** ends the credential request. An approval and any configured biometric check must complete while the original process, credential, policy revision and installed generation are still current. Help and account listing can run without releasing an OAuth credential.
 
-Use an explicit configuration directory when trying the Isotope alongside another gcloud installation, for example `export CLOUDSDK_CONFIG="$HOME/.config/irnbru-gcloud"`. The SDK can write ordinary configuration, including the active account. The adapter keeps account names in `irnbru_accounts.json` in that directory. Existing Google credential databases, ADC files and other installations' sessions need separate review. Installation performs no import or deletion. To end an old session, revoke it using the installation that created it before signing in again.
+Use an explicit configuration directory when trying the Isotope alongside another gcloud installation, for example `export CLOUDSDK_CONFIG="$HOME/.config/irnbru-gcloud"`. The SDK can write ordinary configuration, including the active account. The adapter keeps account names in `irnbru_accounts.json` in that directory. Installing the package alone leaves existing sessions in place.
+
+## Migrate from Homebrew
+
+Open **Help → Set Up IrnBru → Migrate from Homebrew**. Both package pickers recognize the official `gcloud-cli` cask and its former name `google-cloud-sdk` as one managed package, `gcloud`. Setup installs the IrnBru Isotope under `/opt/bru`. Homebrew retains its cask and companion tools. [Homebrew cask](https://formulae.brew.sh/cask/gcloud-cli)
+
+Choose **Migrate credential tools and their credentials** to install and move accounts together. With **Migrate all Homebrew packages**, select `gcloud` and choose **Move Google Cloud accounts** on the account setup page. Close other gcloud processes first. After migration, run `/opt/bru/bin/gcloud auth list` and `/opt/bru/bin/gcloud projects list` with the default configuration directory.
+
+The helper moves supported Google user OAuth records from `~/.config/gcloud/credentials.db` into its Keychain. It adds those accounts to the Isotope’s index, removes their cached access tokens and cleans matching SDK-generated account files under `legacy_credentials`. The active account and project settings carry over in the same directory. A different credential already in Keychain or a conflicting legacy file stops the move and preserves the source database records for retry.
+
+Service-account and federation records, the separate `application_default_credentials.json` file and custom `CLOUDSDK_CONFIG` directories stay outside this migration. Companion tools that used a moved legacy credential will need their own authentication.
 
 ## What the signature covers
 

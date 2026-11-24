@@ -24,6 +24,7 @@ if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} =
     exit
 fi
 "$app/Contents/MacOS/Probe" attributes "$account"
+"$app/Contents/MacOS/Probe" google-import "$account" dev.mxcl.irnbru.gcloud-oauth
 for service in dev.mxcl.irnbru.signing-validation dev.mxcl.irnbru.aws-sso dev.mxcl.irnbru.gcloud-oauth; do
     "$app/Contents/MacOS/Probe" write "$account" "$service"
     "$app/Contents/MacOS/Probe" read "$account" "$service"

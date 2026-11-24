@@ -175,7 +175,8 @@ with an `opt` link that points to the active version.
   disclosure separately.
 - [Google Cloud CLI](docs/gcloud.md) \
   Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
-  and review credential requests in the Google Cloud CLI sidebar page.
+  and review credential requests in the Google Cloud CLI sidebar page. Setup
+  can migrate the Homebrew cask and its user accounts.
 - [GPG signing](docs/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.

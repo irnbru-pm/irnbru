@@ -72,7 +72,7 @@ import Testing
     for step in OnboardingProgress.Step.allCases {
         progress.step = step
         let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
-                                discovery: .init(tools: ["gh", "aws"], formulae: ["jq"], notes: []), finished: {})
+                                discovery: .init(tools: ["gh", "aws", "gcloud"], formulae: ["jq"], notes: []), finished: {})
         wizard.window.contentView?.layoutSubtreeIfNeeded()
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -87,7 +87,7 @@ import Testing
         if step == .tools {
             let stack = try #require(document.subviews.first as? NSStackView)
             let tabs = try #require(stack.arrangedSubviews.first as? NSSegmentedControl)
-            #expect(tabs.segmentCount == 2)
+            #expect(tabs.segmentCount == 3)
             tabs.selectedSegment = 1
             tabs.sendAction(tabs.action, to: tabs.target)
             root.layoutSubtreeIfNeeded()
@@ -95,6 +95,10 @@ import Testing
             #expect(root.frame.height <= 660)
             let headings = stack.arrangedSubviews.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? NSTextField }.map(\.stringValue)
             #expect(headings == ["1. Install AWS CLI", "2. Import a profile"])
+            tabs.selectedSegment = 2
+            tabs.sendAction(tabs.action, to: tabs.target)
+            #expect(tabs.label(forSegment: 2) == "Google Cloud CLI")
+            #expect(migrationButtons(root).contains { $0.title == "Move Google Cloud accounts…" })
         }
     }
     progress.step = .tools
