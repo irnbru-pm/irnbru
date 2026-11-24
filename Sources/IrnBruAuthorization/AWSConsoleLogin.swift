@@ -70,9 +70,15 @@ import Foundation
         let refreshToken: String
         let idToken: String?
         func credentials() throws -> AWSCredentials {
-            guard tokenType == "aws_sigv4", (1...900).contains(expiresIn), !refreshToken.isEmpty, !accessToken.accessKeyId.isEmpty,
-                  !accessToken.secretAccessKey.isEmpty, !accessToken.sessionToken.isEmpty else { throw AWSCredentialError.invalidResponse("incomplete AWS sign-in credentials") }
-            return AWSCredentials(accessKeyID: accessToken.accessKeyId, secretAccessKey: accessToken.secretAccessKey, sessionToken: accessToken.sessionToken, expiration: Date().addingTimeInterval(Double(expiresIn)))
+            // The structured access token supplies the three credentials used for SigV4.
+            guard !tokenType.isEmpty else { throw AWSCredentialError.invalidResponse("empty sign-in tokenType") }
+            guard expiresIn > 0 else { throw AWSCredentialError.invalidResponse("expired sign-in credentials") }
+            guard !refreshToken.isEmpty else { throw AWSCredentialError.invalidResponse("empty sign-in refreshToken") }
+            guard !accessToken.accessKeyId.isEmpty else { throw AWSCredentialError.invalidResponse("empty sign-in accessKeyId") }
+            guard !accessToken.secretAccessKey.isEmpty else { throw AWSCredentialError.invalidResponse("empty sign-in secretAccessKey") }
+            guard !accessToken.sessionToken.isEmpty else { throw AWSCredentialError.invalidResponse("empty sign-in sessionToken") }
+            let expiration = Date().addingTimeInterval(Double(min(expiresIn, 900)))
+            return AWSCredentials(accessKeyID: accessToken.accessKeyId, secretAccessKey: accessToken.secretAccessKey, sessionToken: accessToken.sessionToken, expiration: expiration)
         }
         func identity() throws -> String {
             let parts = idToken?.components(separatedBy: ".") ?? []

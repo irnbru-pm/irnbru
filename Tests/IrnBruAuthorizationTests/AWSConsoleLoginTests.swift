@@ -36,7 +36,7 @@ import Testing
             #expect(body["refreshToken"] == "refresh-1")
         }
         let payload = try JSONEncoder().encode(["sub": identity]).base64EncodedString()
-        return try JSONSerialization.data(withJSONObject: ["tokenType": "aws_sigv4", "expiresIn": requests == 1 ? 60 : 900, "refreshToken": "refresh-\(requests)",
+        return try JSONSerialization.data(withJSONObject: ["tokenType": requests == 1 ? "Bearer" : "aws_sigv4", "expiresIn": requests == 1 ? 60 : 3600, "refreshToken": "refresh-\(requests)",
             "accessToken": ["accessKeyId": "ASIA", "secretAccessKey": "test", "sessionToken": "temporary-\(requests)"], "idToken": "header.\(payload).signature"])
     }
     let subject = try await provider.login(name: "work", region: "us-east-2", expectedIdentity: nil, validate: {}) { url in
@@ -56,6 +56,8 @@ import Testing
     for _ in 0..<2 {
         let credentials = try await provider.credentials("work", expectedIdentity: identity, validate: {})
         #expect(credentials.sessionToken == "temporary-2")
+        let remaining = try #require(credentials.expiration).timeIntervalSinceNow
+        #expect((300...900).contains(remaining))
         #expect(try provider.revision("work") == revision)
     }
     #expect(requests == 2)
