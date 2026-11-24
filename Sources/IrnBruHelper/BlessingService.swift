@@ -77,6 +77,37 @@ private final class ScriptPeer: @unchecked Sendable {
         try await authentication.authenticate(); try check(); try store.delete(account(path))
         ApprovalCounts.shared.record(.manualApproval)
     }
+    func endorse(path: String, revision: UUID, launcher: String, name: String, runtime: LauncherRuntimeRequirement,
+                 validateRequester: @escaping () throws -> Void) async throws {
+        guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else {
+            throw AuthorizationFailure("Blessing changed or is unavailable.")
+        }
+        let authRevision = authentication.currentRevision
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
+        let check = { [self] in
+            try validateRequester()
+            guard authentication.currentRevision == authRevision, ContinuousClock.now < deadline else {
+                throw AuthorizationFailure("Script review expired or authentication settings changed.")
+            }
+            try validate(old)
+        }
+        try check()
+        let updated = try old.endorsing(launcher, runtime: runtime)
+        let encoded = try encode(updated)
+        let details = "Allow \(name) to run this exact script automatically.\n\(launcher)\nRequired runtime: \(runtime.rawValue)"
+        try await review(title: "Endorse Verified Launcher?", details: details, blessing: updated, confirm: "Endorse Launcher", validate: check)
+        try await authentication.authenticate()
+        try check()
+        try store.write(encoded, account: account(path))
+        ApprovalCounts.shared.record(.manualApproval)
+    }
+
+    private func encode(_ blessing: ScriptBlessing) throws -> Data {
+        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+        let encoded = try encoder.encode(blessing)
+        guard encoded.count <= 1024 * 1024 else { throw AuthorizationFailure("Script and Blessing metadata exceed the 1 MiB storage limit.") }
+        return encoded
+    }
     private func validate(_ value: ScriptBlessing) throws {
         guard !stopped, try load(value.path)?.revision == value.revision else { throw AuthorizationFailure("Blessing changed or was revoked.") }
         try value.validateFile()
@@ -205,9 +236,7 @@ private final class ScriptPeer: @unchecked Sendable {
         if request.endorse, let launcher = evidence.launchers.first, let runtime = launcher.runtime.secretGateAdmissionRequirement { endorsed[launcher.requirement] = runtime }
         guard !request.endorse || !endorsed.isEmpty else { throw AuthorizationFailure("No eligible Verified Launcher to endorse.") }
         let blessing = try ScriptBlessing(path: request.path, contents: contents, endorsedLaunchers: endorsed)
-        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
-        let encoded = try encoder.encode(blessing)
-        guard encoded.count <= 1024 * 1024 else { throw AuthorizationFailure("Script and Blessing metadata exceed the 1 MiB storage limit.") }
+        let encoded = try encode(blessing)
         if request.operation == "bless" {
             var details = request.endorse ? "Endorse ONLY \(evidence.launchers.first!.name) for this exact Blessing.\n\(evidence.launchers.first!.requirement)\n" : "No Verified Launchers endorsed. Runs that grant authority require Approval.\n"
             if old != nil { details += "Previous endorsements are replaced by the choice above.\n" }

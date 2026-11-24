@@ -28,6 +28,17 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var observedPaths: [String: String]?
     public var legacyLibraries: Set<String>?
     public var legacyDetached: Set<String>
+    public var launcherNames: [String: String] {
+        known.merging(settings.launchers.mapValues(\.name)) { _, saved in saved }
+    }
+
+    public func scriptRuntimes(for id: String) -> [LauncherRuntimeRequirement] {
+        guard settings.launchers[id] != nil || known[id] != nil else { return [] }
+        if id.hasPrefix(ProtectedLauncher.key(for: "/opt/bru/")) { return [.protectedInstallation] }
+        let allowsLibraries = settings.launchers[id]?.allowLibraryValidationDisabled ?? (legacyLibraries?.contains(id) == true)
+        return allowsLibraries ? [.hardened, .hardenedAllowingLibraryValidationDisabled] : [.hardened]
+    }
+
     public init(settings: LauncherSettings, known: [String: String], legacyDetached: Set<String>) {
         self.settings = settings; self.known = known; self.legacyDetached = legacyDetached
     }

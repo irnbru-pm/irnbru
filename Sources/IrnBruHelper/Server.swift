@@ -114,24 +114,47 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         do { reply(try JSONEncoder().encode(VaultStore().secretSummaries()), nil) }
         catch { reply(nil, error.localizedDescription) }
     }
+    @MainActor private func launcherSnapshot() throws -> LauncherSettingsSnapshot {
+        var known: [String: String] = [:]
+        var paths: [String: String] = [:]
+        var legacyLibraries: Set<String> = []
+        var legacy: Set<String> = []
+        for gate in launcherGates {
+            for (id, rule) in gate.policy.launchers {
+                known[id] = gate.launcherNames[id] ?? known[id] ?? id
+                if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
+                if rule.allowDetachedProcesses { legacy.insert(id) }
+            }
+            paths.merge(gate.launcherPaths) { _, path in path }
+        }
+        var snapshot = try LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)
+        snapshot.observedPaths = paths; snapshot.legacyLibraries = legacyLibraries
+        return snapshot
+    }
+
     func launcherSettings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do {
-            var known: [String: String] = [:]
-            var paths: [String: String] = [:]
-            var legacyLibraries: Set<String> = []
-            var legacy: Set<String> = []
-            for gate in launcherGates {
-                for (id, rule) in gate.policy.launchers {
-                    known[id] = gate.launcherNames[id] ?? known[id] ?? id
-                    if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
-                    if rule.allowDetachedProcesses { legacy.insert(id) }
-                }
-                paths.merge(gate.launcherPaths) { _, path in path }
-            }
-            var snapshot = try LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)
-            snapshot.observedPaths = paths; snapshot.legacyLibraries = legacyLibraries
-            reply(try JSONEncoder().encode(snapshot), nil)
+            reply(try JSONEncoder().encode(launcherSnapshot()), nil)
         } catch { reply(nil, error.localizedDescription) } }
+    }
+
+    func endorseScript(_ path: String, revision: String, launcher: String, runtime: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in do {
+            guard path.utf8.count < 4096, let revision = UUID(uuidString: revision),
+                  let runtime = LauncherRuntimeRequirement(rawValue: runtime) else { throw IPCError.invalidSnapshot }
+            let snapshot = try launcherSnapshot()
+            guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntimes(for: launcher).contains(runtime) else {
+                throw AuthorizationFailure("Choose an available Verified Launcher.")
+            }
+            try await BlessingService.shared.endorse(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime) {
+                let current = try self.launcherSnapshot()
+                guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
+                      current.launcherNames[launcher] == name, current.scriptRuntimes(for: launcher).contains(runtime) else {
+                    throw AuthorizationFailure("Launcher settings changed. Review the launcher again.")
+                }
+            }
+            reply(nil)
+        } catch { reply(error.localizedDescription) } }
     }
 
     func setLauncherSettings(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {

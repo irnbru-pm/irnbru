@@ -407,7 +407,7 @@ import ServiceManagement
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); flyView.invalidate()
-        secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
+        scriptsView.invalidate(); secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false

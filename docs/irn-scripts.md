@@ -19,7 +19,10 @@ bru unbless ./release.sh
 Use `bru bless -e ./release.sh` (or `--endorse-launcher`) to let the invoking Verified Launcher
 run that exact Blessing without a run approval. Rebless after edits; the review
 shows AV4’s unified diff, with context and red/green changes, alongside the complete current script. Endorsement is an explicit choice
-each time. The app's **Irn Scripts** page lists stored Blessings and revokes them.
+each time. To endorse another launcher, select the reviewed script on the app’s **Irn Scripts**
+page, click **Add Verified Launcher…**, then review and authenticate. Each launcher
+has one endorsed runtime per script. Adding a launcher preserves endorsements
+for other launchers. The same page lets you revoke the entire Blessing.
 
 ## Optional re-exec with bru run
 

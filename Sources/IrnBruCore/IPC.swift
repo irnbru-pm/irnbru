@@ -32,6 +32,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func endorseScript(_ path: String, revision: String, launcher: String, runtime: String, reply: @escaping @Sendable (String?) -> Void)
     func revokeScript(_ path: String, revision: String, reply: @escaping @Sendable (String?) -> Void)
     func gpgState(_ slot: Int, reply: @escaping @Sendable (Data?, String?) -> Void)
     func changeGPG(_ data: Data, reply: @escaping @Sendable (String?) -> Void)

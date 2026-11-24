@@ -177,6 +177,12 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
         self.revision = UUID(); self.path = path; self.contents = contents
         declaration = try ScriptDeclaration(contents: contents); self.endorsedLaunchers = endorsedLaunchers
     }
+    public func endorsing(_ launcher: String, runtime: LauncherRuntimeRequirement) throws -> Self {
+        var launchers = endorsedLaunchers
+        launchers[launcher] = runtime
+        return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
+    }
+
     public func endorses(requirement: String, runtime: LauncherRuntimeProtection) -> Bool {
         guard let expected = endorsedLaunchers[requirement] else { return false }
         return expected == runtime.secretGateAdmissionRequirement

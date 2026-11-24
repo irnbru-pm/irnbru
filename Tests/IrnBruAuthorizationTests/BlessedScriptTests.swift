@@ -135,3 +135,31 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
 ]) func invalidManifestSectionsAreRejected(_ text: String) {
     #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script(text)) }
 }
+
+@Test func scriptLauncherChoicesRespectSavedAndLegacyRuntimeSettings() throws {
+    let settings = try JSONDecoder().decode(LauncherSettings.self, from: Data(#"{"launchers":{}}"#.utf8))
+    let protected = "bru-path:/opt/bru/bin/example"
+    var snapshot = LauncherSettingsSnapshot(settings: settings, known: ["app": "Legacy", protected: "Example"], legacyDetached: [])
+    snapshot.legacyLibraries = ["app"]
+    #expect(snapshot.scriptRuntimes(for: "missing").isEmpty)
+    #expect(snapshot.scriptRuntimes(for: protected) == [.protectedInstallation])
+    #expect(snapshot.scriptRuntimes(for: "app") == [.hardened, .hardenedAllowingLibraryValidationDisabled])
+    var preferences = LauncherPreferences(name: "Configured", path: "/Applications/Example.app")
+    preferences.allowLibraryValidationDisabled = false
+    snapshot.settings.launchers["app"] = preferences
+    #expect(snapshot.launcherNames["app"] == "Configured")
+    #expect(snapshot.scriptRuntimes(for: "app") == [.hardened])
+}
+
+@Test func addingScriptLauncherPreservesEarlierEndorsementsAndReviewedBytes() throws {
+    let original = try ScriptBlessing(path: "/script", contents: script("# policies:\n#   gh: write"),
+                                      endorsedLaunchers: ["first": .hardened])
+    let updated = try original.endorsing("second", runtime: .protectedInstallation)
+    #expect(updated.path == original.path)
+    #expect(updated.contents == original.contents)
+    #expect(updated.declaration == original.declaration)
+    #expect(updated.revision != original.revision)
+    #expect(updated.endorses(requirement: "first", runtime: .hardened))
+    #expect(updated.endorses(requirement: "second", runtime: .protectedInstallation))
+    #expect(!updated.endorses(requirement: "second", runtime: .hardened))
+}
