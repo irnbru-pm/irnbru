@@ -104,11 +104,18 @@ import Foundation
         let previous = try session(name)
         let base = try Self.endpoint(region)
         let redirect = base.appending(path: "v1/sessions/confirmation").absoluteString
-        let state = UUID().uuidString
+        let state = UUID().uuidString.lowercased()
         let verifier = SymmetricKey(size: .bits256).withUnsafeBytes { Self.encoded(Data($0)) }
         var url = URLComponents(url: base.appending(path: "v1/authorize"), resolvingAgainstBaseURL: false)!
-        url.queryItems = ["response_type": "code", "client_id": Self.client, "state": state, "scope": "openid", "redirect_uri": redirect,
-                          "code_challenge_method": "SHA-256", "code_challenge": Self.encoded(Data(SHA256.hash(data: Data(verifier.utf8))))].map(URLQueryItem.init)
+        // Match the AWS CLI's RFC 3986 encoding for nested URLs and ARNs.
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let challenge = Self.encoded(Data(SHA256.hash(data: Data(verifier.utf8))))
+        let fields = [("response_type", "code"), ("client_id", Self.client), ("state", state),
+                      ("code_challenge_method", "SHA-256"), ("scope", "openid"),
+                      ("redirect_uri", redirect), ("code_challenge", challenge)]
+        url.percentEncodedQueryItems = fields.map { name, value in
+            URLQueryItem(name: name, value: value.addingPercentEncoding(withAllowedCharacters: unreserved)!)
+        }
         let code = try Self.code(verify(url.url!), state: state)
         try validate()
         let key = P256.Signing.PrivateKey()

@@ -43,6 +43,12 @@ import Testing
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         challenge = try #require(query.first { $0.name == "code_challenge" }?.value)
         let state = try #require(query.first { $0.name == "state" }?.value)
+        let expectedURL = "https://us-east-2.signin.aws.amazon.com/v1/authorize?response_type=code"
+            + "&client_id=arn%3Aaws%3Asignin%3A%3A%3Adevtools%2Fcross-device&state=\(state.lowercased())"
+            + "&code_challenge_method=SHA-256&scope=openid"
+            + "&redirect_uri=https%3A%2F%2Fus-east-2.signin.aws.amazon.com%2Fv1%2Fsessions%2Fconfirmation"
+            + "&code_challenge=\(challenge)"
+        #expect(url.absoluteString == expectedURL)
         return Data("code=test-code&state=\(state)".utf8).base64EncodedString()
     }
     #expect(subject == identity)
