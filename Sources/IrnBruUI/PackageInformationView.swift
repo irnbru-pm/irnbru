@@ -22,6 +22,9 @@ struct PackageInformation: Sendable {
     }
 
     static func load(_ name: String) async throws -> Self {
+        if name == "cf" {
+            return Self(description: "Cloudflare CLI with protected OAuth profiles.", homepage: URL(string: "https://developers.cloudflare.com/cf/"))
+        }
         if name == "gh" {
             return Self(description: "GitHub’s command-line tool.", homepage: URL(string: "https://cli.github.com"))
         }
