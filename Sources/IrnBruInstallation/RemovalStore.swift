@@ -32,7 +32,7 @@ public struct RemovalPlan: Codable, Sendable {
                     next = ["bin/gh": "../pkg/gh/\(item.generation)/gh"]
                 } else if let package = SignedCLIPackage(rawValue: item.name) {
                     var bundleLinks = ["bin/" + item.name: package.link(item.generation)]
-                    if package == .cf { bundleLinks["bin/cloudflare"] = "cf" }
+                    if let alias = package.alias { bundleLinks["bin/" + alias] = package.rawValue }
                     next = bundleLinks
                 } else if item.name == "awscli" {
                     next = ["bin/aws": "../pkg/awscli/\(item.generation)/bin/aws"]
@@ -156,7 +156,7 @@ extension InstallationStore {
             guard plan.names.contains(item.name), item.receipt == nil ? Catalog.validDigest(item.generation) : PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
             let fd = try packageDirectory(item.name, create: false); defer { close(fd) }
             if let data = item.receipt {
-                guard !["bru", "gh", "awscli", "gcloud", "cf"].contains(item.name) else { throw BottlePlan.invalid() }
+                guard !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl"].contains(item.name) else { throw BottlePlan.invalid() }
                 let manifest = try PreparedGeneration.decode(data)
                 let generation = try treeParent([item.generation, "unused"], root: fd, create: false, protected: true); defer { close(generation) }
                 try verifyPreparedGeneration(generation, data: data, manifest: manifest)

@@ -356,25 +356,26 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
     }
 }
 
-@Test func cloudflarePublishesBothAliasesAndPreservesForeignCommands() throws {
+@Test(arguments: [SignedCLIPackage.cf, .fly]) func signedCLIPublishesBothAliasesAndPreservesForeignCommands(_ package: SignedCLIPackage) throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent("build/catalog/cf.tgz")
+    let url = root.appendingPathComponent(package == .cf ? "build/catalog/cf.tgz" : "Isotopes/fly/build/fly.tgz")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     let archive = try Data(contentsOf: url)
     try fixture { directory, store in
         let bin = directory.appendingPathComponent("managed/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
-        let alias = bin.appendingPathComponent("cloudflare")
+        let aliasName = try #require(package.alias)
+        let alias = bin.appendingPathComponent(aliasName)
         try FileManager.default.createSymbolicLink(atPath: alias.path, withDestinationPath: "other")
-        #expect(throws: (any Error).self) { try store.publishBundle(.cf, archive: archive, replacing: nil) }
+        #expect(throws: (any Error).self) { try store.publishBundle(package, archive: archive, replacing: nil) }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == "other")
         try FileManager.default.removeItem(at: alias)
-        _ = try store.publishBundle(.cf, archive: archive, replacing: nil)
-        #expect(try store.bundleState(.cf).installed == SignedCLIPackage.cf.catalog)
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == "cf")
-        let plan = try store.removalPlan(["cf"])
+        _ = try store.publishBundle(package, archive: archive, replacing: nil)
+        #expect(try store.bundleState(package).installed == package.catalog)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == package.rawValue)
+        let plan = try store.removalPlan([package.rawValue])
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
-        #expect(try store.publicLink("bin/cloudflare") == nil)
-        #expect(try store.bundleState(.cf).installed == nil)
+        #expect(try store.publicLink("bin/" + aliasName) == nil)
+        #expect(try store.bundleState(package).installed == nil)
     }
 }

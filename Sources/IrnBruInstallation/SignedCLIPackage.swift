@@ -9,12 +9,15 @@ extension UnpreparedGcloud {
     static var codeHash: String { "" }
 }
 
+enum FlyBuild: UnpreparedGcloud {}
+
 public enum SignedCLIPackage: String, CaseIterable, Sendable {
-    case gcloud, cf
-    public var catalog: Catalog { self == .gcloud ? GcloudBuild.catalog : Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447) }
-    public var codeHash: String { self == .gcloud ? GcloudBuild.codeHash : "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476" }
+    case gcloud, cf, fly
+    public var catalog: Catalog { self == .fly ? FlyBuild.catalog : self == .gcloud ? GcloudBuild.catalog : Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447) }
+    public var codeHash: String { self == .fly ? FlyBuild.codeHash : self == .gcloud ? GcloudBuild.codeHash : "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476" }
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }
-    var bundleName: String { self == .cf ? "Cf.app" : "Gcloud.app" }
+    var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : nil }
+    var bundleName: String { self == .fly ? "Fly.app" : self == .cf ? "Cf.app" : "Gcloud.app" }
     func link(_ digest: String) -> String { "../pkg/\(rawValue)/\(digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
     public var executable: String { "/opt/bru/pkg/\(rawValue)/\(catalog.digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
     public func isActive() throws -> Bool {
@@ -64,7 +67,7 @@ extension InstallationStore {
         return try locked {
             let active = try activeBundle(package)
             guard active?.digest == replacing else { throw InstallError.message("The \(package.rawValue) installation changed. Refresh and retry.") }
-            if package == .cf, let alias = try publicLink("bin/cloudflare"), alias != "cf" { throw InstallError.message("The cloudflare command is already owned by another installation.") }
+            if let alias = package.alias, let existing = try publicLink("bin/" + alias), existing != package.rawValue { throw InstallError.message("The \(alias) command is already owned by another installation.") }
             let rack = try packageDirectory(package.rawValue)
             defer { close(rack) }
             let parent = base.appendingPathComponent("pkg/" + package.rawValue)
@@ -93,7 +96,7 @@ extension InstallationStore {
                 try package.verify(final.appendingPathComponent(package.bundleName))
                 guard try bundleReceipt(package, candidate.digest) == candidate else { throw InstallError.message("Invalid \(package.rawValue) generation receipt.") }
             }
-            if package == .cf { try replacePublicLink("bin/cloudflare", target: "cf") }
+            if let alias = package.alias { try replacePublicLink("bin/" + alias, target: package.rawValue) }
             try replacePublicLink("bin/" + package.rawValue, target: package.link(candidate.digest))
             return "Installed \(package.rawValue) \(candidate.version) at /opt/bru/bin/\(package.rawValue)."
         }

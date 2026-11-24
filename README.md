@@ -6,7 +6,7 @@ IrnBru is Homebrew rebuilt for agents.
   - Root owned installs gated by your fingerprint.
   - Unified, consistent install control for `npm`, `uv` and beyond.
 - **Agents MUST NOT read your credentials**
-  - Managed CLIs such as `gh`, `aws`, `gcloud`, and `cf` route protected credential
+  - Managed CLIs such as `gh`, `aws`, `gcloud`, `cf`, and `fly` route protected credential
     operations through IrnBru’s Keychain-backed helper.
 - **Agents MUST obtain human approval**
   - Application of secrets is almost as important as the secret itself.
@@ -173,6 +173,8 @@ with an `opt` link that points to the active version.
 - [GitHub CLI](docs/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
+- [Fly.io CLI](docs/fly.md) \
+  Shows Fly app status using an app-scoped, read-only token held by the helper.
 - [Cloudflare CLI](docs/cf.md) \
   Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
 - [Google Cloud CLI](docs/gcloud.md) \

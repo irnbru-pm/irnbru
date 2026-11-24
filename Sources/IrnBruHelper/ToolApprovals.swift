@@ -30,7 +30,7 @@ import IrnBruUI
     var currentRevision: UUID { policy.revision }
     let consoleLogin = AWSConsoleLogin()
     func credentialRevision(_ key: String) throws -> UUID? {
-        if [.cf, .gcloud].contains(tool) { return nil } // The adapter compares the complete stored OAuth record at release.
+        if [.fly, .cf, .gcloud].contains(tool) { return nil } // The adapter compares the complete stored OAuth record at release.
         if tool == .aws, let profile = AWSProfiles.name(forKey: key), let revision = try consoleLogin.revision(profile) { return revision }
         return try load(key)?.revision
     }
@@ -122,16 +122,16 @@ import IrnBruUI
             MainActor.assumeIsolated { self?.expire() }
         }
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, performOAuth: (() throws -> String?)? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, performOAuth: (() throws -> String?)? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
         guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
-        guard [.cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
+        guard [.fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
         let revision = try credentialRevision(key)
-        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, sshContext: sshContext)
+        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, sshContext: sshContext)
         try cancellation.validate()
-        if ![.cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
+        if ![.fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let launchers = resolvedLaunchers(evidence)
         for launcher in launchers {
@@ -194,7 +194,7 @@ import IrnBruUI
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
-        let names = tool == .cf ? try VaultStore.cfOAuth.names().compactMap(CloudflareContext.profile(forKey:)) : tool == .gcloud ? try VaultStore.gcloudOAuth.names().compactMap(GcloudContext.account(forKey:)) : try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
+        let names = tool == .fly ? try VaultStore.flyTokens.names().compactMap(FlyContext.app(forKey:)) : tool == .cf ? try VaultStore.cfOAuth.names().compactMap(CloudflareContext.profile(forKey:)) : tool == .gcloud ? try VaultStore.gcloudOAuth.names().compactMap(GcloudContext.account(forKey:)) : try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey }
         var presented = policy
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
@@ -217,9 +217,9 @@ import IrnBruUI
         let command = tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " ")
         let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
         let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
-        let title = tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
+        let title = tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + r.key
-        var summary = ApprovalSummary(id: r.id, title: title, credential: tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : r.key,
+        var summary = ApprovalSummary(id: r.id, title: title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : r.key,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
             details: "\(Host.current().localizedName ?? "This Mac")\n\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",

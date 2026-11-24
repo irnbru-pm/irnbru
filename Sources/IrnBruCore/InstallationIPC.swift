@@ -20,6 +20,8 @@ public enum InstallationIdentity {
     func publishGcloud(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func cfInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishCF(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func publishFly(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishAWS(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)

@@ -284,6 +284,12 @@ final class Session: NSObject, InstallationService, Sendable {
     func publishCF(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishBundle(.cf, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.fly), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishFly(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.fly, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }

@@ -15,25 +15,26 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let engine: Engine
     let gpg: GPGService
     let ssh: SSHService
+    let flyApprovals: ToolApprovals
     let cfApprovals: ToolApprovals
     let gcloudApprovals: ToolApprovals
     let awsApprovals: ToolApprovals
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}, packageProgress: @escaping @Sendable (String) -> Void = { _ in }) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, flyApprovals: ToolApprovals, updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}, packageProgress: @escaping @Sendable (String) -> Void = { _ in }) { self.gpg = gpg;
         self.packageProgress = packageProgress
         self.reviewPackageInstall = reviewPackageInstall
         self.packagePreparationNotice = packagePreparationNotice
         self.packageApprovalNotice = packageApprovalNotice
         self.ssh = ssh
-        self.cfApprovals = cfApprovals; self.gcloudApprovals = gcloudApprovals; self.awsApprovals = awsApprovals
+        self.flyApprovals = flyApprovals; self.cfApprovals = cfApprovals; self.gcloudApprovals = gcloudApprovals; self.awsApprovals = awsApprovals
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
     }
     @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
         if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
         if tool == "gpg" { return gpg.approvals }
-        switch tool { case "gh": return approvals; case "aws": return awsApprovals; case "cf": return cfApprovals; case "gcloud": return gcloudApprovals; default: throw IPCError.invalidSnapshot }
+        switch tool { case "gh": return approvals; case "aws": return awsApprovals; case "fly": return flyApprovals; case "cf": return cfApprovals; case "gcloud": return gcloudApprovals; default: throw IPCError.invalidSnapshot }
     }
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -68,7 +69,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals, gcloudApprovals, cfApprovals] + ssh.gates.values }
+    @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + ssh.gates.values }
 
     @MainActor private func applyGateEdit(_ data: Data, tool: String) async throws {
         guard tool != "gpg" else { throw AuthorizationFailure("Use GPG automatic signing assignments.") }
@@ -297,11 +298,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, reply: reply)
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf"].contains(tool) else { reply(nil, "Unknown managed package."); return }
+        guard ["gh", "aws", "gcloud", "cf", "fly"].contains(tool) else { reply(nil, "Unknown managed package."); return }
         Task { @MainActor in do { reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf"].contains(tool),
+        guard ["gh", "aws", "gcloud", "cf", "fly"].contains(tool),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
         }
@@ -454,7 +455,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false, window: PackageOperationWindow? = nil) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            installation.perform(package == .cf ? "cf-install" : package == .gcloud ? "gcloud-install" : package == .aws ? "aws-install" : "install", foreground: foreground, progress: { [packageProgress] message in
+            installation.perform(package == .fly ? "fly-install" : package == .cf ? "cf-install" : package == .gcloud ? "gcloud-install" : package == .aws ? "aws-install" : "install", foreground: foreground, progress: { [packageProgress] message in
                 packageProgress(message)
                 if let window { Task { @MainActor in window.progress(message) } }
             }) { result, failure in
@@ -522,6 +523,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     let engine: Engine
     let gpg: GPGService
     let ssh: SSHService
+    let flyApprovals: ToolApprovals
     let cfApprovals: ToolApprovals
     let gcloudApprovals: ToolApprovals
     let awsApprovals: ToolApprovals
@@ -530,7 +532,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
     private let connections = Mutex<[ObjectIdentifier: Peer]>([:])
     let installation: InstallationClient
     let updates: ToolUpdates
-    @MainActor init(engine: Engine, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, ssh: SSHService, gpg: GPGService) { self.gpg = gpg; self.ssh = ssh; self.cfApprovals = cfApprovals; self.gcloudApprovals = gcloudApprovals; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(); updates = ToolUpdates(installer: installation) }
+    @MainActor init(engine: Engine, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, flyApprovals: ToolApprovals, ssh: SSHService, gpg: GPGService) { self.gpg = gpg; self.ssh = ssh; self.flyApprovals = flyApprovals; self.cfApprovals = cfApprovals; self.gcloudApprovals = gcloudApprovals; self.awsApprovals = awsApprovals; self.engine = engine; self.approvals = approvals; installation = InstallationClient(); updates = ToolUpdates(installer: installation) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == getuid() else { return false }
@@ -540,7 +542,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         let report: @Sendable (String) -> Void = { message in
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? AppEvents)?.packageInstallationProgress?(message)
         }
-        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, updates: updates, ssh: ssh, gpg: gpg, reviewPackageInstall: true,
+        let session = Session(engine: engine, installation: installation, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, updates: updates, ssh: ssh, gpg: gpg, reviewPackageInstall: true,
                               packageApprovalNotice: { report("Waiting for approval in the separate installation window…") },
                               packagePreparationNotice: { report("Preparing approved packages…") }, packageProgress: report)
         connection.exportedObject = session

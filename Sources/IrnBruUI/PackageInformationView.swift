@@ -22,6 +22,7 @@ struct PackageInformation: Sendable {
     }
 
     static func load(_ name: String) async throws -> Self {
+        if name == "fly" { return Self(description: "Fly.io app status with protected tokens.", homepage: URL(string: "https://fly.io/docs/flyctl/")) }
         if name == "cf" {
             return Self(description: "Cloudflare CLI with protected OAuth profiles.", homepage: URL(string: "https://developers.cloudflare.com/cf/"))
         }

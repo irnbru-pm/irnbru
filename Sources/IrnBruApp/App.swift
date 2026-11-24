@@ -25,6 +25,7 @@ import ServiceManagement
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
+    private var flyView: GitHubView!
     private var cfView: GitHubView!
     private var gcloudView: GitHubView!
     private var awsView: GitHubView!
@@ -79,6 +80,7 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
+        flyView = GitHubView(tool: "fly") { [weak self] in self?.managementPeer() }
         cfView = GitHubView(tool: "cf") { [weak self] in self?.managementPeer() }
         gcloudView = GitHubView(tool: "gcloud") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
@@ -107,6 +109,10 @@ import ServiceManagement
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
+        let flyPage = CredentialToolPage(
+            homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/superfly/flyctl",
+            protections: ["Stores a read-only Fly permission token for each enrolled app.", "Authorizes Fly app status by Verified Launcher."],
+            credentials: [flyView.oauthAccounts, NSTextField(labelWithString: "Enroll with fly auth import --app APP.")], execution: flyView.view)
         let cfPage = CredentialToolPage(
             homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
@@ -116,6 +122,7 @@ import ServiceManagement
             ("TOOLS", "", []),
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
+            (CredentialTool.fly.title, "paperplane", [flyPage]),
             (CredentialTool.cf.title, "cloud", [cfPage]),
             (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
             ("SSH Agent", "key", [sshView.view]),
@@ -399,7 +406,7 @@ import ServiceManagement
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); flyView.invalidate()
         secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()

@@ -14,7 +14,7 @@ import IrnBruInstallation
     init(_ approvals: ToolApprovals, package: SignedCLIPackage) {
         self.approvals = approvals
         self.package = package
-        store = package == .cf ? .cfOAuth : .gcloudOAuth
+        store = package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
     }
 
     func start() throws {
@@ -52,14 +52,14 @@ import IrnBruInstallation
                     guard let self, av_xpc_message_matches_execution(message, execution.pid, execution.version, execution.uid, execution.session) else {
                         throw AuthorizationFailure("The OAuth caller changed.")
                     }
-                    if self.package == .cf {
-                        try self.handleCF(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
+                    if self.package != .gcloud {
+                        try self.handleFramed(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
                         return
                     }
                     try self.handle(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
                 } catch {
-                    if let self, self.package == .cf {
-                        self.replyCF(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                    if let self, self.package != .gcloud {
+                        self.replyFramed(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
                         return
                     }
                     xpc_dictionary_set_bool(response, "ok", false)
@@ -71,62 +71,66 @@ import IrnBruInstallation
         xpc_connection_activate(peer)
     }
 
-    struct CFMessage: Decodable {
+    struct FramedMessage: Decodable {
         let op: CredentialOperation
         let expected: String?
         let value: String?
     }
 
-    private func replyCF(_ fields: [String: Any], peer: xpc_connection_t, response: xpc_object_t) {
+    private func replyFramed(_ fields: [String: Any], peer: xpc_connection_t, response: xpc_object_t) {
         guard let data = try? JSONSerialization.data(withJSONObject: fields) else { xpc_connection_cancel(peer); return }
         data.withUnsafeBytes { xpc_dictionary_set_data(response, "response", $0.baseAddress, $0.count) }
         xpc_connection_send_message(peer, response)
     }
 
-    private func handleCF(_ message: xpc_object_t, peer: xpc_connection_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
+    private func handleFramed(_ message: xpc_object_t, peer: xpc_connection_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
         var count = 0
         guard let bytes = xpc_dictionary_get_data(message, "request", &count), (1...262144).contains(count), approvals.isAvailable else {
-            throw AuthorizationFailure("Invalid Cloudflare request or approval service unavailable.")
+            throw AuthorizationFailure("Invalid credential request or approval service unavailable.")
         }
         let data = Data(bytes: bytes, count: count)
-        let context = try JSONDecoder().decode(CloudflareContext.self, from: data)
-        let request = try JSONDecoder().decode(CFMessage.self, from: data)
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: .cf)
+        let cf = package == .cf ? try JSONDecoder().decode(CloudflareContext.self, from: data) : nil
+        let fly = package == .fly ? try JSONDecoder().decode(FlyContext.self, from: data) : nil
+        let request = try JSONDecoder().decode(FramedMessage.self, from: data)
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: package == .fly ? .fly : .cf)
         guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
-            throw AuthorizationFailure("The Cloudflare installation changed.")
+            throw AuthorizationFailure("The managed installation changed.")
         }
-        try context.validate(arguments: evidence.arguments)
-        let key = context.key
+        try cf?.validate(arguments: evidence.arguments)
+        try fly?.validate(request.op, arguments: evidence.arguments)
+        guard let key = cf?.key ?? fly?.key else { throw AuthorizationFailure("Unknown credential profile.") }
         let original = try store.read(key)
-        if request.op != .use {
+        if fly != nil, request.op == .save, original != nil { throw AuthorizationFailure("Forget the existing Fly app credential before importing another.") }
+        if cf != nil, request.op != .use {
             guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any], dict.keys.contains("expected"),
                   request.expected.map({ Data($0.utf8) }) == original else { throw AuthorizationFailure("The Cloudflare profile changed.") }
         }
-        if let proposed = request.value { try CloudflareContext.validateCredential(proposed) }
+        let validateValue = package == .fly ? FlyContext.validateToken : CloudflareContext.validateCredential
+        if let proposed = request.value { try validateValue(proposed) }
         try approvals.submit(operation: request.op, key: key, evidence: evidence, proposed: request.value,
-            cancellation: cancellation, cfContext: context, performOAuth: { [store] in
+            cancellation: cancellation, cfContext: cf, flyContext: fly, performOAuth: { [store] in
                 switch request.op {
                 case .use:
                     guard let original else { return nil }
-                    guard let value = String(data: original, encoding: .utf8) else { throw AuthorizationFailure("Invalid stored Cloudflare profile.") }
-                    try CloudflareContext.validateCredential(value)
+                    guard let value = String(data: original, encoding: .utf8) else { throw AuthorizationFailure("Invalid stored credential.") }
+                    try validateValue(value)
                     return value
                 case .save:
-                    guard let value = request.value else { throw AuthorizationFailure("Missing Cloudflare OAuth record.") }
+                    guard let value = request.value else { throw AuthorizationFailure("Missing credential.") }
                     try store.write(Data(value.utf8), account: key)
                 case .delete: try store.delete(key)
                 }
                 return nil
             }, validateContext: { [store, package] in
-                guard try store.read(key) == original, try package.isActive() else { throw AuthorizationFailure("The Cloudflare credential or installation changed.") }
+                guard try store.read(key) == original, try package.isActive() else { throw AuthorizationFailure("The credential or installation changed.") }
             }, notify: {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_bool(event, "review", true)
                 xpc_connection_send_message(peer, event)
             }, finish: { result, _ in
                 switch result {
-                case .success(let value): self.replyCF(["ok": true, "value": value as Any? ?? NSNull()], peer: peer, response: response)
-                case .failure(let error): self.replyCF(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                case .success(let value): self.replyFramed(["ok": true, "value": value as Any? ?? NSNull()], peer: peer, response: response)
+                case .failure(let error): self.replyFramed(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
                 }
             })
     }

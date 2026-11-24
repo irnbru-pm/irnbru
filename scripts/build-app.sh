@@ -20,6 +20,7 @@ python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
 python3 Isotopes/gcloud/scripts/build.py
 python3 scripts/prepare-cf.py
+python3 Isotopes/fly/prepare.py
 python3 scripts/prepare-aws.py
 bash scripts/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
@@ -53,6 +54,7 @@ cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHel
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 # Remove payloads left by an earlier build; tools are downloaded on demand.
 rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"
+cp Isotopes/fly/build/fly.tgz "$app/Contents/Resources/Isotopes/fly.tgz"
 cp build/catalog/cf.tgz "$app/Contents/Resources/Isotopes/cf.tgz"
 cp Isotopes/gcloud/build/gcloud.tgz "$app/Contents/Resources/Isotopes/gcloud.tgz"
 cp build/catalog/aws-manifest.json build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"

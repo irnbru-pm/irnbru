@@ -16,3 +16,5 @@ __pycache__/
 /Tools/PackagePlan/target/
 
 /Sources/IrnBruInstallation/GeneratedAWSLauncher.swift
+
+/Sources/IrnBruInstallation/GeneratedFlyPin.swift

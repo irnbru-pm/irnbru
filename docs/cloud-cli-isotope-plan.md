@@ -34,6 +34,10 @@ The first engineering test should run a generated API read from a project contai
 
 Reuse the installed-tool sidebar, launcher rules, temporary grants and standard approval cards. Bind an approval to the installed generation, live invocation, resolved profile, effective account or zone when applicable, and the API operation. Use reviewed operation IDs for classification; some reads return secrets. Keep unfamiliar API operations on the Unknown policy. A read is an acceptance fixture, not the entire supported command surface. Verify denial, a write requiring approval, two-profile selection, refresh, logout and upgrade before release. The evaluation covers Cloudflare `cf` only.
 
+### Fly.io implementation
+
+The [Fly.io CLI integration](fly.md) documents token enrollment, app status, the signed build, and validation.
+
 ## Remaining cloud coverage
 
 Use the following queue for discovery and sequencing. AWS CLI, named profiles and Identity Center already have an IrnBru implementation. Use them as regression coverage when adding a provider. Existing gh support supplies the release precedent.
