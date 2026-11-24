@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import types
 import unittest
@@ -52,6 +53,19 @@ class ReleaseTests(unittest.TestCase):
             binary.write_bytes(b"tampered")
             with self.assertRaisesRegex(RuntimeError, "digest/size"):
                 c["verify_pair"](root, "b" * 40)
+
+    def test_fly_archive_rejects_traversal_and_links_before_execution(self):
+        c = self.context
+        c.update(PACKAGE="flyctl", run=lambda *a: self.fail("unverified code reached verifier"))
+        for name, kind in [("Fly.app/../outside", tarfile.REGTYPE), ("Fly.app/redirect", tarfile.SYMTYPE)]:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "fly.tar.gz"
+                with tarfile.open(path, "w:gz") as archive:
+                    member = tarfile.TarInfo(name)
+                    member.type = kind
+                    archive.addfile(member)
+                with self.assertRaisesRegex(ValueError, "Unexpected flyctl"):
+                    c["verify_binary"](path)
 
     def test_draft_lookup_after_tag_404(self):
         c = self.context
@@ -133,6 +147,9 @@ class ReleaseTests(unittest.TestCase):
             gh = root / "gh"
             gh.write_text("""#!/bin/sh
 case "$*" in
+  *superfly/flyctl/releases/latest*) echo '{"tag_name":"v0.5.16","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
+  *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
   *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
   *irnbru-pm/gh-cli/releases[?]*) echo '[]' ;;
   *irnbru-pm/gh-cli/releases/tags/*)
@@ -146,6 +163,10 @@ esac
             result = subprocess.run(command, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("stop for review", result.stdout)
+            self.assertFalse((root / "clones").exists())
+            fly = subprocess.run(command + ["--tool", "flyctl", "--revision", "2"], env=env, capture_output=True, text=True)
+            self.assertEqual(fly.returncode, 0, fly.stderr)
+            self.assertIn("superfly/flyctl v0.5.16 -> irnbru-pm/flyctl v0.5.16-irnbru.2", fly.stdout)
             self.assertFalse((root / "clones").exists())
             env["FIXTURE_STATUS"] = "401"
             result = subprocess.run(command, env=env, capture_output=True, text=True)

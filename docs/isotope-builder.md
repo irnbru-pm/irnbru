@@ -1,7 +1,7 @@
 # Daily Isotope maintenance
 
-The gh-only builder adapts the reentrant workflow from
-av.tap/scripts/build-isotopes.sh. It publishes directly to irnbru-pm/gh-cli
+The release builder adapts the reentrant workflow from
+av.tap/scripts/build-isotopes.sh. It publishes directly to the selected fork’s
 GitHub Releases, without maintaining a Homebrew tap.
 
 Run from the IrnBru checkout. First bless the script using IrnBru's script CLI:
@@ -16,13 +16,14 @@ The ordinary invocation is the future daily job. No scheduled job has been
 installed. The re-exec marker AV_RUN avoids recursion; it is not authorization.
 The helper verifies live Blessing and Launcher authority independently.
 
-The script handles only gh and uses build/isotope-maintenance/gh-cli as its
-dedicated clone. Use --clone-root for another maintenance directory. Do not point
+The default tool is `gh`. Select `--tool flyctl` to discover releases from
+`superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
+The dedicated clones live under `build/isotope-maintenance/{gh-cli,flyctl}`. Use --clone-root for another maintenance directory. Do not point
 it at the app's detached Isotope submodule.
 
 ## Review and resume
 
-Discovery finds the latest stable cli/cli release and prepares an upstream merge.
+Discovery finds the selected upstream’s latest stable release and prepares an upstream merge.
 It exits **75** with instructions for the controlling agent, even if Git merged
 cleanly. Review the upstream changes, integration goal and complete patch delta.
 Resolve conflicts, run checks, and commit intentional changes. Then use the
@@ -34,7 +35,7 @@ Example shape (substitute the actual tag and commit):
 ./scripts/build-isotopes.sh --continue --tag v2.103.3 --revision 1 --commit FULL_REVIEWED_SHA
 ```
 
-Continuation runs all Go tests, lint and XPC request-builder checks before
+For gh, continuation runs all Go tests, lint and XPC request-builder checks before
 building and signing. The first release removes the four inherited unused plaintext-parsing helpers;
 full tests and lint pass for reviewed source c78563fc3.
 
@@ -42,6 +43,17 @@ The release vX.Y.Z-irnbru.N contains gh-darwin-arm64 and manifest.json. Local
 outputs remain under build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
 and reuses them. It never replaces published bytes. Increase --revision for an
 intentional rebuild of the same upstream version.
+
+For flyctl, the current Isotope is revision 2. Preview discovery with
+`scripts/build-isotopes.sh --tool flyctl --revision 2 --dry-run`. Continue
+with the tool, tag, revision and reviewed SHA printed at handoff. Review the
+version embedded by the fork’s `isotope/build.sh` when changing the upstream tag
+or revision. Continuation tests the credential adapter, config and status packages
+and runs the fork’s signed bundle build. The assets are `fly-darwin-arm64.tar.gz`
+and `manifest.json`. Verification checks the bundle seal, both Developer ID
+identifiers, Hardened Runtime, entitlements, architecture and reported version
+before publication and again on download. Fly artifacts use the separate
+`flyctl-releases` directory. App packaging still uses its pinned source and patch.
 
 An interrupted upload can resume the same draft and fill missing assets.
 Different existing bytes, an unexpected asset, changed source, moved upstream
