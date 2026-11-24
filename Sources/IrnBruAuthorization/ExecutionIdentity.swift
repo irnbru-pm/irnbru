@@ -87,26 +87,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
             hash = targetHash
         }
         let settings = try LauncherSettings.load()
-        var child = AVProcessIdentity()
-        guard av_process_identity(pid, &child) else { throw AuthorizationFailure("Target exited.") }
-        var ancestors: [ProcessExecution] = []
-        var launchers: [VerifiedLauncher] = []
-        var seen: Set<Int32> = [pid]
-        for _ in 0..<32 {
-            var parent = AVProcessIdentity()
-            if !av_original_parent_identity(&child, &parent) {
-                // Apple's login relay changes effective UID but preserves original ancestry.
-                guard av_original_login_parent_identity(&child, &parent),
-                      let login = liveProcessSigningInformation(pid: child.ppid, requirement: try requirement("anchor apple and identifier com.apple.login")),
-                      login.matchesRequirement else { break }
-            }
-            guard seen.insert(parent.pid).inserted else { throw AuthorizationFailure("Cyclic process ancestry.") }
-            let execution = ProcessExecution(parent)
-            guard execution.uid == target.uid, execution.session == target.session else { break }
-            ancestors.append(execution)
-            launchers += try verifiedLaunchers(execution, settings: settings)
-            child = parent
-        }
+        let (ancestors, launchers) = try ancestry(of: target, settings: settings)
         if kind == .sshClient, launchers.isEmpty { throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.") }
         let arguments = try processArguments(pid)
         var cwd = [CChar](repeating: 0, count: 4096)
@@ -117,6 +98,32 @@ public struct ExecutionEvidence: Equatable, Sendable {
         result.settings = settings
         try target.validate()
         return result
+    }
+
+    static func ancestry(of target: ProcessExecution, settings: LauncherSettings) throws -> ([ProcessExecution], [VerifiedLauncher]) {
+        var child = AVProcessIdentity()
+        guard av_process_identity(target.pid, &child) else { throw AuthorizationFailure("Target exited.") }
+        var ancestors: [ProcessExecution] = []
+        var launchers: [VerifiedLauncher] = []
+        var seen: Set<Int32> = [target.pid]
+        for _ in 0..<32 {
+            var parent = AVProcessIdentity()
+            if !av_original_parent_identity(&child, &parent) {
+                // Apple's login relay changes effective UID but preserves original ancestry.
+                var rechecked = AVProcessIdentity()
+                guard av_original_login_parent_identity(&child, &parent),
+                      let login = liveProcessSigningInformation(pid: child.ppid, requirement: try requirement("anchor apple and identifier com.apple.login")),
+                      login.matchesRequirement, av_original_login_parent_identity(&child, &rechecked),
+                      ProcessExecution(parent) == ProcessExecution(rechecked) else { break }
+            }
+            guard seen.insert(parent.pid).inserted else { throw AuthorizationFailure("Cyclic process ancestry.") }
+            let execution = ProcessExecution(parent)
+            guard execution.uid == target.uid, execution.session == target.session else { break }
+            ancestors.append(execution)
+            launchers += try verifiedLaunchers(execution, settings: settings)
+            child = parent
+        }
+        return (ancestors, launchers)
     }
 
     public func validate() throws {

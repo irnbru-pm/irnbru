@@ -203,6 +203,21 @@ bool av_original_parent_tracking_available(void) {
     return unique_info(getpid(), &info) && info.original_parent_version > 0;
 }
 
+// A nonprivileged verifier cannot obtain root login's task audit token.
+static void bind_login_version(AVProcessIdentity *identity, const struct av_unique_info *kernel) {
+    if (identity->pidversion == 0 && identity->euid == 0 &&
+        strcmp(identity->path, "/usr/bin/login") == 0) identity->pidversion = kernel->version;
+}
+
+bool av_signing_process_identity(pid_t pid, AVProcessIdentity *identity) {
+    if (!av_process_identity(pid, identity)) return false;
+    if (identity->pidversion > 0) return true;
+    struct av_unique_info kernel = {0};
+    if (!unique_info(pid, &kernel)) return false;
+    bind_login_version(identity, &kernel);
+    return identity->pidversion > 0;
+}
+
 static bool original_parent_execution(const AVProcessIdentity *child, AVProcessIdentity *parent_out) {
     struct av_unique_info original = {0}, parent = {0};
     if (!(child->ppid > 1 && unique_info(child->pid, &original) &&
@@ -210,10 +225,7 @@ static bool original_parent_execution(const AVProcessIdentity *child, AVProcessI
         av_process_identity(child->ppid, parent_out) && unique_info(child->ppid, &parent) &&
         original.parent_unique_id == parent.unique_id &&
         original.original_parent_version == parent.version)) return false;
-    // task_name_for_pid cannot expose root login's audit token to the user's app.
-    // Its kernel execution version remains available through proc_pidinfo.
-    if (parent_out->pidversion == 0 && parent_out->euid == 0 &&
-        strcmp(parent_out->path, "/usr/bin/login") == 0) parent_out->pidversion = parent.version;
+    bind_login_version(parent_out, &parent);
     return parent.version == parent_out->pidversion;
 }
 

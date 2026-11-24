@@ -14,7 +14,7 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
     guard pid > 0 else { return nil }
     var before = AVProcessIdentity()
     var evidence = AVProcessSigningEvidence()
-    guard av_process_identity(pid, &before), before.pidversion > 0,
+    guard av_signing_process_identity(pid, &before),
           av_process_signing_evidence(pid, &evidence) else { return nil }
     let path = withUnsafePointer(to: &before.path) {
         $0.withMemoryRebound(to: CChar.self, capacity: 4096) { String(cString: $0) }
@@ -67,7 +67,7 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
           av_process_signing_evidence(pid, &current),
           current.flags == evidence.flags, current.offset == evidence.offset,
           withUnsafeBytes(of: current.cdhash, { Data($0) }) == hash,
-          av_process_identity(pid, &after), before.pid == after.pid,
+          av_signing_process_identity(pid, &after), before.pid == after.pid,
           before.pidversion == after.pidversion, before.start_usec == after.start_usec,
           before.euid == after.euid, before.audit_session_id == after.audit_session_id
     else { return nil }
