@@ -265,3 +265,17 @@ import Testing
         #expect(abs(label.frame.midY - cell.bounds.midY) <= 1)
     }
 }
+
+@Test @MainActor func flyLoginPromptFollowsStoredSession() {
+    _ = NSApplication.shared
+    let fly = GitHubView(tool: "fly") { nil }
+    for (keys, expected) in [
+        (["FLY_APP_DEMO"], "demo\nSign in with flyctl auth login."),
+        (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nFly.io login saved in Keychain."),
+        ([], "Sign in with flyctl auth login."),
+    ] {
+        fly.render(ApprovalSnapshot(requests: [], credentials: keys.compactMap(FlyContext.app(forKey:)),
+            policy: GateConfiguration(), error: nil))
+        #expect(fly.oauthAccounts.stringValue == expected)
+    }
+}

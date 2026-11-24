@@ -112,7 +112,7 @@ import ServiceManagement
         let flyPage = CredentialToolPage(
             homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
             protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
-            credentials: [flyView.oauthAccounts, NSTextField(labelWithString: "Sign in with flyctl auth login.")], execution: flyView.view)
+            credentials: [flyView.oauthAccounts], execution: flyView.view)
         let cfPage = CredentialToolPage(
             homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],

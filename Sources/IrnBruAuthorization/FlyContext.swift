@@ -1,6 +1,8 @@
 import Foundation
 
 public struct FlyContext: Decodable, Sendable {
+    public static let loginLabel = "Fly.io login"
+
     // Only the previous Isotope supplied an app. Retain removal of those entries.
     public let app: String?
     public let command: String?
@@ -9,7 +11,7 @@ public struct FlyContext: Decodable, Sendable {
     }
 
     public static func app(forKey key: String) -> String? {
-        if key == "FLY_ACCESS_TOKEN" { return "Fly.io login" }
+        if key == "FLY_ACCESS_TOKEN" { return loginLabel }
         guard key.hasPrefix("FLY_APP_") else { return nil }
         let name = key.dropFirst(8).lowercased().replacingOccurrences(of: "_", with: "-")
         return valid(name) && FlyContext(app: name, command: nil).key == key ? name : nil

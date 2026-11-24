@@ -180,7 +180,7 @@ import IrnBruAuthorization
             self.error.stringValue = "Approval service did not respond."
         }
     }
-    private func render(_ snapshot: ApprovalSnapshot) {
+    func render(_ snapshot: ApprovalSnapshot) {
         if let revision = editingRevision, revision != snapshot.policy.revision || editingRequest.map({ id in !snapshot.requests.contains { $0.id == id } }) == true {
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
             error.stringValue = "Request handled or gate changed. The draft was not saved."
@@ -191,7 +191,15 @@ import IrnBruAuthorization
             githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
             nextAccountRefresh = Date().addingTimeInterval(60)
         }
-        if tool == "fly" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved flyctl login." : snapshot.credentials.joined(separator: "\n") }
+        if tool == "fly" {
+            var labels = snapshot.credentials
+            if let index = labels.firstIndex(of: FlyContext.loginLabel) {
+                labels[index] = "Fly.io login saved in Keychain."
+            } else {
+                labels.append("Sign in with flyctl auth login.")
+            }
+            oauthAccounts.stringValue = labels.joined(separator: "\n")
+        }
         if tool == "cf" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Cloudflare profiles." : snapshot.credentials.joined(separator: "\n") }
         if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot
