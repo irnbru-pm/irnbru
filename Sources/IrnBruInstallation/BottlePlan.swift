@@ -101,7 +101,7 @@ public struct BottlePlan: Sendable {
     // Match the preparation resolver in bru/src/catalog.rs.
     static let maximumResolvedPackages = 2048
     static let maximumManifestBytes = 32 * 1024 * 1024
-    static func publicLinks(_ ordered: [Generation]) throws -> [String: String] {
+    static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Supplied defaults stay in keg-local etc.example/var.example directories.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
@@ -119,7 +119,8 @@ public struct BottlePlan: Sendable {
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
-                      !(parts[0] == "bin" && ["bru", "bru-gpg", "cf", "cloudflare", "fly", "flyctl", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
+                      !(parts[0] == "bin" && ["bru", "bru-gpg", "cf", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
+                      (removing || parts[0] != "bin" || !["fly", "flyctl"].contains(parts[1].lowercased())),
                       links[entry.path] == nil,
                       normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
                 links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path

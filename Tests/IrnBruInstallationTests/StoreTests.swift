@@ -373,7 +373,7 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         _ = try store.publishBundle(package, archive: archive, replacing: nil)
         #expect(try store.bundleState(package).installed == package.catalog)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == package.rawValue)
-        let plan = try store.removalPlan([package.rawValue])
+        let plan = try store.removalPlan([package == .fly ? "flyctl" : package.rawValue])
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
         #expect(try store.publicLink("bin/" + aliasName) == nil)
         #expect(try store.bundleState(package).installed == nil)
