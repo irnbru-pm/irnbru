@@ -14,6 +14,7 @@ import IrnBruAuthorization
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     private let requests = NSPopUpButton()
+    let googleAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
     private let approvalScroll = NSScrollView()
@@ -26,7 +27,7 @@ import IrnBruAuthorization
     private let allow = NSButton(title: "Allow", target: nil, action: nil)
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
-    lazy var policyTable = GatePolicyTable(tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh) { [peer, tool] edits, completion in
+    lazy var policyTable = GatePolicyTable(tool: GatePolicyTool(rawValue: tool) ?? .ssh) { [peer, tool] edits, completion in
         guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
         service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
     }
@@ -150,6 +151,7 @@ import IrnBruAuthorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
         fetch = nil; state = nil
+        googleAccounts.stringValue = "Connect to the helper to view accounts."
         if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
         allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
@@ -189,6 +191,7 @@ import IrnBruAuthorization
             githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
             nextAccountRefresh = Date().addingTimeInterval(60)
         }
+        if tool == "gcloud" { googleAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot
         if tool == "gh" {
             let entries = (snapshot.githubCredentials ?? []).map { entry in
@@ -261,7 +264,7 @@ import IrnBruAuthorization
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
         editingRequest = request.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, tool: tool == "gh" ? .gh : tool == "aws" ? .aws : .ssh, parents: parents) { [weak self] edit in
+        editor = GateEditor(policy: state.policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             self.sendDecision(request.id, action: "configureAndAllow", configuration: data)

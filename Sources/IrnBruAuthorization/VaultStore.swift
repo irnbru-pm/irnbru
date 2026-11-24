@@ -4,6 +4,7 @@ import Security
 // Only the menu helper receives this access-group entitlement. The app, installer,
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
+    public static let gcloudOAuth = VaultStore(service: "dev.mxcl.irnbru.gcloud-oauth")
     public static let accessGroup = "ZU76A67LGU.dev.mxcl.irnbru.helper"
     private var isSecret: Bool { service == "dev.mxcl.irnbru.credentials" }
     private let service: String

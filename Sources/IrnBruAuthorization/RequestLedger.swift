@@ -1,7 +1,26 @@
 import Foundation
 
-public enum CredentialTool: String, Sendable { case gh, aws, ssh, gpg
-    public var title: String { self == .gh ? "GitHub CLI" : self == .aws ? "AWS CLI" : self == .ssh ? "SSH Agent" : "GPG Signing" }
+public enum CredentialTool: String, CaseIterable, Sendable {
+    case gh, aws, gcloud, ssh, gpg
+
+    public var title: String {
+        switch self {
+        case .gh: "GitHub CLI"
+        case .aws: "AWS CLI"
+        case .gcloud: "Google Cloud CLI"
+        case .ssh: "SSH Agent"
+        case .gpg: "GPG Signing"
+        }
+    }
+
+    public var packageName: String? {
+        switch self {
+        case .gh, .gcloud: rawValue
+        case .aws: "awscli"
+        case .ssh, .gpg: nil
+        }
+    }
+
 }
 
 public enum CredentialOperation: String, Codable, Sendable { case use, save, delete }
@@ -17,12 +36,12 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
 
-    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, sshContext: String? = nil) throws {
-        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
+    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, sshContext: String? = nil) throws {
+        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
-            throw AuthorizationFailure("Invalid GitHub credential request.")
+            throw AuthorizationFailure("Invalid credential request.")
         }
         if tool == .aws {
             guard let chain = awsChain, operation == .use,
@@ -32,7 +51,11 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
-        if let sshContext { context = sshContext }
+        if tool == .gcloud {
+            guard evidence.kind == .gcloud, let gcloudContext else { throw AuthorizationFailure("Missing gcloud execution context.") }
+            try gcloudContext.validate(key: key)
+            context = "Account: \(gcloudContext.account)\nProject: \(gcloudContext.project ?? "default")\nBilling project: \(gcloudContext.billing_project ?? "default")"
+        } else if let sshContext { context = sshContext }
         else if let chain = awsChain {
             let consoleContext = chain.consoleLogin ? "AWS console sign-in for profile " + chain.profiles[0].name + ".\n" : ""
             context = consoleContext + (chain.sso.map { "IAM Identity Center: \($0.sessionName)\nPortal: \($0.startURL)\nAccount: \($0.accountID) · Role: \($0.roleName)\nSSO tokens stay in IrnBru; only temporary role credentials are released.\n" } ?? "") + "Selected AWS profile: \(chain.selected.name)\nSTS region: \(chain.region)\nRole chain: \(chain.profiles.map { $0.roleARN ?? $0.name }.joined(separator: " → "))\n" + (AWSInvocation.longLived(evidence.arguments, chain: chain) ? "This operation receives the original long-lived AWS access keys with all their IAM permissions." : "AWS receives temporary credentials scoped by AWS IAM and the selected role; authorization does not constrain their later use inside AWS CLI.")
@@ -42,6 +65,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
         if operation != .use { classification = .unknown }
+        else if tool == .gcloud { classification = GcloudContext.classification(evidence.arguments) }
         else if tool == .gpg { classification = .localWrite }
         else if tool == .ssh { classification = .mutating }
         else if tool == .gh { classification = ghRequestClassification(evidence.arguments) }

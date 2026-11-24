@@ -1,6 +1,6 @@
 # Google Cloud CLI
 
-IrnBru packages Google's CLI with a private Python runtime and a small credential-store adapter. You sign in through Google's browser flow. IrnBru stores the resulting user OAuth credential in the menu helper's private macOS Keychain group and asks before an installed gcloud process can use, replace or remove it. Each approval is for one credential operation. A command can prompt more than once.
+IrnBru packages Google's CLI with a private Python runtime and a small credential-store adapter. You sign in through Google's browser flow. IrnBru stores the resulting user OAuth credential in the menu helper's private macOS Keychain group and applies the Google Cloud CLI execution policy whenever the installed CLI requests that credential. Saving, replacing and deleting a credential require explicit approval. A command can request more than one credential operation.
 
 ## Install and use
 
@@ -16,7 +16,13 @@ gcloud projects list
 gcloud auth revoke
 ```
 
-Service commands and their flags use Google's normal dispatcher. For example, use `gcloud compute instances list --project=my-project --limit=5` or `gcloud run deploy --help`. Select a signed-in account with `--account=EMAIL`. IrnBru asks for approval when a command requests the managed credential. Commands requiring separately installed components, companion tools or unsupported authentication modes are subject to the limits below.
+Service commands and their flags use Google's normal dispatcher. For example, use `gcloud compute instances list --project=my-project --limit=5` or `gcloud run deploy --help`. Select a signed-in account with `--account=EMAIL`. IrnBru checks the execution policy when a command requests the managed credential. Commands requiring separately installed components, companion tools or unsupported authentication modes are subject to the limits below.
+
+## Execution Control
+
+Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or manage temporary grants. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. Eligible requests offer temporary access scoped to the verified launcher and agent task.
+
+The initial policy allows read-only use by an admitted launcher. The classifier recognizes the exact commands `projects list`, `compute instances list` and `storage buckets list` as reads and `auth revoke` as a mutation. Other invocations, including additional flags, use the Unknown policy. For example, a read-only rule can authorize `gcloud projects list` automatically, while `gcloud projects list --flags-file=options.yaml` requires review under the initial policy. The SDK handles both commands normally once authorized.
 
 The approval shows the operation, account, project, billing project, command, working directory and observed launcher. **Deny** ends the credential request. An approval and any configured biometric check must complete while the original process, credential, policy revision and installed generation are still current. Help and account listing can run without releasing an OAuth credential.
 
@@ -39,7 +45,7 @@ At startup the native executable checks its installed path, protected ownership 
 | Login | Google's normal browser flow obtains the user credential. The adapter checks the OAuth client, universe, token endpoints and serialized fields. The helper stores the approved refresh credential under an account-specific key in its private, non-synchronizing Keychain service. |
 | Use | The helper compares the signed client's request with its live invocation and displays the resolved account and project. After approval, the credential goes to that gcloud process. Access tokens stay in memory. |
 | Refresh | A rotated refresh credential requires a new approved write. The helper compares the previously loaded value before replacement. A failed rotation clears the new in-memory access token and aborts the operation. |
-| Revoke | The user approves use of the credential to contact Google's revoke endpoint. Local deletion requires approval and a match with the previously loaded credential. If Google has already revoked the session and local removal is denied, the local record may still be listed. |
+| Revoke | The execution gate controls use of the credential to contact Google's revoke endpoint. Local deletion requires approval and a match with the previously loaded credential. If Google has already revoked the session and local removal is denied, the local record may still be listed. |
 
 The adapter intercepts the SDK's store, SQLite access-token cache, legacy credential writer and ADC export path. Helper failure, denial and a missing credential have distinct outcomes. The SDK can treat a confirmed missing credential as logged out. A denied request cannot retry against the stock on-disk store. ADC, service-account keys, federation, impersonation, custom auth endpoints, external token sources, component installation, companion tools, alpha/beta/preview surfaces, interactive mode, init, SDK meta tools and token-export commands are outside this implementation. Once the approved process receives a credential, its Google permissions remain those of the underlying OAuth grant. [Adapter](../Isotopes/gcloud/isotope/av_store.py)
 

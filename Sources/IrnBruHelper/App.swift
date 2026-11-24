@@ -37,10 +37,14 @@ import Security
         let approvals = ToolApprovals()
         approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
         let awsApprovals = ToolApprovals(tool: .aws)
-        awsApprovals.machineAuthentication = { try await approvals.authenticate() }
-        awsApprovals.machineRevision = { approvals.currentRevision }
-        awsApprovals.machineTouchID = { approvals.requiresTouchID }
-        awsApprovals.openDetails = { [weak self] in self?.server.showTool("aws"); self?.openApp() }
+        let gcloudApprovals = ToolApprovals(tool: .gcloud)
+        for gate in [awsApprovals, gcloudApprovals] {
+            gate.machineAuthentication = { try await approvals.authenticate() }
+            gate.machineRevision = { approvals.currentRevision }
+            gate.machineTouchID = { approvals.requiresTouchID }
+            let tool = gate.tool.rawValue
+            gate.openDetails = { [weak self] in self?.server.showTool(tool); self?.openApp() }
+        }
         let ssh = SSHService(authentication: approvals)
         self.ssh = ssh
         ssh.openDetails = { [weak self] in self?.server.showTool("ssh"); self?.openApp() }
@@ -48,7 +52,7 @@ import Security
         self.gpg = gpg
         gpg.approvals.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
-        gcloud = GcloudService(approvals)
+        gcloud = GcloudService(gcloudApprovals)
         github = GitHubService(approvals: approvals)
         var credentialServiceStarted = false
         do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); try gcloud?.start(); credentialServiceStarted = true }
@@ -57,7 +61,7 @@ import Security
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, ssh: ssh, gpg: gpg)
+        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
         let updates = server.updates
         PackageSnapshotCache.shared.start { key in
@@ -86,19 +90,22 @@ import Security
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
         statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
-        var ghGrants: [IrnBruAuthorization.GrantSummary] = []
-        var awsGrants: [IrnBruAuthorization.GrantSummary] = []
-        let refreshGrants = { [weak self] in
-            let grants = ghGrants + awsGrants
-            self?.grantDisplay.update(grants)
-            self?.statusItem.button?.title = grants.isEmpty ? "" : "Write Access"
+        let gates = [approvals, awsApprovals, gcloudApprovals]
+        var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
+        for gate in gates {
+            let tool = gate.tool.rawValue
+            gate.grantsChanged = { [weak self] grants in
+                grantsByTool[tool] = grants
+                let active = CredentialTool.allCases.flatMap { grantsByTool[$0.rawValue] ?? [] }
+                self?.grantDisplay.update(active)
+                self?.statusItem.button?.title = active.isEmpty ? "" : "Write Access"
+            }
         }
         grantDisplay.action = { id, action in
-            if awsGrants.contains(where: { $0.id == id }) { try? awsApprovals.controlTemporary(id, action: action) }
-            else { try? approvals.controlTemporary(id, action: action) }
+            if let gate = gates.first(where: { grantsByTool[$0.tool.rawValue]?.contains(where: { $0.id == id }) == true }) {
+                try? gate.controlTemporary(id, action: action)
+            }
         }
-        approvals.grantsChanged = { ghGrants = $0; refreshGrants() }
-        awsApprovals.grantsChanged = { awsGrants = $0; refreshGrants() }
         statusItem.button?.setAccessibilityLabel("IrnBru")
         let menu = NSMenu()
         menu.delegate = self

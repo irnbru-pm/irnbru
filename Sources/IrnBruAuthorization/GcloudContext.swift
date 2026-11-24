@@ -15,6 +15,31 @@ public struct GcloudContext: Decodable {
         }
     }
 
+    public static func account(forKey key: String) -> String? {
+        let prefix = "GCLOUD_AUTH_"
+        guard key.hasPrefix(prefix) else { return nil }
+        var hex = key.dropFirst(prefix.count)
+        var bytes = Data()
+        guard !hex.isEmpty, hex.count <= 480, hex.count.isMultiple(of: 2) else { return nil }
+        while !hex.isEmpty {
+            guard let byte = UInt8(hex.prefix(2), radix: 16) else { return nil }
+            bytes.append(byte)
+            hex = hex.dropFirst(2)
+        }
+        return String(data: bytes, encoding: .utf8)
+    }
+
+    public static func classification(_ arguments: [String]) -> SecretGateRequestClassification {
+        switch arguments {
+        case ["projects", "list"], ["compute", "instances", "list"], ["storage", "buckets", "list"]:
+            .readOnly
+        case ["auth", "revoke"]:
+            .mutating
+        default:
+            .unknown
+        }
+    }
+
     public static func validateCredential(_ value: String) throws {
         let allowed: Set<String> = ["type", "client_id", "client_secret", "refresh_token", "revoke_uri", "scopes", "token_uri", "rapt_token", "universe_domain"]
         guard value.utf8.count <= 65536, let fields = try JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: Any],

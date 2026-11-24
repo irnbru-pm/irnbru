@@ -1,11 +1,14 @@
 import AppKit
 import IrnBruUI
+import IrnBruAuthorization
 
 @MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate {
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
-    private let requiredPackages = ["GitHub CLI": "gh", "AWS CLI": "awscli"]
+    private let requiredPackages = Dictionary(uniqueKeysWithValues: CredentialTool.allCases.compactMap { tool in
+        tool.packageName.map { (tool.title, $0) }
+    })
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
     private let packagesBadge = NSImageView()
@@ -248,7 +251,7 @@ import IrnBruUI
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
     func selectTool(_ tool: String) {
-        guard let title = ["gh": "GitHub CLI", "aws": "AWS CLI", "ssh": "SSH Agent", "gpg": "GPG Signing"][tool],
+        guard let title = CredentialTool(rawValue: tool)?.title,
               let row = pages.firstIndex(where: { $0.title == title }) else { return }
         if table.hiddenRowIndexes.contains(row) { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)

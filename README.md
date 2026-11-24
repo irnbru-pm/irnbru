@@ -174,8 +174,8 @@ with an `opt` link that points to the active version.
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
 - [Google Cloud CLI](docs/gcloud.md) \
-  Keeps user OAuth credentials in the helper’s Keychain and asks before gcloud
-  can use, replace or remove them.
+  Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
+  and review credential requests in the Google Cloud CLI sidebar page.
 - [GPG signing](docs/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.

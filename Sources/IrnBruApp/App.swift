@@ -1,3 +1,4 @@
+import IrnBruAuthorization
 import AppKit
 import SwiftUI
 import IrnBruCore
@@ -24,6 +25,7 @@ import ServiceManagement
     private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
+    private var gcloudView: GitHubView!
     private var awsView: GitHubView!
     private var secretsView: SecretsView!
     private var verifiedLaunchers: VerifiedLaunchersView!
@@ -76,6 +78,7 @@ import ServiceManagement
         updateView = UpdateView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
+        gcloudView = GitHubView(tool: "gcloud") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
         secretsView = SecretsView { [weak self] in self?.managementPeer() }
         verifiedLaunchers = VerifiedLaunchersView { [weak self] in self?.managementPeer() }
@@ -98,11 +101,16 @@ import ServiceManagement
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
             credentials: [awsCredentialView.view], execution: awsView.view,
             additionalToolbarItems: [awsCredentialView.refreshItem])
+        let gcloudPage = CredentialToolPage(
+            homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
+            protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
+            credentials: [gcloudView.googleAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("TOOLS", "", []),
-            ("GitHub CLI", "terminal", [githubPage]),
-            ("AWS CLI", "cloud", [awsPage]),
+            (CredentialTool.gh.title, "terminal", [githubPage]),
+            (CredentialTool.aws.title, "cloud", [awsPage]),
+            (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
@@ -384,7 +392,7 @@ import ServiceManagement
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate()
         secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()

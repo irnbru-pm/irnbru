@@ -29,6 +29,9 @@ import Testing
     UserDefaults.standard.set("GitHub CLI", forKey: key)
     let github = CredentialToolPage(homepage: "https://example.invalid/github", source: "https://example.invalid/github/source",
         protections: [], credentials: [], execution: NSView())
+    let gcloudGate = GitHubView(tool: "gcloud") { nil }
+    let gcloud = CredentialToolPage(homepage: "https://example.invalid/gcloud", source: "https://example.invalid/gcloud/source",
+        protections: [], credentials: [gcloudGate.googleAccounts], execution: gcloudGate.view)
     let awsCredentials = AWSCredentialView { nil }
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
         protections: [], credentials: [awsCredentials.view], execution: NSView(), additionalToolbarItems: [awsCredentials.refreshItem])
@@ -37,6 +40,7 @@ import Testing
         ("Packages", "shippingbox", [NSView()]),
         ("GitHub CLI", "terminal", [github]),
         ("AWS CLI", "cloud", [aws]),
+        ("Google Cloud CLI", "cloud", [gcloud]),
         ("SSH Agent", "key", [ssh.view]),
         ("General", "gearshape", []),
     ])
@@ -47,11 +51,15 @@ import Testing
 
     #expect(window.title == "Packages")
     let sidebar = try #require((navigation.splitViewItems[0].viewController.view as? NSScrollView)?.documentView as? NSTableView)
-    #expect(sidebar.hiddenRowIndexes == IndexSet([1, 2]))
-    navigation.setInstalledPackages(["gh", "awscli"])
+    #expect(sidebar.hiddenRowIndexes == IndexSet([1, 2, 3]))
+    navigation.setInstalledPackages(["gh", "awscli", "gcloud"])
     #expect(sidebar.hiddenRowIndexes.isEmpty)
     #expect(window.title == "GitHub CLI")
     #expect(window.toolbar?.items.filter { $0.target === github }.map(\.label) == ["Homepage", "Source on GitHub"])
+    navigation.selectTool("gcloud")
+    #expect(window.title == "Google Cloud CLI")
+    #expect(gcloudGate.policyTable.window === window)
+    #expect(window.toolbar?.items.filter { $0.target === gcloud }.map(\.label) == ["Homepage", "Source on GitHub"])
     navigation.selectTool("aws")
     #expect(window.title == "AWS CLI")
     #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == true)

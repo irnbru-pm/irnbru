@@ -295,6 +295,7 @@ import IrnBruUI
     private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
     private let libraryInfo = NSButton()
     private let outsideInfo = NSButton()
+    private static let packageTools = CredentialTool.allCases.filter { $0.packageName != nil }
     private let initialGate = NSPopUpButton()
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
     private var candidates: [String: String]?
@@ -366,7 +367,7 @@ import IrnBruUI
             button.isBordered = false; button.target = self; button.action = #selector(showInfo(_:))
         }
         let outsideControls = NSStackView(views: [outside, outsideInfo])
-        initialGate.addItems(withTitles: ["GitHub CLI", "AWS CLI"])
+        initialGate.addItems(withTitles: Self.packageTools.map(\.title))
         initialGate.setAccessibilityLabel("Initial tool gate")
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
@@ -389,7 +390,7 @@ import IrnBruUI
     required init?(coder: NSCoder) { nil }
 
     @objc private func changeGate() {
-        draft.listedTools = [["gh"], ["aws"]][initialGate.indexOfSelectedItem]
+        draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue]
         updateControls()
     }
     @objc private func editOutside() {
