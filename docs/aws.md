@@ -56,9 +56,6 @@ aws logout --profile personal
 ```
 
 Complete browser sign-in and paste the AWS verification code into IrnBru.
-If selecting an existing AWS account gives a browser error, click **Retry in
-Fresh Browser Session** in the IrnBru prompt. This asks the browser to open
-the same sign-in separately from its existing cookies.
 The helper keeps the refresh token and signing key in its Keychain and refreshes
 temporary credentials after command approval. Repeat login when AWS expires
 the session. Logout clears the local session. Credentials already issued by

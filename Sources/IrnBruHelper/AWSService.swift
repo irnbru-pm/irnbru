@@ -1,14 +1,9 @@
 import AppKit
-import AuthenticationServices
 import Security
 @preconcurrency import XPC
 import IrnBruAuthorization
 import IrnBruInstallation
 import CProcessInfo
-
-@MainActor private final class AWSLoginAlert: NSAlert, ASWebAuthenticationPresentationContextProviding {
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
-}
 
 private final class AWSPeer: @unchecked Sendable {
     let connection: xpc_connection_t
@@ -242,30 +237,16 @@ private final class AWSPeer: @unchecked Sendable {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true,
               session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("AWS sign-in requires an active user session.") }
         guard NSWorkspace.shared.open(url) else { throw AuthorizationFailure("Could not open AWS Sign-In.") }
-        let alert = AWSLoginAlert()
+        let alert = NSAlert()
         alert.messageText = "Sign in to AWS profile ‘\(profile)’"
         alert.informativeText = "Complete sign-in in your browser, then paste the verification code from AWS."
         alert.addButton(withTitle: "Sign In")
         alert.addButton(withTitle: "Cancel")
-        let retry = alert.addButton(withTitle: "Retry in Fresh Browser Session")
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         field.setAccessibilityLabel("AWS verification code")
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        var result = alert.runModal()
-        if result == .alertThirdButtonReturn {
-            retry.isHidden = true
-            field.stringValue = ""
-            alert.window.makeKeyAndOrderFront(nil)
-            // AWS displays a code for manual entry, so this session has no callback scheme.
-            let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { _, _ in }
-            browser.presentationContextProvider = alert
-            browser.prefersEphemeralWebBrowserSession = true
-            defer { browser.cancel() }
-            guard browser.start() else { throw AuthorizationFailure("Could not open a fresh AWS sign-in session.") }
-            result = alert.runModal()
-        }
-        guard result == .alertFirstButtonReturn else { throw AuthorizationFailure("AWS sign-in canceled.") }
+        guard alert.runModal() == .alertFirstButtonReturn else { throw AuthorizationFailure("AWS sign-in canceled.") }
         return field.stringValue
     }
     private func mfa(_ serial: String) throws -> String {
