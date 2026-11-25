@@ -18,7 +18,9 @@ The helper verifies the live script blessing and launcher authority. Re-bless a 
 
 The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool flyctl` to discover releases from
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
-The dedicated clones live under `build/isotope-maintenance/{gh-cli,flyctl,cf}`. Use --clone-root for another maintenance directory. Do not point
+Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. The app invokes the same builder at the exact commit in [forks.json](../Isotopes/cloud/forks.json). Advance that pin and its integration version together after reviewing a fork update.
+
+The dedicated clones live under `build/isotope-maintenance/{gh-cli,flyctl,cf,azure-cli,doctl}`. Use --clone-root for another maintenance directory. Do not point
 it at the app's detached Isotope submodule.
 
 ## Review and resume

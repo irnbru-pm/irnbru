@@ -114,11 +114,11 @@ import ServiceManagement
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
         let azPage = CredentialToolPage(
-            homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/az",
+            homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
             protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [azView.oauthAccounts, NSTextField(labelWithString: "Sign in with az login.")], execution: azView.view)
         let doctlPage = CredentialToolPage(
-            homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/doctl",
+            homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/doctl/tree/irnbru",
             protections: ["Stores the DigitalOcean context in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [doctlView.oauthAccounts, NSTextField(labelWithString: "Sign in with doctl auth login.")], execution: doctlView.view)
         let flyPage = CredentialToolPage(

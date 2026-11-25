@@ -13,7 +13,7 @@ Usage: scripts/build-isotopes.sh --all [--dry-run] [--clone-root PATH]
        scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
        scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
 
-Select --tool gh (default), --tool cf or --tool flyctl. Daily discovery prepares an upstream merge and exits 75 for review.
+Select --tool gh (default), cf, flyctl, az or doctl. Daily discovery prepares an upstream merge and exits 75 for review.
 Resume with the exact reviewed commit to test, build, sign and publish.
 Existing releases are verified; published assets and tags are never replaced.
 --dry-run reads GitHub metadata without cloning, building or publishing.
@@ -46,6 +46,8 @@ import tempfile
 TOOLS = {
     "gh": ("irnbru-pm/gh-cli", "cli/cli", "gh-darwin-arm64", "manifest.json", "dev.mxcl.irnbru.gh", "dev.mxcl.irnbru.approval"),
     "cf": ("irnbru-pm/cf", "cloudflare/cf", "cf-darwin-arm64.tar.gz", "cf-release.json", "dev.mxcl.irnbru.cf", "dev.mxcl.irnbru.cf-approval"),
+    "az": ("irnbru-pm/azure-cli", "Azure/azure-cli", "az-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.az", "dev.mxcl.irnbru.az-approval"),
+    "doctl": ("irnbru-pm/doctl", "digitalocean/doctl", "doctl-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.doctl", "dev.mxcl.irnbru.doctl-approval"),
     "flyctl": ("irnbru-pm/flyctl", "superfly/flyctl", "fly-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.fly", "dev.mxcl.irnbru.fly-approval"),
 }
 BRANCH = "irnbru"
@@ -63,7 +65,9 @@ def daily_revision(version_tag):
     # Respect an app's same-version integration revision, even before its first
     # fork release (flyctl). A new upstream version starts at revision one.
     pins = Path("Isotopes")
-    if PACKAGE == "flyctl":
+    if PACKAGE in ("az", "doctl"):
+        version = "v" + json.loads((pins / "cloud/forks.json").read_text())[PACKAGE]["version"]
+    elif PACKAGE == "flyctl":
         version = "v" + json.loads((pins / "fly/upstream.json").read_text())["version"]
     else:
         version = json.loads((pins / (PACKAGE + "-release.json")).read_text())["release"]
@@ -150,7 +154,7 @@ def verify_code(path, identifier, expected_entitlements=None):
     if run("/usr/bin/lipo", "-archs", str(path)).stdout.strip() != "arm64":
         raise RuntimeError("Expected only arm64.")
 def verify_binary(path):
-    if PACKAGE in ("flyctl", "cf"):
+    if PACKAGE in ("flyctl", "cf", "az", "doctl"):
         return verify_bundle(path)
     verify_code(path, IDENTIFIER)
     # Exercise the exact signed bytes, without credentials or network.
@@ -160,7 +164,8 @@ def verify_binary(path):
 
 def verify_bundle(path):
     cf = PACKAGE == "cf"
-    bundle_name = "Cf.app" if cf else "Fly.app"
+    executable = "fly" if PACKAGE == "flyctl" else PACKAGE
+    bundle_name = executable.capitalize() + ".app"
     # Downloaded archives are untrusted until their signed contents are verified.
     with tempfile.TemporaryDirectory() as temp, tarfile.open(path, "r:gz") as archive:
         root = Path(temp)
@@ -179,9 +184,15 @@ def verify_bundle(path):
             else:
                 raise ValueError(f"Unexpected {PACKAGE} archive member type")
         bundle = root / bundle_name
-        launcher = bundle / "Contents/MacOS" / ("cf" if cf else "fly")
+        launcher = bundle / "Contents/MacOS" / executable
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle))
         verify_code(launcher, IDENTIFIER)
+        if PACKAGE in ("az", "doctl"):
+            verify_code(bundle / "Contents/Helpers/worker", IDENTIFIER + ".worker")
+            with (bundle / "Contents/Info.plist").open("rb") as stream:
+                if plistlib.load(stream).get("CFBundleShortVersionString") != release_tag[1:]:
+                    raise RuntimeError("Signed bundle version differs from release")
+            return code_hash(bundle)
         if cf:
             verify_code(bundle / "Contents/Helpers/node", IDENTIFIER + ".node", {"com.apple.security.cs.allow-jit": True})
         else:
@@ -223,8 +234,8 @@ def verify_pair(directory, expected_source=None):
     if metadata.get("sha256") != digest(binary) or metadata.get("size") != binary.stat().st_size:
         raise RuntimeError("Release artifact digest/size mismatch.")
     cdhash = verify_binary(binary)
-    if PACKAGE == "cf" and cdhash != metadata.get("cdhash"):
-        raise RuntimeError("Cloudflare bundle code hash differs from the manifest.")
+    if PACKAGE in ("cf", "az", "doctl") and cdhash != metadata.get("cdhash"):
+        raise RuntimeError("Signed bundle code hash differs from the manifest.")
     return metadata
 
 def verify_remote(release, expected_source=None):
@@ -332,11 +343,13 @@ def maintain(pending=None):
     version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+"
     if PACKAGE == "cf":
         version_pattern = "cf@" + version_pattern + r"(?:-(?:rc|beta|alpha)\.[0-9]+)?"
+    elif PACKAGE == "az":
+        version_pattern = "azure-cli-" + version_pattern
     else:
         version_pattern = "v" + version_pattern
     if not re.fullmatch(version_pattern, tag):
         raise RuntimeError("Unexpected upstream tag; review required.")
-    version_tag = "v" + tag[3:] if PACKAGE == "cf" else tag
+    version_tag = "v" + tag[3:] if PACKAGE == "cf" else ("v" + tag[len("azure-cli-"):] if PACKAGE == "az" else tag)
     if pending:
         args.revision = pending["revision"]
     elif args.all:
@@ -421,6 +434,9 @@ def maintain(pending=None):
                     node=node_archive.name[len("node-v"):-len("-darwin-arm64.tar.gz")],
                     node_archive_sha256=digest(node_archive))
                 build_info = {"script": script}
+            elif PACKAGE in ("az", "doctl"):
+                run("python3", "isotope/build.py", str(binary), release_tag[1:], cwd=tree)
+                build_info = {"script": "isotope/build.py"}
             elif PACKAGE == "flyctl":
                 run("go", "test", "-mod=readonly", "./internal/irnbru", "./internal/config", "./internal/command/status", cwd=tree)
                 run("/bin/bash", "isotope/build.sh", cwd=tree)
@@ -449,6 +465,8 @@ def maintain(pending=None):
                 build=build_info)
             if PACKAGE == "cf":
                 metadata.update(cf_metadata)
+            elif PACKAGE in ("az", "doctl"):
+                metadata["cdhash"] = verify_bundle(binary)
             else:
                 metadata["go"] = run("go", "version", cwd=tree).stdout.strip()
             (artifact_dir / MANIFEST).write_text(json.dumps(metadata, indent=2) + "\n")

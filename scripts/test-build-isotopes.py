@@ -157,6 +157,10 @@ case "$*" in
   *cloudflare/cf/releases/latest*) echo '{"tag_name":"cf@1.0.0-rc.4","draft":false,"prerelease":false}' ;;
   *irnbru-pm/cf/releases[?]*) echo '[]' ;;
   *irnbru-pm/cf/releases/tags/v1.0.0-rc.4-irnbru.1) echo '{"tag_name":"v1.0.0-rc.4-irnbru.1","draft":false,"prerelease":true}' ;;
+  *Azure/azure-cli/releases/latest*) echo '{"tag_name":"azure-cli-2.93.0","draft":false,"prerelease":false}' ;;
+  *digitalocean/doctl/releases/latest*) echo '{"tag_name":"v2.8.0","draft":false,"prerelease":false}' ;;
+  *irnbru-pm/azure-cli/releases/tags/*|*irnbru-pm/doctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
+  *irnbru-pm/azure-cli/releases[?]*|*irnbru-pm/doctl/releases[?]*) echo '[]' ;;
   *superfly/flyctl/releases/latest*) echo '{"tag_name":"v0.5.16","draft":false,"prerelease":false}' ;;
   *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
   *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
@@ -185,6 +189,8 @@ esac
             self.assertFalse((root / "clones").exists())
             daily = subprocess.run(command + ["--all"], cwd=SCRIPT.parents[1], env=env, capture_output=True, text=True)
             self.assertEqual(daily.returncode, 0, daily.stderr)
+            self.assertIn("Azure/azure-cli azure-cli-2.93.0 -> irnbru-pm/azure-cli v2.93.0-irnbru.1", daily.stdout)
+            self.assertIn("digitalocean/doctl v2.8.0 -> irnbru-pm/doctl v2.8.0-irnbru.1", daily.stdout)
             self.assertIn("gh-cli v2.103.3-irnbru.7", daily.stdout)
             self.assertIn("pm/cf v1.0.0-rc.4-irnbru.1", daily.stdout)
             self.assertIn("pm/flyctl v0.5.16-irnbru.2", daily.stdout)
