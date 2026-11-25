@@ -73,3 +73,30 @@ import Testing
     let edit = GateEdit(revision: ordinary.revision, launcher: "app", rule: LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled))
     #expect(try edit.applying(to: ordinary).launchers["app"]?.runtime == .hardened)
 }
+
+@Test func readOnlyPromptExplainsTheSelectedIdentityAndBlockedSettings() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let helper = VerifiedLauncher(execution: process, identifier: "com.example.cli", requirement: "helper",
+                                  runtime: .hardenedWithLibraryValidationDisabled, name: "cli")
+    var parent = VerifiedLauncher(execution: process, identifier: "com.example.app", requirement: "parent",
+                                  runtime: .hardened, name: "Desktop")
+    parent.bundlePath = "/Applications/Desktop.app"
+    var evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [helper, parent], arguments: ["pr", "list"], workingDirectory: "/")
+    var prefs = LauncherPreferences(name: parent.name, path: parent.bundlePath!)
+    prefs.helpers["Contents/Helpers/cli"] = helper.requirement
+    evidence.settings.launchers[parent.requirement] = prefs
+    var config = GateConfiguration(defaultAccess: .noAccess)
+    config.launchers[parent.requirement] = LauncherRule(access: .readOnly, runtime: .hardened)
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    let result = config.evaluation(for: request)
+    #expect(result.decision == .approvalRequired)
+    let reason = try #require(result.reason)
+    #expect(reason.contains("cli (com.example.cli) uses Default Policy"))
+    #expect(reason.contains("Allow helpers outside parent bundle"))
+    #expect(reason.contains("Allow with library validation disabled"))
+
+    config.launchers[helper.requirement] = LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled)
+    #expect(config.evaluation(for: request).decision == .allow)
+    #expect(config.evaluation(for: request).reason == nil)
+}

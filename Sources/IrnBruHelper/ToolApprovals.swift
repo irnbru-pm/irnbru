@@ -7,7 +7,8 @@ import IrnBruUI
     private struct Pending {
         let launchers: [VerifiedLauncher]
         let task: AgentTaskContext?
-        let denialOffered: Bool
+        var approvalReason: String?
+        var denialOffered: Bool
         let scriptScoped: Bool
         let signingKeyName: String?
         let request: CredentialRequest
@@ -147,11 +148,20 @@ import IrnBruUI
             launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
         }
         let task = try agentTaskContext(for: evidence.target)
-        let decision: GateDecision
+        let evaluation: (decision: GateDecision, reason: String?)
         if tool == .gpg {
-            let admitted = launchers.contains { $0.requirement == automaticSigner && evidence.admitsLauncher($0) }
-            decision = admitted ? .allow : .approvalRequired
-        } else { decision = effectivePolicy.decision(for: request, launchers: launchers) }
+            let signers = launchers.filter { $0.requirement == automaticSigner }
+            if signers.contains(where: { evidence.admitsLauncher($0) }) {
+                evaluation = (.allow, nil)
+            } else if let signer = signers.first {
+                evaluation = (.approvalRequired, evidence.launcherAdmissionFailure(signer))
+            } else {
+                evaluation = (.approvalRequired, "No verified launcher in this request is assigned to sign automatically with this key.")
+            }
+        } else {
+            evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
+        }
+        let decision = evaluation.decision
         let script = try BlessingService.shared.context(for: evidence)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         let validateCombined = { try validateContext(); try script.validate() }
@@ -159,7 +169,7 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        let entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
+        var entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
         if (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
@@ -177,9 +187,11 @@ import IrnBruUI
                 finish(.success(result), false); return
             }
         }
-        let offerDenial = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
-        pending[request.id] = Pending(launchers: launchers, task: task, denialOffered: offerDenial, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: entry.expires, performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
+        entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
+        entry.approvalReason = scriptDecision == .approvalRequired
+            ? "This operation falls outside the permissions verified for this script execution."
+            : evaluation.reason
+        pending[request.id] = entry
         order.append(request.id)
         notify(); refreshCards()
     }
@@ -237,6 +249,7 @@ import IrnBruUI
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
             details: "\(Host.current().localizedName ?? "This Mac")\n\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
+        summary.approvalReason = entry.approvalReason
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
@@ -479,7 +492,7 @@ import IrnBruUI
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         let width = min(420, screen.width - 32)
-        let slotHeight = min(256, screen.height / 3)
+        let slotHeight = min(350, screen.height / 3)
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 180), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "IrnBru"; level = .floating; isReleasedWhenClosed = false
         hidesOnDeactivate = false
@@ -488,21 +501,26 @@ import IrnBruUI
         let launcher = summary.launcherRequirement == nil ? summary.launcher : "Verified launcher: \(summary.launcher)"
         let label = NSTextField(wrappingLabelWithString: "\(summary.classification) · \(Host.current().localizedName ?? "This Mac")\n\(launcher)")
         let processes = evidence.ancestors.reversed() + [evidence.target]
-        let chainHeading = NSTextField(labelWithString: "Process chain (parent → child)")
-        chainHeading.font = .preferredFont(forTextStyle: .subheadline)
+        let chainText = processes.map { process in
+            let name = URL(fileURLWithPath: process.path).lastPathComponent
+            return "\(process.pid)  \(name)"
+        }.joined(separator: "\n")
+        let body = NSMutableAttributedString()
+        if let reason = summary.approvalReason {
+            body.append(NSAttributedString(string: reason + "\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)]))
+        }
+        body.append(NSAttributedString(string: "Process chain (parent → child)\n", attributes: [.font: NSFont.preferredFont(forTextStyle: .subheadline)]))
+        body.append(NSAttributedString(string: chainText, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]))
+        body.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: body.length))
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         let chain = scroll.documentView as! NSTextView
         chain.isEditable = false
         chain.drawsBackground = false
-        chain.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         chain.textContainer?.lineFragmentPadding = 0
-        chain.string = processes.map { process in
-            let name = URL(fileURLWithPath: process.path).lastPathComponent
-            return "\(process.pid)  \(name)"
-        }.joined(separator: "\n")
-        chain.setAccessibilityLabel(chainHeading.stringValue)
+        chain.textStorage?.setAttributedString(body)
+        chain.setAccessibilityLabel("Approval reason and process chain")
         let allow = NSButton(title: summary.signingKeyName == nil ? "Allow" : "Allow Once", target: self, action: #selector(allowRequest))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
@@ -513,7 +531,7 @@ import IrnBruUI
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
-        let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [chainHeading, scroll, NSStackView(views: [deny, allow, more, detail])])
+        let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [scroll, NSStackView(views: [deny, allow, more, detail])])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false; contentView!.addSubview(stack)
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
@@ -527,7 +545,9 @@ import IrnBruUI
         label.preferredMaxLayoutWidth = width - 32
         let chrome = frame.height - contentRect(forFrameRect: frame).height
         let fixedHeight = stack.fittingSize.height + 24
-        listHeight.constant = max(20, min(CGFloat(processes.count) * 17 + 4, slotHeight - fixedHeight - chrome - 8))
+        let bodyHeight = body.boundingRect(with: NSSize(width: width - 48, height: .greatestFiniteMagnitude),
+                                           options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        listHeight.constant = max(24, min(ceil(bodyHeight) + 8, slotHeight - fixedHeight - chrome - 8))
         setContentSize(NSSize(width: width, height: fixedHeight + listHeight.constant))
         setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
     }

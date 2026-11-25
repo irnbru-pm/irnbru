@@ -17,6 +17,7 @@ import IrnBruAuthorization
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
+    private let approvalReason = NSTextField(wrappingLabelWithString: "")
     private let approvalScroll = NSScrollView()
     private let approvalActions = NSStackView()
     private let error = NSTextField(wrappingLabelWithString: "")
@@ -71,8 +72,10 @@ import IrnBruAuthorization
             view.addArrangedSubview(policyTable)
             policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
-        for item in [addLauncher, touchID, requests, scroll,
+        approvalReason.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        for item in [addLauncher, touchID, requests, approvalReason, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
+        approvalReason.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         if isGPG { allow.title = "Allow Once" }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -258,6 +261,8 @@ import IrnBruAuthorization
     @objc private func selectRequest() {
         let empty = requests.numberOfItems == 0
         requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
+        approvalReason.stringValue = selected?.approvalReason ?? ""
+        approvalReason.isHidden = approvalReason.stringValue.isEmpty
         details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? ""
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")

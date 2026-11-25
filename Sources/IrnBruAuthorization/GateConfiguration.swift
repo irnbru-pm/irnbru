@@ -64,12 +64,43 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
 
     public func decision(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> GateDecision {
-        guard request.operation == .use else { return .approvalRequired }
-        let launcher = orderedLaunchers(resolved ?? request.evidence.launchers).first
-        let rule = launcher.flatMap { launchers[$0.requirement] } ?? defaultRule
-        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return .deny }
-        guard let launcher, request.evidence.admitsLauncher(launcher, legacyRule: rule) else { return .approvalRequired }
-        return (rule.access ?? .noAccess).allows(request.classification) ? .allow : .approvalRequired
+        evaluation(for: request, launchers: resolved).decision
+    }
+
+    public func evaluation(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> (decision: GateDecision, reason: String?) {
+        guard request.operation == .use else {
+            return (.approvalRequired, "Saving or deleting a credential always requires approval.")
+        }
+        let candidates = orderedLaunchers(resolved ?? request.evidence.launchers)
+        let launcher = candidates.first
+        let configured = launcher.flatMap { launchers[$0.requirement] }
+        let rule = configured ?? defaultRule
+        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
+        guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
+
+        var reasons: [String] = []
+        if let reason = request.evidence.launcherAdmissionFailure(launcher, legacyRule: rule) {
+            reasons.append(reason)
+        }
+        if !(rule.access ?? .noAccess).allows(request.classification) {
+            let operation = request.tool == .ssh ? "SSH Authentication" : operationClassificationTitle(request.classification)
+            if configured != nil {
+                reasons.append("The gate rule for \(launcher.name) (\(launcher.identifier)) requires approval for \(operation).")
+            } else {
+                reasons.append("\(launcher.name) (\(launcher.identifier)) uses Default Policy, which requires approval for \(operation).")
+                if let parent = candidates.dropFirst().first(where: { request.evidence.launchers.contains($0) && launchers[$0.requirement]?.access?.allows(request.classification) == true }) {
+                    let prefs = request.evidence.settings.launchers[parent.requirement]
+                    if let prefs, prefs.helpers.values.contains(launcher.requirement),
+                       let bundle = parent.bundlePath, !launcher.execution.path.hasPrefix(bundle + "/"),
+                       prefs.allowOutsideBundle != true {
+                        reasons.append("\(launcher.name) is selected under \(parent.name), but runs outside its bundle. Review “Allow helpers outside parent bundle”.")
+                    } else {
+                        reasons.append("\(parent.name)’s rule applies to its verified helpers. Review its helper list or configure \(launcher.name) separately.")
+                    }
+                }
+            }
+        }
+        return reasons.isEmpty ? (.allow, nil) : (.approvalRequired, reasons.joined(separator: " "))
     }
     public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {
         evidence.kind != .sshClient && (evidence.settings.launchers[launcher.requirement]?.detached ?? launchers[launcher.requirement]?.allowDetachedProcesses ?? false)
@@ -108,11 +139,17 @@ extension GateConfiguration {
 
 extension ExecutionEvidence {
     public func admitsLauncher(_ launcher: VerifiedLauncher, legacyRule: LauncherRule? = nil) -> Bool {
-        guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else { return false }
+        launcherAdmissionFailure(launcher, legacyRule: legacyRule) == nil
+    }
+
+    public func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule? = nil) -> String? {
+        guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
+            return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
+        }
         if launcher.runtime == .protectedInstallation {
             let path = launcher.execution.path
-            return launcher.requirement == ProtectedLauncher.key(for: path)
-                && settings.launchers[launcher.requirement]?.path == path
+            return launcher.requirement == ProtectedLauncher.key(for: path) && settings.launchers[launcher.requirement]?.path == path
+                ? nil : "The executable path does not match the protected installation registered for \(launcher.name)."
         }
         let requirement: LauncherRuntimeRequirement
         if let allowed = settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
@@ -120,6 +157,10 @@ extension ExecutionEvidence {
         } else {
             requirement = legacyRule?.runtime ?? .hardened
         }
-        return requirement.allows(launcher.runtime)
+        if requirement.allows(launcher.runtime) { return nil }
+        if launcher.runtime == .hardenedWithLibraryValidationDisabled && requirement == .hardened {
+            return "\(launcher.name) disables library validation. Review “Allow with library validation disabled” in Verified Launchers."
+        }
+        return "\(launcher.name) does not meet the configured runtime requirement."
     }
 }

@@ -24,6 +24,7 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let launcher: String
     public let classification: String
     public let details: String
+    public var approvalReason: String?
     public var signingKeyName: String?
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
