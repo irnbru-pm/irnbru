@@ -153,6 +153,7 @@ struct OpenGraphPreview: View {
     let homepage: URL?
     var imagePage: URL? = nil
     var fallback: URL? = nil
+    var bundledImage: URL? = nil
     @State private var image: CGImage?
     @State private var loadedPage: URL?
 
@@ -184,6 +185,12 @@ struct OpenGraphPreview: View {
             }
             .task(id: page) {
                 guard let page, loadedPage != page else { return }
+                if let bundledImage, let source = CGImageSourceCreateWithURL(bundledImage as CFURL, nil),
+                   let local = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+                    image = local
+                    loadedPage = page
+                    return
+                }
                 var preview = await PackageInspectorMetadata.preview(for: page)
                 if preview == nil, !Task.isCancelled, let fallback, fallback != page {
                     preview = await PackageInspectorMetadata.preview(for: fallback)

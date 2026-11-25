@@ -195,8 +195,8 @@ import IrnBruAuthorization
             var labels = snapshot.credentials
             if let index = labels.firstIndex(of: FlyContext.loginLabel) {
                 labels[index] = "Fly.io login saved in Keychain."
-            } else {
-                labels.append("Sign in with flyctl auth login.")
+            } else if labels.isEmpty {
+                labels.append("No saved Fly.io login.")
             }
             oauthAccounts.stringValue = labels.joined(separator: "\n")
         }

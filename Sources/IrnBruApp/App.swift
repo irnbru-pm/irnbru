@@ -107,28 +107,29 @@ import ServiceManagement
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
-            credentials: [awsCredentialView.view], execution: awsView.view,
+            credentials: [awsCredentialView.view, NSHostingView(rootView: TerminalSnippet(command: "aws login").fixedSize())], execution: awsView.view,
             additionalToolbarItems: [awsCredentialView.refreshItem])
         let gcloudPage = CredentialToolPage(
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [gcloudView.oauthAccounts, NSTextField(labelWithString: "Sign in with gcloud auth login.")], execution: gcloudView.view)
+            credentials: [gcloudView.oauthAccounts], loginCommand: "gcloud auth login", execution: gcloudView.view)
         let azPage = CredentialToolPage(
             homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
             protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [azView.oauthAccounts, NSTextField(labelWithString: "Sign in with az login.")], execution: azView.view)
+            credentials: [azView.oauthAccounts], loginCommand: "az login", execution: azView.view)
         let doctlPage = CredentialToolPage(
             homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/doctl/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "DigitalOceanPreview", withExtension: "jpg"),
             protections: ["Stores the DigitalOcean context in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [doctlView.oauthAccounts, NSTextField(labelWithString: "Sign in with doctl auth login.")], execution: doctlView.view)
+            credentials: [doctlView.oauthAccounts], loginCommand: "doctl auth login", execution: doctlView.view)
         let flyPage = CredentialToolPage(
             homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
             protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
-            credentials: [flyView.oauthAccounts], execution: flyView.view)
+            credentials: [flyView.oauthAccounts], loginCommand: "flyctl auth login", execution: flyView.view)
         let cfPage = CredentialToolPage(
             homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [cfView.oauthAccounts, NSTextField(labelWithString: "Sign in with cf auth login.")], execution: cfView.view)
+            credentials: [cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view)
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("TOOLS", "", []),

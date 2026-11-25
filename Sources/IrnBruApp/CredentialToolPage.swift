@@ -9,13 +9,13 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, previewPage: URL? = nil, protections: [String], credentials: [NSView], credentialAccessory: NSView? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
+    init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], credentials: [NSView], loginCommand: String? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 24
 
-        let preview = NSHostingView(rootView: OpenGraphPreview(homepage: self.homepage, imagePage: previewPage, fallback: self.source))
+        let preview = NSHostingView(rootView: OpenGraphPreview(homepage: self.homepage, imagePage: previewPage, fallback: self.source, bundledImage: previewImage))
         preview.sizingOptions = []
         NSLayoutConstraint.activate([
             preview.widthAnchor.constraint(equalToConstant: 240),
@@ -23,6 +23,7 @@ import SwiftUI
         ])
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
             protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: preview))
+        let credentialAccessory = loginCommand.map { NSHostingView(rootView: TerminalSnippet(command: $0).fixedSize()) }
         ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
         ToolLayout.addExecutionControl(execution, to: self)
         toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)

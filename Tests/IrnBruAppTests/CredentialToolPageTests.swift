@@ -266,13 +266,13 @@ import Testing
     }
 }
 
-@Test @MainActor func flyLoginPromptFollowsStoredSession() {
+@Test @MainActor func flyCredentialStatusFollowsStoredSession() {
     _ = NSApplication.shared
     let fly = GitHubView(tool: "fly") { nil }
     for (keys, expected) in [
-        (["FLY_APP_DEMO"], "demo\nSign in with flyctl auth login."),
+        (["FLY_APP_DEMO"], "demo"),
         (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nFly.io login saved in Keychain."),
-        ([], "Sign in with flyctl auth login."),
+        ([], "No saved Fly.io login."),
     ] {
         fly.render(ApprovalSnapshot(requests: [], credentials: keys.compactMap(FlyContext.app(forKey:)),
             policy: GateConfiguration(), error: nil))

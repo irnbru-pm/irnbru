@@ -118,7 +118,11 @@ import IrnBruAuthorization
                     if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
                         self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                     }
-                    self.status.attributedStringValue = rows.isEmpty ? Self.emptyProfileMessage : NSAttributedString(string: "")
+                    if rows.isEmpty && self.compact {
+                        self.status.attributedStringValue = Self.emptyProfileMessage
+                    } else {
+                        self.status.stringValue = rows.isEmpty ? "No AWS profiles found." : ""
+                    }
                 } else {
                     self.rows = []; self.table.reloadData()
                     self.status.reportError(failure ?? "AWS profiles unavailable.")
