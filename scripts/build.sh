@@ -45,13 +45,17 @@ fi
 staging=$(mktemp -d /Applications/.IrnBru.XXXXXX)
 trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging"; else echo "Previous app preserved at $staging/previous.app" >&2; fi' EXIT
 ditto "$app" "$staging/IrnBru.app"
-installer_plist=Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist
-if [[ -f "$destination/$installer_plist" ]] && cmp -s "$destination/$installer_plist" "$app/$installer_plist" &&
-   python3 scripts/installer-unchanged.py "$destination" "$app"; then
-    # Preserve the running executable's vnode for macOS live code identity checks.
-    rm -rf "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
-    cp -al "$destination/Contents/Library/PrivilegedHelperTools" "$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools"
-fi
+# Keep identical executables' vnodes alive across the bundle swap. The app
+# decides whether the registered daemon needs replacing when it launches.
+for name in IrnBruInstaller bru-prepare; do
+    previous="$destination/Contents/Library/PrivilegedHelperTools/$name"
+    candidate="$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools/$name"
+    if [[ -f "$previous" && ! -L "$previous" ]] && cmp -s "$previous" "$candidate" &&
+       [[ $(stat -f %Lp "$previous") == "$(stat -f %Lp "$candidate")" ]]; then
+        ln "$previous" "$staging/reused-executable"
+        mv -f "$staging/reused-executable" "$candidate"
+    fi
+done
 codesign --verify --strict --deep "$staging/IrnBru.app"
 # Leave the active menu helper connected to its package jobs. The new app
 # restarts a stale menu helper after the installer drains those jobs.

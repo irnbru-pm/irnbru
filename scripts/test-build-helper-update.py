@@ -39,7 +39,6 @@ class HelperUpdateTests(unittest.TestCase):
             installed = old / 'Contents/Library/PrivilegedHelperTools/IrnBruInstaller'
             original = installed.stat().st_ino
             (scripts / 'build-cache.py').write_text(f'print({str(new)!r})')
-            (scripts / 'installer-unchanged.py').write_text(f'raise SystemExit({int(changed)})')
             executable(scripts / 'signed-code-identity.sh', 'cat "$1/identity"')
             executable(scripts / 'install-cli.sh', 'echo unexpected-cli-setup >> "$events"; exit 99')
             executable(commands / 'codesign', 'exit 0')

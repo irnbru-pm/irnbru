@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exit zero only when replacing the app leaves the installer inputs unchanged."""
+"""Fingerprint the signed installer inputs before stamping the launchd plist."""
 from pathlib import Path
 import hashlib
 import json
@@ -53,10 +53,7 @@ def fingerprint(app):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) == 2:
-            print(fingerprint(sys.argv[1]))
-            sys.exit(0)
-        sys.exit(0 if snapshot(sys.argv[1]) == snapshot(sys.argv[2]) else 1)
+        print(fingerprint(sys.argv[1]))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f'Cannot establish unchanged installer: {error}', file=sys.stderr)
+        print(f'Cannot fingerprint installer: {error}', file=sys.stderr)
         sys.exit(1)
