@@ -107,7 +107,7 @@ import ServiceManagement
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
-            credentials: [awsCredentialView.view, NSHostingView(rootView: TerminalSnippet(command: "aws login").fixedSize())], execution: awsView.view,
+            credentials: [awsCredentialView.view], execution: awsView.view,
             additionalToolbarItems: [awsCredentialView.refreshItem])
         let gcloudPage = CredentialToolPage(
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",

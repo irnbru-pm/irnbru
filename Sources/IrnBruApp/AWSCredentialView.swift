@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruCore
 import IrnBruAuthorization
 
@@ -73,6 +74,9 @@ import IrnBruAuthorization
             controls.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         view.addArrangedSubview(status)
+        if !compact {
+            view.addArrangedSubview(NSHostingView(rootView: TerminalSnippet(command: "aws login").fixedSize()))
+        }
         updateButtons()
     }
     private var selected: AWSProfileRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }

@@ -33,8 +33,9 @@ import Testing
     let gcloud = CredentialToolPage(homepage: "https://example.invalid/gcloud", source: "https://example.invalid/gcloud/source",
         protections: [], credentials: [gcloudGate.oauthAccounts], execution: gcloudGate.view)
     let awsCredentials = AWSCredentialView { nil }
+    let awsGate = GitHubView(tool: "aws") { nil }
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
-        protections: [], credentials: [awsCredentials.view], execution: NSView(), additionalToolbarItems: [awsCredentials.refreshItem])
+        protections: [], credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
     let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
@@ -65,6 +66,17 @@ import Testing
     #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == true)
     #expect(window.toolbar?.items.filter { $0.target === aws }.map(\.label) == ["Homepage", "Source on GitHub"])
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
+    let profiles = try #require(awsCredentials.view.arrangedSubviews.first as? NSScrollView)
+    let login = try #require(awsCredentials.view.arrangedSubviews.last)
+    for width in [920, 1316] {
+        window.setContentSize(NSSize(width: width, height: 620))
+        navigation.view.layoutSubtreeIfNeeded()
+        let viewport = try #require(aws.enclosingScrollView)
+        #expect(abs(aws.frame.width - (viewport.contentSize.width - 56)) <= 1)
+        #expect(abs(profiles.frame.width - (aws.frame.width - 36)) <= 1)
+        #expect(abs(awsGate.policyTable.frame.width - profiles.frame.width) <= 1)
+        #expect(login.frame.width >= 240 && login.frame.width < profiles.frame.width)
+    }
     navigation.selectTool("ssh")
     #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == false)
     let toolbar = try #require(window.toolbar)
