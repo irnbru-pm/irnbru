@@ -24,6 +24,7 @@ import SwiftUI
         var installType: String = ""
         var license: String = ""
         var latestVersion: String = ""
+        var installedDigest: String? = nil
 
         var installReason: String? {
             switch installType {
@@ -542,7 +543,7 @@ import SwiftUI
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway"].contains(tool) ? "MIT" : "Apache-2.0",
-                    latestVersion: state.candidate.version))
+                    latestVersion: state.candidate.version, installedDigest: installed.digest))
             }
         }
         let now = Date.now

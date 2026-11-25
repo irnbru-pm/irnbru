@@ -60,3 +60,19 @@ import Testing
         #expect(metadata.releaseNotesURL?.absoluteString == expected)
     }
 }
+
+@Test func inspectorRevealsTheInstalledPackageDirectory() throws {
+    let files = FileManager.default
+    let prefix = files.temporaryDirectory.appending(component: UUID().uuidString).resolvingSymlinksInPath()
+    let bottle = prefix.appending(path: "pkg/ack/3.10.0", directoryHint: .isDirectory)
+    try files.createDirectory(at: bottle, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: prefix) }
+    try files.createDirectory(at: prefix.appending(path: "opt"), withIntermediateDirectories: true)
+    try files.createSymbolicLink(atPath: prefix.appending(path: "opt/ack").path, withDestinationPath: "../pkg/ack/3.10.0")
+    #expect(PackageInspectorMetadata.installedFolder("ack", prefix: prefix)?.path == bottle.path)
+
+    let digest = String(repeating: "a", count: 64)
+    let isotope = prefix.appending(path: "pkg/gh/\(digest)", directoryHint: .isDirectory)
+    try files.createDirectory(at: isotope, withIntermediateDirectories: true)
+    #expect(PackageInspectorMetadata.installedFolder("gh", digest: digest, prefix: prefix)?.path == isotope.path)
+}

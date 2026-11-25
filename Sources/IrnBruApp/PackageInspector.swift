@@ -57,9 +57,9 @@ private struct PackageInspectorDetails: View {
                 if let version = row.updateVersion, version != row.version, let notes = metadata?.releaseNotesURL {
                     Link(destination: notes) { linkLabel("Release Notes", systemImage: "doc.text") }
                 }
-                if let folder = PackageInspectorMetadata.installedFolder(row.name) {
+                if let folder = PackageInspectorMetadata.installedFolder(row.name, digest: row.installedDigest) {
                     Button {
-                        NSWorkspace.shared.open(folder)
+                        NSWorkspace.shared.activateFileViewerSelecting([folder])
                     } label: {
                         linkLabel("Reveal in Finder", systemImage: "folder")
                     }
@@ -237,9 +237,15 @@ struct PackageInspectorMetadata {
         return nil
     }
 
-    static func installedFolder(_ name: String) -> URL? {
+    static func installedFolder(_ name: String, digest: String? = nil, prefix: URL = URL(filePath: "/opt/bru")) -> URL? {
         guard BottlePlan.validName(name) else { return nil }
-        let folder = URL(filePath: "/opt/bru/pkg").appending(component: name, directoryHint: .isDirectory)
+        let folder: URL
+        if let digest {
+            guard Catalog.validDigest(digest) else { return nil }
+            folder = prefix.appending(path: "pkg/\(name)/\(digest)", directoryHint: .isDirectory)
+        } else {
+            folder = prefix.appending(path: "opt/\(name)").resolvingSymlinksInPath()
+        }
         return (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? folder : nil
     }
 
