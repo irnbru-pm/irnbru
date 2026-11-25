@@ -69,7 +69,7 @@ import IrnBruAuthorization
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
         table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("Packages, Irn Scripts, hardened tools and settings")
+        table.setAccessibilityLabel("Packages, Irn Scripts, hardened tools, integrations and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true

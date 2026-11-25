@@ -175,6 +175,7 @@ import ServiceManagement
             (CredentialTool.firebase.title, "flame", [firebasePage]),
             (CredentialTool.supabase.title, "bolt", [supabasePage]),
             (CredentialTool.railway.title, "tram", [railwayPage]),
+            ("INTEGRATIONS", "", []),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
