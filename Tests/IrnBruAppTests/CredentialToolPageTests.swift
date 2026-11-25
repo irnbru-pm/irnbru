@@ -291,3 +291,15 @@ import Testing
         #expect(fly.oauthAccounts.stringValue == expected)
     }
 }
+
+@Test @MainActor func packagedToolSidebarIconsLoadAsTemplates() throws {
+    _ = NSApplication.shared
+    let tools = CredentialTool.allCases.filter { $0.packageName != nil }
+    let navigation = ToolNavigation(pages: tools.map { ($0.title, "unused-fallback", []) })
+    let table = NSTableView()
+    for (row, tool) in tools.enumerated() {
+        let cell = try #require(navigation.tableView(table, viewFor: nil, row: row) as? NSTableCellView)
+        let image = try #require(cell.imageView?.image)
+        #expect(image.isTemplate, "Missing sidebar mark for \(tool.title)")
+    }
+}
