@@ -36,6 +36,9 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public let requirement: String
     public let runtime: LauncherRuntimeProtection
     public let name: String
+    // Old gate rows recorded only the vendor requirement. Preserve restrictions
+    // when enrollment metadata cannot identify which bundled executable was meant.
+    public internal(set) var legacyRequirement: String? = nil
     public internal(set) var endorsedHelperRequirement: String? = nil
     public internal(set) var bundlePath: String? = nil
 }
@@ -176,7 +179,8 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
     let url = URL(fileURLWithPath: execution.path)
-    let parents = try settings.parent(for: execution, helper: text as String, signer: HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String), liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    let identity = SignedLauncherIdentity(designated: text as String, information: info)
+    let parents = try settings.parent(for: execution, identity: identity, signer: HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String), liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
     var app = url.deletingLastPathComponent()
     while app.path != "/" && app.pathExtension != "app" { app.deleteLastPathComponent() }
     let bundlePath = app.pathExtension == "app" && Bundle(url: app)?.executableURL?.standardizedFileURL == url.standardizedFileURL ? app.path : nil
@@ -187,8 +191,9 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     }
     // A shell is ancestry, not a Launcher. App main executables and standalone
     // Developer ID executables qualify independently; no implicit helper associations.
-    return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: text as String,
-                            runtime: runtime, name: url.deletingPathExtension().lastPathComponent, bundlePath: bundlePath)]
+    return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: identity.key,
+                            runtime: runtime, name: identity.executable ?? url.lastPathComponent,
+                            legacyRequirement: identity.key == identity.designated ? nil : identity.designated, bundlePath: bundlePath)]
 }
 
 public func processArguments(_ pid: Int32) throws -> [String] {

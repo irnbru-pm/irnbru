@@ -123,7 +123,17 @@ import IrnBruUI
         gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
         if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
-            if tool != .gpg, let data = try policyStore.read(gateID) { policy = try JSONDecoder().decode(GateConfiguration.self, from: data) }
+            let settings = try LauncherSettings.loadUpgradingSelections()
+            if tool != .gpg, let data = try policyStore.read(gateID) {
+                policy = try JSONDecoder().decode(GateConfiguration.self, from: data)
+                let old = policy
+                policy.upgradeLauncherKeys(in: settings)
+                if policy != old {
+                    try policy.validate()
+                    if tool == .ssh { try policy.validateSSH() }
+                    try policyStore.write(JSONEncoder().encode(policy), account: gateID)
+                }
+            }
             try policy.validate()
             if tool == .ssh { try policy.validateSSH() }
         } catch { startupError = error }

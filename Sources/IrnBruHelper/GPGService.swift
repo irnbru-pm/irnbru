@@ -51,14 +51,15 @@ private final class GPGPeer: @unchecked Sendable {
     private func migrateAutomaticSigning() throws {
         guard configuration.migratedAutomaticSigning != true else { return }
         guard configuration.keyCount > 0 else { configuration.migratedAutomaticSigning = true; return }
-        var settings = try LauncherSettings.load()
+        var settings = try LauncherSettings.loadUpgradingSelections()
         let original = settings
         let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
         var policies: [Int: GateConfiguration] = [:]
         for slot in 1...(configuration.hasKeyPolicies ? configuration.keyCount : 1) {
             let data = try policyStore.read(GPGConfiguration.gateID(slot))
-            let policy = try data.map { try JSONDecoder().decode(GateConfiguration.self, from: $0) }
+            var policy = try data.map { try JSONDecoder().decode(GateConfiguration.self, from: $0) }
                 ?? GateConfiguration(defaultAccess: .noAccess)
+            policy.upgradeLauncherKeys(in: settings)
             try policy.validateGPG()
             policies[slot] = policy
         }

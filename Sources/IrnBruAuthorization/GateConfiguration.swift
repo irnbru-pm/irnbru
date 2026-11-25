@@ -38,6 +38,13 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         LauncherRule(access: defaultAccess, denial: defaultDenial, runtime: .hardened)
     }
 
+    public mutating func upgradeLauncherKeys(in settings: LauncherSettings) {
+        for (id, prefs) in settings.launchers {
+            guard let old = prefs.previousRequirement, let rule = launchers.removeValue(forKey: old) else { continue }
+            if launchers[id] == nil { launchers[id] = rule }
+        }
+    }
+
     // Enrollment and its initial policy are saved together in launcher settings.
     // Subsequent gate edits take precedence over that starting point.
     public func includingEnrollments(in settings: LauncherSettings, gate: String) -> Self {
@@ -55,8 +62,8 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         // An endorsed parent identity and the helper's own identity describe
         // the same live execution. Only an explicit helper row overrides it.
         guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
-              launchers[helperID] != nil,
-              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID })
+              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID }),
+              launchers[helperID] != nil || candidates[index].legacyRequirement.flatMap({ launchers[$0] }) != nil
         else { return candidates }
         var ordered = candidates
         ordered.insert(ordered.remove(at: index), at: 0)
@@ -78,6 +85,11 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
         guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
 
+        if configured == nil, let legacyID = launcher.legacyRequirement, let legacy = launchers[legacyID] {
+            if let denial = legacy.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
+            return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
+        }
+
         var reasons: [String] = []
         if let reason = request.evidence.launcherAdmissionFailure(launcher, legacyRule: rule) {
             reasons.append(reason)
@@ -90,7 +102,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
                 reasons.append("\(launcher.name) (\(launcher.identifier)) uses Default Policy, which requires approval for \(operation).")
                 if let parent = candidates.dropFirst().first(where: { request.evidence.launchers.contains($0) && launchers[$0.requirement]?.access?.allows(request.classification) == true }) {
                     let prefs = request.evidence.settings.launchers[parent.requirement]
-                    if let prefs, prefs.helpers.values.contains(launcher.requirement),
+                    if let prefs, prefs.selectedHelpers?[launcher.requirement] != nil,
                        let bundle = parent.bundlePath, !launcher.execution.path.hasPrefix(bundle + "/"),
                        prefs.allowOutsideBundle != true {
                         reasons.append("\(launcher.name) is selected under \(parent.name), but runs outside its bundle. Review “Allow helpers outside parent bundle”.")

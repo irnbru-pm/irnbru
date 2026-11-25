@@ -12,15 +12,21 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
     let scan = try await LauncherScan.inspect(URL(fileURLWithPath: path))
     let relative = String(execution.path.dropFirst(path.count + 1))
     let helper = try #require(scan.preferences.helpers[relative])
+    if execution.path.hasSuffix("/Codex (Aperitif)") {
+        let gpu = try #require(scan.preferences.helpers.first { $0.key.hasSuffix("/Codex (Aperitif GPU)") })
+        #expect(helper != gpu.value)
+        #expect(helper.contains("com.openai.codex.helper"))
+        #expect(helper.contains("Codex (Aperitif)"))
+    }
     var settings = LauncherSettings()
     let independent = try verifiedLaunchers(execution, settings: settings)
     #expect(!independent.contains { $0.requirement == scan.requirement })
     var selected = scan.preferences
     selected.helpers = [relative: helper]
-    settings.launchers[scan.requirement] = selected
+    settings.launchers[scan.requirement] = selected.forStorage()
     let associated = try verifiedLaunchers(execution, settings: settings)
     #expect(associated.first?.requirement == scan.requirement)
-    settings.launchers[scan.requirement]?.helpers = [relative: "different signing identity"]
+    settings.launchers[scan.requirement]?.selectedHelpers = [:]
     #expect(try verifiedLaunchers(execution, settings: settings) == independent)
 }
 
@@ -48,7 +54,7 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     var prefs = scan.preferences
     prefs.helpers = [relative: helper]; prefs.helperSigners = [relative: signer]
     func representsParent() throws -> Bool {
-        settings.launchers = [scan.requirement: prefs]
+        settings.launchers = [scan.requirement: prefs.forStorage()]
         return try verifiedLaunchers(execution, settings: settings).first?.requirement == scan.requirement
     }
     #expect(try !representsParent())
@@ -63,7 +69,7 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     prefs.helpers.removeAll()
     #expect(try !representsParent())
     prefs.helpers[relative] = helper
-    prefs.path = folder.appendingPathComponent("Missing.app").path
+    prefs.bundleIdentifier = "invalid.missing.app"
     #expect(try !representsParent())
 }
 

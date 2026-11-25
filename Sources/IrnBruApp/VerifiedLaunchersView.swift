@@ -298,7 +298,7 @@ import IrnBruUI
     var pendingSettings: LauncherSettings? {
         let edits = rows.filter { $0.value.hasEdits }
         guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
-        for (id, row) in edits { next.launchers[id] = row.draft }
+        for (id, row) in edits { next.launchers[id] = row.draft.forStorage() }
         return next
     }
 
@@ -364,12 +364,12 @@ import IrnBruUI
             }
         }
     }
-    var hasEdits: Bool { draft != baseline }
+    var hasEdits: Bool { draft.forStorage() != baseline.forStorage() }
     var name: String { draft.name }
 
     init(id: String, preferences: LauncherPreferences, newEntry: Bool, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
         baseline = preferences; draft = preferences
-        let bundleID = launcherBundleIdentifier(id)
+        let bundleID = preferences.bundleIdentifier ?? launcherBundleIdentifier(id)
         if let path = preferences.path.isEmpty ? observedPath : preferences.path {
             appURL = URL(fileURLWithPath: path)
         } else {
@@ -453,6 +453,7 @@ import IrnBruUI
     func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
         draft.path = scanned.path
+        draft.bundleIdentifier = scanned.bundleIdentifier
         draft.parentSigner = scanned.parentSigner
         let url = URL(fileURLWithPath: scanned.path)
         appURL = url
@@ -460,6 +461,15 @@ import IrnBruUI
         title.stringValue = draft.name
         identity.stringValue = scanned.path
         identity.toolTip = scanned.path
+        // Restore selections at their current scan locations, including unsaved edits.
+        var selection = draft.forStorage().selectedHelpers ?? [:]
+        draft.helpers = [:]
+        draft.helperSigners = nil
+        for (location, key) in scanned.helpers where selection[key] != nil {
+            draft.helpers[location] = key
+            selection.removeValue(forKey: key)
+        }
+        draft.selectedHelpers = selection
         candidates = scanned.helpers
         scannedSigners = scanned.helperSigners ?? [:]
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
@@ -492,6 +502,13 @@ import IrnBruUI
 
     private func renderHelpers() {
         for child in helperList.arrangedSubviews { child.removeFromSuperview() }
+        for (key, helper) in (draft.selectedHelpers ?? [:]).sorted(by: { $0.value.name < $1.value.name }) {
+            let box = NSButton(checkboxWithTitle: helper.name, target: self, action: #selector(editSavedHelper(_:)))
+            box.state = .on
+            box.identifier = .init(key)
+            helperList.addArrangedSubview(box)
+            if let signer = helper.signer { helperList.addArrangedSubview(helperDetail(signer.identifier)) }
+        }
         let paths = Set((candidates ?? [:]).keys).union(draft.helpers.keys)
         if let team = draft.parentSigner?.team, !paths.isEmpty {
             helperList.addArrangedSubview(helperDetail("Team ID  \(team)"))
@@ -521,7 +538,7 @@ import IrnBruUI
             }
             for path in members { addHelper(path, depth: containers.count) }
         }
-        if paths.isEmpty, candidates != nil {
+        if paths.isEmpty, draft.selectedHelpers?.isEmpty != false, candidates != nil {
             helperList.addArrangedSubview(NSTextField(labelWithString: "No eligible nested helpers found."))
         }
     }
@@ -555,7 +572,7 @@ import IrnBruUI
     }
 
     private func updateControls() {
-        disclosure.title = "Nested helpers (\(draft.helpers.count))"
+        disclosure.title = "Nested helpers (\(draft.helpers.count + (draft.selectedHelpers?.count ?? 0)))"
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         let pathOnly = draft.parentSigner == nil && draft.path.hasPrefix("/opt/bru/") && appURL?.pathExtension != "app"
@@ -569,6 +586,12 @@ import IrnBruUI
     private func rememberSigner(_ signer: HelperSigner, path: String) {
         if draft.helperSigners == nil { draft.helperSigners = [:] }
         draft.helperSigners?[path] = signer
+    }
+
+    @objc private func editSavedHelper(_ sender: NSButton) {
+        guard let key = sender.identifier?.rawValue else { return }
+        draft.selectedHelpers?[key] = sender.state == .on ? baseline.selectedHelpers?[key] : nil
+        updateControls()
     }
 
     @objc private func editHelper(_ sender: NSButton) {

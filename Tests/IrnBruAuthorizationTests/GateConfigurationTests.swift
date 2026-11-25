@@ -84,7 +84,7 @@ import Testing
     var evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
                                      launchers: [helper, parent], arguments: ["pr", "list"], workingDirectory: "/")
     var prefs = LauncherPreferences(name: parent.name, path: parent.bundlePath!)
-    prefs.helpers["Contents/Helpers/cli"] = helper.requirement
+    prefs.selectedHelpers = [helper.requirement: SelectedLauncherHelper(name: "cli", signer: nil)]
     evidence.settings.launchers[parent.requirement] = prefs
     var config = GateConfiguration(defaultAccess: .noAccess)
     config.launchers[parent.requirement] = LauncherRule(access: .readOnly, runtime: .hardened)
