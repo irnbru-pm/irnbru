@@ -606,7 +606,12 @@ import ServiceManagement
     }
     nonisolated func showTool(_ tool: String) {
         Task { @MainActor in
-            self.navigation.selectTool(tool)
+            if tool.hasPrefix("script:") {
+                self.navigation.selectTool("scripts")
+                self.scriptsView.select(path: String(tool.dropFirst("script:".count)))
+            } else {
+                self.navigation.selectTool(tool)
+            }
             self.window.makeKeyAndOrderFront(nil)
         }
     }

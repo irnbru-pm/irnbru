@@ -39,12 +39,25 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         switch tool { case "gh": return approvals; case "aws": return awsApprovals; case "fly": return flyApprovals; case "cf": return cfApprovals; case "gcloud": return gcloudApprovals; default: throw IPCError.invalidSnapshot }
     }
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { @MainActor in do { reply(try await BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    private func scriptRequester() throws -> ExecutionEvidence {
+        guard let connection = NSXPCConnection.current(), connected.withLock({ $0 }) else {
+            throw AuthorizationFailure("IrnBru settings disconnected.")
+        }
+        let process = try ProcessExecution.capture(connection.processIdentifier)
+        let evidence = try ExecutionEvidence.capture(pid: process.pid, requiredTarget: process.path, kind: .managementApp)
+        guard evidence.target == process else { throw AuthorizationFailure("Settings requester changed.") }
+        return evidence
     }
     func revokeScript(_ path: String, revision: String, reply: @escaping @Sendable (String?) -> Void) {
+        let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
-            try await BlessingService.shared.revoke(path: path, revision: revision); reply(nil)
+            try await BlessingService.shared.revoke(path: path, revision: revision, evidence: requester.get()) {
+                guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
+            }
+            reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
     func gpgState(_ slot: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -141,6 +154,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
 
     func endorseScript(_ path: String, revision: String, launcher: String, runtime: String, reply: @escaping @Sendable (String?) -> Void) {
+        let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision),
                   let runtime = LauncherRuntimeRequirement(rawValue: runtime) else { throw IPCError.invalidSnapshot }
@@ -148,7 +162,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntimes(for: launcher).contains(runtime) else {
                 throw AuthorizationFailure("Choose an available Verified Launcher.")
             }
-            try await BlessingService.shared.endorse(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime) {
+            try await BlessingService.shared.endorse(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: requester.get()) {
                 let current = try self.launcherSnapshot()
                 guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
                       current.launcherNames[launcher] == name, current.scriptRuntimes(for: launcher).contains(runtime) else {

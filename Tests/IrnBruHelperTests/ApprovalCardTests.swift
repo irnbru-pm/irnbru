@@ -1,0 +1,37 @@
+import AppKit
+@testable import IrnBruAuthorization
+@testable import IrnBruHelper
+import Testing
+
+@Test @MainActor func scriptApprovalCardShowsTheCallerAndRoutesConfigureGate() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+    var summary = ApprovalSummary(id: UUID(), title: "Run Irn Script?", credential: "/work/release.sh",
+        launcher: "Unverified Launcher", classification: "Script execution", details: "",
+        remembersApproval: false, canDenyTwoMinutes: false)
+    summary.approvalReason = "Allow this invocation."
+    let slot = try #require(ApprovalCard.availableSlot)
+    var configured = false
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: "Allow Once",
+                            canConfigure: true, details: {}, decide: { _ in })
+    defer { card.close() }
+    card.configure = { _ in configured = true }
+
+    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+    let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let chain = try #require(scroll.documentView as? NSTextView)
+    #expect(chain.string.contains("Allow this invocation."))
+    #expect(chain.string.contains("Process chain"))
+    #expect(chain.string.contains(String(target.pid)))
+    #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
+    let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+    let buttonTitles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
+    #expect(buttonTitles.contains("Allow Once"))
+    let more = try #require(actions.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
+    #expect(more.itemTitles.contains("Configure Gate…"))
+    more.selectItem(withTitle: "Configure Gate…")
+    more.sendAction(more.action, to: more.target)
+    #expect(configured)
+}

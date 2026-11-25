@@ -76,13 +76,27 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     #expect(try PropertyListDecoder().decode(ScriptBlessing.self, from: encoder.encode(blessing)) == blessing)
     try (contents + Data("echo changed\n".utf8)).write(to: URL(fileURLWithPath: path))
     #expect(throws: (any Error).self) { try blessing.validateFile() }
-    let changed = try ScriptBlessing(path: path, contents: readBlessedScript(path: path))
-    #expect(changed.endorsedLaunchers.isEmpty)
-    #expect(changed.revision != blessing.revision)
     let link = directory.appendingPathComponent("link").path
     try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: path)
     #expect(throws: (any Error).self) { try readBlessedScript(path: link) }
     #expect(throws: (any Error).self) { try readBlessedScript(path: directory.path) }
+}
+
+@Test func reblessingOnlyReplacesChangedContentAndKeepsReviewedEndorsements() throws {
+    let path = "/script.sh"
+    let contents = script("# policies: {}")
+    let old = try ScriptBlessing(path: path, contents: contents, endorsedLaunchers: ["terminal": .hardened])
+    let addition: [String: LauncherRuntimeRequirement] = ["editor": .hardened]
+    let unchanged = try ScriptBlessing.replacement(at: path, contents: contents, existing: old) {
+        throw AuthorizationFailure("Identical bytes should return before resolving endorsements.")
+    }
+    #expect(unchanged == nil)
+    let replacement = try ScriptBlessing.replacement(at: path, contents: contents + Data("echo changed\n".utf8),
+                                                     existing: old) { addition }
+    let updated = try #require(replacement)
+    #expect(updated.revision != old.revision)
+    #expect(updated.digest != old.digest)
+    #expect(updated.endorsedLaunchers == ["terminal": .hardened, "editor": .hardened])
 }
 
 @Test func endorsementRequiresTheReviewedRuntimeProtection() throws {

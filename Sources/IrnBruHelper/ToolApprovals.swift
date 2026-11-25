@@ -246,7 +246,6 @@ import IrnBruUI
     private func summary(_ entry: Pending) -> ApprovalSummary {
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
-        let chain = ([r.evidence.target] + r.evidence.ancestors).map { "\($0.pid): \($0.path)" }.joined(separator: "\n")
         let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
         let title = tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
@@ -254,7 +253,7 @@ import IrnBruUI
         var summary = ApprovalSummary(id: r.id, title: title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
-            details: "\(Host.current().localizedName ?? "This Mac")\n\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
+            details: "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.approvalReason = entry.approvalReason
         summary.signingKeyName = entry.signingKeyName
@@ -480,26 +479,47 @@ import IrnBruUI
     }
     private func refreshCards() {
         for id in order where cards[id] == nil {
-            let slot = (0..<3).first { !ApprovalCard.occupied.contains($0) } ?? 3
-            guard slot < 3, let entry = pending[id] else { break }
+            guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
             let card = ApprovalCard(summary: summary(entry), evidence: entry.request.evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
-            cards[id] = card; card.orderFrontRegardless()
-            ApprovalChime.play()
+            cards[id] = card
+            card.present()
         }
     }
 }
 
-@MainActor private final class ApprovalCard: NSPanel {
-    static var occupied: Set<Int> = []
+@MainActor final class ApprovalCard: NSPanel {
+    private static var occupied: Set<Int> = []
+    static var availableSlot: Int? { (0..<3).first { !occupied.contains($0) } }
     let slot: Int
-    override func close() { Self.occupied.remove(slot); super.close() }
+    private var closed = false
+    var configure: ((ApprovalCard) -> Void)?
+    override func close() {
+        guard !closed else { return }
+        closed = true
+        Self.occupied.remove(slot)
+        if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
+        super.close()
+    }
+    func present() {
+        orderFrontRegardless()
+        ApprovalChime.play()
+    }
+    static func callerDetails(_ evidence: ExecutionEvidence, launcher: VerifiedLauncher?) -> String {
+        let host = Host.current().localizedName ?? "This Mac"
+        let identity = launcher.map { "Verified launcher: \($0.name)\n\($0.requirement)" }
+            ?? (evidence.kind == .managementApp ? "Authenticated IrnBru settings" : "Unverified Launcher")
+        let chain = (evidence.ancestors.reversed() + [evidence.target]).map { "\($0.pid)  \($0.path)" }.joined(separator: "\n")
+        return "\(host)\n\(identity)\nWorking directory: \(evidence.workingDirectory)\n\nProcess chain (parent → child)\n\(chain)"
+    }
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
-    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, details: @escaping () -> Void, decide: @escaping (String) -> Void) {
+    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, allowTitle: String? = nil,
+         canConfigure: Bool = false, showsDetails: Bool = true,
+         details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         let width = min(420, screen.width - 32)
@@ -535,12 +555,13 @@ import IrnBruUI
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
-        let allow = NSButton(title: summary.signingKeyName == nil ? "Allow" : "Allow Once", target: self, action: #selector(allowRequest))
+        let allow = NSButton(title: allowTitle ?? (summary.signingKeyName == nil ? "Allow" : "Allow Once"), target: self, action: #selector(allowRequest))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
+        detail.isHidden = !showsDetails
         more.addItem(withTitle: "More ▾")
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
-        if summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
@@ -565,7 +586,11 @@ import IrnBruUI
         setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
     }
     @objc private func moreAction() {
-        if let action = more.selectedItem?.representedObject as? String { onDecide(action) }
+        if let action = more.selectedItem?.representedObject as? String {
+            more.selectItem(at: 0)
+            if action == "configure", let configure { configure(self) }
+            else { onDecide(action) }
+        }
     }
     @objc private func allowRequest() { onDecide("allow") }
     @objc private func denyRequest() { onDecide("deny") }

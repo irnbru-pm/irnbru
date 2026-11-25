@@ -12,7 +12,8 @@ changed lines. The helper stores canonical path, exact contents, parsed Script
 Declaration, revision, and explicitly requested Launcher Endorsement in its
 private Data Protection Keychain. `--endorse-launcher` binds the nearest eligible
 Verified Launcher's designated requirement and runtime protection to this exact
-Blessing. Reblessing replaces endorsements; changes never inherit them silently.
+Blessing. Blessing the same bytes again returns immediately. Review of changed
+bytes identifies the launcher endorsements that carry over to the new revision.
 `av unbless PATH` and the app's Irn Scripts page revoke the same record.
 Review and execution approvals use this Mac's existing biometric setting.
 

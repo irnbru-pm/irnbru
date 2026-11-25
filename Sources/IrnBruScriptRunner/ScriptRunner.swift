@@ -45,7 +45,10 @@ func runScript(arguments: [String]) throws -> Int32 {
         return 0
     }
     let contents = try request(ScriptWireRequest(operation, path: path, arguments: args, endorse: endorse))
-    guard operation == "run" else { print(operation == "bless" ? "blessed" : "revoked"); return 0 }
+    guard operation == "run" else {
+        print(operation == "bless" ? (contents.isEmpty ? "blessed" : "already blessed") : "revoked")
+        return 0
+    }
     guard let declaration, try ScriptDeclaration(contents: contents) == declaration else { throw AuthorizationFailure("The reviewed declaration changed.") }
     var fds: [Int32] = [0, 0]
     guard pipe(&fds) == 0 else { throw AuthorizationFailure("Cannot create snapshot pipe.") }

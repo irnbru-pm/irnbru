@@ -31,8 +31,10 @@ with tempfile.TemporaryDirectory(prefix='irnbru-script-test-') as directory:
         assert 'could not be opened securely' in run(cli, 'bless', flag, script, status=1).stderr
     script.write_text('#!/bin/sh\n' + body)
     script.chmod(0o700)
+    assert 'not blessed' in run(cli, 'run', script, status=1).stderr
     print('Approve the empty-capability test Blessing.', flush=True)
     assert run(cli, 'bless', script).stdout.strip() == 'blessed'
+    assert run(cli, 'bless', script).stdout.strip() == 'already blessed'
     assert run(cli, 'run', script, 'two words', '$(false)').stdout == expected
     assert run(script, 'two words', '$(false)').stdout == expected
     print('Direct execution and optional re-exec passed.', flush=True)

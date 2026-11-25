@@ -183,6 +183,15 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
         return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
     }
 
+    /// A Blessing updates only after review of new bytes. Launcher changes for an
+    /// existing revision go through the separate endorsement operation.
+    public static func replacement(at path: String, contents: Data, existing: Self?,
+                                   adding endorsements: () throws -> [String: LauncherRuntimeRequirement] = { [:] }) throws -> Self? {
+        if existing?.contents == contents { return nil }
+        let launchers = (existing?.endorsedLaunchers ?? [:]).merging(try endorsements()) { _, new in new }
+        return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
+    }
+
     public func endorses(requirement: String, runtime: LauncherRuntimeProtection) -> Bool {
         guard let expected = endorsedLaunchers[requirement] else { return false }
         return expected == runtime.secretGateAdmissionRequirement
@@ -214,13 +223,18 @@ public enum ScriptCapabilityDecision: Equatable, Sendable {
 }
 
 public struct ScriptBlessingSummary: Codable, Sendable {
+    public enum FileStatus: String, Codable, Sendable {
+        case reviewed, changed, unavailable
+    }
     public let path: String
     public let revision: UUID
     public let digest: String
     public let declaration: ScriptDeclaration
     public let endorsedLaunchers: [String: LauncherRuntimeRequirement]
-    public init(_ blessing: ScriptBlessing) {
+    public let fileStatus: FileStatus?
+    public init(_ blessing: ScriptBlessing, fileStatus: FileStatus? = nil) {
         path = blessing.path; revision = blessing.revision; digest = blessing.digest
         declaration = blessing.declaration; endorsedLaunchers = blessing.endorsedLaunchers
+        self.fileStatus = fileStatus
     }
 }

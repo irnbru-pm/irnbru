@@ -41,10 +41,11 @@ public struct VerifiedLauncher: Equatable, Sendable {
 }
 
 public enum ManagedTarget: String, Sendable {
-    case github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner, vercel, firebase, supabase, railway
+    case github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner, managementApp, vercel, firebase, supabase, railway
     var requirement: String {
         switch self {
         case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\""
+        case .managementApp: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru\""
         case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gpg\""
         case .sshClient: "anchor apple or anchor apple generic"
         case .fly: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.fly\""

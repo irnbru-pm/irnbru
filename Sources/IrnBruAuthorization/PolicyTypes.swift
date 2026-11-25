@@ -116,6 +116,15 @@ public enum LauncherRuntimeRequirement: String, Codable, Hashable, Sendable {
     case hardened
     case hardenedAllowingLibraryValidationDisabled
 
+    public var title: String {
+        switch self {
+        case .legacyUnchecked: "Legacy runtime policy"
+        case .hardened: "Library validation enabled"
+        case .hardenedAllowingLibraryValidationDisabled: "Library validation disabled"
+        case .protectedInstallation: "Protected installation"
+        }
+    }
+
     public func allows(_ protection: LauncherRuntimeProtection) -> Bool {
         switch self {
         case .protectedInstallation:

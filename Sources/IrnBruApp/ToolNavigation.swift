@@ -257,7 +257,7 @@ import IrnBruAuthorization
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
     func selectTool(_ tool: String) {
-        guard let title = CredentialTool(rawValue: tool)?.title,
+        guard let title = tool == "scripts" ? "Irn Scripts" : CredentialTool(rawValue: tool)?.title,
               let row = pages.firstIndex(where: { $0.title == title }) else { return }
         if table.hiddenRowIndexes.contains(row) { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)

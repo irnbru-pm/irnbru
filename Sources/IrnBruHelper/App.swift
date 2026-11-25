@@ -44,6 +44,10 @@ import Security
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
         let approvals = ToolApprovals()
         approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
+        BlessingService.shared.openConfiguration = { [weak self] path in
+            self?.server.showTool("script:" + path)
+            self?.openApp()
+        }
         let awsApprovals = ToolApprovals(tool: .aws)
         let gcloudApprovals = ToolApprovals(tool: .gcloud)
         let cloud = CredentialTool.allCases.filter(\.usesCloudSession).map { ToolApprovals(tool: $0) }

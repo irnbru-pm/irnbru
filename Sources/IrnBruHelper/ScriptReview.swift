@@ -6,17 +6,17 @@ import IrnBruAuthorization
     private let confirmTitle: String
     private let blessing: ScriptBlessing
     private let previous: Data?
+    private let caller: String
     private var complete: ((Bool) -> Void)?
-    private var expanded = false
-    init(title: String, summary: String, details: String, blessing: ScriptBlessing, previous: Data?, confirm: String, slot: Int) {
+    init(title: String, details: String, caller: String, blessing: ScriptBlessing, previous: Data?, confirm: String, complete: @escaping (Bool) -> Void) {
         reviewText = details; confirmTitle = confirm
-        self.blessing = blessing; self.previous = previous
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 380, height: 150), styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
-        self.title = title; isReleasedWhenClosed = false; hidesOnDeactivate = false; level = .floating; delegate = self
-        let label = NSTextField(wrappingLabelWithString: summary)
-        let buttons = NSStackView(views: [NSButton(title: "Deny", target: self, action: #selector(deny)), NSButton(title: "Review…", target: self, action: #selector(review))])
-        install([label, buttons])
-        if let screen = NSScreen.main { setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.maxX - 396, y: screen.visibleFrame.maxY - 16 - CGFloat(slot * 166))) }
+        self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 720, height: 620), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        self.title = title
+        isReleasedWhenClosed = false; hidesOnDeactivate = false; level = .floating; delegate = self
+        minSize = NSSize(width: 560, height: 440)
+        center()
+        installReview()
     }
     private func install(_ views: [NSView]) {
         contentView?.subviews.forEach { $0.removeFromSuperview() }
@@ -25,29 +25,16 @@ import IrnBruAuthorization
         contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor, constant: -16), stack.topAnchor.constraint(equalTo: contentView!.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: contentView!.bottomAnchor, constant: -16)])
     }
-    func answer(validate: @escaping () throws -> Void) async throws {
-        let accepted = await withCheckedContinuation { continuation in
-            complete = { continuation.resume(returning: $0) }; orderFrontRegardless()
-            ApprovalChime.play()
-        }
-        guard accepted else { throw AuthorizationFailure("Denied or script review cancelled.") }
-        try validate()
+    func present() {
+        NSApp.activate(); makeKeyAndOrderFront(nil)
     }
-    @objc private func review() {
-        guard !expanded else { return }; expanded = true
-        styleMask.remove(.nonactivatingPanel); styleMask.insert(.resizable)
-        setContentSize(NSSize(width: 720, height: previous == nil ? 620 : 680))
-        minSize = NSSize(width: 560, height: 440); center()
+    private func installReview() {
         let heading = NSTextField(labelWithString: URL(fileURLWithPath: blessing.path).lastPathComponent)
         heading.font = .systemFont(ofSize: 24, weight: .semibold)
-        let subtitle = NSTextField(wrappingLabelWithString: previous == nil
-            ? "Review before granting durable script authority."
-            : "Review every change before replacing the invalidated Blessing.")
+        let subtitle = NSTextField(wrappingLabelWithString: reviewText)
         subtitle.textColor = .secondaryLabelColor
-        if confirmTitle == "Revoke Irn Script" { subtitle.stringValue = "Remove this script’s durable authority and Launcher Endorsements." }
-        else if confirmTitle == "Approve and Run" { subtitle.stringValue = "Review this invocation before running with its declared capabilities." }
         let header = vertical([heading, subtitle], spacing: 6)
-        var sections: [NSView] = [header]
+        var sections: [NSView] = [header, field("Requester", caller)]
         if let previous, let rows = blessedScriptDiff(previous: previous, current: blessing.contents) {
             let title = NSTextField(labelWithString: "Changes since this script was blessed")
             title.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -59,7 +46,8 @@ import IrnBruAuthorization
             field("Interpreter", blessing.declaration.interpreter),
             field("Capabilities", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities)
         ], spacing: 10))
-        sections.append(field("Launcher Endorsements and execution", reviewText))
+        let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.map { "\($0.key)\n\($0.value.title)" }.joined(separator: "\n\n")
+        sections.append(field("Launcher Endorsements", endorsements.isEmpty ? "None" : endorsements))
         if blessing.declaration.capabilities.values.contains(.fullIncludingSecretDumps) {
             sections.append(field("Full Access", "This script requests operations that may reveal protected Secret values."))
         }
@@ -75,14 +63,13 @@ import IrnBruAuthorization
             body.topAnchor.constraint(equalTo: document.topAnchor, constant: 6),
             body.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -6)
         ])
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(deny)); cancel.keyEquivalent = "\u{1b}"
-        let confirm = NSButton(title: confirmTitle, target: self, action: #selector(approve)); confirm.keyEquivalent = "\r"
+        let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
+        let confirm = NSButton(title: confirmTitle, target: self, action: #selector(approve))
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let footer = NSStackView(views: [cancel, spacer, confirm]); footer.distribution = .fill
         let divider = NSBox(); divider.boxType = .separator
         install([scroll, divider, footer])
         for view in [scroll, divider, footer] { view.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true }
-        NSApp.activate(); makeKeyAndOrderFront(nil)
     }
     private func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = NSStackView(views: views)
@@ -127,11 +114,9 @@ import IrnBruAuthorization
         ])
         return box
     }
-    func cancel() { finish(false) }
-    private func finish(_ result: Bool) { let callback = complete; complete = nil; orderOut(nil); callback?(result) }
-    @objc private func deny() { finish(false) }
-    @objc private func approve() { if expanded { finish(true) } }
-    func windowShouldClose(_ sender: NSWindow) -> Bool { finish(false); return false }
+    @objc private func dismiss() { orderOut(nil) }
+    @objc private func approve() { complete?(true) }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { dismiss(); return false }
 }
 
 private final class ScriptReviewDocument: NSView { override var isFlipped: Bool { true } }
