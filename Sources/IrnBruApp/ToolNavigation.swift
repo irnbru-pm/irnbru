@@ -15,6 +15,7 @@ import IrnBruAuthorization
         image.isTemplate = true
         return (tool.title, image)
     })
+    private var gitSSHAvailable = false
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
     private let packagesBadge = NSImageView()
@@ -83,7 +84,7 @@ import IrnBruAuthorization
             if page.title == "Packages" || page.title == "Secrets", let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
-            let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
+            let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing", "git + ssh"].contains(page.title)
             let stack = NSStackView(views: (hasOwnHeader ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
             stack.translatesAutoresizingMaskIntoConstraints = false
@@ -114,10 +115,18 @@ import IrnBruAuthorization
         }
         updateToolRows()
         let row = pages.firstIndex { $0.title == selected && !$0.symbol.isEmpty } ?? 0
-        let hidden = table.hiddenRowIndexes.contains(row)
+        let hidden = table.hiddenRowIndexes.contains(row) || !canSelect(row)
         table.selectRowIndexes(IndexSet(integer: hidden ? 0 : row), byExtendingSelection: false)
         showSelection()
         if hidden { pendingSelection = row }
+    }
+    func setGitSSHAvailable(_ available: Bool) {
+        guard gitSSHAvailable != available else { return }
+        gitSSHAvailable = available
+        guard isViewLoaded, let row = pages.firstIndex(where: { $0.title == "git + ssh" }) else { return }
+        if !available && table.selectedRow == row { selectTool("ssh") }
+        table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+        updateToolRows()
     }
     func setInstalledPackages(_ names: Set<String>) {
         installedPackages = names
@@ -135,7 +144,7 @@ import IrnBruAuthorization
             table.hideRows(at: hidden.subtracting(previous), withAnimation: [])
             table.unhideRows(at: previous.subtracting(hidden), withAnimation: [])
         }
-        if let row = pendingSelection, !hidden.contains(row) {
+        if let row = pendingSelection, !hidden.contains(row), canSelect(row) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
     }
@@ -217,7 +226,10 @@ import IrnBruAuthorization
     }
     func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { pages[row].symbol.isEmpty }
-    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !pages[row].symbol.isEmpty }
+    private func canSelect(_ row: Int) -> Bool {
+        !pages[row].symbol.isEmpty && (pages[row].title != "git + ssh" || gitSSHAvailable)
+    }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { canSelect(row) }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if pages[row].symbol.isEmpty {
             let label = NSTextField(labelWithString: pages[row].title)
@@ -251,6 +263,9 @@ import IrnBruAuthorization
                 selectedPackagesCount.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
         }
+        cell.textField?.textColor = canSelect(row) ? .labelColor : .disabledControlTextColor
+        cell.imageView?.alphaValue = canSelect(row) ? 1 : 0.4
+        cell.toolTip = canSelect(row) ? nil : "Turn on SSH Agent to configure git + ssh."
         cell.textField?.stringValue = pages[row].title
         cell.imageView?.image = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
         return cell

@@ -41,8 +41,7 @@ public struct GitSSHOperation: Equatable, Sendable {
         }
         guard args.count == 2, let host = args.popFirst(), let command = args.first,
               host.wholeMatch(of: /(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[A-Fa-f0-9:]+\])/) != nil,
-              let match = command.wholeMatch(of: /(git-upload-pack|git-upload-archive|git-receive-pack) '([A-Za-z0-9_.\/~][A-Za-z0-9_.\/~ +@-]*)'/),
-              !match.2.hasPrefix("-") else { throw invalid }
+              let match = command.wholeMatch(of: /(git-upload-pack|git-upload-archive|git-receive-pack) '([A-Za-z0-9_.\/~][A-Za-z0-9_.\/~ +@-]*)'/) else { throw invalid }
         return Self(service: String(match.1), destination: host + port, repository: String(match.2))
     }
 
@@ -51,7 +50,12 @@ public struct GitSSHOperation: Equatable, Sendable {
     public static func capture(_ evidence: ExecutionEvidence) throws -> Self? {
         guard evidence.kind == .sshClient, let parent = evidence.ancestors.first,
               try liveProcessSigningInformation(pid: parent.pid, requirement: requirement("anchor apple and identifier com.apple.git"))?.matchesRequirement == true
-        else { return nil }
+        else {
+            if evidence.arguments.starts(with: transport) {
+                throw AuthorizationFailure("The managed Git transport requires a verified Apple Git parent.")
+            }
+            return nil
+        }
         try parent.validate()
         guard evidence.target.path == "/usr/bin/ssh",
               try liveProcessSigningInformation(pid: evidence.target.pid, requirement: requirement("anchor apple and identifier com.apple.ssh"))?.matchesRequirement == true

@@ -63,3 +63,26 @@ Anyone who separately holds the file and passphrase can still use the key.
 Older installations may show legacy keys held in Keychain. Removing an active
 legacy key can delete its private key. See the [file-backed key design and
 migration behavior](adr/0049-file-backed-ssh-keys.md).
+
+## git + ssh
+
+With SSH Agent on, open **Integrations → git + ssh**, choose **Configure
+Repository…**, and set access for the Verified Launcher that runs Apple Git.
+Existing launchers start at **Deny**. **Allow reads** covers clone, fetch, pull,
+listing refs and remote archives. **Allow reads and pushes** also permits
+receive-pack, including force pushes and ref deletion when the server allows
+them. The page includes a clone command for new repositories.
+
+The helper verifies Apple's running Git and its direct system SSH child. The
+repository's local `core.sshCommand` selects a fresh connection, the IrnBru
+agent, and strict known-host checking. Use a hostname with an existing trusted
+host key. Custom SSH commands, host aliases, multiplexing and forwarding are
+outside this transport. The launcher grant is a ceiling on this path. Each
+key's SSH Agent gate still applies, including explicit denial and approval
+prompts. A prompt identifies the destination, repository, and remote service.
+
+Separate general SSH grants and credentials available outside IrnBru retain
+their own authority. Keep general SSH restricted for launchers intended to use
+only this Git integration. To restore a repository's inherited transport,
+run `git config --local --unset core.sshCommand`; if you previously set a
+custom local command, restore its value instead.

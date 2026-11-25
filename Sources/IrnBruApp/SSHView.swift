@@ -6,6 +6,8 @@ import IrnBruAuthorization
 @MainActor final class SSHView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     private let peer: () -> EngineService?
+    var availabilityChanged: ((Bool) -> Void)?
+    private var availabilityRequest = UUID()
     private var state: SSHAgentSnapshot?
     private var timer: Timer?
     private var loading = false
@@ -90,18 +92,26 @@ import IrnBruAuthorization
         }
         refresh()
     }
-    private func refresh() {
+    func invalidateAvailability() {
+        availabilityRequest = UUID()
+        loading = false
+    }
+
+    func refresh() {
         guard !loading, !busy, let peer = peer() else { return }
         loading = true
+        let token = availabilityRequest
         peer.sshState { [weak self] data, error in Task { @MainActor in
-            guard let self else { return }; self.loading = false
+            guard let self, self.availabilityRequest == token else { return }; self.loading = false
             guard let data, data.count <= 256 * 1024, let state = try? JSONDecoder().decode(SSHAgentSnapshot.self, from: data) else {
+                self.availabilityChanged?(false)
                 self.message.stringValue = error ?? "SSH Agent unavailable."; return
             }
             self.update(state)
         } }
     }
     func update(_ state: SSHAgentSnapshot) {
+        availabilityChanged?(state.configuration.enabled && state.error == nil)
         let previous = row?.path, changed = rows != state.keys
         enabled.isEnabled = !busy
         let selectFirst = rows.isEmpty
