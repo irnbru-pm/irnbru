@@ -63,6 +63,7 @@ private final class GPGPeer: @unchecked Sendable {
             try policy.validateGPG()
             policies[slot] = policy
         }
+        configuration.launcherSlots = settings.upgradedKeys(configuration.launcherSlots)
         configuration.migrateAutomaticAssignments(into: &settings, policies: policies)
         if original != settings {
             settings.revision = UUID()

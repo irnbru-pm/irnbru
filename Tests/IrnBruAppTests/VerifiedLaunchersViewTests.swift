@@ -131,12 +131,14 @@ import Testing
     let codex = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     let helpers = "Contents/Frameworks/Codex Framework.framework/Versions/123/Helpers/"
     let aperitif = helpers + "Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
-    let renderer = helpers + "Codex (Renderer).app/Contents/MacOS/Codex (Renderer)"
-    let helperSigner = HelperSigner(identifier: "com.openai.codex.helper", team: "2DC432GLL2")
+    let gpu = helpers + "Codex (Aperitif GPU).app/Contents/MacOS/Codex (Aperitif GPU)"
+    let helperSigner = HelperSigner(identifier: "com.openai.codex.helper", team: "2DC432GLL2", executableName: "Codex (Aperitif)")
+    var gpuSigner = helperSigner
+    gpuSigner.executableName = "Codex (Aperitif GPU)"
     var scan = LauncherPreferences(name: "ChatGPT", path: "/Applications/ChatGPT.app")
-    scan.helpers = [codex: "cli", aperitif: "helper", renderer: "helper", "other": "other"]
+    scan.helpers = [codex: "cli", aperitif: "helper", gpu: "gpu", "other": "other"]
     scan.helperSigners = [codex: HelperSigner(identifier: "codex", team: "2DC432GLL2"),
-                          aperitif: helperSigner, renderer: helperSigner,
+                          aperitif: helperSigner, gpu: gpuSigner,
                           "other": HelperSigner(identifier: "codex", team: "OTHER")]
     let preset = VerifiedLaunchersView.chatGPTDefaults(from: scan)
     #expect(preset.helpers == [codex: "cli", aperitif: "helper"])

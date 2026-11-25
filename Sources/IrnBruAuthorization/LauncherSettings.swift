@@ -30,11 +30,20 @@ struct SignedLauncherIdentity {
     let bundleID: String?
     let executable: String?
 
-    init(designated: String, information: [CFString: Any]) {
+    init?(designated: String, information: [CFString: Any], isBundle: Bool) {
         self.designated = designated
-        let plist = information[kSecCodeInfoPList] as? [String: Any]
-        bundleID = plist?["CFBundleIdentifier"] as? String
-        executable = plist?["CFBundleExecutable"] as? String
+        guard isBundle else {
+            bundleID = nil
+            executable = nil
+            return
+        }
+        guard let plist = information[kSecCodeInfoPList] as? [String: Any],
+              let id = plist["CFBundleIdentifier"] as? String, !id.isEmpty,
+              let name = plist["CFBundleExecutable"] as? String, !name.isEmpty,
+              let main = information[kSecCodeInfoMainExecutable] as? URL,
+              main.lastPathComponent == name else { return nil }
+        bundleID = id
+        executable = name
     }
 
     var key: String {
@@ -69,6 +78,7 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
 public struct HelperSigner: Codable, Equatable, Sendable {
     public var identifier: String
     public var team: String?
+    public var executableName: String? = nil
 }
 
 public struct SelectedLauncherHelper: Codable, Equatable, Sendable {
@@ -79,7 +89,8 @@ public struct SelectedLauncherHelper: Codable, Equatable, Sendable {
 public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var name: String
     public var path: String
-    public var helpers: [String: String] = [:] // Bundle-relative executable path to designated requirement.
+    // Relative locations are transient scan results, or input from the legacy settings format.
+    public var helpers: [String: String] = [:]
     public var selectedHelpers: [String: SelectedLauncherHelper]?
     public var parentSigner: HelperSigner?
     public var helperSigners: [String: HelperSigner]?
@@ -111,7 +122,6 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
         saved.helperSigners = nil
         return saved
     }
-
 }
 
 public struct LauncherSettings: Codable, Equatable, Sendable {
@@ -164,6 +174,15 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         }
     }
 
+    public func upgradedKeys<Value>(_ original: [String: Value]) -> [String: Value] {
+        var result = original
+        for (id, prefs) in launchers {
+            guard let old = prefs.previousRequirement, let value = result.removeValue(forKey: old) else { continue }
+            if result[id] == nil { result[id] = value }
+        }
+        return result
+    }
+
     public mutating func addReference(_ launcher: String, to gate: String) {
         guard var prefs = launchers[launcher], !prefs.toolReferences.contains(gate) else { return }
         prefs.listedTools = prefs.toolReferences.union([gate])
@@ -194,12 +213,14 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         let helper = identity.key
         guard launchers.values.contains(where: { $0.selectedHelpers?[helper] != nil }) else { return nil }
         let file = URL(fileURLWithPath: execution.path).resolvingSymlinksInPath()
+        var enclosingParents = Set<String>()
         var app = file.deletingLastPathComponent()
         while app.path != "/" {
             defer { app.deleteLastPathComponent() }
             guard app.pathExtension == "app" else { continue }
-            guard let parent = LauncherScan.identity(at: app),
-                  let selected = launchers[parent.requirement], selected.selectedHelpers?[helper] != nil,
+            guard let parent = LauncherScan.identity(at: app) else { continue }
+            enclosingParents.insert(parent.requirement)
+            guard let selected = launchers[parent.requirement], selected.selectedHelpers?[helper] != nil,
                   sealed(parent.code, resource: file),
                   liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(identity.designated))?.matchesRequirement == true,
                   liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { continue }
@@ -208,9 +229,9 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
                                     runtime: runtime, name: app.deletingPathExtension().lastPathComponent, legacyRequirement: parent.identity.designated, endorsedHelperRequirement: helper, bundlePath: app.path)
         }
         var external: (String, URL, String, String)?
-        for (parentID, prefs) in launchers where prefs.allowOutsideBundle == true {
+        for (parentID, prefs) in launchers where prefs.allowOutsideBundle == true && !enclosingParents.contains(parentID) {
             guard prefs.selectedHelpers?[helper]?.signer == signer, let bundleID = prefs.bundleIdentifier,
-                  let located = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { continue }
+                  let located = LauncherScan.installedApplication(bundleID: bundleID, matching: parentID) else { continue }
             let parentURL = located.standardizedFileURL.resolvingSymlinksInPath()
             guard parentURL.pathExtension == "app", !file.path.hasPrefix(parentURL.path + "/"),
                   let parent = LauncherScan.identity(at: parentURL), parent.requirement == parentID,
@@ -236,11 +257,17 @@ public struct LauncherScan: Sendable {
     public let requirement: String
     public let preferences: LauncherPreferences
 
-    fileprivate var designatedRequirement: String?
-    fileprivate var designatedRequirements: [String: String] = [:]
+    private(set) var designatedRequirement: String?
+    private(set) var designatedRequirements: [String: String] = [:]
 
     @concurrent public static func inspect(_ selected: URL) async throws -> Self {
         try scan(selected)
+    }
+
+    public static func installedApplication(bundleID: String, matching key: String) -> URL? {
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID).first {
+            identity(at: $0)?.requirement == key
+        }
     }
 
     fileprivate static func scan(_ selected: URL) throws -> Self {
@@ -282,7 +309,7 @@ public struct LauncherScan: Sendable {
                 designated[helper.requirement] = helper.identity.designated
                 preferences.helpers[path] = helper.requirement
                 if preferences.helperSigners == nil { preferences.helperSigners = [:] }
-                preferences.helperSigners?[path] = HelperSigner(identifier: helper.identifier, team: helper.team)
+                preferences.helperSigners?[path] = HelperSigner(identifier: helper.identifier, team: helper.team, executableName: helper.identity.executable)
             }
         }
         return Self(requirement: parent.requirement, preferences: preferences, designatedRequirement: parent.identity.designated, designatedRequirements: designated)
@@ -302,7 +329,10 @@ public struct LauncherScan: Sendable {
               let dr = info[kSecCodeInfoDesignatedRequirement],
               SecStaticCodeCheckValidity(code, flags, (dr as! SecRequirement)) == errSecSuccess,
               SecRequirementCopyString(dr as! SecRequirement, [], &text) == errSecSuccess, let text else { return nil }
-        let identity = SignedLauncherIdentity(designated: text as String, information: info)
+        var codeURL: CFURL?
+        guard SecCodeCopyPath(code, [], &codeURL) == errSecSuccess, let location = codeURL as URL?,
+              let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: location.hasDirectoryPath)
+        else { return nil }
         return (code, id, identity.key, info[kSecCodeInfoTeamIdentifier] as? String, identity)
     }
 }

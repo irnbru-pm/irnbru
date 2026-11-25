@@ -179,11 +179,11 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     var text: CFString?
     guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
     let url = URL(fileURLWithPath: execution.path)
-    let identity = SignedLauncherIdentity(designated: text as String, information: info)
-    let parents = try settings.parent(for: execution, identity: identity, signer: HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String), liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
-    var app = url.deletingLastPathComponent()
-    while app.path != "/" && app.pathExtension != "app" { app.deleteLastPathComponent() }
-    let bundlePath = app.pathExtension == "app" && Bundle(url: app)?.executableURL?.standardizedFileURL == url.standardizedFileURL ? app.path : nil
+    guard let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: live.bundleURL != nil),
+          identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
+    let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
+    let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    let bundlePath = live.bundleURL.flatMap { $0.pathExtension == "app" ? $0.path : nil }
     if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled
         // Launchers. In particular, spawning /usr/bin/env must not create authority.

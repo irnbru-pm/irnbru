@@ -56,8 +56,11 @@ private final class ScriptPeer: @unchecked Sendable {
     private func account(_ path: String) -> String { SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined() }
     private func load(_ path: String) throws -> ScriptBlessing? {
         guard let data = try store.read(account(path)) else { return nil }
-        let value = try PropertyListDecoder().decode(ScriptBlessing.self, from: data)
+        var value = try PropertyListDecoder().decode(ScriptBlessing.self, from: data)
         guard value.path == path, try ScriptDeclaration(contents: value.contents) == value.declaration else { throw AuthorizationFailure("Invalid Blessing record.") }
+        let old = value
+        try value.upgradeLauncherKeys(in: LauncherSettings.load())
+        if value != old { try store.write(encode(value), account: account(path)) }
         return value
     }
     func snapshot() async throws -> Data {
@@ -69,9 +72,11 @@ private final class ScriptPeer: @unchecked Sendable {
     @concurrent nonisolated private static func snapshot(from store: VaultStore) async throws -> Data {
         let names = try store.names()
         guard names.count <= 1024 else { throw AuthorizationFailure("Too many Blessings to display.") }
+        let settings = try LauncherSettings.load()
         let records = try names.compactMap { name -> ScriptBlessingSummary? in
             guard let data = try store.read(name) else { return nil }
-            let blessing = try PropertyListDecoder().decode(ScriptBlessing.self, from: data)
+            var blessing = try PropertyListDecoder().decode(ScriptBlessing.self, from: data)
+            blessing.upgradeLauncherKeys(in: settings)
             let status: ScriptBlessingSummary.FileStatus
             if let contents = try? readBlessedScript(path: blessing.path) {
                 status = contents == blessing.contents ? .reviewed : .changed

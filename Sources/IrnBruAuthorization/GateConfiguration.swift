@@ -16,9 +16,11 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     public var defaultAccess: SecretGateProtection
     public var defaultDenial: SecretGateProtection?
     public var launchers: [String: LauncherRule]
+    public var legacyLauncherKeys: Set<String>?
     public var requireTouchID: Bool
     public init(defaultAccess: SecretGateProtection = .readOnly, defaultDenial: SecretGateProtection? = nil,
-                launchers: [String: LauncherRule] = [:], requireTouchID: Bool = false) {
+                launchers: [String: LauncherRule] = [:], requireTouchID: Bool = false, legacyLauncherKeys: Set<String> = []) {
+        self.legacyLauncherKeys = legacyLauncherKeys
         revision = UUID(); self.defaultAccess = defaultAccess; self.defaultDenial = defaultDenial
         self.launchers = launchers; self.requireTouchID = requireTouchID
     }
@@ -39,10 +41,11 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
 
     public mutating func upgradeLauncherKeys(in settings: LauncherSettings) {
-        for (id, prefs) in settings.launchers {
-            guard let old = prefs.previousRequirement, let rule = launchers.removeValue(forKey: old) else { continue }
-            if launchers[id] == nil { launchers[id] = rule }
-        }
+        let oldKeys = legacyLauncherKeys ?? Set(launchers.keys)
+        let oldRules = launchers.filter { oldKeys.contains($0.key) }
+        let upgraded = settings.upgradedKeys(oldRules)
+        launchers = launchers.filter { !oldKeys.contains($0.key) }.merging(upgraded) { current, _ in current }
+        legacyLauncherKeys = oldKeys.intersection(upgraded.keys)
     }
 
     // Enrollment and its initial policy are saved together in launcher settings.
@@ -62,12 +65,18 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         // An endorsed parent identity and the helper's own identity describe
         // the same live execution. Only an explicit helper row overrides it.
         guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
-              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID }),
-              launchers[helperID] != nil || candidates[index].legacyRequirement.flatMap({ launchers[$0] }) != nil
+              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID })
         else { return candidates }
+        let legacy = legacyRule(for: candidates[index])
+        guard launchers[helperID] != nil || legacy != nil else { return candidates }
         var ordered = candidates
         ordered.insert(ordered.remove(at: index), at: 0)
         return ordered
+    }
+
+    private func legacyRule(for launcher: VerifiedLauncher) -> LauncherRule? {
+        guard let id = launcher.legacyRequirement, legacyLauncherKeys?.contains(id) == true else { return nil }
+        return launchers[id]
     }
 
     public func decision(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> GateDecision {
@@ -85,7 +94,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
         guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
 
-        if configured == nil, let legacyID = launcher.legacyRequirement, let legacy = launchers[legacyID] {
+        if configured == nil, let legacy = legacyRule(for: launcher) {
             if let denial = legacy.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }

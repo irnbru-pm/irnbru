@@ -172,11 +172,18 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
     public let path: String
     public let contents: Data
     public let declaration: ScriptDeclaration
-    public let endorsedLaunchers: [String: LauncherRuntimeRequirement]
+    private var usesSignedLauncherKeys: Bool? = true
+    public private(set) var endorsedLaunchers: [String: LauncherRuntimeRequirement]
     public init(path: String, contents: Data, endorsedLaunchers: [String: LauncherRuntimeRequirement] = [:]) throws {
         self.revision = UUID(); self.path = path; self.contents = contents
         declaration = try ScriptDeclaration(contents: contents); self.endorsedLaunchers = endorsedLaunchers
     }
+    public mutating func upgradeLauncherKeys(in settings: LauncherSettings) {
+        guard usesSignedLauncherKeys != true else { return }
+        endorsedLaunchers = settings.upgradedKeys(endorsedLaunchers)
+        usesSignedLauncherKeys = true
+    }
+
     public func endorsing(_ launcher: String, runtime: LauncherRuntimeRequirement) throws -> Self {
         var launchers = endorsedLaunchers
         launchers[launcher] = runtime

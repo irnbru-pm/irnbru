@@ -5,6 +5,7 @@ import Security
 
 public struct LiveProcessSigningInformation {
     public let information: [CFString: Any]
+    let bundleURL: URL?
     public let matchesRequirement: Bool
     fileprivate let offset: Int64
 }
@@ -28,13 +29,18 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
     let informationFlags = SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSRequirementInformation)
     var dictionary: [CFString: Any]
     let matchesRequirement: Bool
+    var bundleURL: URL?
     if bundled {
         var live: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil,
             [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary, [], &live) == errSecSuccess,
             let live, SecCodeCheckValidity(live, [], nil) == errSecSuccess else { return nil }
+        let staticCode = unsafeBitCast(live, to: SecStaticCode.self)
+        var codeURL: CFURL?
+        guard SecCodeCopyPath(staticCode, [], &codeURL) == errSecSuccess, let url = codeURL as URL? else { return nil }
+        bundleURL = url.hasDirectoryPath ? url : nil
         var info: CFDictionary?
-        guard SecCodeCopySigningInformation(unsafeBitCast(live, to: SecStaticCode.self),
+        guard SecCodeCopySigningInformation(staticCode,
             SecCSFlags(rawValue: informationFlags.rawValue | kSecCSDynamicInformation), &info) == errSecSuccess,
             let values = info as? [CFString: Any] else { return nil }
         dictionary = values
@@ -71,7 +77,7 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
           before.pidversion == after.pidversion, before.start_usec == after.start_usec,
           before.euid == after.euid, before.audit_session_id == after.audit_session_id
     else { return nil }
-    return LiveProcessSigningInformation(information: dictionary, matchesRequirement: matchesRequirement, offset: evidence.offset)
+    return LiveProcessSigningInformation(information: dictionary, bundleURL: bundleURL, matchesRequirement: matchesRequirement, offset: evidence.offset)
 }
 
 /// Validates a fresh live process and binds its signed identity to the selected file.

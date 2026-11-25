@@ -441,7 +441,7 @@ import IrnBruUI
         } else { try await authenticate() }
         guard !stopped, policy.revision == revision else { throw AuthorizationFailure("Settings changed during authentication.") }
         try persist(GateConfiguration(defaultAccess: policy.defaultAccess, defaultDenial: policy.defaultDenial,
-            launchers: policy.launchers, requireTouchID: enabled))
+            launchers: policy.launchers, requireTouchID: enabled, legacyLauncherKeys: policy.legacyLauncherKeys ?? []))
     }
     func controlTemporary(_ id: UUID, action: String) throws {
         guard !stopped else { throw AuthorizationFailure("Service stopped.") }

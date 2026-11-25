@@ -133,7 +133,7 @@ import IrnBruAuthorization
                             guard await review.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
                         }
                         preferences.listedTools = []
-                        next.launchers[id] = preferences
+                        next.launchers[id] = preferences.forStorage()
                     }
                 }
                 if isGPG {

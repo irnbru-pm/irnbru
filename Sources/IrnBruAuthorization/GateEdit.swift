@@ -40,7 +40,8 @@ public struct GateEdit: Codable, Sendable {
         }
         let updated = GateConfiguration(defaultAccess: launcher == nil ? rule.access! : policy.defaultAccess,
             defaultDenial: launcher == nil ? rule.denial : policy.defaultDenial,
-            launchers: rules, requireTouchID: policy.requireTouchID)
+            launchers: rules, requireTouchID: policy.requireTouchID,
+            legacyLauncherKeys: (policy.legacyLauncherKeys ?? []).subtracting([launcher].compactMap { $0 }))
         try updated.validate()
         return updated
     }

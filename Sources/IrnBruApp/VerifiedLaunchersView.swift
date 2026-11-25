@@ -255,6 +255,7 @@ import IrnBruUI
         if preset == "ChatGPT" { return chatGPTDefaults(from: scanned) }
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
         defaults.parentSigner = scanned.parentSigner
+        defaults.bundleIdentifier = scanned.bundleIdentifier
         if preset == "Claude Code" && isClaudeCode(scanned.parentSigner) {
             defaults.name = "Claude Code"
             defaults.allowLibraryValidationDisabled = true
@@ -265,11 +266,12 @@ import IrnBruUI
     static func chatGPTDefaults(from scanned: LauncherPreferences) -> LauncherPreferences {
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
         defaults.parentSigner = scanned.parentSigner
+        defaults.bundleIdentifier = scanned.bundleIdentifier
         defaults.allowLibraryValidationDisabled = true
-        let selected = (scanned.helperSigners ?? [:]).filter { path, signer in
+        let selected = (scanned.helperSigners ?? [:]).filter { _, signer in
             guard signer.team == "2DC432GLL2" else { return false }
             return signer.identifier == "codex" || (signer.identifier == "com.openai.codex.helper"
-                && path.hasSuffix("/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"))
+                && signer.executableName == "Codex (Aperitif)")
         }
         defaults.helpers = scanned.helpers.filter { selected[$0.key] != nil }
         defaults.helperSigners = selected
@@ -298,7 +300,7 @@ import IrnBruUI
     var pendingSettings: LauncherSettings? {
         let edits = rows.filter { $0.value.hasEdits }
         guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
-        for (id, row) in edits { next.launchers[id] = row.draft.forStorage() }
+        for (id, row) in edits { next.launchers[id] = row.storageDraft }
         return next
     }
 
@@ -355,16 +357,17 @@ import IrnBruUI
     var inspect: ((URL?) -> Void)?
     var didEdit: (() -> Void)?
     var missingSigner: Bool {
-        draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
+        draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.selectedHelpers?.values.contains { $0.signer == nil } == true || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
     }
     var isEditable = true {
         didSet {
-            for control in [disclosure, detached, libraries, outside, initialGate] + helperList.arrangedSubviews.compactMap({ ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
+            for control in [disclosure, detached, libraries, outside, initialGate] + helperList.arrangedSubviews.compactMap({ $0 as? NSButton ?? ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
                 control.isEnabled = isEditable
             }
         }
     }
-    var hasEdits: Bool { draft.forStorage() != baseline.forStorage() }
+    var storageDraft: LauncherPreferences { candidates == nil ? draft : draft.forStorage() }
+    var hasEdits: Bool { storageDraft != baseline }
     var name: String { draft.name }
 
     init(id: String, preferences: LauncherPreferences, newEntry: Bool, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
@@ -373,7 +376,7 @@ import IrnBruUI
         if let path = preferences.path.isEmpty ? observedPath : preferences.path {
             appURL = URL(fileURLWithPath: path)
         } else {
-            appURL = bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+            appURL = bundleID.flatMap { LauncherScan.installedApplication(bundleID: $0, matching: id) }
         }
         super.init(frame: .zero)
         if let appURL, FileManager.default.fileExists(atPath: appURL.path) { icon.image = NSWorkspace.shared.icon(forFile: appURL.path) }
@@ -382,7 +385,7 @@ import IrnBruUI
         title.stringValue = preferences.name == id ? appURL?.deletingPathExtension().lastPathComponent ?? bundleID ?? name : name
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail; title.toolTip = id
-        identity.stringValue = appURL?.path ?? "Path unavailable"
+        identity.stringValue = appURL?.path ?? preferences.parentSigner?.identifier ?? "Path unavailable"
         identity.font = .systemFont(ofSize: NSFont.smallSystemFontSize); identity.textColor = .secondaryLabelColor
         identity.isSelectable = true; identity.lineBreakMode = .byCharWrapping; identity.toolTip = id
         details.orientation = .vertical; details.alignment = .leading; details.spacing = 5
@@ -462,26 +465,31 @@ import IrnBruUI
         identity.stringValue = scanned.path
         identity.toolTip = scanned.path
         // Restore selections at their current scan locations, including unsaved edits.
-        var selection = draft.forStorage().selectedHelpers ?? [:]
+        var selection = storageDraft.selectedHelpers ?? [:]
         draft.helpers = [:]
         draft.helperSigners = nil
-        for (location, key) in scanned.helpers where selection[key] != nil {
+        // A vendor can ship multiple copies of the same executable identity.
+        // Present one checkbox for the permission they share.
+        var seen = Set<String>()
+        candidates = scanned.helpers.sorted { $0.key < $1.key }.reduce(into: [:]) { choices, item in
+            if seen.insert(item.value).inserted { choices[item.key] = item.value }
+        }
+        for (location, key) in candidates ?? [:] where selection[key] != nil {
             draft.helpers[location] = key
             selection.removeValue(forKey: key)
         }
         draft.selectedHelpers = selection
-        candidates = scanned.helpers
         scannedSigners = scanned.helperSigners ?? [:]
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
         if defaults.allowLibraryValidationDisabled == true {
-            draft.helpers.merge(defaults.helpers) { _, selected in selected }
             draft.allowLibraryValidationDisabled = defaults.allowLibraryValidationDisabled
             libraries.allowsMixedState = false
             libraries.state = .on
         }
-        for (path, signer) in scannedSigners {
+        let recommendedKeys = Set(defaults.helpers.values)
+        for (path, signer) in scannedSigners where candidates?[path] != nil {
             let recommended = preset == "Claude" && VerifiedLaunchersView.isClaudeCode(signer)
-            if recommended { draft.helpers[path] = scanned.helpers[path] }
+            if let key = scanned.helpers[path], recommended || recommendedKeys.contains(key) { draft.helpers[path] = key }
             if draft.helpers[path] == scanned.helpers[path] { rememberSigner(signer, path: path) }
         }
         if expand { helperList.isHidden = false }

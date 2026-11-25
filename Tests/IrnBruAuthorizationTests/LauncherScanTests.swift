@@ -1,6 +1,24 @@
 import Foundation
+import Security
 import Testing
 @testable import IrnBruAuthorization
+
+@Test func signedLauncherIdentityUsesSealedNamesOnlyForBundles() throws {
+    let designated = "shared vendor requirement"
+    func metadata(_ executable: String) -> [CFString: Any] {
+        [kSecCodeInfoPList: ["CFBundleIdentifier": "com.example.helper", "CFBundleExecutable": executable],
+         kSecCodeInfoMainExecutable: URL(fileURLWithPath: "/Example.app/Contents/MacOS/" + executable)]
+    }
+    let info = metadata("Agent")
+    let agent = try #require(SignedLauncherIdentity(designated: designated, information: info, isBundle: true))
+    let gpu = try #require(SignedLauncherIdentity(designated: designated, information: metadata("GPU"), isBundle: true))
+    #expect(agent.key != gpu.key)
+    #expect(agent.key != SignedLauncherIdentity(designated: "another signer", information: info, isBundle: true)?.key)
+    #expect(SignedLauncherIdentity(designated: designated, information: info, isBundle: false)?.key == designated)
+    var mismatch = info
+    mismatch[kSecCodeInfoMainExecutable] = URL(fileURLWithPath: "/different-name")
+    #expect(SignedLauncherIdentity(designated: designated, information: mismatch, isBundle: true) == nil)
+}
 
 // Set these to exercise the real macOS seal and live-code checks against a running nested helper.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHER_APP"] != nil))
@@ -26,6 +44,34 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
     settings.launchers[scan.requirement] = selected.forStorage()
     let associated = try verifiedLaunchers(execution, settings: settings)
     #expect(associated.first?.requirement == scan.requirement)
+    let original = try #require(scan.designatedRequirement)
+    let helperRequirement = try #require(scan.designatedRequirements[helper])
+    var legacy = selected
+    let oldLocation = "Contents/PreviousVersion/" + URL(fileURLWithPath: relative).lastPathComponent
+    legacy.helpers = [oldLocation: helperRequirement]
+    legacy.helperSigners = nil
+    legacy.automaticSigningSlot = 2
+    var migrated = LauncherSettings()
+    migrated.launchers[original] = legacy
+    try migrated.upgradePathSelections()
+    let saved = try #require(migrated.launchers[scan.requirement])
+    #expect(saved.automaticSigningSlot == 2)
+    #expect(saved.selectedHelpers?.keys.sorted() == [helper])
+    #expect(saved.path.isEmpty && saved.helpers.isEmpty)
+    #expect(try verifiedLaunchers(execution, settings: migrated).first?.requirement == scan.requirement)
+    let once = migrated
+    try migrated.upgradePathSelections()
+    #expect(migrated == once)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    let json = try encoder.encode(migrated)
+    let stored = String(decoding: json, as: UTF8.self)
+    #expect(!stored.contains(path) && !stored.contains("Contents/"))
+    #expect(try JSONDecoder().decode(LauncherSettings.self, from: json) == migrated)
+    let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
+    var gate = GateConfiguration(launchers: [original: rule], legacyLauncherKeys: [original])
+    gate.upgradeLauncherKeys(in: migrated)
+    #expect(gate.launchers == [scan.requirement: rule])
     settings.launchers[scan.requirement]?.selectedHelpers = [:]
     #expect(try verifiedLaunchers(execution, settings: settings) == independent)
 }
@@ -35,14 +81,15 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
 func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     let path = try #require(ProcessInfo.processInfo.environment["IRNBRU_TEST_RG_APP"])
     let root = URL(fileURLWithPath: path)
-    let relative = "Contents/Resources/rg"
+    let resource = root.appendingPathComponent("Contents/Resources/rg").resolvingSymlinksInPath()
+    let relative = String(resource.path.dropFirst(root.path.count + 1))
     let scan = try await LauncherScan.inspect(root)
     let helper = try #require(scan.preferences.helpers[relative])
     let signer = try #require(scan.preferences.helperSigners?[relative])
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let copy = folder.appendingPathComponent("rg")
+    let copy = folder.appendingPathComponent("renamed-ripgrep")
     try FileManager.default.copyItem(at: root.appendingPathComponent(relative), to: copy)
     let process = Process()
     process.executableURL = copy; process.arguments = ["pattern", "-"]
@@ -51,6 +98,7 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     defer { try? input.fileHandleForWriting.close(); process.waitUntilExit() }
     let execution = try ProcessExecution.capture(process.processIdentifier)
     var settings = LauncherSettings()
+    #expect(try await LauncherScan.inspect(copy).requirement == helper)
     var prefs = scan.preferences
     prefs.helpers = [relative: helper]; prefs.helperSigners = [relative: signer]
     func representsParent() throws -> Bool {

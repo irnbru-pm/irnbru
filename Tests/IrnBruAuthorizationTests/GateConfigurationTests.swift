@@ -100,3 +100,19 @@ import Testing
     #expect(config.evaluation(for: request).decision == .allow)
     #expect(config.evaluation(for: request).reason == nil)
 }
+
+@Test func ambiguousLegacyBundleRuleKeepsDenialsAndRequiresReviewForGrants() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let helper = VerifiedLauncher(execution: process, identifier: "vendor.helper", requirement: "bundled Agent",
+                                  runtime: .hardened, name: "Agent", legacyRequirement: "shared signer")
+    let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [helper], arguments: ["pr", "list"], workingDirectory: "/")
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    let allow = LauncherRule(access: .readOnly, runtime: .hardened)
+    var gate = GateConfiguration(defaultAccess: .readOnly, launchers: ["shared signer": allow], legacyLauncherKeys: ["shared signer"])
+    #expect(gate.decision(for: request) == .approvalRequired)
+    gate.launchers["shared signer"]?.denial = .noAccess
+    #expect(gate.decision(for: request) == .deny)
+    gate.launchers[helper.requirement] = allow
+    #expect(gate.decision(for: request) == .allow)
+}
