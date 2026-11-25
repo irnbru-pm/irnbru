@@ -127,18 +127,22 @@ import ServiceManagement
             credentials: [azView.oauthAccounts], loginCommand: "az login", execution: azView.view)
         let vercelPage = CredentialToolPage(
             homepage: "https://vercel.com/docs/cli", source: "https://github.com/irnbru-pm/vercel/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "VercelPreview", withExtension: "jpg"),
             protections: ["Stores Vercel access and refresh tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [vercelView.oauthAccounts], loginCommand: "vercel login", execution: vercelView.view)
         let firebasePage = CredentialToolPage(
             homepage: "https://firebase.google.com/docs/cli", source: "https://github.com/irnbru-pm/firebase-tools/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "FirebasePreview", withExtension: "jpg"),
             protections: ["Stores Google accounts used by Firebase in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [firebaseView.oauthAccounts], loginCommand: "firebase login", execution: firebaseView.view)
         let supabasePage = CredentialToolPage(
             homepage: "https://supabase.com/docs/reference/cli", source: "https://github.com/irnbru-pm/supabase-cli/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "SupabasePreview", withExtension: "jpg"),
             protections: ["Stores Supabase profile access tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [supabaseView.oauthAccounts], loginCommand: "supabase login", execution: supabaseView.view)
         let railwayPage = CredentialToolPage(
             homepage: "https://docs.railway.com/cli", source: "https://github.com/irnbru-pm/railway-cli/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "RailwayPreview", withExtension: "jpg"),
             protections: ["Stores Railway OAuth sessions in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [railwayView.oauthAccounts], loginCommand: "railway login", execution: railwayView.view)
         let doctlPage = CredentialToolPage(

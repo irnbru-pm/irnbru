@@ -20,3 +20,7 @@ __pycache__/
 /Sources/IrnBruInstallation/GeneratedAzPin.swift
 /Sources/IrnBruInstallation/GeneratedDoctlPin.swift
 /Sources/IrnBruInstallation/GeneratedFlyPin.swift
+/Sources/IrnBruInstallation/GeneratedVercelPin.swift
+/Sources/IrnBruInstallation/GeneratedFirebasePin.swift
+/Sources/IrnBruInstallation/GeneratedSupabasePin.swift
+/Sources/IrnBruInstallation/GeneratedRailwayPin.swift

@@ -167,6 +167,8 @@ with an `opt` link that points to the active version.
 
 ## Tool integrations
 
+- [Vercel](docs/vercel.md), [Firebase](docs/firebase.md), [Supabase](docs/supabase.md), and [Railway](docs/railway.md) \
+  Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [Azure CLI and DigitalOcean CLI](docs/azure-and-digitalocean.md) \
   Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
 - [AWS CLI](docs/aws.md) \

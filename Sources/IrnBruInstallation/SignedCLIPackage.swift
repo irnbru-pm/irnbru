@@ -46,7 +46,7 @@ public enum SignedCLIPackage: String, CaseIterable, Sendable {
         }
     }
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }
-    var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : nil }
+    var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : self == .vercel ? "vc" : nil }
     var bundleName: String { rawValue.capitalized + ".app" }
     func link(_ digest: String) -> String { "../pkg/\(rawValue)/\(digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
     public var executable: String { "/opt/bru/pkg/\(rawValue)/\(catalog.digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }

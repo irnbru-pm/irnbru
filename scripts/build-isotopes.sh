@@ -13,7 +13,7 @@ Usage: scripts/build-isotopes.sh --all [--dry-run] [--clone-root PATH]
        scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
        scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
 
-Select --tool gh (default), cf, flyctl, az or doctl. Daily discovery prepares an upstream merge and exits 75 for review.
+Select --tool gh (default), cf, flyctl, az, doctl, vercel, firebase, supabase or railway. Daily discovery prepares an upstream merge and exits 75 for review.
 Resume with the exact reviewed commit to test, build, sign and publish.
 Existing releases are verified; published assets and tags are never replaced.
 --dry-run reads GitHub metadata without cloning, building or publishing.
@@ -47,6 +47,10 @@ TOOLS = {
     "gh": ("irnbru-pm/gh-cli", "cli/cli", "gh-darwin-arm64", "manifest.json", "dev.mxcl.irnbru.gh", "dev.mxcl.irnbru.approval"),
     "cf": ("irnbru-pm/cf", "cloudflare/cf", "cf-darwin-arm64.tar.gz", "cf-release.json", "dev.mxcl.irnbru.cf", "dev.mxcl.irnbru.cf-approval"),
     "az": ("irnbru-pm/azure-cli", "Azure/azure-cli", "az-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.az", "dev.mxcl.irnbru.az-approval"),
+    "vercel": ("irnbru-pm/vercel", "vercel/vercel", "vercel-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.vercel", "dev.mxcl.irnbru.vercel-approval"),
+    "firebase": ("irnbru-pm/firebase-tools", "firebase/firebase-tools", "firebase-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.firebase", "dev.mxcl.irnbru.firebase-approval"),
+    "supabase": ("irnbru-pm/supabase-cli", "supabase/cli", "supabase-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.supabase", "dev.mxcl.irnbru.supabase-approval"),
+    "railway": ("irnbru-pm/railway-cli", "railwayapp/cli", "railway-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.railway", "dev.mxcl.irnbru.railway-approval"),
     "doctl": ("irnbru-pm/doctl", "digitalocean/doctl", "doctl-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.doctl", "dev.mxcl.irnbru.doctl-approval"),
     "flyctl": ("irnbru-pm/flyctl", "superfly/flyctl", "fly-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.fly", "dev.mxcl.irnbru.fly-approval"),
 }
@@ -65,7 +69,7 @@ def daily_revision(version_tag):
     # Respect an app's same-version integration revision, even before its first
     # fork release (flyctl). A new upstream version starts at revision one.
     pins = Path("Isotopes")
-    if PACKAGE in ("az", "doctl"):
+    if PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway"):
         version = "v" + json.loads((pins / "cloud/forks.json").read_text())[PACKAGE]["version"]
     elif PACKAGE == "flyctl":
         version = "v" + json.loads((pins / "fly/upstream.json").read_text())["version"]
@@ -154,7 +158,7 @@ def verify_code(path, identifier, expected_entitlements=None):
     if run("/usr/bin/lipo", "-archs", str(path)).stdout.strip() != "arm64":
         raise RuntimeError("Expected only arm64.")
 def verify_binary(path):
-    if PACKAGE in ("flyctl", "cf", "az", "doctl"):
+    if PACKAGE in ("flyctl", "cf", "az", "doctl", "vercel", "firebase", "supabase", "railway"):
         return verify_bundle(path)
     verify_code(path, IDENTIFIER)
     # Exercise the exact signed bytes, without credentials or network.
@@ -187,8 +191,9 @@ def verify_bundle(path):
         launcher = bundle / "Contents/MacOS" / executable
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle))
         verify_code(launcher, IDENTIFIER)
-        if PACKAGE in ("az", "doctl"):
-            verify_code(bundle / "Contents/Helpers/worker", IDENTIFIER + ".worker")
+        if PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway"):
+            verify_code(bundle / "Contents/Helpers/worker", IDENTIFIER + ".worker",
+                        {"com.apple.security.cs.allow-jit": True} if PACKAGE in ("vercel", "firebase", "supabase") else None)
             with (bundle / "Contents/Info.plist").open("rb") as stream:
                 if plistlib.load(stream).get("CFBundleShortVersionString") != release_tag[1:]:
                     raise RuntimeError("Signed bundle version differs from release")
@@ -234,7 +239,7 @@ def verify_pair(directory, expected_source=None):
     if metadata.get("sha256") != digest(binary) or metadata.get("size") != binary.stat().st_size:
         raise RuntimeError("Release artifact digest/size mismatch.")
     cdhash = verify_binary(binary)
-    if PACKAGE in ("cf", "az", "doctl") and cdhash != metadata.get("cdhash"):
+    if PACKAGE in ("cf", "az", "doctl", "vercel", "firebase", "supabase", "railway") and cdhash != metadata.get("cdhash"):
         raise RuntimeError("Signed bundle code hash differs from the manifest.")
     return metadata
 
@@ -335,14 +340,25 @@ if args.commit and not re.fullmatch("[0-9a-f]{40}", args.commit):
 def maintain(pending=None):
     global tag, upstream_sha, release_tag, existing, source
     requested = pending["tag"] if pending else args.tag
-    upstream_release = api(f"repos/{UPSTREAM}/releases/" +
-                           (f"tags/{requested}" if requested else "latest"))
-    if not upstream_release or upstream_release["draft"] or (upstream_release["prerelease"] and PACKAGE != "cf"):
-        raise RuntimeError("No stable upstream release found.")
-    tag = upstream_release["tag_name"]
+    if PACKAGE == "vercel":
+        if requested:
+            tag = requested
+        else:
+            refs = run("git", "ls-remote", "--refs", "--tags", f"https://github.com/{UPSTREAM}.git",
+                       "refs/tags/vercel@*").stdout
+            versions = re.findall(r"refs/tags/vercel@(\d+\.\d+\.\d+)$", refs, re.M)
+            tag = "vercel@" + max(versions, key=lambda v: tuple(map(int, v.split("."))))
+    else:
+        upstream_release = api(f"repos/{UPSTREAM}/releases/" +
+                               (f"tags/{requested}" if requested else "latest"))
+        if not upstream_release or upstream_release["draft"] or (upstream_release["prerelease"] and PACKAGE != "cf"):
+            raise RuntimeError("No stable upstream release found.")
+        tag = upstream_release["tag_name"]
     version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+"
     if PACKAGE == "cf":
         version_pattern = "cf@" + version_pattern + r"(?:-(?:rc|beta|alpha)\.[0-9]+)?"
+    elif PACKAGE == "vercel":
+        version_pattern = "vercel@" + version_pattern
     elif PACKAGE == "az":
         version_pattern = "azure-cli-" + version_pattern
     else:
@@ -350,6 +366,7 @@ def maintain(pending=None):
     if not re.fullmatch(version_pattern, tag):
         raise RuntimeError("Unexpected upstream tag; review required.")
     version_tag = "v" + tag[3:] if PACKAGE == "cf" else ("v" + tag[len("azure-cli-"):] if PACKAGE == "az" else tag)
+    if PACKAGE == "vercel": version_tag = "v" + tag.removeprefix("vercel@")
     if pending:
         args.revision = pending["revision"]
     elif args.all:
@@ -434,7 +451,7 @@ def maintain(pending=None):
                     node=node_archive.name[len("node-v"):-len("-darwin-arm64.tar.gz")],
                     node_archive_sha256=digest(node_archive))
                 build_info = {"script": script}
-            elif PACKAGE in ("az", "doctl"):
+            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway"):
                 run("python3", "isotope/build.py", str(binary), release_tag[1:], cwd=tree)
                 build_info = {"script": "isotope/build.py"}
             elif PACKAGE == "flyctl":
@@ -465,7 +482,7 @@ def maintain(pending=None):
                 build=build_info)
             if PACKAGE == "cf":
                 metadata.update(cf_metadata)
-            elif PACKAGE in ("az", "doctl"):
+            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway"):
                 metadata["cdhash"] = verify_bundle(binary)
             else:
                 metadata["go"] = run("go", "version", cwd=tree).stdout.strip()

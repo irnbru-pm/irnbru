@@ -5,7 +5,9 @@ import Security
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
     public static let azure = VaultStore(service: "dev.mxcl.irnbru.azure-msal")
-    public static func cloud(_ name: String) -> VaultStore { VaultStore(service: "dev.mxcl.irnbru.\(name)-sessions") }
+    public static func cloud(_ name: String) -> VaultStore {
+        name == "az" ? .azure : VaultStore(service: "dev.mxcl.irnbru.\(name)-sessions")
+    }
     public static let digitalOcean = VaultStore(service: "dev.mxcl.irnbru.doctl-sessions")
     public static let flyTokens = VaultStore(service: "dev.mxcl.irnbru.fly-tokens")
     public static let cfOAuth = VaultStore(service: "dev.mxcl.irnbru.cf-oauth")

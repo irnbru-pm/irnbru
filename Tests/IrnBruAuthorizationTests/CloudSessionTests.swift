@@ -7,7 +7,9 @@ import Testing
     let launcher = VerifiedLauncher(execution: proc, identifier: "launcher", requirement: "launcher", runtime: .hardened, name: "Launcher")
     for (tool, kind, profile, read, reveal) in [
         (CredentialTool.az, ManagedTarget.az, "AzureCloud", ["group", "list"], ["account", "get-access-token"]),
-        (.doctl, .doctl, "work", ["account", "get"], ["auth", "token"])
+        (.doctl, .doctl, "work", ["account", "get"], ["auth", "token"]),
+        (.supabase, .supabase, "supabase", ["projects", "list"], ["projects", "api-keys"]),
+        (.railway, .railway, "default", ["whoami"], ["variables"])
     ] {
         let context = CloudSessionContext(profile: profile)
         let key = try context.key(for: tool)
@@ -21,5 +23,15 @@ import Testing
         #expect(try request(read + ["--custom"], kind: kind).classification == .unknown)
         #expect(throws: (any Error).self) { try request(read, kind: .cf) }
         #expect(!redactedAuthorizationArguments(tool: tool.rawValue, arguments: read + ["fixture-secret"]).contains("fixture-secret"))
+    }
+}
+
+@Test func protectedDeploymentToolProfiles() throws {
+    for tool in [CredentialTool.vercel, .firebase, .supabase, .railway] {
+        let profile = CloudSessionContext(profile: "default")
+        #expect(CloudSessionContext.profile(forKey: try profile.key(for: tool)) == "default")
+        #expect(throws: AuthorizationFailure.self) { try CloudSessionContext(profile: "../outside").key(for: tool) }
+        #expect(CloudSessionContext.classify(["deploy"], tool: tool) == .unknown)
+        #expect(!redactedAuthorizationArguments(tool: tool.rawValue, arguments: ["login", "fixture-code"]).contains("fixture-code"))
     }
 }

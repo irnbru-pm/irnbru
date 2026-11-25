@@ -8,5 +8,25 @@
     "repository": "irnbru-pm/doctl",
     "commit": "6af3b0c8b806856fddf7d2b043a99711a8b55cea",
     "version": "2.8.0-irnbru.1"
+  },
+  "vercel": {
+    "repository": "irnbru-pm/vercel",
+    "commit": "17fc64888c908ec53e096b6398ce6fb548784355",
+    "version": "58.4.4-irnbru.1"
+  },
+  "firebase": {
+    "repository": "irnbru-pm/firebase-tools",
+    "commit": "a03d9c1d63e6a2119cdd4624ef8a7ca11e34a034",
+    "version": "15.37.0-irnbru.1"
+  },
+  "supabase": {
+    "repository": "irnbru-pm/supabase-cli",
+    "commit": "36b4db40e4fb0afd858d184a06f0912f4f150d66",
+    "version": "3.4.0-irnbru.1"
+  },
+  "railway": {
+    "repository": "irnbru-pm/railway-cli",
+    "commit": "97b808a3f539204a5a0960e7dacccc75ac807363",
+    "version": "5.75.0-irnbru.1"
   }
 }
