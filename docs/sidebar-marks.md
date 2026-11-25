@@ -14,4 +14,4 @@ The sidebar uses monochrome template images so AppKit can tint each mark for the
 | Vercel CLI | Outline of the Vercel triangle | [Vercel brand assets](https://vercel.com/geist/brands) |
 | Firebase CLI | Simplified flame with an inner curl | [Firebase brand guidelines](https://firebase.google.com/brand-guidelines) |
 | Supabase CLI | Single outline around the two-part bolt | [Supabase brand assets](https://supabase.com/brand-assets) |
-| Railway CLI | Striped locomotive profile in a circle | [Railway brand assets](https://railway.com/brand) |
+| Railway CLI | Railway’s official filled circular mark | [Railway brand assets](https://railway.com/brand) |
