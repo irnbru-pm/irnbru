@@ -153,3 +153,21 @@ import Testing
     #expect(picker.results == ["node"])
     #expect(picker.selectedPackage == nil)
 }
+
+@Test @MainActor func firebaseInstallAliasesShareOneResult() {
+    _ = NSApplication.shared
+    let picker = PackageSearchView(installed: ["firebase-cli"])
+    picker.show(packages: [.init(name: "firebase-cli", desc: nil, homepage: nil),
+                           .init(name: "firebase-helper", desc: nil, homepage: nil)])
+    for query in ["firebase", "firebase-cli", "firebase-tools"] {
+        picker.search.stringValue = query
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        #expect(picker.results == (query == "firebase" ? ["firebase", "firebase-helper"] : ["firebase"]))
+        picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        #expect(picker.selectedPackage == "firebase")
+        #expect(picker.packageToInstall == nil)
+    }
+    picker.search.stringValue = ""
+    picker.show(suggestions: ["firebase-cli", "firebase"])
+    #expect(picker.results == ["firebase"])
+}

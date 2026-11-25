@@ -25,7 +25,7 @@ import IrnBruUI
     }
 
     init(installed: Set<String> = []) {
-        self.installed = installed
+        self.installed = Set(installed.map(Self.installRowName))
         super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 430))
         search.frame = NSRect(x: 0, y: 400, width: 520, height: 28)
         search.autoresizingMask = [.width]
@@ -143,9 +143,18 @@ import IrnBruUI
         }.map(\.name)
     }
 
+    private static func installRowName(_ name: String) -> String {
+        guard let package = ManagedPackage(installName: name) else { return name }
+        return package == .aws ? "awscli" : package.rawValue
+    }
+
     func controlTextDidChange(_ notification: Notification) { updateResults() }
     private func updateResults() {
-        results = queryIsEmpty ? suggestions.filter { packages[$0] != nil } : Self.matches(Array(packages.values), query: search.stringValue)
+        let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var names = queryIsEmpty ? suggestions : Self.matches(Array(packages.values), query: query)
+        if ManagedPackage(installName: query) != nil { names.insert(query, at: 0) }
+        var seen = Set<String>()
+        results = names.map(Self.installRowName).filter { packages[$0] != nil && seen.insert($0).inserted }
         table.deselectAll(nil); table.reloadData()
         selectionChanged(nil)
         if let catalogStatus {
@@ -153,7 +162,7 @@ import IrnBruUI
         } else if queryIsEmpty {
             status.stringValue = results.isEmpty ? "Type a package name to search Homebrew core." : "New & trending on pkg.so"
         } else {
-            status.stringValue = results.isEmpty ? "No matching packages." : "\(results.count) matching packages"
+            status.stringValue = results.isEmpty ? "No matching packages." : (results.count == 1 ? "1 matching package" : "\(results.count) matching packages")
         }
     }
     func numberOfRows(in tableView: NSTableView) -> Int { results.count }
