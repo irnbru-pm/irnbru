@@ -74,9 +74,6 @@ import IrnBruAuthorization
             controls.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         view.addArrangedSubview(status)
-        if !compact {
-            view.addArrangedSubview(NSHostingView(rootView: TerminalSnippet(command: "aws login").fixedSize()))
-        }
         updateButtons()
     }
     private var selected: AWSProfileRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
@@ -215,5 +212,27 @@ import IrnBruAuthorization
             self?.busy = true; self?.updateButtons()
             peer.saveAWSCredential(data, profile: profile.stringValue) { [weak self] error in Task { @MainActor in self?.completed(error) } }
         }
+    }
+}
+
+struct AWSSignInOptions: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(["aws login", "aws sso login"], id: \.self) { command in
+                HStack {
+                    Text("$ " + command)
+                        .textSelection(.enabled)
+                    Spacer()
+                    CopyCommandButton(command: command)
+                }
+            }
+            Text("# or import keys below")
+                .foregroundStyle(.white.opacity(0.65))
+        }
+        .font(.system(.body, design: .monospaced))
+        .foregroundStyle(.white)
+        .padding(14)
+        .frame(width: 240, alignment: .leading)
+        .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 }

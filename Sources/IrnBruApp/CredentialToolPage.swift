@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor final class CredentialToolPage: NSStackView {
+    private var signInAndPreview: NSStackView?
     private let homepage: URL
     private let source: URL
     private(set) lazy var toolbarItems = [
@@ -9,7 +10,7 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], credentials: [NSView], loginCommand: String? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
+    init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], signInOptions: NSView? = nil, credentials: [NSView], loginCommand: String? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
@@ -21,12 +22,27 @@ import SwiftUI
             preview.widthAnchor.constraint(equalToConstant: 240),
             preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 1 / OpenGraphPreview.aspectRatio),
         ])
+        let accessory: NSView = signInOptions.map { options in
+            let row = NSStackView(views: [options, preview])
+            row.orientation = .vertical
+            row.spacing = 20
+            signInAndPreview = row
+            return row
+        } ?? preview
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
-            protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: preview))
+            protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: accessory))
         let credentialAccessory = loginCommand.map { NSHostingView(rootView: TerminalSnippet(command: $0).fixedSize()) }
         ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
         ToolLayout.addExecutionControl(execution, to: self)
         toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if let row = signInAndPreview {
+            let orientation: NSUserInterfaceLayoutOrientation = newSize.width >= 880 ? .horizontal : .vertical
+            if row.orientation != orientation { row.orientation = orientation }
+        }
+        super.setFrameSize(newSize)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -55,19 +71,27 @@ struct TerminalSnippet: View {
             .padding(.trailing, 36)
             .frame(minWidth: 240, minHeight: minHeight, alignment: .leading)
             .overlay(alignment: .topTrailing) {
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(command, forType: .string)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                }
-                .buttonStyle(CopyButtonStyle())
-                .accessibilityLabel("Copy command")
-                .help("Copy command")
-                .padding(8)
+                CopyCommandButton(command: command)
+                    .padding(8)
             }
             .foregroundStyle(.white)
             .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct CopyCommandButton: View {
+    let command: String
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(command, forType: .string)
+        } label: {
+            Image(systemName: "doc.on.doc")
+        }
+        .buttonStyle(CopyButtonStyle())
+        .accessibilityLabel("Copy " + command)
+        .help("Copy " + command)
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruAuthorization
 import IrnBruUI
 import Testing
@@ -34,8 +35,9 @@ import Testing
         protections: [], credentials: [gcloudGate.oauthAccounts], execution: gcloudGate.view)
     let awsCredentials = AWSCredentialView { nil }
     let awsGate = GitHubView(tool: "aws") { nil }
+    let login = NSHostingView(rootView: AWSSignInOptions())
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
-        protections: [], credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
+        protections: [], signInOptions: login, credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
     let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
@@ -67,7 +69,8 @@ import Testing
     #expect(window.toolbar?.items.filter { $0.target === aws }.map(\.label) == ["Homepage", "Source on GitHub"])
     #expect(window.toolbar?.items.contains { $0.target === github } == false)
     let profiles = try #require(awsCredentials.view.arrangedSubviews.first as? NSScrollView)
-    let login = try #require(awsCredentials.view.arrangedSubviews.last)
+    let header = try #require(aws.arrangedSubviews.first)
+    #expect(login.isDescendant(of: header))
     for width in [920, 1316] {
         window.setContentSize(NSSize(width: width, height: 620))
         navigation.view.layoutSubtreeIfNeeded()
