@@ -83,6 +83,9 @@ import Testing
         #expect(abs(aws.frame.width - (viewport.contentSize.width - 56)) <= 1)
         #expect(abs(profiles.frame.width - (aws.frame.width - 36)) <= 1)
         #expect(abs(awsGate.policyTable.frame.width - profiles.frame.width) <= 1)
+        let top: KeyPath<CGRect, CGFloat> = headerRow.isFlipped ? \.minY : \.maxY
+        #expect(abs(text.frame[keyPath: top] - accessories.frame[keyPath: top]) <= 1)
+        #expect(abs(login.frame.height - preview.frame.height) <= 1)
         let previewRight = preview.convert(preview.bounds, to: header).maxX
         #expect(abs(previewRight - (header.bounds.width - 18)) <= 1)
         let accessoryWidth: CGFloat = width == 920 ? 240 : 500

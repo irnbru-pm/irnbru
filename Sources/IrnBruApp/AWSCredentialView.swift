@@ -232,7 +232,7 @@ struct AWSSignInOptions: View {
         .font(.system(.body, design: .monospaced))
         .foregroundStyle(.white)
         .padding(14)
-        .frame(width: 240, alignment: .leading)
-        .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
     }
 }

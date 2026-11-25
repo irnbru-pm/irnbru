@@ -317,10 +317,10 @@ import IrnBruAuthorization
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
-    static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil, bordered: Bool = false) -> NSStackView {
+    static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil, alignment: NSLayoutConstraint.Attribute = .centerY, bordered: Bool = false) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        return card([heading] + views, accessory: accessory, bordered: bordered || accessory != nil)
+        return card([heading] + views, accessory: accessory, alignment: alignment, bordered: bordered || accessory != nil)
     }
     static func card(_ views: [NSView], accessory: NSView? = nil, alignment: NSLayoutConstraint.Attribute = .centerY, bordered: Bool = false, fillColor: NSColor = .controlBackgroundColor) -> NSStackView {
         var content = views

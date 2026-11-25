@@ -29,6 +29,7 @@ import SwiftUI
             row.spacing = 20
             NSLayoutConstraint.activate([
                 options.widthAnchor.constraint(equalTo: preview.widthAnchor),
+                options.heightAnchor.constraint(equalTo: preview.heightAnchor),
                 options.leadingAnchor.constraint(equalTo: row.leadingAnchor),
                 preview.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             ])
@@ -36,7 +37,7 @@ import SwiftUI
             return row
         } ?? preview
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
-            protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: accessory))
+            protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: accessory, alignment: signInOptions == nil ? .centerY : .top))
         let credentialAccessory = loginCommand.map { NSHostingView(rootView: TerminalSnippet(command: $0).fixedSize()) }
         ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
         ToolLayout.addExecutionControl(execution, to: self)
@@ -65,6 +66,12 @@ import SwiftUI
     @objc private func openSource() { NSWorkspace.shared.open(source) }
 }
 
+struct TerminalPanelFill: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        Color(white: environment.colorScheme == .light ? 0.28 : 0.12)
+    }
+}
+
 struct TerminalSnippet: View {
     let command: String
     var minHeight: CGFloat = 64
@@ -81,7 +88,7 @@ struct TerminalSnippet: View {
                     .padding(8)
             }
             .foregroundStyle(.white)
-            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
