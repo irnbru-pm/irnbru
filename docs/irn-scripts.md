@@ -83,20 +83,52 @@ subsequent gated operations require Approval.
 
 The `tools` field is reserved for future private tool installation. The runner currently rejects it.
 
-Supported policies:
+### Supported policies
 
-| Gate | Levels |
-| --- | --- |
-| `gh` | `read-only`, `local-write`, `write`, `full` |
-| `aws` | `read-only`, `write`, `full` |
-| `gpg-signing` | `local-write` |
-| `ssh-agent/<UUID>` | `trusted` (or `write`), exact key only |
+| Manifest key | Accepted levels | Operation |
+| --- | --- | --- |
+| `gh` | `read-only`, `local-write`, `write`, `full` | GitHub CLI |
+| `aws`, `az`, `gcloud` | `read-only`, `write`, `full` | AWS, Azure and Google Cloud CLIs |
+| `cf`, `doctl`, `fly` | `read-only`, `write`, `full` | Cloudflare, DigitalOcean and Fly.io CLIs |
+| `firebase`, `railway`, `supabase`, `vercel` | `read-only`, `write`, `full` | The corresponding service’s CLI |
+| `git-ssh` | `read-only`, `write` | Apple Git using IrnBru’s managed SSH transport |
+| `gpg-signing` | `local-write` | GPG signing with the configured signing key and launcher |
+| `ssh-agent/<UUID>` | `trusted` | SSH authentication with one enrolled key, across destinations |
+| `secret/<NAME>` (legacy `capabilities` only) | `full` | Read one named secret. Use the `secrets` list in new scripts. |
 
-The SSH page shows the selected key’s capability gate under **Public key and connection**.
+`trusted` and `write` are aliases wherever either is accepted. For the CLI
+policies, `read-only` grants recognized reads, `local-write` adds local changes,
+and `write` adds remote changes. `full` also grants recognized secret disclosure
+and elevated AWS credential use. Unknown operations require approval at every level.
+Explicit gate denials still apply. To find a key’s exact `ssh-agent/<UUID>`,
+select it in **SSH Agent → Selected key and connection**.
 
-`write` excludes Secret Disclosure; `full` includes recognized Secret Disclosure
-(and elevated AWS credential use). Unknown operations always require approval.
-Explicit gate denials still apply. SSH authority does not restrict destinations.
+### Git over SSH
+
+Turn on **Integrations → git + ssh → Use git + ssh for all repositories** and
+give the invoking Verified Launcher the Git access it needs. A script that
+fetches from an SSH remote can declare just the Git operation:
+
+```sh
+#!/bin/bash
+# --- irnbru
+# policies:
+#   git-ssh: read-only
+# ---
+/usr/bin/git fetch origin || exit $?
+```
+
+`read-only` covers clone, fetch, pull, ref listing and remote archives.
+`write` also covers pushes, including force pushes and ref deletion where the
+server permits them. Both levels apply across repositories. The launcher’s
+Git access sets the upper limit, and the selected SSH key’s gate can still
+prompt or deny. A `git-ssh` entry grants no general SSH authentication.
+An explicit `ssh-agent/<UUID>: trusted` entry grants use of that particular
+key. When both entries appear, the `git-ssh` level still limits which Git
+operations the script can perform automatically. A push outside the script’s
+level prompts if the launcher and key permit it.
+
+### Empty and inherited policies
 
 Use `# policies: {}` for an empty ceiling: every later gated operation needs
 approval. Use `# policies: { inherit: true }` to explicitly retain ordinary

@@ -12,7 +12,7 @@ public enum GitSSHAccess: String, Codable, CaseIterable, Sendable {
     }
 
     public func allows(_ operation: GitSSHOperation) -> Bool {
-        self == .push || (self == .read && operation.service != "git-receive-pack")
+        self == .push || (self == .read && operation.classification == .readOnly)
     }
 }
 
@@ -26,7 +26,8 @@ public struct GitSSHOperation: Equatable, Sendable {
     public let service: String
     public let destination: String
     public let repository: String
-    public var title: String { service == "git-receive-pack" ? "Git push" : "Git read" }
+    public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
+    public var title: String { classification == .mutating ? "Git push" : "Git read" }
 
     static func parse(_ arguments: [String]) throws -> Self {
         let invalid = AuthorizationFailure("Choose the supported transport in git + ssh settings.")

@@ -134,7 +134,8 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                     }
                     let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
                     let secret = legacy && gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
-                    guard (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
+                    let gitSSH = gate == "git-ssh" && (level == .readOnly || level == .fullExceptSecretDumps)
+                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
                     capabilities[gate] = level; index += 1
                 }
                 guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }
@@ -222,10 +223,20 @@ public struct ScriptWireRequest: Codable, Sendable {
 
 public enum ScriptCapabilityDecision: Equatable, Sendable {
     case ordinaryPolicy, allow, approvalRequired
-    public static func resolve(_ declarations: [ScriptDeclaration], gate: String, classification: SecretGateRequestClassification) -> Self {
+    public static func resolve(_ declarations: [ScriptDeclaration], gate: String, classification: SecretGateRequestClassification,
+                               gitSSH: GitSSHOperation? = nil, keyPolicyAllows: Bool = false) -> Self {
         let ceilings = declarations.filter { !$0.inherit }
         guard !ceilings.isEmpty else { return .ordinaryPolicy }
-        return ceilings.allSatisfy { $0.allows(gate: gate, classification: classification) } ? .allow : .approvalRequired
+        let allowed = ceilings.allSatisfy { declaration in
+            let grantsKey = declaration.allows(gate: gate, classification: classification)
+            if let gitSSH, let level = declaration.capabilities["git-ssh"] {
+                // A Git declaration limits the service. Only an explicit per-key
+                // grant can replace approval for an otherwise prompt-only key.
+                return level.allows(gitSSH.classification) && (keyPolicyAllows || grantsKey)
+            }
+            return grantsKey
+        }
+        return allowed ? .allow : .approvalRequired
     }
 }
 

@@ -46,3 +46,32 @@ import Testing
     let old = Data(#"{"version":3,"generation":"00000000-0000-0000-0000-000000000001","enabled":true,"credentials":[]}"#.utf8)
     #expect(try !JSONDecoder().decode(SSHAgentConfiguration.self, from: old).gitSSHEnabled)
 }
+
+@Test func scriptsLimitVerifiedGitServicesAndPreserveKeyPolicy() throws {
+    func declaration(_ policies: String) throws -> ScriptDeclaration {
+        try ScriptDeclaration(contents: Data("#!/bin/sh\n# --- irnbru\n# policies:\n\(policies)\n# ---\n".utf8))
+    }
+    let key = UUID().uuidString
+    let gate = "ssh-agent/AV_SSH_CREDENTIAL_" + key
+    let exact = "#   ssh-agent/" + key + ": trusted"
+    let reader = try declaration("#   git-ssh: read-only")
+    let writer = try declaration("#   git-ssh: write")
+    let keyOnly = try declaration(exact)
+    let both = try declaration(exact + "\n#   git-ssh: read-only")
+    let read = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-upload-pack 'repo'"])
+    let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
+    func decide(_ scopes: [ScriptDeclaration], _ git: GitSSHOperation?, keyAllowed: Bool = true) -> ScriptCapabilityDecision {
+        .resolve(scopes, gate: gate, classification: .mutating, gitSSH: git, keyPolicyAllows: keyAllowed)
+    }
+    #expect(decide([reader], read) == .allow)
+    #expect(decide([writer], push) == .allow)
+    #expect(decide([reader, writer], push) == .approvalRequired)
+    #expect(decide([reader], nil) == .approvalRequired)
+    #expect(decide([reader], read, keyAllowed: false) == .approvalRequired)
+    #expect(decide([both], read, keyAllowed: false) == .allow)
+    #expect(decide([both], push) == .approvalRequired)
+    #expect(decide([keyOnly], push, keyAllowed: false) == .allow)
+    for level in ["local-write", "full"] {
+        #expect(throws: AuthorizationFailure.self) { try declaration("#   git-ssh: " + level) }
+    }
+}

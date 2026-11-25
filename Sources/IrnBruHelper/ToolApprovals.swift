@@ -183,7 +183,7 @@ import IrnBruUI
             evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
         }
         let decision = evaluation.decision
-        let script = try BlessingService.shared.context(for: evidence)
+        let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH, keyPolicyAllows: decision == .allow)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         let validateCombined = { try validateContext(); try script.validate() }
         if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
