@@ -7,7 +7,7 @@ import unittest
 
 
 class HelperUpdateTests(unittest.TestCase):
-    def deploy(self, registered, changed, check_exit=0):
+    def deploy(self, registered, changed, check_exit=0, app_current=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / 'scripts'
@@ -25,7 +25,7 @@ class HelperUpdateTests(unittest.TestCase):
                 path.write_text('#!/bin/sh\n' + contents + '\n')
                 path.chmod(0o755)
 
-            for bundle, version in [(old, 'old'), (new, 'new')]:
+            for bundle, version in [(old, 'new' if app_current else 'old'), (new, 'new')]:
                 (bundle / 'Contents/Library/PrivilegedHelperTools').mkdir(parents=True)
                 (bundle / 'identity').write_text(version)
                 executable(bundle / 'Contents/MacOS/IrnBru', 'echo "$1" >> "$events"')
@@ -34,7 +34,7 @@ class HelperUpdateTests(unittest.TestCase):
             (scripts / 'build-cache.py').write_text(f'print({str(new)!r})')
             (scripts / 'installer-unchanged.py').write_text(f'raise SystemExit({int(changed)})')
             executable(scripts / 'signed-code-identity.sh', 'cat "$1/identity"')
-            executable(scripts / 'install-cli.sh', 'exit 0')
+            executable(scripts / 'install-cli.sh', 'echo unexpected-cli-setup >> "$events"; exit 99')
             executable(commands / 'codesign', 'exit 0')
             executable(commands / 'launchctl',
                        'test "$1 $2" = "print system/dev.mxcl.irnbru.bru-installer" && test "$registered" = yes')
@@ -55,6 +55,9 @@ class HelperUpdateTests(unittest.TestCase):
         self.assertEqual(self.deploy(True, True), [
             'stop /usr/bin/python3 -I scripts/stop-installer-for-update.py',
             '--refresh-installed-helper', '--check-installer'])
+
+    def test_current_app_skips_deployment_and_cli_setup(self):
+        self.assertEqual(self.deploy(True, False, app_current=True), [])
 
     def test_failed_health_check_fails_install(self):
         self.assertEqual(self.deploy(True, True, check_exit=1)[-1], '--check-installer')

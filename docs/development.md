@@ -86,8 +86,8 @@ ordinary build still refuses to overwrite a running or registered installation.
 ## IrnBru installation
 
 `./scripts/build.sh --install --run` builds and signs a staged bundle, installs
-`/Applications/IrnBru.app`, refreshes `/opt/bru/bin/bru` when needed, and opens
-that exact app. Identical source, toolchain, signing profile and build environment
+`/Applications/IrnBru.app`, and opens that exact app. On launch the app asks its enabled
+privileged helper to refresh `/opt/bru/bin/bru`. Identical source, toolchain, signing profile and build environment
 reuse the last staged bundle after signature verification. An identical installed
 app is left running. Use `--force` to bypass the build cache, including after
 editing ignored dependency/build caches. Changed app bundles stop the previous
@@ -121,8 +121,8 @@ user-writable or cross-volume binaries into private staging. It verifies the
 staged CLI’s signing identity and signature on every architecture before atomically
 replacing the public command. An identical installed CLI keeps its inode.
 
-`build.sh --install` also runs `./scripts/install-cli.sh`, which you can run
-separately as your normal user. It skips sudo when the protected CLI and PATH
+For shell PATH setup, run `./scripts/install-cli.sh` separately as your normal
+user. It skips sudo when the protected CLI and PATH
 entry are current. Otherwise it invokes the same installer and adds
 `/opt/bru/bin` to `/etc/paths.d/bru`. Setup migrates known CLI symlinks and
 preserves unrelated commands and PATH files.

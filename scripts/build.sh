@@ -38,7 +38,6 @@ if [[ -d "$destination" ]] &&
    [[ "$(bash scripts/signed-code-identity.sh "$destination")" == "$(bash scripts/signed-code-identity.sh "$app")" ]] &&
    codesign --verify --strict --deep "$destination"; then
     echo 'Installed app is current; leaving running services alone.'
-    bash scripts/install-cli.sh
     if $run; then open "$destination"; fi
     exit 0
 fi
@@ -105,7 +104,6 @@ fi
 rm -rf "$staging/previous.app"
 mkdir -p build/bin
 ln -sfn "$destination/Contents/MacOS/bru" build/bin/bru
-bash scripts/install-cli.sh
 if $run; then open -n "$destination"; fi
 printf '%s\n' "$destination"
 if ! $keep_installer && ! $refresh_installer; then
