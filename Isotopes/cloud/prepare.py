@@ -35,7 +35,16 @@ with (build / 'prepare.lock').open('a') as lock:
             source = temp / 'source'
             subprocess.run(['git', 'init', '-q', source], check=True)
             url = f'https://github.com/{spec["repository"]}.git'
-            subprocess.run(['git', 'fetch', '--depth=1', '--no-tags', url, commit], cwd=source, check=True)
+            subprocess.run(['git', 'remote', 'add', 'origin', url], cwd=source, check=True)
+            fetch = ['git', 'fetch', '--depth=1', '--no-tags']
+            if tool == 'az':
+                # The rest of Azure's tree includes gigabytes of recorded service tests.
+                subprocess.run(['git', 'sparse-checkout', 'set', '--no-cone', '/isotope/',
+                                '/src/azure-cli-core/azure/cli/core/auth/'], cwd=source, check=True)
+                subprocess.run(['git', 'config', 'remote.origin.promisor', 'true'], cwd=source, check=True)
+                subprocess.run(['git', 'config', 'remote.origin.partialclonefilter', 'blob:none'], cwd=source, check=True)
+                fetch.append('--filter=blob:none')
+            subprocess.run([*fetch, 'origin', commit], cwd=source, check=True)
             subprocess.run(['git', 'checkout', '-q', '--detach', commit], cwd=source, check=True)
             candidate = temp / archive.name
             subprocess.run([sys.executable, 'isotope/build.py', candidate, spec['version']], cwd=source, check=True)

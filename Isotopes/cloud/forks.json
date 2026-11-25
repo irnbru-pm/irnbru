@@ -1,7 +1,7 @@
 {
   "az": {
     "repository": "irnbru-pm/azure-cli",
-    "commit": "beef1d3c2d98e2cb141524c2eaba410896a9e7b4",
+    "commit": "faf6647e3c37e188cf30d4cc57bb0a27eccffbcc",
     "version": "2.93.0-irnbru.1"
   },
   "doctl": {
