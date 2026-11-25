@@ -24,6 +24,7 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let launcher: String
     public let classification: String
     public let details: String
+    public var gitSSHDetails: String?
     public var approvalReason: String?
     public var signingKeyName: String?
     public var launcherRequirement: String? = nil

@@ -143,20 +143,27 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
         guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
         guard [.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
         let revision = try credentialRevision(key)
-        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, sshContext: sshContext)
+        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext)
         try cancellation.validate()
         if ![.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let effectivePolicy = gatePolicy(in: evidence.settings)
         let candidates = launcherCandidates(evidence)
         let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
+        if let gitSSH {
+            guard tool == .ssh, let launcher = launchers.first, evidence.admitsLauncher(launcher),
+                  evidence.settings.launchers[launcher.requirement]?.gitSSHAccess?.allows(gitSSH) == true else {
+                ApprovalCounts.shared.record(.automaticDenial)
+                throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
+            }
+        }
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
             launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
@@ -260,11 +267,13 @@ import IrnBruUI
         let title = tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
-        var summary = ApprovalSummary(id: r.id, title: title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
+        let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" }
+        var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
-            classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
-            details: "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
+            classification: tool == .ssh ? (r.gitSSH?.title ?? "SSH Authentication") : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
+            details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
+        summary.gitSSHDetails = gitDetails
         summary.approvalReason = entry.approvalReason
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
@@ -552,6 +561,7 @@ import IrnBruUI
             return "\(process.pid)  \(name)"
         }.joined(separator: "\n")
         let body = NSMutableAttributedString()
+        if let git = summary.gitSSHDetails { body.append(NSAttributedString(string: git + "\n\n")) }
         if let notice = summary.windowNotice {
             body.append(NSAttributedString(string: notice + "\n\n"))
         }

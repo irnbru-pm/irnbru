@@ -26,6 +26,8 @@ import IrnBruAuthorization
             }
         } catch { startupFailure = error; failure = error.localizedDescription }
     }
+    var gitSSHAvailable: Bool { configuration.enabled && socket != nil && !stopped }
+
     func snapshot() async throws -> Data {
         let current = configuration
         let saved = Set(try credentials.names())
@@ -166,6 +168,7 @@ import IrnBruAuthorization
             let execution = try peer.identity()
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
+            let git = try GitSSHOperation.capture(evidence)
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)
@@ -183,7 +186,7 @@ import IrnBruAuthorization
             let value: String = try await withCheckedThrowingContinuation { continuation in
                 do {
                     try gate.submit(operation: .use, key: credential.secretName, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                        sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
+                        gitSSH: git, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
                             continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("SSH credential disappeared.")) })
                         })
                 } catch { continuation.resume(throwing: error) }

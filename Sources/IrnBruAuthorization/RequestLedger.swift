@@ -46,9 +46,11 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let classification: SecretGateRequestClassification
     public let proposedValue: String?
 
+    public let gitSSH: GitSSHOperation?
     public private(set) var safeFlyCommand: String?
 
-    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, sshContext: String? = nil) throws {
+    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil) throws {
+        self.gitSSH = gitSSH
         guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool.usesCloudSession ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
