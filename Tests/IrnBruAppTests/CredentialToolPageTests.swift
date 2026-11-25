@@ -37,7 +37,7 @@ import Testing
     let awsGate = GitHubView(tool: "aws") { nil }
     let login = NSHostingView(rootView: AWSSignInOptions())
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
-        protections: [], signInOptions: login, credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
+        protections: ["Stores AWS access keys in protected Keychain custody."], signInOptions: login, credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
     let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
@@ -71,6 +71,11 @@ import Testing
     let profiles = try #require(awsCredentials.view.arrangedSubviews.first as? NSScrollView)
     let header = try #require(aws.arrangedSubviews.first)
     #expect(login.isDescendant(of: header))
+    let accessories = try #require(login.superview as? NSStackView)
+    let preview = try #require(accessories.arrangedSubviews.last)
+    let headerRow = try #require(accessories.superview as? NSStackView)
+    let text = try #require(headerRow.arrangedSubviews.first as? NSStackView)
+    let bullet = try #require(text.arrangedSubviews.last as? NSTextField)
     for width in [920, 1316] {
         window.setContentSize(NSSize(width: width, height: 620))
         navigation.view.layoutSubtreeIfNeeded()
@@ -78,7 +83,10 @@ import Testing
         #expect(abs(aws.frame.width - (viewport.contentSize.width - 56)) <= 1)
         #expect(abs(profiles.frame.width - (aws.frame.width - 36)) <= 1)
         #expect(abs(awsGate.policyTable.frame.width - profiles.frame.width) <= 1)
-        #expect(login.frame.width >= 240 && login.frame.width < profiles.frame.width)
+        let previewRight = preview.convert(preview.bounds, to: header).maxX
+        #expect(abs(previewRight - (header.bounds.width - 18)) <= 1)
+        let accessoryWidth: CGFloat = width == 920 ? 240 : 500
+        #expect(abs(bullet.alignmentRect(forFrame: bullet.frame).width - (header.bounds.width - 36 - 20 - accessoryWidth)) <= 1)
     }
     navigation.selectTool("ssh")
     #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == false)

@@ -25,7 +25,13 @@ import SwiftUI
         let accessory: NSView = signInOptions.map { options in
             let row = NSStackView(views: [options, preview])
             row.orientation = .vertical
+            row.distribution = .fill
             row.spacing = 20
+            NSLayoutConstraint.activate([
+                options.widthAnchor.constraint(equalTo: preview.widthAnchor),
+                options.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                preview.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            ])
             signInAndPreview = row
             return row
         } ?? preview
