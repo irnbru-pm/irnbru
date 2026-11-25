@@ -5,7 +5,7 @@ The sidebar uses monochrome template images so AppKit can tint each mark for the
 | Tool | Artwork used in IrnBru | Brand reference |
 | --- | --- | --- |
 | GitHub CLI | Outline of the Octocat with ears and tail | [GitHub Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) |
-| AWS CLI | Foreground path from the official 16 px AWS Command Line Interface architecture icon | [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) |
+| AWS CLI | AWS wordmark and smile, rendered in one color | [AWS logo](https://a0.awsstatic.com/libra-css/images/logos/aws_logo_smile_1200x630.png) · [Vector source](https://commons.wikimedia.org/wiki/File:Amazon_Web_Services_Logo.svg) |
 | Azure CLI | Outline of the folded Azure ribbon | [Microsoft Azure icons](https://learn.microsoft.com/en-us/azure/architecture/icons/) |
 | doctl | Open DigitalOcean ring and pixel blocks | [DigitalOcean press kit](https://www.digitalocean.com/press) |
 | flyctl | Balloon detail from the Fly.io landscape mark, redrawn in outline | [Fly.io brand assets](https://fly.io/docs/about/brand/) |
