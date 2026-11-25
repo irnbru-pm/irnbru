@@ -113,7 +113,7 @@ import IrnBruAuthorization
                     id = savedID
                 } else {
                     let url: URL
-                    if let preset = VerifiedLaunchersView.presetURL(item.title) { url = preset }
+                    if let preset = try VerifiedLaunchersView.presetURL(item.title) { url = preset }
                     else {
                         let panel = NSOpenPanel()
                         panel.prompt = "Add Launcher"
@@ -123,10 +123,15 @@ import IrnBruAuthorization
                     let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: item.title)
                     id = scan.requirement
                     if next.launchers[id] == nil {
-                        var preferences = item.title == "ChatGPT"
-                            ? VerifiedLaunchersView.chatGPTDefaults(from: scan.preferences)
-                            : LauncherPreferences(name: scan.preferences.name, path: scan.preferences.path)
-                        preferences.parentSigner = scan.preferences.parentSigner
+                        var preferences = VerifiedLaunchersView.presetDefaults(item.title, from: scan.preferences)
+                        if item.title == "Claude Code" {
+                            let review = NSAlert()
+                            review.messageText = "Add Claude Code as a verified launcher?"
+                            review.informativeText = "IrnBru verified Anthropic’s signature at \(preferences.path). This preset allows Claude Code to run with library validation disabled."
+                            review.addButton(withTitle: "Add Launcher")
+                            review.addButton(withTitle: "Cancel")
+                            guard await review.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
+                        }
                         preferences.listedTools = []
                         next.launchers[id] = preferences
                     }

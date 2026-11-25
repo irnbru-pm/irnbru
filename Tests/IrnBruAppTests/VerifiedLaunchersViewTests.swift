@@ -9,6 +9,7 @@ import Testing
     #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher", "Save Changes"])
     let add = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
     #expect(!add.showsIndicator && add.menu.items.map(\.title).contains("herdr"))
+    #expect(add.menu.items.contains { $0.title == "Claude Code" })
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for name in ["Safari", "Terminal"] {
         let path = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple." + name)?.path)
@@ -141,4 +142,47 @@ import Testing
     #expect(preset.helpers == [codex: "cli", aperitif: "helper"])
     #expect(preset.helperSigners == scan.helperSigners?.filter { preset.helpers[$0.key] != nil })
     #expect(preset.allowLibraryValidationDisabled == true)
+}
+
+@Test @MainActor func claudeCodeDownloadFindsNewestCompleteVersion() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    do {
+        _ = try VerifiedLaunchersView.claudeCodeDownload(in: root)
+        Issue.record("Found a download in a missing directory")
+    } catch {
+        #expect(error.localizedDescription.contains("Run Claude Code once"))
+    }
+    for version in ["2.1.9", "2.1.10", "2.1.11", "unrelated"] {
+        let macOS = root.appendingPathComponent(version + "/build/claude.app/Contents/MacOS")
+        try files.createDirectory(at: macOS, withIntermediateDirectories: true)
+        if version != "2.1.11" {
+            #expect(files.createFile(atPath: macOS.appendingPathComponent("claude").path, contents: Data(),
+                                     attributes: [.posixPermissions: 0o755]))
+        }
+    }
+    let app = try VerifiedLaunchersView.claudeCodeDownload(in: root)
+    #expect(app.path == root.appendingPathComponent("2.1.10/build/claude.app").path)
+}
+
+@Test @MainActor func claudeCodePresetChecksSignerAndUsesIndependentPermissions() async throws {
+    var scanned = LauncherPreferences(name: "claude", path: "/download/claude.app")
+    scanned.helpers = ["nested": "requirement"]
+    for (id, team, expected) in [("com.anthropic.claude-code", "Q6L2SF6YDW", true),
+                                 ("com.anthropic.claude-code", "OTHER", false),
+                                 ("com.anthropic.claudefordesktop", "Q6L2SF6YDW", false)] {
+        scanned.parentSigner = HelperSigner(identifier: id, team: team)
+        #expect(VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) == expected)
+        let defaults = VerifiedLaunchersView.presetDefaults("Claude Code", from: scanned)
+        #expect((defaults.allowLibraryValidationDisabled == true) == expected)
+        #expect(defaults.helpers.isEmpty)
+        if expected { #expect(defaults.name == "Claude Code") }
+    }
+    if let path = ProcessInfo.processInfo.environment["IRNBRU_TEST_CLAUDE_CODE"] {
+        let url = try #require(try VerifiedLaunchersView.presetURL("Claude Code"))
+        #expect(url.standardizedFileURL.path == path)
+        let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: "Claude Code")
+        #expect(VerifiedLaunchersView.isClaudeCode(scan.preferences.parentSigner))
+    }
 }

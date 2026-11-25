@@ -36,7 +36,7 @@ import IrnBruUI
         reload.target = self; reload.action = #selector(refreshLaunchers)
         choose.showsIndicator = false
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
-        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, or herdr.")
+        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, or herdr.")
         let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
@@ -167,7 +167,7 @@ import IrnBruUI
             for id in others { add(saved[id]!.name, id: id) }
             menu.addItem(.separator())
         }
-        for title in ["ChatGPT", "Claude", "herdr", "Choose Application or Executable…"] { add(title) }
+        for title in ["ChatGPT", "Claude", "Claude Code", "herdr", "Choose Application or Executable…"] { add(title) }
     }
 
     static func remember(_ ids: [String]) {
@@ -176,11 +176,33 @@ import IrnBruUI
         defaults.set(Array((ids + old.filter { !ids.contains($0) }).prefix(10)), forKey: "recentVerifiedLauncherIDs")
     }
 
-    static func presetURL(_ name: String) -> URL? {
+    static func claudeCodeDownload(in directory: URL) throws -> URL {
+        let files = FileManager.default
+        func children(of folder: URL) throws -> [URL] {
+            do {
+                return try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+            } catch CocoaError.fileReadNoSuchFile {
+                return []
+            }
+        }
+        let versions = try children(of: directory).filter {
+            $0.lastPathComponent.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil
+        }.sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+        for version in versions where version.hasDirectoryPath {
+            for build in try children(of: version).sorted(by: { $0.path < $1.path }) where build.hasDirectoryPath {
+                let app = build.appendingPathComponent("claude.app")
+                if files.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/claude").path) { return app }
+            }
+        }
+        throw AuthorizationFailure("Run Claude Code once in Claude to download it, then try again.")
+    }
+
+    static func presetURL(_ name: String) throws -> URL? {
         switch name {
         case "ChatGPT": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
         case "Claude": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
+        case "Claude Code": return try claudeCodeDownload(in: URL.applicationSupportDirectory.appendingPathComponent("Claude/claude-code"))
         case "herdr": return ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
             .first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
         default: return nil
@@ -190,10 +212,14 @@ import IrnBruUI
     @objc private func selectPreset(_ item: NSMenuItem) {
         if let id = item.representedObject as? String {
             if let row = rows[id] { row.scrollToVisible(row.bounds) }
-        } else if let url = Self.presetURL(item.title) {
-            inspect(url, expecting: nil, preset: item.title)
         } else {
-            chooseFile(expecting: nil, preset: item.title)
+            do {
+                if let url = try Self.presetURL(item.title) {
+                    inspect(url, expecting: nil, preset: item.title)
+                } else {
+                    chooseFile(expecting: nil, preset: item.title)
+                }
+            } catch { message(error.localizedDescription) }
         }
     }
 
@@ -212,11 +238,28 @@ import IrnBruUI
             guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
         case "Claude":
             guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
+        case "Claude Code":
+            guard isClaudeCode(result.preferences.parentSigner) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude Code application.") }
         case "herdr":
             guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the herdr executable or signed app.") }
         default: break
         }
         return result
+    }
+
+    static func isClaudeCode(_ signer: HelperSigner?) -> Bool {
+        signer?.identifier == "com.anthropic.claude-code" && signer?.team == "Q6L2SF6YDW"
+    }
+
+    static func presetDefaults(_ preset: String?, from scanned: LauncherPreferences) -> LauncherPreferences {
+        if preset == "ChatGPT" { return chatGPTDefaults(from: scanned) }
+        var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
+        defaults.parentSigner = scanned.parentSigner
+        if preset == "Claude Code" && isClaudeCode(scanned.parentSigner) {
+            defaults.name = "Claude Code"
+            defaults.allowLibraryValidationDisabled = true
+        }
+        return defaults
     }
 
     static func chatGPTDefaults(from scanned: LauncherPreferences) -> LauncherPreferences {
@@ -408,25 +451,26 @@ import IrnBruUI
     }
 
     func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
-        draft.name = scanned.name; draft.path = scanned.path
+        draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
+        draft.path = scanned.path
         draft.parentSigner = scanned.parentSigner
         let url = URL(fileURLWithPath: scanned.path)
         appURL = url
         icon.image = NSWorkspace.shared.icon(forFile: scanned.path)
-        title.stringValue = scanned.name
+        title.stringValue = draft.name
         identity.stringValue = scanned.path
         identity.toolTip = scanned.path
         candidates = scanned.helpers
         scannedSigners = scanned.helperSigners ?? [:]
-        if preset == "ChatGPT" {
-            let defaults = VerifiedLaunchersView.chatGPTDefaults(from: scanned)
+        let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
+        if defaults.allowLibraryValidationDisabled == true {
             draft.helpers.merge(defaults.helpers) { _, selected in selected }
             draft.allowLibraryValidationDisabled = defaults.allowLibraryValidationDisabled
             libraries.allowsMixedState = false
             libraries.state = .on
         }
         for (path, signer) in scannedSigners {
-            let recommended = preset == "Claude" && signer.identifier == "com.anthropic.claude-code" && signer.team == "Q6L2SF6YDW"
+            let recommended = preset == "Claude" && VerifiedLaunchersView.isClaudeCode(signer)
             if recommended { draft.helpers[path] = scanned.helpers[path] }
             if draft.helpers[path] == scanned.helpers[path] { rememberSigner(signer, path: path) }
         }
