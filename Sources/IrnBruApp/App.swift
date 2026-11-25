@@ -160,10 +160,7 @@ import ServiceManagement
             homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view)
-        navigation = ToolNavigation(pages: [
-            ("Packages", "shippingbox", [packagesView.view]),
-            ("Irn Scripts", "scroll", [scriptsView.view]),
-            ("HARDENED TOOLS", "", []),
+        let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
             (CredentialTool.az.title, "cloud", [azPage]),
@@ -175,6 +172,12 @@ import ServiceManagement
             (CredentialTool.firebase.title, "flame", [firebasePage]),
             (CredentialTool.supabase.title, "bolt", [supabasePage]),
             (CredentialTool.railway.title, "tram", [railwayPage]),
+        ]
+        navigation = ToolNavigation(pages: [
+            ("Packages", "shippingbox", [packagesView.view]),
+            ("Irn Scripts", "scroll", [scriptsView.view]),
+            ("HARDENED TOOLS", "", []),
+        ] + hardenedTools.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } + [
             ("INTEGRATIONS", "", []),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
