@@ -108,6 +108,16 @@ import Foundation
         defer { busy.remove(name) }
         try validate()
         let previous = try session(name)
+        let next = try await browserSession(region: region, revision: UUID(), expectedIdentity: expectedIdentity,
+                                            previousIdentity: previous?.identity, validate: validate, verify: verify)
+        try validate()
+        try write(name, JSONEncoder().encode(next))
+        return next.identity
+    }
+
+    private func browserSession(region: String, revision: UUID, expectedIdentity: String?, previousIdentity: String?,
+                                validate: () throws -> Void, verify: (URL) throws -> String) async throws -> Session {
+        try validate()
         let base = try Self.endpoint(region)
         let redirect = base.appending(path: "v1/sessions/confirmation").absoluteString
         let state = UUID().uuidString.lowercased()
@@ -126,16 +136,13 @@ import Foundation
         try validate()
         let key = P256.Signing.PrivateKey()
         let response = try await exchange(region: region, key: key, fields: ["grantType": "authorization_code", "redirectUri": redirect, "code": code, "codeVerifier": verifier])
-        try validate()
         let identity = try response.identity()
-        guard expectedIdentity.map({ $0 == identity }) ?? true, previous.map({ $0.identity == identity }) ?? true else {
+        guard expectedIdentity.map({ $0 == identity }) ?? true, previousIdentity.map({ $0 == identity }) ?? true else {
             throw AuthorizationFailure("Signed-in AWS identity differs from this profile. Use a separate profile for this identity.")
         }
-        let next = try Session(revision: UUID(), identity: identity, region: region, key: key.rawRepresentation, refreshToken: response.refreshToken, credentials: response.credentials())
-        try write(name, JSONEncoder().encode(next))
-        return identity
+        return try Session(revision: revision, identity: identity, region: region, key: key.rawRepresentation, refreshToken: response.refreshToken, credentials: response.credentials())
     }
-    public func credentials(_ name: String, expectedIdentity: String?, validate: () throws -> Void) async throws -> AWSCredentials {
+    public func credentials(_ name: String, expectedIdentity: String?, verify: (URL) throws -> String, validate: () throws -> Void) async throws -> AWSCredentials {
         try validate()
         while busy.contains(name) { try await Task.sleep(for: .milliseconds(100)); try validate() }
         guard let session = try session(name), expectedIdentity.map({ $0 == session.identity }) ?? true else { throw AuthorizationFailure("Run aws login for this profile.") }
@@ -143,11 +150,19 @@ import Foundation
         busy.insert(name)
         defer { busy.remove(name) }
         let key = try P256.Signing.PrivateKey(rawRepresentation: session.key)
-        let response: Response
-        do { response = try await exchange(region: session.region, key: key, fields: ["grantType": "refresh_token", "refreshToken": session.refreshToken]) }
-        catch let error as AWSSSOServiceError { throw AuthorizationFailure("AWS sign-in refresh failed (\(error.code)). Run aws login again for this profile.") }
+        let next: Session
+        do {
+            let response = try await exchange(region: session.region, key: key, fields: ["grantType": "refresh_token", "refreshToken": session.refreshToken])
+            next = try Session(revision: session.revision, identity: session.identity, region: session.region, key: session.key,
+                               refreshToken: response.refreshToken, credentials: response.credentials())
+        } catch let error as AWSSSOServiceError where ["HTTP401", "InvalidGrantException", "ExpiredTokenException", "UnauthorizedException"].contains(error.code) {
+            // This command's approval is bound to the stored identity and revision.
+            next = try await browserSession(region: session.region, revision: session.revision, expectedIdentity: expectedIdentity,
+                                            previousIdentity: session.identity, validate: validate, verify: verify)
+        } catch let error as AWSSSOServiceError {
+            throw AuthorizationFailure("AWS sign-in refresh failed (\(error.code)). Run aws login again for this profile.")
+        }
         try validate()
-        let next = try Session(revision: session.revision, identity: session.identity, region: session.region, key: session.key, refreshToken: response.refreshToken, credentials: response.credentials())
         try write(name, JSONEncoder().encode(next))
         return next.credentials
     }

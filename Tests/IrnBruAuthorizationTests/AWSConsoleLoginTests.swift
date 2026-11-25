@@ -54,7 +54,7 @@ import Testing
     #expect(subject == identity)
     let revision = try #require(try provider.revision("work"))
     for _ in 0..<2 {
-        let credentials = try await provider.credentials("work", expectedIdentity: identity, validate: {})
+        let credentials = try await provider.credentials("work", expectedIdentity: identity, verify: { _ in throw AuthorizationFailure("unexpected browser sign-in") }, validate: {})
         #expect(credentials.sessionToken == "temporary-2")
         let remaining = try #require(credentials.expiration).timeIntervalSinceNow
         #expect((300...900).contains(remaining))
@@ -64,7 +64,7 @@ import Testing
     #expect(try provider.profiles() == ["work"])
     try provider.logout("work")
     #expect(try provider.profiles().isEmpty)
-    await #expect(throws: AuthorizationFailure.self) { try await provider.credentials("work", expectedIdentity: nil, validate: {}) }
+    await #expect(throws: AuthorizationFailure.self) { try await provider.credentials("work", expectedIdentity: nil, verify: { _ in throw AuthorizationFailure("unexpected browser sign-in") }, validate: {}) }
 }
 
 @Test @MainActor func consoleLoginBindsCommandProfileAndBrowserState() throws {
@@ -98,7 +98,7 @@ import Testing
                                           key: P256.Signing.PrivateKey().rawRepresentation, refreshToken: "test", credentials: expired)
     stored = try JSONEncoder().encode(session)
     await #expect(throws: AuthorizationFailure.self) {
-        try await provider.credentials("work", expectedIdentity: nil) {
+        try await provider.credentials("work", expectedIdentity: nil, verify: { _ in throw AuthorizationFailure("unexpected browser sign-in") }) {
             if revoked { throw AuthorizationFailure("AWS authority changed during issuance.") }
         }
     }
@@ -120,4 +120,46 @@ import Testing
             })
         #expect(actions == (name == "work" ? [] : ["AssumeRole"]))
     }
+}
+
+@Test(arguments: ["HTTP401", "InvalidGrantException", "HTTP503"])
+@MainActor func rejectedConsoleRefreshRenewsTheSameProfile(errorCode: String) async throws {
+    let identity = "arn:aws:iam::123456789012:user/test"
+    let expired = AWSCredentials(accessKeyID: "old", secretAccessKey: "test", sessionToken: "expired", expiration: .distantPast)
+    let session = AWSConsoleLogin.Session(revision: UUID(), identity: identity, region: "us-east-2",
+        key: P256.Signing.PrivateKey().rawRepresentation, refreshToken: "expired", credentials: expired)
+    var stored: Data? = try JSONEncoder().encode(session)
+    let original = stored
+    var signedInIdentity = identity + "-other"
+    var grants: [String] = []
+    let provider = AWSConsoleLogin(read: { _ in stored }, write: { _, value in stored = value }, names: { ["work"] }) { request in
+        let fields = try JSONDecoder().decode([String: String].self, from: #require(request.httpBody))
+        grants.append(try #require(fields["grantType"]))
+        if fields["grantType"] == "refresh_token" { throw AWSSSOServiceError(code: errorCode) }
+        let payload = try JSONEncoder().encode(["sub": signedInIdentity]).base64EncodedString()
+        return try JSONSerialization.data(withJSONObject: ["idToken": "header.\(payload).signature",
+            "accessToken": ["accessKeyId": "ASIA", "secretAccessKey": "test", "sessionToken": "renewed"],
+            "refreshToken": "new", "expiresIn": 900, "tokenType": "aws_sigv4"])
+    }
+    func verify(_ url: URL) throws -> String {
+        #expect(url.host == "us-east-2.signin.aws.amazon.com")
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        let state = try #require(query.first { $0.name == "state" }?.value)
+        return Data("code=test-code&state=\(state)".utf8).base64EncodedString()
+    }
+    await #expect(throws: AuthorizationFailure.self) {
+        try await provider.credentials("work", expectedIdentity: nil, verify: verify, validate: {})
+    }
+    #expect(stored == original)
+    if errorCode == "HTTP503" {
+        #expect(grants == ["refresh_token"])
+        return
+    }
+    #expect(grants == ["refresh_token", "authorization_code"])
+    grants.removeAll()
+    signedInIdentity = identity
+    let credentials = try await provider.credentials("work", expectedIdentity: nil, verify: verify, validate: {})
+    #expect(credentials.sessionToken == "renewed")
+    #expect(grants == ["refresh_token", "authorization_code"])
+    #expect(try provider.revision("work") == session.revision)
 }

@@ -63,8 +63,9 @@ aws logout --profile personal
 
 Complete browser sign-in and paste the AWS verification code into IrnBru.
 The helper keeps the refresh token and signing key in its Keychain and refreshes
-temporary credentials after command approval. Repeat login when AWS expires
-the session. Logout clears the local session. Credentials already issued by
+temporary credentials after command approval. If AWS rejects the refresh token, IrnBru opens browser sign-in again.
+Sign in as the same identity and paste the verification code to continue the
+waiting command. Logout clears the local session. Credentials already issued by
 either login method remain valid until they expire.
 
 ## What approval covers

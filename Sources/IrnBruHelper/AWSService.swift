@@ -215,7 +215,8 @@ private final class AWSPeer: @unchecked Sendable {
                     let base: AWSCredentials
                     if let profile = registration.chain.sso { base = try await sso.credentials(profile, validate: validate) }
                     else if registration.chain.consoleLogin {
-                        base = try await approvals.consoleLogin.credentials(source.name, expectedIdentity: source.loginIdentity, validate: validate)
+                        base = try await approvals.consoleLogin.credentials(source.name, expectedIdentity: source.loginIdentity,
+                            verify: { try self.verifyConsoleLogin($0, profile: source.name) }, validate: validate)
                     }
                     else if let stored = authorization.base { base = stored }
                     else { throw AuthorizationFailure("Missing AWS credentials.") }
