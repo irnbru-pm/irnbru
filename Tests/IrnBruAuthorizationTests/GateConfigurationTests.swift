@@ -66,12 +66,27 @@ import Testing
     #expect(try decide(legacy) == .allow)
     evidence.settings.launchers["app"] = LauncherPreferences(name: "App", path: "/Applications/App.app")
     evidence.settings.launchers["app"]?.allowLibraryValidationDisabled = false
+    #expect(evidence.admitsApprovalWindow(launcher, legacyRule: legacy.launchers["app"]))
     #expect(try decide(legacy) == .approvalRequired)
     evidence.settings.launchers["app"]?.allowLibraryValidationDisabled = true
     #expect(try decide(ordinary) == .allow)
     #expect(try decide(GateConfiguration(defaultDenial: .noAccess)) == .deny)
     let edit = GateEdit(revision: ordinary.revision, launcher: "app", rule: LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled))
     #expect(try edit.applying(to: ordinary).launchers["app"]?.runtime == .hardened)
+}
+
+@Test func windowExceptionRequiresVerifiedLiveAncestryAndHardenedRuntime() throws {
+    let process = try ProcessExecution.capture(getpid())
+    for posture: LauncherRuntimeProtection in [.hardenedRuntimeMissing, .unsafeEntitlements(["debug"]), .hardenedWithLibraryValidationDisabled] {
+        let launcher = VerifiedLauncher(execution: process, identifier: "app", requirement: "app", runtime: posture, name: "App")
+        let live = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [process],
+                                     launchers: [launcher], arguments: [], workingDirectory: "/")
+        #expect(live.admitsApprovalWindow(launcher, legacyRule: nil) == (posture == .hardenedWithLibraryValidationDisabled))
+        #expect(!live.admitsLauncher(launcher))
+        let detached = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [], arguments: [], workingDirectory: "/")
+        #expect(!detached.admitsApprovalWindow(launcher, legacyRule: nil))
+    }
 }
 
 @Test func readOnlyPromptExplainsTheSelectedIdentityAndBlockedSettings() throws {

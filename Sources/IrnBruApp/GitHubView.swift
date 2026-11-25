@@ -25,7 +25,8 @@ import IrnBruAuthorization
     private var fetch: UUID?
     private let peer: () -> EngineService?
     private var timer: Timer?
-    private let allow = NSButton(title: "Allow", target: nil, action: nil)
+    private let timed = NSButton(title: "Allow for 2 minutes", target: nil, action: nil)
+    private let allow = NSButton(title: "Allow once", target: nil, action: nil)
     private let deny = NSButton(title: "Deny", target: nil, action: nil)
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     lazy var policyTable = GatePolicyTable(tool: GatePolicyTool(rawValue: tool) ?? .ssh) { [peer, tool] edits, completion in
@@ -53,6 +54,7 @@ import IrnBruAuthorization
         scroll.heightAnchor.constraint(equalToConstant: 200).isActive = true
         details.autoresizingMask = [.width]; details.isVerticallyResizable = true
         details.textContainer?.widthTracksTextView = true
+        timed.target = self; timed.action = #selector(approveTimed)
         allow.target = self; allow.action = #selector(approve)
         deny.target = self; deny.action = #selector(reject)
         more.target = self; more.action = #selector(moreAction)
@@ -62,7 +64,7 @@ import IrnBruAuthorization
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
         error.textColor = .systemRed
-        for button in [deny, allow, more] { approvalActions.addArrangedSubview(button) }
+        for button in [deny, allow, timed, more] { approvalActions.addArrangedSubview(button) }
         addLauncher.bezelStyle = .accessoryBarAction
         addLauncher.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Add Verified Launcher")
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
@@ -76,7 +78,6 @@ import IrnBruAuthorization
         for item in [addLauncher, touchID, requests, approvalReason, scroll,
                      approvalActions, temporary, error] { view.addArrangedSubview(item) }
         approvalReason.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        if isGPG { allow.title = "Allow Once" }
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -162,7 +163,7 @@ import IrnBruAuthorization
         oauthAccounts.stringValue = "Connect to the helper to view accounts."
         if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
-        allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
+        timed.isEnabled = false; allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
         if !isGPG { policyTable.dismiss() }
     }
@@ -174,7 +175,7 @@ import IrnBruAuthorization
                 guard let self, self.fetch == token else { return }; self.fetch = nil
                 guard let data, data.count <= 1024 * 1024, let snapshot = try? JSONDecoder().decode(ApprovalSnapshot.self, from: data) else {
                     self.error.stringValue = failure ?? "Invalid approval state."
-                    self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
+                    self.timed.isEnabled = false; self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
                     return
                 }
                 self.render(snapshot)
@@ -184,7 +185,7 @@ import IrnBruAuthorization
             try? await Task.sleep(for: .seconds(5))
             guard let self, self.fetch == token else { return }
             self.fetch = nil
-            self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
+            self.timed.isEnabled = false; self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
             self.error.stringValue = "Approval service did not respond."
         }
     }
@@ -266,7 +267,9 @@ import IrnBruAuthorization
         requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         approvalReason.stringValue = selected?.approvalReason ?? ""
         approvalReason.isHidden = approvalReason.stringValue.isEmpty
-        details.string = selected.map { [$0.title, $0.remembersApproval ? ApprovalSummary.windowNotice : nil, $0.details].compactMap { $0 }.joined(separator: "\n\n") } ?? ""
+        details.string = selected.map { [$0.title, $0.windowNotice, $0.details].compactMap { $0 }.joined(separator: "\n\n") } ?? ""
+        timed.isHidden = selected?.remembersApproval != true
+        timed.isEnabled = !timed.isHidden
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
         if selected?.canDenyTwoMinutes == true { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
@@ -293,11 +296,12 @@ import IrnBruAuthorization
         guard let state else { return }
         peer()?.setApprovalTouchID(touchID.state == .on, revision: state.policy.revision.uuidString, reply: completion)
     }
-    @objc private func approve() { decide("allow") }
+    @objc private func approve() { decide("allowOnce") }
+    @objc private func approveTimed() { decide("allowTwoMinutes") }
     @objc private func reject() { decide("deny") }
     private func decide(_ action: String) {
         guard let id = selectedID else { return }
-        allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
+        timed.isEnabled = false; allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         sendDecision(id, action: action, configuration: nil)
     }
     private func sendDecision(_ id: UUID, action: String, configuration: Data?) {

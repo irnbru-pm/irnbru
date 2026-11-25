@@ -163,7 +163,16 @@ extension ExecutionEvidence {
         launcherAdmissionFailure(launcher, legacyRule: legacyRule) == nil
     }
 
+    public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
+        launchers.contains(launcher) && launcher.runtime.secretGateAdmissionRequirement != nil &&
+            launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
+    }
+
     public func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule? = nil) -> String? {
+        launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: false)
+    }
+
+    private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
         }
@@ -180,6 +189,7 @@ extension ExecutionEvidence {
         }
         if requirement.allows(launcher.runtime) { return nil }
         if launcher.runtime == .hardenedWithLibraryValidationDisabled && requirement == .hardened {
+            if forApprovalWindow { return nil }
             return "\(launcher.name) disables library validation. Review “Allow with library validation disabled” in Verified Launchers."
         }
         return "\(launcher.name) does not meet the configured runtime requirement."

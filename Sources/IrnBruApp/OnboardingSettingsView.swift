@@ -4,7 +4,7 @@ import IrnBruAuthorization
 
 @MainActor final class OnboardingSettingsView: NSStackView {
     static let rememberTitle = "Remember matching approvals for 2 minutes"
-    static let rememberExplanation = "Allow repeat requests from the same launcher process for the same credential and access level. End a window from the menu bar."
+    static let rememberExplanation = "Offer “Allow for 2 minutes” alongside “Allow once” for matching requests from the same launcher process. End a window from the menu bar."
     static let flashTitle = "Flash the menu bar icon on auto-approval"
     static let flashExplanation = "Briefly dim alternating halves of the IrnBru icon whenever a request is approved automatically."
     let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)

@@ -35,3 +35,35 @@ import Testing
     more.sendAction(more.action, to: more.target)
     #expect(configured)
 }
+
+@Test @MainActor func libraryValidationCardExplainsAndRoutesBothChoices() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+    for eligible in [true, false] {
+        var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
+            launcher: "claude", classification: "Read Only", details: "", remembersApproval: eligible, canDenyTwoMinutes: false)
+        summary.launcherRuntime = .hardenedAllowingLibraryValidationDisabled
+        var decisions: [String] = []
+        let slot = try #require(ApprovalCard.availableSlot)
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decisions.append($0) })
+        defer { card.close() }
+        let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let text = try #require(scroll.documentView as? NSTextView)
+        #expect(text.string.contains("claude has library validation disabled"))
+        #expect(text.string.contains("Code loaded into this process"))
+        let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
+            .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
+        let once = try #require(buttons.first { $0.title == "Allow once" })
+        once.sendAction(once.action, to: once.target)
+        #expect(decisions == ["allowOnce"])
+        let timed = buttons.first { $0.title == "Allow for 2 minutes" }
+        #expect((timed != nil) == eligible)
+        if let timed {
+            timed.sendAction(timed.action, to: timed.target)
+            #expect(decisions == ["allowOnce", "allowTwoMinutes"])
+        }
+    }
+}

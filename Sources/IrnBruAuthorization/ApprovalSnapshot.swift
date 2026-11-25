@@ -29,7 +29,13 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
-    public static let windowNotice = "Allow remembers matching requests from this launcher for 2 minutes."
+    public var windowNotice: String? {
+        if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
+            let caveat = "\(launcher) has library validation disabled. Code loaded into this process could use the approved credential access."
+            return remembersApproval ? caveat + " A 2-minute approval lets it repeat matching requests until the window expires." : caveat
+        }
+        return remembersApproval ? "A 2-minute approval covers matching requests from this launcher process." : nil
+    }
     public let remembersApproval: Bool
     public let canDenyTwoMinutes: Bool
     public init(id: UUID, title: String, credential: String, launcher: String, classification: String, details: String, remembersApproval: Bool, canDenyTwoMinutes: Bool) {

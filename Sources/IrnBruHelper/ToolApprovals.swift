@@ -192,8 +192,8 @@ import IrnBruUI
         }
         if rememberApprovals, task != .unavailable, scriptDecision == .ordinaryPolicy, !script.scoped,
            tool != .ssh, tool != .gpg, operation == .use,
-           let launcher = launchers.first, evidence.launchers.contains(launcher),
-           evidence.admitsLauncher(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
+           let launcher = launchers.first,
+           evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
             entry.windowScope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
                 machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
                 task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
@@ -273,12 +273,12 @@ import IrnBruUI
         return summary
     }
     func decide(id: UUID, action: String, configuration: Data?) async throws {
-        guard tool != .gpg || ["allow", "deny"].contains(action) else { throw AuthorizationFailure("Choose Allow Once or Deny for GPG signing.") }
+        guard tool != .gpg || ["allow", "allowOnce", "deny"].contains(action) else { throw AuthorizationFailure("Choose Allow Once or Deny for GPG signing.") }
         guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
         do {
-            guard ["allow", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
+            guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
             if action == "deny" { throw AuthorizationFailure("Denied by user.") }
             if action == "denyTwoMinutes" {
                 try validate(entry)
@@ -296,8 +296,13 @@ import IrnBruUI
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
                 replacement = try edit.applying(to: gatePolicy(in: entry.request.evidence.settings), for: entry.request.evidence)
             } else { replacement = nil }
+            if action == "allowTwoMinutes" {
+                guard rememberApprovals, reviewedGeneration == windowGeneration, entry.windowScope != nil else {
+                    throw AuthorizationFailure("The 2-minute approval is no longer available.")
+                }
+            }
             let result = try fulfill(entry, replacement: replacement)
-            if action == "allow", rememberApprovals, reviewedGeneration == windowGeneration, let scope = entry.windowScope {
+            if action == "allowTwoMinutes", let scope = entry.windowScope {
                 let profile = scope.awsChain?.selected.name ?? summary(entry).credential
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
                 let access = scope.classification == .mutating ? "Write" : operationClassificationTitle(scope.classification)
@@ -547,8 +552,8 @@ import IrnBruUI
             return "\(process.pid)  \(name)"
         }.joined(separator: "\n")
         let body = NSMutableAttributedString()
-        if summary.remembersApproval {
-            body.append(NSAttributedString(string: ApprovalSummary.windowNotice + "\n\n"))
+        if let notice = summary.windowNotice {
+            body.append(NSAttributedString(string: notice + "\n\n"))
         }
         if let reason = summary.approvalReason {
             body.append(NSAttributedString(string: reason + "\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)]))
@@ -565,7 +570,8 @@ import IrnBruUI
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
-        let allow = NSButton(title: allowTitle ?? (summary.signingKeyName == nil ? "Allow" : "Allow Once"), target: self, action: #selector(allowRequest))
+        let allow = NSButton(title: allowTitle ?? "Allow once", target: self, action: allowTitle == nil ? #selector(allowOnce) : #selector(allowRequest))
+        let timed = NSButton(title: "Allow for 2 minutes", target: self, action: #selector(allowTimed))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
         detail.isHidden = !showsDetails
@@ -575,7 +581,10 @@ import IrnBruUI
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
-        let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [scroll, NSStackView(views: [deny, allow, more, detail])])
+        let actionRows = summary.remembersApproval
+            ? [NSStackView(views: [deny, allow, timed]), NSStackView(views: [more, detail])]
+            : [NSStackView(views: [deny, allow, more, detail])]
+        let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [scroll] + actionRows)
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false; contentView!.addSubview(stack)
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
@@ -602,6 +611,8 @@ import IrnBruUI
             else { onDecide(action) }
         }
     }
+    @objc private func allowOnce() { onDecide("allowOnce") }
+    @objc private func allowTimed() { onDecide("allowTwoMinutes") }
     @objc private func allowRequest() { onDecide("allow") }
     @objc private func denyRequest() { onDecide("deny") }
     @objc private func showDetails() { onDetails() }
