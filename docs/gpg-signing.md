@@ -1,5 +1,11 @@
 # GPG signing
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | Git invokes the IrnBru-signed `bru-gpg` adapter. The helper owns the signing key and returns a detached OpenPGP signature. |
+| Upstream signature | GPG Suite offers a separate macOS distribution of GnuPG. In build 3633n the installer inside the disk image is notarized and signed by Developer ID Installer: GPGTools GmbH (team `PKV8ZPD836`). [GPG Suite installer](https://gpgtools.org/installer/index.html) |
+| Why this integration | Git’s `gpg.program` setting lets IrnBru supply a signer that binds approval to the exact payload and key. Ordinary GnuPG remains available for public-key import and signature verification. [Signing design](adr/0020-helper-owned-gpg-signing.md) |
+
 IrnBru supplies Git with detached OpenPGP signatures for commits and tags.
 Open **GPG Signing** in IrnBru and generate an Ed25519
 signing key with your name and email, or import an armored OpenPGP private key

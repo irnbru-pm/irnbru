@@ -1,5 +1,11 @@
 # AWS CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | Amazon’s AWS CLI v2 behind an IrnBru-signed launcher. The installed CLI retains Amazon’s signature. |
+| Upstream signature | For 2.39.3, IrnBru verifies the notarized Developer ID Installer package from AMZN Mobile LLC (team `94KV3E626L`) and the vendor signatures on its native payload. [Package verifier](../scripts/prepare-aws.py) |
+| Why this integration | AWS supports an external credential process. IrnBru can approve the calling command and supply credentials through that interface while using the original AWS executable. |
+
 Install AWS CLI through IrnBru and run `command -v aws` to check that your
 shell selects `/opt/bru/bin/aws`. This is IrnBru’s signed launcher for the
 Amazon-signed CLI. First installation downloads and verifies the pinned vendor

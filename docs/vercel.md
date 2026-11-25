@@ -1,5 +1,11 @@
 # Vercel CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed Node bundle built from the Vercel CLI 58.4.4 fork. Both `vercel` and `vc` use this bundle. |
+| Upstream signature | The pinned CLI uses the JavaScript distribution. Vercel also publishes a native Apple Silicon executable. Version 66.6.0 of `@vercel/vc-native-darwin-arm64` verifies as Developer ID Application: Vercel, Inc (team `JW6Y669B67`). [Native package](https://www.npmjs.com/package/@vercel/vc-native-darwin-arm64/v/66.6.0) |
+| Why this integration | The vendor signature establishes who built the native CLI. IrnBru needs the shared auth store to ask its helper before reading, refreshing or deleting the session. The fork supplies that adapter and seals it with the dispatcher. |
+
 Install `vercel` in Packages, open **Vercel CLI** in the sidebar, then run the command shown under Credentials.
 
 ```sh

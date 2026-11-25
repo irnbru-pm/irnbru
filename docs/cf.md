@@ -1,5 +1,11 @@
 # Cloudflare CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed Cloudflare CLI Isotope with a sealed dispatcher and private Node runtime. |
+| Upstream signature | Cloudflare distributes `cf@1.0.0-rc.4` through npm. Both executable names select a JavaScript entry point started by Node on the user’s PATH. That entry point has no Cloudflare Developer ID executable identity. [Upstream entry point](https://github.com/cloudflare/cf/blob/cf%401.0.0-rc.4/packages/cli/bin/cf) |
+| Why this integration | The stock entry point can delegate to a project-local CLI. The Isotope fixes the dispatcher and routes profile lookup, refresh and logout through the helper before a managed credential can be used. |
+
 Install the managed Cloudflare CLI with `bru install cf`. Both `cf` and `cloudflare` run the same signed executable. IrnBru checks for existing commands before publishing either name. The **Cloudflare CLI** sidebar page shows enrolled profiles and the same Verified Launcher controls as the other managed tools.
 
 ```sh

@@ -1,5 +1,11 @@
 # Irn Scripts
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | The IrnBru-signed `bru` runner bundled with the app. |
+| Upstream signature | Irn Scripts is an IrnBru feature. Its signing identity comes from IrnBru. Individual reviewed scripts are bound by their content. |
+| Why this integration | The runner and helper bind an execution to the reviewed script and its declared permissions. A shell interpreter’s signature alone identifies the shell, while the script can change independently. |
+
 Irn Scripts is IrnBru’s product name for the canonical
 [Blessed Script](../../av/docs/domain-language.md#blessed-script) concept.
 Internal `ScriptBlessing` / `BlessedScript` names, stored records, and manifest

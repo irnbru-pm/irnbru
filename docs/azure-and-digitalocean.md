@@ -1,14 +1,17 @@
 # Azure CLI and DigitalOcean CLI
 
-Install either tool from Packages or with `bru install azure-cli` and `bru install doctl`. Start the IrnBru helper, then use the provider’s ordinary login from your terminal.
-
-| | Azure | DigitalOcean |
+| macOS packaging and login | Azure | DigitalOcean |
 | --- | --- | --- |
+| What IrnBru runs | IrnBru-signed SDK bundle with private CPython and a patched MSAL cache | IrnBru-signed launcher and patched Go worker |
+| Upstream signature | In Microsoft's 2.93.0 arm64 archive, `az` is a Bash script. The native MSAL runtime library carries Microsoft's Developer ID Application signature (team `UBF8T346G9`). [Azure artifacts](https://github.com/Azure/azure-cli/releases/tag/azure-cli-2.93.0) | The `doctl` executable in DigitalOcean's 2.8.0 Darwin arm64 archive has an ad hoc signature, with no Developer ID team. [doctl artifacts](https://github.com/digitalocean/doctl/releases/tag/v2.8.0) |
+| Why this integration | The library signature covers MSAL's native component. A sealed CLI and patched cache let the helper verify the caller and approve access to the AzureCloud session. | The worker must broker context selection, access-token reads and rotating refresh tokens while retaining doctl's normal command dispatcher. |
 | Browser login | `az login` | `doctl auth login` |
 | First authenticated read | `az group list` | `doctl account get` |
 | Credential selected | The AzureCloud MSAL user cache, including all signed-in tenants and accounts | One named context, or `default` |
 | Account selection | `az account set --subscription …` selects the subscription for the command | `doctl auth login --context work` enrolls a context. `doctl auth switch --context work` selects it |
 | Local removal | `az logout` for the selected user or `az account clear` for all | `doctl auth remove --context work` |
+
+Install either tool from Packages or with `bru install azure-cli` and `bru install doctl`. Start the IrnBru helper, then use the provider’s ordinary login from your terminal.
 
 The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 

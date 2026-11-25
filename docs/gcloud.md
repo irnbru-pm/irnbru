@@ -1,5 +1,11 @@
 # Google Cloud CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed bundle containing Google’s SDK, a pinned CPython runtime and the IrnBru credential adapter. |
+| Upstream signature | In SDK 592.0.0 the macOS `gcloud` entry point is a shell script. The optional Python installer is notarized and signed by the Python Software Foundation (team `BMM5U3QVKW`), which also signs its interpreter. [SDK and Python packaging review](cloud-cli-isotope-plan.md) |
+| Why this integration | The Python signature identifies a general-purpose interpreter. Signing a dedicated launcher, runtime and SDK together lets the helper identify the specific client that gates OAuth credential access and refresh. |
+
 IrnBru packages Google's CLI with a private Python runtime and a small credential-store adapter. You sign in through Google's browser flow. IrnBru stores the resulting user OAuth credential in the menu helper's private macOS Keychain group and applies the Google Cloud CLI execution policy whenever the installed CLI requests that credential. Saving, replacing and deleting a credential require explicit approval. A command can request more than one credential operation.
 
 ## Install and use

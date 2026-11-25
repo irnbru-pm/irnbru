@@ -1,5 +1,11 @@
 # GitHub CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed build of the patched GitHub CLI. |
+| Upstream signature | GitHub signs the 2.103.3 macOS executable with Developer ID Application (team `VEKTX9H2N7`). Both the arm64 ZIP and the universal installer contain a signed executable. The outer `.pkg` has no installer signature. [Upstream artifacts](https://github.com/cli/cli/releases/tag/v2.103.3) |
+| Why this integration | Upstream gh uses its own credential store. The patch routes token lookup, replacement and deletion through IrnBru so the helper can distinguish an API request from an explicit `gh auth token` disclosure. |
+
 IrnBru ships a signed, patched GitHub CLI called an Isotope. Install it and
 sign in with the managed binary:
 

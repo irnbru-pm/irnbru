@@ -1,5 +1,11 @@
 # flyctl
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed launcher and patched flyctl worker, available as both `fly` and `flyctl`. |
+| Upstream signature | Fly.io’s 0.5.16 Apple Silicon executable in `flyctl_0.5.16_macOS_arm64.tar.gz` has an ad hoc signature, with no Developer ID team. [Upstream artifact](https://github.com/superfly/flyctl/releases/tag/v0.5.16) |
+| Why this integration | The worker keeps Fly’s account login flow and sends session reads, refreshes and removal to the helper. A signed stock executable alone would still use Fly’s own credential storage. |
+
 Install with `bru install fly`. Both `flyctl` and `fly` run the signed Fly.io CLI. Sign in through the browser with your Fly account. You can sign in and list apps before creating your first app.
 
 ```sh

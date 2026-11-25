@@ -1,5 +1,11 @@
 # Firebase CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed launcher, a private Node runtime and patched Firebase CLI code. |
+| Upstream signature | Firebase’s 15.37.0 `firebase-tools-macos` standalone executable is an unsigned Intel Mach-O. The npm distribution supplies JavaScript. [Upstream artifact](https://github.com/firebase/firebase-tools/releases/tag/v15.37.0) |
+| Why this integration | The patched store protects refresh tokens, additional accounts and pending remote-login verifiers. It also prevents the CLI from copying a managed refresh token into an ADC file for a child process. |
+
 Install `firebase` in Packages. **Firebase CLI** in the sidebar shows the sign-in command and execution policy.
 
 ```sh

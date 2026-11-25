@@ -1,5 +1,11 @@
 # SSH Agent
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | The existing SSH client connects to IrnBru’s signing agent over `SSH_AUTH_SOCK`. Apple’s system client runs unchanged. |
+| Upstream signature | macOS signs `/usr/bin/ssh` (`com.apple.ssh`) and `/usr/bin/ssh-agent` (`com.apple.ssh-agent`) with Apple’s OS signing identity. |
+| Why this integration | The SSH agent protocol lets IrnBru authorize each signing request without patching the client. IrnBru supplies the agent endpoint to bind approvals to the launcher and enrolled key. [Client configuration](adr/0050-ssh-agent-client-configuration.md) |
+
 IrnBru can authorize SSH public-key authentication each time a client asks to
 use an enrolled key. The encrypted private key stays in its OpenSSH file.
 IrnBru stores its passphrase in the helper’s protected Keychain.

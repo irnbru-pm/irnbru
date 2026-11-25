@@ -1,5 +1,11 @@
 # Railway CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed launcher and patched Rust worker. |
+| Upstream signature | Railway’s 5.75.0 Apple Silicon executable in `railway-v5.75.0-aarch64-apple-darwin.tar.gz` has an ad hoc signature, with no Developer ID team. [Upstream artifact](https://github.com/railwayapp/cli/releases/tag/v5.75.0) |
+| Why this integration | Upstream stores the user credential in its config. The fork separates preferences from OAuth tokens and puts login, refresh and logout under helper control. |
+
 Install `railway` in Packages. Open **Railway CLI** in the sidebar to view its credentials and execution policy.
 
 ```sh

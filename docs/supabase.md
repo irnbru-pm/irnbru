@@ -1,5 +1,11 @@
 # Supabase CLI
 
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed launcher and a patched Supabase CLI compiled with Bun. |
+| Upstream signature | Supabase’s 3.4.0 Apple Silicon executable in `supabase_3.4.0_darwin_arm64.tar.gz` has an ad hoc signature, with no Developer ID team. [Upstream artifact](https://github.com/supabase/cli/releases/tag/v3.4.0) |
+| Why this integration | The fork replaces the Management API token’s keyring and file fallback paths with per-profile helper requests. This preserves browser and token login while applying policy to each saved session. |
+
 Install `supabase` in Packages and open **Supabase CLI** in the sidebar.
 
 ```sh
