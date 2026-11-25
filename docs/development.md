@@ -90,22 +90,18 @@ ordinary build still refuses to overwrite a running or registered installation.
 privileged helper to refresh `/opt/bru/bin/bru`. Identical source, toolchain, signing profile and build environment
 reuse the last staged bundle after signature verification. An identical installed
 app is left running. Use `--force` to bypass the build cache, including after
-editing ignored dependency/build caches. Changed app bundles stop the previous
-user app/helper before replacement. Omit `--run` to install without opening; omit both flags
-to build only. An unchanged installer stays running without administrator
-access: the build compares signed privileged code, launch configuration, resource
-contents, links and permissions. It preserves the running executable's file
-identity and verifies the complete replacement bundle before activation.
-Signing timestamps alone do not count as code changes; unchanged AWS launcher
-signatures are reused so they do not generate spurious catalog updates.
+editing ignored dependency/build caches. On a changed build, the script quits the previous foreground app and installs
+the replacement without sudo. Omit `--run` to open it later, or omit both flags
+to build only. A running menu helper keeps its package connections during deployment.
 
-For an enabled installer with changed or unverifiable inputs, the script waits for
-active package preparation and writes, uses sudo to stop the old daemon, then
-re-registers the installed helper and verifies an authenticated catalog request.
-This also runs with `--install` alone. If macOS requires approval, the app opens
-System Settings. First-time setup still uses Enable Privileged Helper.
-This changes only development deployment; package authorization is unchanged.
-Run `python3 scripts/test-installer-unchanged.py` for the restart-decision checks.
+On launch, the app checks the enabled installer’s identity over authenticated XPC.
+Its build fingerprint covers the privileged executables, daemon configuration and
+packaged resources. A matching installer stays running. For an update, the installer
+waits for the worker lock and then the publication lock. The app replaces the
+registration, checks the new daemon’s fingerprint and then requests the CLI refresh.
+First-time setup still uses Enable Privileged Helper. For a daemon predating the
+update protocol, macOS can launch the bundled installer under a temporary maintenance
+registration to take the same locks. macOS may request approval in System Settings.
 
 Packages install into `/opt/bru` through the separate
 `dev.mxcl.irnbru.bru-installer` service. Older daemons cannot satisfy this

@@ -76,7 +76,11 @@ for root, identifier, executable, title, agent in [
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',
-        MachServices={'dev.mxcl.irnbru.bru-installer': True}, ProcessType='Interactive'), f)
+        MachServices={'dev.mxcl.irnbru.bru-installer': True, 'dev.mxcl.irnbru.bru-installer.lifecycle': True}, ProcessType='Interactive'), f)
+maintenance = 'dev.mxcl.irnbru.bru-installer.maintenance'
+with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/' + maintenance + '.plist', 'wb') as f:
+    plistlib.dump(dict(Label=maintenance, BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',
+        ProgramArguments=['IrnBruInstaller', '--retire-installer'], MachServices={maintenance: True}), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 # Reuse identical signed privileged files so installation can preserve their vnodes.
@@ -87,6 +91,11 @@ for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/Privileg
     installed_identity=$(bash scripts/signed-code-identity.sh "$installed") || installed_identity=
     if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
 done
+# launchd retains this value until registration is replaced, even if the app moves.
+generation=$(python3 scripts/installer-unchanged.py "$app")
+plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
+/usr/bin/plutil -insert EnvironmentVariables -dictionary "$plist"
+/usr/bin/plutil -insert EnvironmentVariables.IRNBRU_INSTALLER_GENERATION -string "$generation" "$plist"
 cp "$profile" "$helper/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"

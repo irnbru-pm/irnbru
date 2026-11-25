@@ -2,6 +2,7 @@
 """Exit zero only when replacing the app leaves the installer inputs unchanged."""
 from pathlib import Path
 import hashlib
+import json
 import os
 import stat
 import subprocess
@@ -41,8 +42,20 @@ def snapshot(app):
     return result
 
 
+def fingerprint(app):
+    digest = hashlib.sha256()
+    for path, (mode, value) in sorted(snapshot(app).items()):
+        kind, *content = value
+        parts = [item.hex() if isinstance(item, bytes) else item for item in content]
+        digest.update(json.dumps([path, mode, kind, parts]).encode() + b'\n')
+    return digest.hexdigest()
+
+
 if __name__ == '__main__':
     try:
+        if len(sys.argv) == 2:
+            print(fingerprint(sys.argv[1]))
+            sys.exit(0)
         sys.exit(0 if snapshot(sys.argv[1]) == snapshot(sys.argv[2]) else 1)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'Cannot establish unchanged installer: {error}', file=sys.stderr)

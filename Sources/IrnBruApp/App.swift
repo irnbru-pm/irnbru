@@ -212,12 +212,13 @@ import ServiceManagement
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        refreshBundledCLIIfEnabled()
         start(recover: false)
         presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
-        if measuredFirstConnection { refreshBundledCLIIfEnabled() }
+        refreshBundledCLIIfEnabled()
         guard let onboarding else { return }
         onboarding.updateHelperStatus("")
         if connection == nil { start(recover: false) }
@@ -397,6 +398,9 @@ import ServiceManagement
         Task {
             defer { starting = false }
             do {
+                if InstallerUpdate.menuHelperNeedsRestart {
+                    try await InstallerUpdate.ensureCurrent()
+                }
                 try await LaunchAgent(appURL: Bundle.main.bundleURL).start(recover: recover)
                 connect()
             } catch { disconnected(error.localizedDescription) }
@@ -455,7 +459,6 @@ import ServiceManagement
             measuredFirstConnection = true
             log.info("Launch to first snapshot: \(String(describing: self.launchedAt.duration(to: .now)), privacy: .public)")
         }
-        refreshBundledCLIIfEnabled()
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
         onboarding?.updateHelperStatus(status.stringValue)
         onboarding?.connected()
@@ -526,12 +529,12 @@ import ServiceManagement
             onboarding?.connected()
         }
         do {
-            try await InstallerRegistration.refresh(service)
+            try await InstallerUpdate.ensureCurrent(enable: true, repair: true)
             if service.status == .requiresApproval {
                 showInstallerApproval()
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
-                refreshBundledCLIIfEnabled()
+                requestedCLIRefresh = true
                 refreshGH()
                 secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
@@ -559,18 +562,21 @@ import ServiceManagement
     }
     private var requestedCLIRefresh = false
     private func refreshBundledCLIIfEnabled() {
-        guard !requestedCLIRefresh, SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status == .enabled,
-              let connection else { return }
-        let finish: @Sendable (String?, String?) -> Void = { [weak self] _, error in
-            guard let error else { return }
-            Task { @MainActor in
-                self?.requestedCLIRefresh = false
-                self?.log.error("Could not refresh bru: \(error, privacy: .public)")
-            }
-        }
-        guard let peer = connection.remoteObjectProxyWithErrorHandler({ finish(nil, $0.localizedDescription) }) as? EngineService else { return }
+        guard !requestedCLIRefresh, !registeringInstaller else { return }
         requestedCLIRefresh = true
-        peer.refreshBundledCLI(reply: finish)
+        Task {
+            do {
+                try await InstallerUpdate.ensureCurrent()
+                requestedCLIRefresh = InstallerUpdate.service.status == .enabled
+                if connection != nil { refreshGH(); packagesView.refresh() }
+            } catch { installerRefreshFailed(error.localizedDescription) }
+        }
+    }
+    private func installerRefreshFailed(_ message: String) {
+        requestedCLIRefresh = false
+        packageStatus.stringValue = message
+        onboarding?.helperError(message)
+        log.error("Could not refresh installer and bru: \(message, privacy: .public)")
     }
     @objc private func refreshGH() { packageOperation(install: false) }
     @objc private func installGH() { packageOperation(install: true) }
@@ -629,7 +635,7 @@ import ServiceManagement
             Task { @MainActor in
                 let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
                 do {
-                    try await InstallerRegistration.refresh(service)
+                    try await InstallerUpdate.ensureCurrent(enable: true, repair: true)
                     guard service.status == .enabled else { throw CocoaError(.executableNotLoadable) }
                     exit(EXIT_SUCCESS)
                 } catch {

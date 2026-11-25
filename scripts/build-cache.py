@@ -22,7 +22,7 @@ APP_INPUTS = (
     'Vendor/irnbru/bru/src', 'Vendor/irnbru/zb_io/src', 'Vendor/irnbru/zb_core/src',
     'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json',
     'Vendor/irnbru/bru/fixtures/script-exemptions/ca-certificates.sh',
-    'scripts/build.sh', 'scripts/build-cache.py', 'scripts/build-app.sh',
+    'scripts/build.sh', 'scripts/build-cache.py', 'scripts/build-app.sh', 'scripts/installer-unchanged.py',
     'scripts/prepare-helper-signing.py', 'scripts/prepare-gh.sh', 'scripts/prepare-gh.py',
     'scripts/prepare-cf.py', 'scripts/prepare-aws.py', 'scripts/prepare-aws-launcher.sh', 'scripts/signed-code-identity.sh',
 )

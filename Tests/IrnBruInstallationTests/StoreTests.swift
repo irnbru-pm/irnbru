@@ -379,3 +379,38 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         #expect(try store.bundleState(package).installed == nil)
     }
 }
+
+@Test func retirementWaitsForPublicationAndKeepsItExcludedUntilRelease() throws {
+    try fixture { _, store in
+        let name = ".installer-lock"
+        let active = openat(store.root, name, O_RDWR | O_CREAT | O_EXCL, 0o600)
+        try #require(active >= 0)
+        defer { close(active) }
+        try #require(flock(active, LOCK_EX | LOCK_NB) == 0)
+        var polls = 0
+        try store.withRetirementLock(name, connected: {
+            polls += 1
+            if polls == 2 { #expect(flock(active, LOCK_UN) == 0) }
+            return true
+        }) {
+            #expect(polls >= 2)
+            #expect(throws: (any Error).self) { try store.locked {} }
+        }
+        try store.locked {}
+    }
+}
+
+@Test func canceledRetirementLeavesActiveWorkAlone() throws {
+    try fixture { _, store in
+        try store.locked {
+            var polls = 0
+            #expect(throws: (any Error).self) {
+                try store.withRetirementLock(".installer-lock", connected: {
+                    polls += 1
+                    return polls == 1
+                }) { Issue.record("A canceled update began retirement") }
+            }
+        }
+        try store.locked {}
+    }
+}

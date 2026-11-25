@@ -19,30 +19,30 @@ with tempfile.TemporaryDirectory() as temp:
     (old / resource).write_bytes(b'original')
     new = Path(temp) / 'new.app'
     shutil.copytree(old, new)
-    baseline = comparison.snapshot(old)
-    assert baseline == comparison.snapshot(new)
+    baseline = comparison.fingerprint(old)
+    assert baseline == comparison.fingerprint(new)
     # App UI changes alone must not restart the installer.
     (new / 'Contents/Info.plist').write_text('UI version')
-    assert baseline == comparison.snapshot(new)
+    assert baseline == comparison.fingerprint(new)
     (new / resource).write_bytes(b'changed')
-    assert baseline != comparison.snapshot(new)
+    assert baseline != comparison.fingerprint(new)
     (new / resource).write_bytes(b'original')
     (new / resource).chmod(0o755)
-    assert baseline != comparison.snapshot(new)
+    assert baseline != comparison.fingerprint(new)
     shutil.copy2(old / resource, new / resource)
     extra = new / 'Contents/Library/LaunchDaemons/service.plist'
     extra.write_text('changed launch configuration')
-    assert baseline != comparison.snapshot(new)
+    assert baseline != comparison.fingerprint(new)
     extra.unlink()
     (new / resource).unlink()
     (new / resource).symlink_to(old / resource)
-    assert baseline != comparison.snapshot(new)
+    assert baseline != comparison.fingerprint(new)
     executable = new / 'Contents/Library/PrivilegedHelperTools/installer'
     shutil.copy('/usr/bin/false', executable)
-    assert baseline != comparison.snapshot(new)
+    assert baseline != comparison.fingerprint(new)
     executable.write_bytes(b'unsigned or corrupt')
     try:
-        comparison.snapshot(new)
+        comparison.fingerprint(new)
     except comparison.subprocess.CalledProcessError:
         pass
     else:

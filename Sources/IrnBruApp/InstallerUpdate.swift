@@ -1,0 +1,173 @@
+import AppKit
+import Foundation
+import IrnBruAuthorization
+import IrnBruCore
+import ServiceManagement
+import Synchronization
+
+private struct LifecycleError: LocalizedError {
+    var errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+// Each instance owns a single authenticated request and any idle lock it leases.
+@MainActor private final class LifecycleConnection {
+    private let connection: NSXPCConnection
+    init(_ name: String) {
+        connection = NSXPCConnection(machServiceName: name, options: .privileged)
+        connection.setCodeSigningRequirement(InstallationIdentity.requirement)
+        connection.remoteObjectInterface = NSXPCInterface(with: InstallerLifecycleService.self)
+    }
+    func close() { connection.invalidate() }
+
+    func releaseIdle() async {
+        await withCheckedContinuation { continuation in
+            let completed = Mutex(false)
+            let finish: @Sendable () -> Void = {
+                if completed.withLock({ done in guard !done else { return false }; done = true; return true }) {
+                    continuation.resume()
+                }
+            }
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ _ in finish() }) as? InstallerLifecycleService else {
+                finish(); return
+            }
+            peer.releaseIdle(reply: finish)
+        }
+        close()
+    }
+
+    enum Request {
+        case generation
+        case waitForIdle(retiring: Bool)
+        case refreshCLI(String)
+    }
+
+    func request(_ request: Request) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            let completed = Mutex(false)
+            let finish: @Sendable (Result<String, Error>) -> Void = { result in
+                if completed.withLock({ done in guard !done else { return false }; done = true; return true }) {
+                    continuation.resume(with: result)
+                }
+            }
+            let disconnected: @Sendable () -> Void = { finish(.failure(LifecycleError("Installer connection closed."))) }
+            connection.invalidationHandler = disconnected
+            connection.interruptionHandler = disconnected
+            connection.activate()
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ finish(.failure($0)) }) as? InstallerLifecycleService else {
+                disconnected(); return
+            }
+            let reply: @Sendable (String?) -> Void = { error in
+                if let error { finish(.failure(LifecycleError(error))) } else { finish(.success("")) }
+            }
+            switch request {
+            case .waitForIdle(let retiring): peer.waitForIdle(retiring: retiring, reply: reply)
+            case .refreshCLI(let expected): peer.refreshCLI(expectedGeneration: expected, reply: reply)
+            case .generation:
+                peer.generation { finish(.success($0)) }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(.failure(LifecycleError("Installer identity check timed out."))) }
+            }
+        }
+    }
+}
+
+@MainActor enum InstallerUpdate {
+    static var service: SMAppService { .daemon(plistName: InstallationIdentity.service + ".plist") }
+    private static var inFlight: Task<Void, Error>?
+
+    static var menuHelperNeedsRestart: Bool {
+        let url = LaunchAgent(appURL: Bundle.main.bundleURL).helperURL
+        return NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).contains {
+            liveExecutableCodeIdentity(pid: $0.processIdentifier, executableURL: url) == nil
+        }
+    }
+
+    static func ensureCurrent(enable: Bool = false, repair: Bool = false) async throws {
+        if let inFlight {
+            try await inFlight.value
+            if !enable || service.status == .enabled { return }
+        }
+        let task = Task { try await update(enable: enable, repair: repair) }
+        inFlight = task
+        defer { inFlight = nil }
+        try await task.value
+    }
+
+    private static func update(enable: Bool, repair: Bool) async throws {
+        let service = self.service
+        let restartMenu = menuHelperNeedsRestart
+        let old = try await loaded(InstallationIdentity.predecessor)
+        let loadedCurrent = try await loaded(InstallationIdentity.service)
+        let registered = service.status == .enabled || loadedCurrent
+        let pendingKey = "privilegedInstallerUpdateInProgress"
+        let interrupted = UserDefaults.standard.bool(forKey: pendingKey)
+        if !registered && !enable && !old && !interrupted {
+            if restartMenu { try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle() }
+            return
+        }
+        if service.status == .requiresApproval {
+            throw LifecycleError("Approve the privileged helper in System Settings → Login Items & Extensions.")
+        }
+        let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchDaemons/" + InstallationIdentity.service + ".plist")
+        let config = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any]
+        guard let environment = config?["EnvironmentVariables"] as? [String: String],
+              let expected = environment[InstallationIdentity.generationKey], expected.count == 64 else {
+            throw LifecycleError("The app is missing its installer identity.")
+        }
+        let live = await generation()
+        let current = live == expected
+        let replace = old || registered && (!current || repair)
+        let bridge = old || replace && (live == nil || service.status != .enabled)
+        let maintenance = SMAppService.daemon(plistName: InstallationIdentity.maintenance + ".plist")
+        var lease: LifecycleConnection?
+        defer { lease?.close() }
+        if bridge {
+            try InstallerRegistration.registerIfNeeded(status: maintenance.status) { try maintenance.register() }
+            guard maintenance.status == .enabled else {
+                throw LifecycleError("Approve IrnBru in System Settings → Login Items & Extensions to finish the helper update.")
+            }
+        }
+        if replace { UserDefaults.standard.set(true, forKey: pendingKey) }
+        if replace || restartMenu && current {
+            let connection = LifecycleConnection(bridge ? InstallationIdentity.maintenance : InstallationIdentity.lifecycle)
+            lease = connection
+            _ = try await connection.request(.waitForIdle(retiring: bridge))
+        }
+        if old { try await LaunchAgent(appURL: Bundle.main.bundleURL).stopPredecessor() }
+        if restartMenu { try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle() }
+        if replace || !registered && (enable || interrupted) {
+            try await InstallerRegistration.refresh(service)
+        }
+        if !current || replace {
+            var verified = false
+            for _ in 0..<5 {
+                if await generation() == expected { verified = true; break }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            guard verified else { throw LifecycleError("The replacement installer did not report the bundled identity. Check its approval in System Settings.") }
+        }
+        if !replace || bridge { await lease?.releaseIdle() }
+        if (bridge || interrupted) && maintenance.status == .enabled { try await maintenance.unregister() }
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+        let publisher = LifecycleConnection(InstallationIdentity.lifecycle)
+        defer { publisher.close() }
+        _ = try await publisher.request(.refreshCLI(expected))
+    }
+
+    private static func generation() async -> String? {
+        let connection = LifecycleConnection(InstallationIdentity.lifecycle)
+        defer { connection.close() }
+        return try? await connection.request(.generation)
+    }
+
+    @concurrent private static func loaded(_ label: String) async throws -> Bool {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        task.arguments = ["print", "system/" + label]
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        try task.run()
+        task.waitUntilExit()
+        return task.terminationStatus == 0
+    }
+}

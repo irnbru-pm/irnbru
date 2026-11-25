@@ -28,6 +28,23 @@ actor Installer {
     }
     private var removals: [UUID: PendingRemoval] = [:]
     private var preparing = false
+    private var retirement: UUID?
+
+    func drain(for id: UUID, connected: @Sendable () -> Bool) async throws {
+        guard retirement == nil else { throw InstallError.message("An installer update is already in progress.") }
+        retirement = id
+        // Synchronous package work has already left this actor. Approved and
+        // pending reviews can still finish or disconnect while new work waits.
+        while preparing || !pending.isEmpty || !removals.isEmpty {
+            guard connected() else { throw InstallError.message("Installer update canceled.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    func endDrain(for id: UUID) {
+        if retirement == id { retirement = nil }
+    }
+
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id) }
     func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
         let requested = try BottlePlan.requestedNames(name)
@@ -138,6 +155,7 @@ actor Installer {
     }
     private var store: InstallationStore?
     private func setupStore() throws {
+        guard retirement == nil else { throw InstallError.message("The privileged helper is updating. Retry in a moment.") }
         guard store == nil else { return }
         store = try InstallationStore(catalog: .current)
     }
@@ -403,7 +421,13 @@ if CommandLine.arguments.dropFirst() == ["--install-cli"] {
     do { try InstallationStore(catalog: .current).installBundledCLI(); exit(0) }
     catch { fputs("CLI installation failed: \(error.localizedDescription)\n", stderr); exit(1) }
 }
+let maintenance = CommandLine.arguments.dropFirst() == ["--retire-installer"]
+let lifecycle = NSXPCListener(machServiceName: maintenance ? InstallationIdentity.maintenance : InstallationIdentity.lifecycle)
 let delegate = Delegate()
+let lifecycleDelegate = LifecycleDelegate(installer: maintenance ? nil : delegate.installer)
+lifecycle.delegate = lifecycleDelegate
+lifecycle.resume()
+if maintenance { dispatchMain() }
 let listener = NSXPCListener(machServiceName: InstallationIdentity.service)
 listener.delegate = delegate
 listener.resume()

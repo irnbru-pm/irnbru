@@ -49,3 +49,19 @@ public enum InstallationIdentity {
 @objc public protocol InstallationProgress {
     func installationProgress(_ message: String)
 }
+
+// The management app gets only lifecycle operations. Package publication stays
+// on the separate menu-helper interface.
+@objc public protocol InstallerLifecycleService {
+    func refreshCLI(expectedGeneration: String, reply: @escaping @Sendable (String?) -> Void)
+    func generation(reply: @escaping @Sendable (String) -> Void)
+    func releaseIdle(reply: @escaping @Sendable () -> Void)
+    func waitForIdle(retiring: Bool, reply: @escaping @Sendable (String?) -> Void)
+}
+
+extension InstallationIdentity {
+    public static let lifecycle = service + ".lifecycle"
+    public static let maintenance = service + ".maintenance"
+    public static let generationKey = "IRNBRU_INSTALLER_GENERATION"
+    public static let predecessor = "com.automicvault.av5.bru-installer"
+}

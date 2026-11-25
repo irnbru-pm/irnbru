@@ -54,6 +54,22 @@ public struct LaunchAgent: Sendable {
         }
     }
 
+    @concurrent public func reloadFromBundle() async throws {
+        let target = "gui/\(getuid())/\(Identity.service)"
+        if try run(["print", target]) == 0, try run(["bootout", target]) != 0 {
+            throw CocoaError(.executableRuntimeMismatch)
+        }
+        if FileManager.default.fileExists(atPath: loginURL.path) { try setLoginEnabled(true) }
+        try await start()
+    }
+
+    @concurrent public func stopPredecessor() async throws {
+        let target = "gui/\(getuid())/com.automicvault.av5.engine"
+        if try run(["print", target]) == 0, try run(["bootout", target]) != 0 {
+            throw CocoaError(.executableRuntimeMismatch)
+        }
+    }
+
     private func run(_ arguments: [String]) throws -> Int32 {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/launchctl")
