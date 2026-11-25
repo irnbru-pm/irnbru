@@ -38,6 +38,21 @@ import Testing
     #expect(rejects { $0.credentialRevision = UUID() })
     #expect(rejects { $0.destinations = ["staging"] })
     #expect(rejects { $0.task = AgentTaskContext(provider: .codex, id: UUID()) })
+    let config = """
+    [profile source]
+    region = us-east-1
+    [profile production]
+    source_profile = source
+    role_arn = arn:aws:iam::123456789012:role/Production
+    """
+    let source = try AWSProfileChain.parse(config, selectedProfile: "source", storedProfiles: ["source"])
+    let production = try AWSProfileChain.parse(config, selectedProfile: "production", storedProfiles: ["source"])
+    var aws = reviewed
+    aws.gate = "aws"
+    aws.awsChain = source
+    windows.open(aws, title: "Source", now: start)
+    aws.awsChain = production
+    #expect(!windows.allows(aws, now: start))
     var raw = AVProcessIdentity()
     try #require(av_process_identity(getpid(), &raw))
     raw.start_usec += 1
@@ -45,7 +60,7 @@ import Testing
     raw.start_usec -= 1
     raw.pidversion += 1
     #expect(rejects { $0.launcher = launcher(ProcessExecution(raw)) })
-    let summaries = windows.summaries(now: start + .seconds(119))
+    let summaries = windows.summaries(now: start + .seconds(119)).filter { $0.name == "Test" }
     #expect(summaries.map(\.remaining) == [1])
     windows.end(try #require(summaries.first).id)
     #expect(!windows.allows(reviewed, now: start))

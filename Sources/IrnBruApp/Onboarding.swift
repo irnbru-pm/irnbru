@@ -555,7 +555,7 @@ struct OnboardingDiscovery {
                         deferMajorUpgrades: MajorUpgradePolicy.enabled)
                     let alert = NSAlert()
                     alert.messageText = "Customize IrnBru"
-                    alert.informativeText = "Choose how IrnBru stores credentials and manages packages."
+                    alert.informativeText = "Choose how IrnBru handles approvals, stores credentials and manages packages."
                     alert.accessoryView = choices
                     alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
                     alert.beginSheetModal(for: self.window) { [weak self] response in

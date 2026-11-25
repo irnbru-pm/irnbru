@@ -113,10 +113,12 @@ import Security
         for gate in gates {
             let tool = gate.tool.rawValue
             gate.grantsChanged = { [weak self] grants in
+                guard grants != grantsByTool[tool, default: []] else { return }
                 grantsByTool[tool] = grants
                 let active = CredentialTool.allCases.flatMap { grantsByTool[$0.rawValue] ?? [] }
                 self?.activeWindows = active
                 self?.statusItem.button?.title = active.isEmpty ? "" : " \(active.count)"
+                self?.statusItem.button?.setAccessibilityLabel(active.isEmpty ? "IrnBru" : "IrnBru, \(active.count) open approval windows")
                 self?.updateWindowItems()
             }
         }

@@ -59,7 +59,7 @@ public struct ApprovalSnapshot: Codable, Sendable {
     }
 }
 
-public struct GrantSummary: Codable, Identifiable, Sendable {
+public struct GrantSummary: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let remaining: Int

@@ -290,7 +290,9 @@ import IrnBruUI
             let result = try fulfill(entry, replacement: replacement)
             if action == "allow", rememberApprovals, reviewedGeneration == windowGeneration, let scope = entry.windowScope {
                 let profile = scope.awsChain?.selected.name ?? summary(entry).credential
-                var parts = [scope.launcher.name, tool.title, profile, operationClassificationTitle(scope.classification)]
+                let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
+                let access = scope.classification == .mutating ? "Write" : operationClassificationTitle(scope.classification)
+                var parts = [launcher, tool.title, profile, access]
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 windows.open(scope, title: parts.joined(separator: " · "))
                 grantsChanged(windows.summaries())
