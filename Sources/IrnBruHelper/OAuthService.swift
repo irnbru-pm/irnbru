@@ -14,7 +14,7 @@ import IrnBruInstallation
     init(_ approvals: ToolApprovals, package: SignedCLIPackage) {
         self.approvals = approvals
         self.package = package
-        store = package == .az ? .azure : package == .doctl ? .digitalOcean : package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
+        store = approvals.tool.usesCloudSession ? .cloud(package.rawValue) : package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
     }
 
     func start() throws {
@@ -91,9 +91,10 @@ import IrnBruInstallation
         let data = Data(bytes: bytes, count: count)
         let cf = package == .cf ? try JSONDecoder().decode(CloudflareContext.self, from: data) : nil
         let fly = package == .fly ? try JSONDecoder().decode(FlyContext.self, from: data) : nil
-        let cloud = [.az, .doctl].contains(package) ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
+        let cloud = approvals.tool.usesCloudSession ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
         let request = try JSONDecoder().decode(FramedMessage.self, from: data)
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: package == .az ? .az : package == .doctl ? .doctl : package == .fly ? .fly : .cf)
+        guard let target = ManagedTarget(rawValue: package.rawValue) else { throw AuthorizationFailure("Unknown cloud client.") }
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: target)
         guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
             throw AuthorizationFailure("The managed installation changed.")
         }

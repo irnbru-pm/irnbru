@@ -524,7 +524,7 @@ import SwiftUI
                     latestVersion: checked[package.name]?.latest ?? "")
             }
         }
-        for tool in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl"] {
+        for tool in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway"] {
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
             let name = tool == "aws" ? "awscli" : tool

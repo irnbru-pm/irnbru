@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruInstallation
 import IrnBruCore
 import IrnBruAuthorization
 import OSLog
@@ -41,11 +42,10 @@ import Security
         approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
         let awsApprovals = ToolApprovals(tool: .aws)
         let gcloudApprovals = ToolApprovals(tool: .gcloud)
-        let az = ToolApprovals(tool: .az)
-        let doctl = ToolApprovals(tool: .doctl)
+        let cloud = CredentialTool.allCases.filter(\.usesCloudSession).map { ToolApprovals(tool: $0) }
         let flyApprovals = ToolApprovals(tool: .fly)
         let cfApprovals = ToolApprovals(tool: .cf)
-        for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, az, doctl] {
+        for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud {
             gate.machineAuthentication = { try await approvals.authenticate() }
             gate.machineRevision = { approvals.currentRevision }
             gate.machineTouchID = { approvals.requiresTouchID }
@@ -60,7 +60,7 @@ import Security
         gpg.approvals.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         gcloud = OAuthService(gcloudApprovals, package: .gcloud)
-        cloudServices = [OAuthService(az, package: .az), OAuthService(doctl, package: .doctl)]
+        cloudServices = cloud.compactMap { gate in SignedCLIPackage(rawValue: gate.tool.rawValue).map { OAuthService(gate, package: $0) } }
         fly = OAuthService(flyApprovals, package: .fly)
         cf = OAuthService(cfApprovals, package: .cf)
         github = GitHubService(approvals: approvals)
@@ -71,7 +71,7 @@ import Security
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }
-        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, cloudGates: ["az": az, "doctl": doctl], ssh: ssh, gpg: gpg)
+        server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, cloudGates: Dictionary(uniqueKeysWithValues: cloud.map { ($0.tool.rawValue, $0) }), ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
         let updates = server.updates
         PackageSnapshotCache.shared.start { key in
@@ -100,7 +100,7 @@ import Security
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
         statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
-        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, az, doctl]
+        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
         for gate in gates {
             let tool = gate.tool.rawValue

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum GatePolicyTool: String, Sendable {
-    case gh, aws, az, doctl, fly, cf, gcloud, ssh
+    case gh, aws, az, doctl, fly, cf, gcloud, ssh, vercel, firebase, supabase, railway
     public var title: String { CredentialTool(rawValue: rawValue)!.title }
 }
 
@@ -15,13 +15,13 @@ public struct GatePolicyRegions {
         let levels = Self.levels(for: tool)
         self.levels = levels
         columnCount = levels.count + (tool != .ssh ? 1 : 0)
-        allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? ((tool == .aws || tool == .cf || tool == .az || tool == .doctl || tool == .fly || tool == .gcloud) && protection == .readOnlyAndLocalWrites ? 1 : 0)
-        denyStart = denial == .unknownOnly ? (tool != .ssh ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? ((tool == .aws || tool == .cf || tool == .az || tool == .doctl || tool == .fly || tool == .gcloud) && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
+        allowEnd = levels.firstIndex(of: protection).map { $0 + 1 } ?? ((tool != .ssh && tool != .gh) && protection == .readOnlyAndLocalWrites ? 1 : 0)
+        denyStart = denial == .unknownOnly ? (tool != .ssh ? levels.count : 0) : denial.map { levels.firstIndex(of: $0) ?? ((tool != .ssh && tool != .gh) && $0 == .readOnlyAndLocalWrites ? 1 : 0) } ?? columnCount
     }
     public static func levels(for tool: GatePolicyTool) -> [SecretGateProtection] {
         switch tool {
         case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
-        case .aws, .az, .doctl, .fly, .cf, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
+        case .aws, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .ssh: [.fullExceptSecretDumps]
         }
     }

@@ -293,8 +293,32 @@ final class Session: NSObject, InstallationService, Sendable {
     func doctlInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.doctl), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func vercelInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.vercel), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func firebaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.firebase), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func supabaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.supabase), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.railway), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func publishDoctl(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishBundle(.doctl, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishVercel(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.vercel, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishFirebase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.firebase, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishSupabase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.supabase, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishRailway(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(.railway, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.fly), nil) } catch { reply(nil, error.localizedDescription) } }

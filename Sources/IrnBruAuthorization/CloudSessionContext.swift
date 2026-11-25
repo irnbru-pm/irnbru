@@ -4,7 +4,7 @@ public struct CloudSessionContext: Decodable, Sendable {
     public let profile: String
 
     public func key(for tool: CredentialTool) throws -> String {
-        guard tool == .az && profile == "AzureCloud" || tool == .doctl &&
+        guard tool == .az && profile == "AzureCloud" || tool.usesCloudSession && tool != .az &&
                 profile.wholeMatch(of: /[a-z0-9][a-z0-9._-]{0,119}/) != nil else {
             throw AuthorizationFailure("Invalid cloud credential profile.")
         }
@@ -29,6 +29,8 @@ public struct CloudSessionContext: Decodable, Sendable {
         switch (tool, args) {
         case (.az, ["group", "list"]), (.az, ["account", "show"]), (.doctl, ["account", "get"]),
              (.doctl, ["compute", "droplet", "list"]): .readOnly
+        case (.railway, ["whoami"]), (.supabase, ["projects", "list"]): .readOnly
+        case (.firebase, ["login:ci"]), (.railway, ["variables"]): .secretDump
         case (.az, ["account", "get-access-token"]), (.doctl, ["auth", "token"]): .secretDump
         default: .unknown
         }

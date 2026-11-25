@@ -1,7 +1,9 @@
 import Foundation
 
 public enum CredentialTool: String, CaseIterable, Sendable {
-    case gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg
+    case gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg, vercel, firebase, supabase, railway
+
+    public var usesCloudSession: Bool { [.az, .doctl, .vercel, .firebase, .supabase, .railway].contains(self) }
 
     public var title: String {
         switch self {
@@ -10,6 +12,10 @@ public enum CredentialTool: String, CaseIterable, Sendable {
         case .cf: "Cloudflare CLI"
         case .fly: "flyctl"
         case .az: "Azure CLI"
+        case .vercel: "Vercel CLI"
+        case .firebase: "Firebase CLI"
+        case .supabase: "Supabase CLI"
+        case .railway: "Railway CLI"
         case .doctl: "doctl"
         case .gcloud: "Google Cloud CLI"
         case .ssh: "SSH Agent"
@@ -19,7 +25,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
 
     public var packageName: String? {
         switch self {
-        case .gh, .gcloud, .cf, .az, .doctl, .fly: rawValue
+        case .gh, .gcloud, .cf, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly: rawValue
         case .aws: "awscli"
         case .ssh, .gpg: nil
         }
@@ -43,7 +49,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public private(set) var safeFlyCommand: String?
 
     public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, sshContext: String? = nil) throws {
-        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : [.az, .doctl].contains(tool) ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
+        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool.usesCloudSession ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
               key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
@@ -57,8 +63,8 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
-        if tool == .az || tool == .doctl {
-            guard let cloudContext, evidence.kind == (tool == .az ? .az : .doctl) else { throw AuthorizationFailure("Cloud credential identity mismatch.") }
+        if tool.usesCloudSession {
+            guard let cloudContext, evidence.kind == ManagedTarget(rawValue: tool.rawValue) else { throw AuthorizationFailure("Cloud credential identity mismatch.") }
             context = tool == .az ? "AzureCloud user cache (all signed-in accounts and tenants)" : "DigitalOcean context: " + cloudContext.profile
         } else if tool == .fly {
             guard evidence.kind == .fly, let flyContext else { throw AuthorizationFailure("Missing Fly app context.") }
@@ -87,7 +93,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
         if operation != .use { classification = .unknown }
-        else if tool == .az || tool == .doctl { classification = CloudSessionContext.classify(evidence.arguments, tool: tool) }
+        else if tool.usesCloudSession { classification = CloudSessionContext.classify(evidence.arguments, tool: tool) }
         else if tool == .fly { classification = flyContext?.classify(evidence.arguments) ?? .unknown }
         else if tool == .cf {
             let arguments = evidence.arguments

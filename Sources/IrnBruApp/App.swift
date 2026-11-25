@@ -26,6 +26,10 @@ import ServiceManagement
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
     private var azView: GitHubView!
+    private var vercelView: GitHubView!
+    private var firebaseView: GitHubView!
+    private var supabaseView: GitHubView!
+    private var railwayView: GitHubView!
     private var doctlView: GitHubView!
     private var flyView: GitHubView!
     private var cfView: GitHubView!
@@ -83,6 +87,10 @@ import ServiceManagement
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
         azView = GitHubView(tool: "az") { [weak self] in self?.managementPeer() }
+        vercelView = GitHubView(tool: "vercel") { [weak self] in self?.managementPeer() }
+        firebaseView = GitHubView(tool: "firebase") { [weak self] in self?.managementPeer() }
+        supabaseView = GitHubView(tool: "supabase") { [weak self] in self?.managementPeer() }
+        railwayView = GitHubView(tool: "railway") { [weak self] in self?.managementPeer() }
         doctlView = GitHubView(tool: "doctl") { [weak self] in self?.managementPeer() }
         flyView = GitHubView(tool: "fly") { [weak self] in self?.managementPeer() }
         cfView = GitHubView(tool: "cf") { [weak self] in self?.managementPeer() }
@@ -117,6 +125,22 @@ import ServiceManagement
             homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
             protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [azView.oauthAccounts], loginCommand: "az login", execution: azView.view)
+        let vercelPage = CredentialToolPage(
+            homepage: "https://vercel.com/docs/cli", source: "https://github.com/irnbru-pm/vercel/tree/irnbru",
+            protections: ["Stores Vercel access and refresh tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
+            credentials: [vercelView.oauthAccounts], loginCommand: "vercel login", execution: vercelView.view)
+        let firebasePage = CredentialToolPage(
+            homepage: "https://firebase.google.com/docs/cli", source: "https://github.com/irnbru-pm/firebase-tools/tree/irnbru",
+            protections: ["Stores Google accounts used by Firebase in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
+            credentials: [firebaseView.oauthAccounts], loginCommand: "firebase login", execution: firebaseView.view)
+        let supabasePage = CredentialToolPage(
+            homepage: "https://supabase.com/docs/reference/cli", source: "https://github.com/irnbru-pm/supabase-cli/tree/irnbru",
+            protections: ["Stores Supabase profile access tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
+            credentials: [supabaseView.oauthAccounts], loginCommand: "supabase login", execution: supabaseView.view)
+        let railwayPage = CredentialToolPage(
+            homepage: "https://docs.railway.com/cli", source: "https://github.com/irnbru-pm/railway-cli/tree/irnbru",
+            protections: ["Stores Railway OAuth sessions in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
+            credentials: [railwayView.oauthAccounts], loginCommand: "railway login", execution: railwayView.view)
         let doctlPage = CredentialToolPage(
             homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/doctl/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "DigitalOceanPreview", withExtension: "jpg"),
@@ -140,6 +164,10 @@ import ServiceManagement
             (CredentialTool.fly.title, "paperplane", [flyPage]),
             (CredentialTool.cf.title, "cloud", [cfPage]),
             (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
+            (CredentialTool.vercel.title, "triangle", [vercelPage]),
+            (CredentialTool.firebase.title, "flame", [firebasePage]),
+            (CredentialTool.supabase.title, "bolt", [supabasePage]),
+            (CredentialTool.railway.title, "tram", [railwayPage]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("Irn Scripts", "scroll", [scriptsView.view]),
@@ -421,7 +449,7 @@ import ServiceManagement
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); doctlView.invalidate(); flyView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
         scriptsView.invalidate(); secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()

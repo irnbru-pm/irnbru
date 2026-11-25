@@ -41,7 +41,7 @@ public struct VerifiedLauncher: Equatable, Sendable {
 }
 
 public enum ManagedTarget: String, Sendable {
-    case github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner
+    case github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner, vercel, firebase, supabase, railway
     var requirement: String {
         switch self {
         case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\""
@@ -49,7 +49,7 @@ public enum ManagedTarget: String, Sendable {
         case .sshClient: "anchor apple or anchor apple generic"
         case .fly: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.fly\""
         case .az: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.az\""
-        case .doctl: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.doctl\""
+        case .doctl, .vercel, .firebase, .supabase, .railway: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\""
         case .cf: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.cf\""
         case .gcloud: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gcloud\""
         case .github: ghRequirement

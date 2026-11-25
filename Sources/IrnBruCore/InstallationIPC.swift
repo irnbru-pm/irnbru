@@ -24,7 +24,15 @@ public enum InstallationIdentity {
     func publishAz(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
 
     func doctlInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func vercelInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func firebaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func supabaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishDoctl(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishVercel(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishFirebase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishSupabase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishRailway(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
 
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishFly(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)

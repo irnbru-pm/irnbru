@@ -64,7 +64,7 @@ final class InstallationClient: Sendable {
             connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
+            if tool == "vercel" { proxy.vercelInstallationState(reply: finish) } else if tool == "firebase" { proxy.firebaseInstallationState(reply: finish) } else if tool == "supabase" { proxy.supabaseInstallationState(reply: finish) } else if tool == "railway" { proxy.railwayInstallationState(reply: finish) } else if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
@@ -90,6 +90,14 @@ final class InstallationClient: Sendable {
             proxy.publishAz(SignedCLIPackage.az.catalog.digest, replacing: replacing, reply: finish)
         case "doctl-install", "doctl-update":
             proxy.publishDoctl(SignedCLIPackage.doctl.catalog.digest, replacing: replacing, reply: finish)
+        case "vercel-install", "vercel-update":
+            proxy.publishVercel(SignedCLIPackage.vercel.catalog.digest, replacing: replacing, reply: finish)
+        case "firebase-install", "firebase-update":
+            proxy.publishFirebase(SignedCLIPackage.firebase.catalog.digest, replacing: replacing, reply: finish)
+        case "supabase-install", "supabase-update":
+            proxy.publishSupabase(SignedCLIPackage.supabase.catalog.digest, replacing: replacing, reply: finish)
+        case "railway-install", "railway-update":
+            proxy.publishRailway(SignedCLIPackage.railway.catalog.digest, replacing: replacing, reply: finish)
         case "fly-install", "fly-update":
             proxy.publishFly(SignedCLIPackage.fly.catalog.digest, replacing: replacing, reply: finish)
         case "cf-install", "cf-update":
