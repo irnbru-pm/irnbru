@@ -129,7 +129,8 @@ import ServiceManagement
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts], loginCommand: "gcloud auth login", execution: gcloudView.view)
         let azPage = CredentialToolPage(
-            homepage: "https://learn.microsoft.com/cli/azure/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
+            homepage: "https://azure.microsoft.com/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "AzurePreview", withExtension: "jpg"),
             protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [azView.oauthAccounts], loginCommand: "az login", execution: azView.view)
         let vercelPage = CredentialToolPage(
