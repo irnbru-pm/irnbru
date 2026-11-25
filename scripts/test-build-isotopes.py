@@ -287,6 +287,29 @@ esac
         self.assertIn('/usr/bin/python3 - "$@"', SCRIPT.read_text())
         self.assertNotIn('exec /usr/bin/python3', SCRIPT.read_text())
 
+    def test_vercel_build_uses_a_detached_checkout_of_the_reviewed_commit(self):
+        c = self.context
+        c["select_tool"]("vercel")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            c["run"]("git", "init", "-q", str(root))
+            tracked = root / "package.json"
+            tracked.write_text("{}")
+            c["run"]("git", "add", tracked.name, cwd=root)
+            c["run"]("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                     "-c", "commit.gpgsign=false", "commit", "-qm", "Reviewed", cwd=root)
+            commit = c["run"]("git", "rev-parse", "HEAD", cwd=root).stdout.strip()
+            tracked.write_text('{"name":"unreviewed"}')
+            work = root / "build"
+            work.mkdir()
+            c["source"] = root
+            tree = c["prepare_build_tree"](work, commit)
+            self.assertTrue((tree / ".git").is_dir())
+            head = c["run"]("git", "rev-parse", "HEAD", cwd=tree).stdout.strip()
+            self.assertEqual(head, commit)
+            self.assertEqual((tree / "package.json").read_text(), "{}")
+            self.assertEqual(c["run"]("git", "branch", "--show-current", cwd=tree).stdout, "")
+
     def test_no_mutating_force_or_clobber(self):
         # Guard against accidentally carrying over the old tap builder's behavior.
         for option in ('"--force-with-lease"', '"--clobber"', '"clean", "-fd"', '"tag", "-f"'):

@@ -101,6 +101,19 @@ def run(*args, cwd=None, env=None, check=True):
 def git(*args):
     return run("git", *args, cwd=source).stdout.strip()
 
+def prepare_build_tree(work, commit):
+    tree = work / "source"
+    # Cloudflare's build locates the repo root, and Vercel's install runs Husky.
+    if PACKAGE in ("cf", "vercel"):
+        run("git", "clone", "--local", "--no-checkout", str(source), str(tree))
+        run("git", "checkout", "--detach", commit, cwd=tree)
+    else:
+        archive = work / "source.tar"
+        run("git", "archive", "--format=tar", "--output", str(archive), commit, cwd=source)
+        tree.mkdir()
+        run("/usr/bin/tar", "-xf", str(archive), "-C", str(tree))
+    return tree
+
 def api(endpoint):
     result = run("gh", "api", endpoint, check=False)
     if result.returncode:
@@ -425,16 +438,7 @@ def maintain(pending=None):
     else:
         with tempfile.TemporaryDirectory(prefix="irnbru-gh-build-", dir=root) as temporary:
             work = Path(temporary)
-            # Export exactly the reviewed tree, excluding ignored/untracked files.
-            tree = work / "source"
-            if PACKAGE == "cf":
-                # The reviewed cf build and package tests locate their root with Git.
-                run("git", "clone", "--local", "--no-checkout", str(source), str(tree))
-                run("git", "checkout", "--detach", args.commit, cwd=tree)
-            else:
-                run("git", "archive", "--format=tar", "--output", str(work / "source.tar"), args.commit, cwd=source)
-                tree.mkdir()
-                run("/usr/bin/tar", "-xf", str(work / "source.tar"), "-C", str(tree))
+            tree = prepare_build_tree(work, args.commit)
             artifact_dir = work / "release"
             artifact_dir.mkdir()
             binary = artifact_dir / ARTIFACT
