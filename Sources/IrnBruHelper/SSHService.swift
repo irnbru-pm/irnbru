@@ -88,7 +88,12 @@ import IrnBruAuthorization
         var next = configuration
         switch edit.action {
         case "enable": next.enabled = true
-        case "disable": next.enabled = false
+        case "disable":
+            next.enabled = false
+            next.gitSSHEnabled = false
+        case "enableGitSSH", "disableGitSSH":
+            guard gitSSHAvailable else { throw AuthorizationFailure("Enable the SSH Agent first.") }
+            next.gitSSHEnabled = edit.action == "enableGitSSH"
         case "rename":
             guard let index = next.credentials.firstIndex(where: { $0.id == edit.id }) else { throw AuthorizationFailure("SSH key no longer exists.") }
             next.credentials[index].name = edit.name
@@ -121,11 +126,16 @@ import IrnBruAuthorization
         try validateMutation(edit.generation, authenticationRevision)
         next.generation = UUID()
         let encoded = try JSONEncoder().encode(next)
-        if edit.action == "enable" || edit.action == "disable" {
-            try SSHClientConfiguration.update(enabled: next.enabled) {
-                try store.write(encoded, account: "configuration")
-            }
-        } else { try store.write(encoded, account: "configuration") }
+        func persist() throws {
+            if edit.action == "enable" || edit.action == "disable" {
+                try SSHClientConfiguration.update(enabled: next.enabled) {
+                    try store.write(encoded, account: "configuration")
+                }
+            } else { try store.write(encoded, account: "configuration") }
+        }
+        if next.gitSSHEnabled != configuration.gitSSHEnabled {
+            try GitSSHConfiguration.update(enabled: next.gitSSHEnabled, commit: persist)
+        } else { try persist() }
         let removed = configuration.credentials.filter { old in !next.credentials.contains { $0.id == old.id } }
         configuration = next; rebuildGates()
         socket?.stop(); socket = nil; failure = nil
@@ -168,7 +178,7 @@ import IrnBruAuthorization
             let execution = try peer.identity()
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
-            let git = try GitSSHOperation.capture(evidence)
+            let git = try GitSSHOperation.capture(evidence, enabled: configuration.gitSSHEnabled)
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)

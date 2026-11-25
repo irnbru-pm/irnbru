@@ -33,3 +33,16 @@ import Testing
     let prefs = try JSONDecoder().decode(LauncherPreferences.self, from: Data(#"{"name":"Terminal","path":"","helpers":{}}"#.utf8))
     #expect((prefs.gitSSHAccess ?? .deny) == .deny)
 }
+
+@Test func globalGitSwitchControlsLegacyRepositoryTransports() throws {
+    let process = try ProcessExecution.capture(getpid())
+    func evidence(_ args: [String]) -> ExecutionEvidence {
+        ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+                          launchers: [], arguments: args, workingDirectory: "/")
+    }
+    let managed = GitSSHOperation.transport + ["git@example.org", "git-upload-pack 'project.git'"]
+    #expect(throws: AuthorizationFailure.self) { try GitSSHOperation.capture(evidence(managed), enabled: false) }
+    #expect(try GitSSHOperation.capture(evidence(["example.org"]), enabled: false) == nil)
+    let old = Data(#"{"version":3,"generation":"00000000-0000-0000-0000-000000000001","enabled":true,"credentials":[]}"#.utf8)
+    #expect(try !JSONDecoder().decode(SSHAgentConfiguration.self, from: old).gitSSHEnabled)
+}

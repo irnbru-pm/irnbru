@@ -66,23 +66,26 @@ migration behavior](adr/0049-file-backed-ssh-keys.md).
 
 ## git + ssh
 
-With SSH Agent on, open **Integrations → git + ssh**, choose **Configure
-Repository…**, and set access for the Verified Launcher that runs Apple Git.
-Existing launchers start at **Deny**. **Allow reads** covers clone, fetch, pull,
-listing refs and remote archives. **Allow reads and pushes** also permits
-receive-pack, including force pushes and ref deletion when the server allows
-them. The page includes a clone command for new repositories.
+With SSH Agent on, open **Integrations → git + ssh** and turn on **Use git +
+ssh for all repositories**. This sets your global Git SSH command for existing
+repositories and new clones. The integration starts off. Turning it off, or
+turning off SSH Agent, removes the managed global command and preserves other
+configured commands. Launcher permissions are saved for the next time you enable it.
 
-The helper verifies Apple's running Git and its direct system SSH child. The
-repository's local `core.sshCommand` selects a fresh connection, the IrnBru
-agent, and strict known-host checking. Use a hostname with an existing trusted
-host key. Custom SSH commands, host aliases, multiplexing and forwarding are
-outside this transport. The launcher grant is a ceiling on this path. Each
-key's SSH Agent gate still applies, including explicit denial and approval
-prompts. A prompt identifies the destination, repository, and remote service.
+Set access for each Verified Launcher. **Deny** is the default. **Allow reads**
+covers clone, fetch, pull, listing refs and remote archives. **Allow reads and
+pushes** also permits force pushes and ref deletion where the server allows them.
+Each enrolled key’s SSH approval policy still applies. Prompts show the
+destination, repository and remote service.
 
-Separate general SSH grants and credentials available outside IrnBru retain
-their own authority. Keep general SSH restricted for launchers intended to use
-only this Git integration. To restore a repository's inherited transport,
-run `git config --local --unset core.sshCommand`; if you previously set a
-custom local command, restore its value instead.
+The helper verifies Apple Git and its direct system SSH child. The transport
+opens a fresh connection and requires a known host key. Use the server’s hostname.
+Git’s usual configuration precedence applies. A custom local SSH command or
+environment override can supersede the global default. The helper grants Git
+permissions only to the verified transport. General SSH grants and credentials
+available outside IrnBru retain their own authority.
+
+If you configured a repository with an earlier build, its local IrnBru command
+works while the global integration is on. To let it follow your global Git
+configuration after switching off, remove that old entry with
+`git config --local --unset core.sshCommand` in that repository.

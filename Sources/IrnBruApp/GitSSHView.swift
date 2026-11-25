@@ -5,6 +5,9 @@ import IrnBruUI
 
 @MainActor final class GitSSHView: NSObject {
     let view = NSStackView()
+    private let transportSwitch = NSSwitch()
+    private var configuration: SSHAgentConfiguration?
+    var reloadAgent: (() -> Void)?
     private let list = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
@@ -18,46 +21,42 @@ import IrnBruUI
         view.orientation = .vertical
         list.orientation = .vertical
         for stack in [view, list] { stack.alignment = .leading }
-        let instructions = NSTextField(wrappingLabelWithString: "Choose a Git repository to set its local SSH command. Apple Git will use a fresh connection to the server’s hostname and verify its known host key. SSH config aliases are unavailable.")
-        let setup = NSButton(title: "Configure Repository…", target: self, action: #selector(configureRepository))
-        let command = NSTextField(wrappingLabelWithString: "/usr/bin/git clone -c core.sshCommand='" + GitSSHOperation.sshCommand + "' <ssh-url>")
-        command.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        command.isSelectable = true
+        let instructions = NSTextField(wrappingLabelWithString: "Use the IrnBru SSH transport for Apple Git across all repositories and new clones. It requires a known host key and opens a fresh connection for each operation.")
+        transportSwitch.setAccessibilityLabel("Use git + ssh for all repositories")
+        transportSwitch.isEnabled = false
+        transportSwitch.target = self
+        transportSwitch.action = #selector(toggleTransport)
         let note = NSTextField(wrappingLabelWithString: "The selected SSH key’s approval policy also applies. Push access includes force-push and deletion where the server permits them.")
-        view.addArrangedSubview(ToolLayout.section("Apple Git transport", [instructions, setup, ToolLayout.disclosure("Clone a new repository", [command])]))
+        view.addArrangedSubview(ToolLayout.section("Use git + ssh for all repositories", [instructions], accessory: transportSwitch))
         view.addArrangedSubview(ToolLayout.section("Verified Launchers", [note, list, status]))
     }
 
-    @objc private func configureRepository() {
-        guard let window = view.window else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = "Set SSH Command"
-        panel.message = "Choose a repository. This replaces its local core.sshCommand setting."
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let directory = panel.url, self.view.window != nil else { return }
-            Task {
-                let result = await Task.detached {
-                    let git = Process()
-                    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-                    git.arguments = ["-C", directory.path, "config", "--local", "core.sshCommand", GitSSHOperation.sshCommand]
-                    git.environment = ["PATH": "/usr/bin:/bin", "GIT_CEILING_DIRECTORIES": directory.deletingLastPathComponent().path]
-                    git.standardInput = FileHandle.nullDevice
-                    git.standardError = FileHandle.nullDevice
-                    do {
-                        try git.run()
-                        git.waitUntilExit()
-                        return git.terminationStatus == 0 ? "Configured " + directory.lastPathComponent + "." : "Could not configure this repository. Choose its root directory and check write access."
-                    } catch { return error.localizedDescription }
-                }.value
-                self.status.stringValue = result
-            }
-        }
+    func update(_ configuration: SSHAgentConfiguration) {
+        self.configuration = configuration
+        transportSwitch.state = configuration.gitSSHEnabled ? .on : .off
+        transportSwitch.isEnabled = configuration.enabled && !changingTransport
+    }
+
+    private var changingTransport = false
+    @objc private func toggleTransport() {
+        guard let configuration, let service = peer(), !changingTransport else { return }
+        let edit = SSHAgentEdit(generation: configuration.generation, action: transportSwitch.state == .on ? "enableGitSSH" : "disableGitSSH")
+        guard let data = try? JSONEncoder().encode(edit) else { return }
+        changingTransport = true
+        transportSwitch.isEnabled = false
+        service.changeSSH(data) { [weak self] error in Task { @MainActor in
+            guard let self else { return }
+            self.changingTransport = false
+            self.status.stringValue = error ?? ""
+            self.reloadAgent?()
+        } }
     }
 
     func invalidate() {
         request = UUID()
+        configuration = nil
+        changingTransport = false
+        transportSwitch.isEnabled = false
         snapshot = nil
         saving = false
         clearRows()
@@ -74,7 +73,8 @@ import IrnBruUI
         service.launcherSettings { [weak self] data, error in Task { @MainActor in
             guard let self, self.request == token else { return }
             guard let data, let state = try? JSONDecoder().decode(LauncherSettingsSnapshot.self, from: data) else {
-                self.invalidate()
+                self.snapshot = nil
+                self.clearRows()
                 self.status.stringValue = error ?? "Launcher settings unavailable."
                 return
             }

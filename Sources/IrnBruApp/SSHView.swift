@@ -6,6 +6,7 @@ import IrnBruAuthorization
 @MainActor final class SSHView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     private let peer: () -> EngineService?
+    var configurationChanged: ((SSHAgentConfiguration) -> Void)?
     var availabilityChanged: ((Bool) -> Void)?
     private var availabilityRequest = UUID()
     private var state: SSHAgentSnapshot?
@@ -111,6 +112,7 @@ import IrnBruAuthorization
         } }
     }
     func update(_ state: SSHAgentSnapshot) {
+        configurationChanged?(state.configuration)
         availabilityChanged?(state.configuration.enabled && state.error == nil)
         let previous = row?.path, changed = rows != state.keys
         enabled.isEnabled = !busy
