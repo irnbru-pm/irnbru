@@ -26,7 +26,7 @@ let package = Package(
         .target(name: "IrnBruInstallation", dependencies: ["CProcessInfo"]),
         .executableTarget(name: "IrnBruInstaller", dependencies: ["IrnBruCore", "IrnBruInstallation", "CProcessInfo"]),
         .testTarget(name: "IrnBruInstallationTests", dependencies: ["IrnBruInstallation"]),
-        .executableTarget(name: "IrnBruApp", dependencies: ["IrnBruCore", "IrnBruAuthorization", "IrnBruUI", "IrnBruInstallation"], resources: [.copy("Resources/SidebarMarks"), .copy("Resources/VercelPreview.jpg"), .copy("Resources/FirebasePreview.jpg"), .copy("Resources/RailwayPreview.jpg"), .copy("Resources/SupabasePreview.jpg"), .copy("Resources/DigitalOceanPreview.jpg"), .copy("Resources/Onboarding.png"), .copy("Resources/OnboardingMural.png"), .copy("Resources/PackageCatalog.json")]),
+        .executableTarget(name: "IrnBruApp", dependencies: ["IrnBruCore", "IrnBruAuthorization", "IrnBruUI", "IrnBruInstallation"], resources: [.copy("Resources/SidebarMarks"), .copy("Resources/AWSPreview.jpg"), .copy("Resources/FlyPreview.jpg"), .copy("Resources/CloudflarePreview.jpg"), .copy("Resources/VercelPreview.jpg"), .copy("Resources/FirebasePreview.jpg"), .copy("Resources/RailwayPreview.jpg"), .copy("Resources/SupabasePreview.jpg"), .copy("Resources/DigitalOceanPreview.jpg"), .copy("Resources/Onboarding.png"), .copy("Resources/OnboardingMural.png"), .copy("Resources/PackageCatalog.json")]),
         .executableTarget(name: "IrnBruHelper", dependencies: ["IrnBruCore", "IrnBruInstallation", "IrnBruAuthorization", "CProcessInfo", "IrnBruUI"]),
         .testTarget(name: "IrnBruAppTests", dependencies: ["IrnBruApp"]),
         .testTarget(name: "IrnBruHelperTests", dependencies: ["IrnBruHelper"]),

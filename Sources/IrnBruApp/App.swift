@@ -118,7 +118,8 @@ import ServiceManagement
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
             credentials: [githubView.credentials], execution: githubView.view)
         let awsPage = CredentialToolPage(
-            homepage: "https://aws.amazon.com/cli/", source: "https://github.com/aws/aws-cli",
+            homepage: "https://aws.amazon.com/", source: "https://github.com/aws/aws-cli",
+            previewImage: Bundle.module.url(forResource: "AWSPreview", withExtension: "jpg"),
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
             signInOptions: NSHostingView(rootView: AWSSignInOptions()),
             credentials: [awsCredentialView.view], execution: awsView.view,
@@ -157,11 +158,13 @@ import ServiceManagement
             protections: ["Stores the DigitalOcean context in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [doctlView.oauthAccounts], loginCommand: "doctl auth login", execution: doctlView.view)
         let flyPage = CredentialToolPage(
-            homepage: "https://fly.io/docs/flyctl/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
+            homepage: "https://fly.io/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "FlyPreview", withExtension: "jpg"),
             protections: ["Stores the flyctl login in Keychain.", "Authorizes session access by Verified Launcher."],
             credentials: [flyView.oauthAccounts], loginCommand: "flyctl auth login", execution: flyView.view)
         let cfPage = CredentialToolPage(
-            homepage: "https://developers.cloudflare.com/cf/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
+            homepage: "https://www.cloudflare.com/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
+            previewImage: Bundle.module.url(forResource: "CloudflarePreview", withExtension: "jpg"),
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view)
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
