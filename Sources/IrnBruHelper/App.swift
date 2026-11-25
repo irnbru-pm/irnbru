@@ -11,7 +11,11 @@ import Security
     private var listener: NSXPCListener!
     private var server: Server!
     private var packages: PackageServer?
-    private let grantDisplay = GrantDisplay()
+    private var activeWindows: [GrantSummary] = []
+    private var windowItems: [UUID: NSMenuItem] = [:]
+    private var endWindow: (UUID) -> Void = { _ in }
+    private var dimLeft = false
+    private var restoreIcon: DispatchWorkItem?
     private var cloudServices: [OAuthService] = []
     private var fly: OAuthService?
     private var cf: OAuthService?
@@ -100,6 +104,10 @@ import Security
         statusImage?.isTemplate = true
         statusItem.button?.image = statusImage
         statusItem.button?.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .light)
+        ApprovalCounts.shared.didAutoApprove = { [weak self] in
+            guard AppPreferences.flashAutomaticApprovals, let statusImage else { return }
+            self?.flashIcon(statusImage)
+        }
         let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
         for gate in gates {
@@ -107,13 +115,14 @@ import Security
             gate.grantsChanged = { [weak self] grants in
                 grantsByTool[tool] = grants
                 let active = CredentialTool.allCases.flatMap { grantsByTool[$0.rawValue] ?? [] }
-                self?.grantDisplay.update(active)
-                self?.statusItem.button?.title = active.isEmpty ? "" : "Write Access"
+                self?.activeWindows = active
+                self?.statusItem.button?.title = active.isEmpty ? "" : " \(active.count)"
+                self?.updateWindowItems()
             }
         }
-        grantDisplay.action = { id, action in
+        endWindow = { id in
             if let gate = gates.first(where: { grantsByTool[$0.tool.rawValue]?.contains(where: { $0.id == id }) == true }) {
-                try? gate.controlTemporary(id, action: action)
+                try? gate.controlTemporary(id, action: "end")
             }
         }
         statusItem.button?.setAccessibilityLabel("IrnBru")
@@ -140,6 +149,50 @@ import Security
         source.resume()
         terminationSignal = source
         log.info("Helper ready; gh credential service initialized")
+    }
+
+    private func updateWindowItems() {
+        guard let menu = statusItem.menu else { return }
+        for (id, item) in windowItems where !activeWindows.contains(where: { $0.id == id }) {
+            menu.removeItem(item)
+            windowItems.removeValue(forKey: id)
+        }
+        for window in activeWindows {
+            let item: NSMenuItem
+            if let existing = windowItems[window.id] {
+                item = existing
+            } else {
+                item = NSMenuItem()
+                let submenu = NSMenu()
+                let end = submenu.addItem(withTitle: "End window", action: #selector(endApprovalWindow(_:)), keyEquivalent: "")
+                end.target = self
+                end.representedObject = window.id
+                item.submenu = submenu
+                menu.insertItem(item, at: windowItems.count)
+                windowItems[window.id] = item
+            }
+            item.title = "\(window.name) · \(window.remaining)s left"
+        }
+    }
+
+    @objc private func endApprovalWindow(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? UUID { endWindow(id) }
+    }
+
+    private func flashIcon(_ icon: NSImage) {
+        restoreIcon?.cancel()
+        dimLeft.toggle()
+        let image = NSImage(size: icon.size, flipped: false) { [dimLeft] rect in
+            let (left, right) = rect.divided(atDistance: rect.width / 2, from: .minXEdge)
+            icon.draw(in: left, from: left, operation: .sourceOver, fraction: dimLeft ? 0.5 : 1)
+            icon.draw(in: right, from: right, operation: .sourceOver, fraction: dimLeft ? 1 : 0.5)
+            return true
+        }
+        image.isTemplate = icon.isTemplate
+        statusItem.button?.image = image
+        let restore = DispatchWorkItem { [weak self] in self?.statusItem.button?.image = icon }
+        restoreIcon = restore
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: restore)
     }
 
     func menuWillOpen(_ menu: NSMenu) {

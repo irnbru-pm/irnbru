@@ -7,6 +7,11 @@ public enum AppPreferences {
         return UserDefaults(suiteName: Identity.app) ?? .standard
     }
 
+    public static var flashAutomaticApprovals: Bool {
+        get { defaults.object(forKey: "flashAutomaticApprovals") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "flashAutomaticApprovals") }
+    }
+
     private static let approvalSoundKey = "playApprovalSound"
 
     public static var playApprovalSound: Bool {

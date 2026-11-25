@@ -286,6 +286,8 @@ struct OnboardingDiscovery {
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
             for (title, description) in [
+                (OnboardingSettingsView.rememberTitle, OnboardingSettingsView.rememberExplanation),
+                (OnboardingSettingsView.flashTitle, OnboardingSettingsView.flashExplanation),
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
                 ("Prefer vendor’d packages and ecosystem package managers", "When appropriate, prefer codesigned, vendor’d binaries & delegate to their ecosystem package managers."),
@@ -559,15 +561,15 @@ struct OnboardingDiscovery {
                     alert.beginSheetModal(for: self.window) { [weak self] response in
                         guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
                         self.saveSettings(choices.configuration, delegate: choices.ecosystem.state == .on,
-                                          deferMajorUpgrades: choices.deferMajors.state == .on)
+                                          deferMajorUpgrades: choices.deferMajors.state == .on, flash: choices.flash.state == .on)
                     }
                 } else {
-                    self.saveSettings(KeychainDefaults(revision: current.revision), delegate: true, deferMajorUpgrades: true)
+                    self.saveSettings(KeychainDefaults(revision: current.revision), delegate: true, deferMajorUpgrades: true, flash: true)
                 }
             }
         }
     }
-    private func saveSettings(_ settings: KeychainDefaults, delegate: Bool, deferMajorUpgrades: Bool) {
+    private func saveSettings(_ settings: KeychainDefaults, delegate: Bool, deferMajorUpgrades: Bool, flash: Bool) {
         guard let peer = peer(), let data = try? JSONEncoder().encode(settings) else {
             settingsFailed("Reconnect to the helper to save your settings."); return
         }
@@ -577,6 +579,7 @@ struct OnboardingDiscovery {
             Task { @MainActor in
                 guard let self, self.settingsRequest == id else { return }
                 if let error { self.settingsFailed(error); return }
+                AppPreferences.flashAutomaticApprovals = flash
                 MajorUpgradePolicy.enabled = deferMajorUpgrades
                 self.progress.defaults.set(delegate, forKey: "preferEcosystemPackageManagers")
                 self.settingsBusy = false

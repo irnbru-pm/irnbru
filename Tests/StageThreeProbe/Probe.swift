@@ -29,7 +29,7 @@ import IrnBruAuthorization
         let candidates = mode == "denyTwoMinutes" ? state.requests.filter(\.canDenyTwoMinutes) : state.requests
         guard let request = candidates.first else { throw AuthorizationFailure("No eligible synthetic request") }
         let action = mode == "race" ? "allow" : mode
-        guard ["allow", "deny", "denyTwoMinutes", "allowTenMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported test action") }
+        guard ["allow", "deny", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported test action") }
         if mode == "race" {
             let first = Task { @MainActor in await decide(peer, id: request.id, action: "deny") }
             let second = Task { @MainActor in await decide(peer, id: request.id, action: "deny") }

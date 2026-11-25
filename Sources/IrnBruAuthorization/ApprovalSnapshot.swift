@@ -29,12 +29,13 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
-    public let canGrantTenMinutes: Bool
+    public static let windowNotice = "Allow remembers matching requests from this launcher for 2 minutes."
+    public let remembersApproval: Bool
     public let canDenyTwoMinutes: Bool
-    public init(id: UUID, title: String, credential: String, launcher: String, classification: String, details: String, canGrantTenMinutes: Bool, canDenyTwoMinutes: Bool) {
+    public init(id: UUID, title: String, credential: String, launcher: String, classification: String, details: String, remembersApproval: Bool, canDenyTwoMinutes: Bool) {
         self.id = id; self.title = title; self.credential = credential; self.launcher = launcher
         self.classification = classification; self.details = details
-        self.canGrantTenMinutes = canGrantTenMinutes; self.canDenyTwoMinutes = canDenyTwoMinutes
+        self.remembersApproval = remembersApproval; self.canDenyTwoMinutes = canDenyTwoMinutes
     }
 }
 public struct ApprovalSnapshot: Codable, Sendable {
@@ -61,13 +62,5 @@ public struct ApprovalSnapshot: Codable, Sendable {
 public struct GrantSummary: Codable, Identifiable, Sendable {
     public let id: UUID
     public let name: String
-    public let task: String
-    public let remaining: Double
-    public let suspended: Bool
-    public init(_ grant: TemporaryAccessGrantSnapshot) {
-        id = grant.id; name = grant.launcherName
-        task = grant.scope.agentTaskContext.provider.taskLabel + " " + grant.scope.agentTaskContext.abbreviatedID
-        remaining = grant.remaining(wallNow: Date(), monotonicNow: ProcessInfo.processInfo.systemUptime)
-        suspended = grant.isCountdownSuspended
-    }
+    public let remaining: Int
 }

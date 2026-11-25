@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-case ${1:-snapshot} in snapshot|allow|deny|allowTenMinutes|denyTwoMinutes|race) ;; *) echo 'Unsupported probe action' >&2; exit 2;; esac
+case ${1:-snapshot} in snapshot|allow|deny|denyTwoMinutes|race) ;; *) echo 'Unsupported probe action' >&2; exit 2;; esac
 scratch=$(mktemp -d "$PWD/build/stage3-probe.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 swift build --product StageThreeProbe > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log"; exit 1; }

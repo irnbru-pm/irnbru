@@ -16,6 +16,7 @@ import ServiceManagement
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
+    private let flash = NSButton(checkboxWithTitle: OnboardingSettingsView.flashTitle, target: nil, action: nil)
     private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
     private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer codesigned vendor’d binaries over Homebrew core when applicable", target: nil, action: nil)
     private let preferEcosystemPackageManagers = NSButton(checkboxWithTitle: "Prefer ecosystem package managers", target: nil, action: nil)
@@ -62,6 +63,8 @@ import ServiceManagement
         login.isEnabled = false
         UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true, "preferEcosystemPackageManagers": true])
         let approvalSound = NSButton(checkboxWithTitle: "Play a sound for approval requests", target: self, action: #selector(changeApprovalSound))
+        flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
+        flash.target = self; flash.action = #selector(changeFlash)
         approvalSound.state = AppPreferences.playApprovalSound ? .on : .off
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
@@ -184,7 +187,7 @@ import ServiceManagement
             ("SETTINGS", "", []),
             ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -263,6 +266,7 @@ import ServiceManagement
             self.deferMajors.state = deferMajorUpgrades ? .on : .off
             self.packagesView.majorUpgradePreferenceChanged(enabled: deferMajorUpgrades)
             self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
+            self.flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
             self.keychainSettings.refresh()
             self.packagesView.refresh()
             self.presentHelperSetupIfNeeded()
@@ -369,6 +373,7 @@ import ServiceManagement
     @objc private func reportIssue() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru/issues")!) }
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
+    @objc private func changeFlash() { AppPreferences.flashAutomaticApprovals = flash.state == .on }
     @objc private func changeApprovalSound(_ sender: NSButton) {
         AppPreferences.playApprovalSound = sender.state == .on
     }

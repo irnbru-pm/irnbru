@@ -1,20 +1,69 @@
+import CProcessInfo
 import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
-@Test func temporaryGrantCannotCrossTaskOrDiscloseSecretsAndExpires() {
-    let controller = TemporaryAccessGrantController()
-    let task = AgentTaskContext(provider: .codex, id: UUID())
-    let scope = TemporaryAccessGrantScope(authorizationGateID: "gh", launcherDesignatedRequirement: "test", launcherRuntimeRequirement: .hardened, agentTaskContext: task)
-    let now = Date()
-    _ = controller.start(scope: scope, launcherName: "Test", authorizationGateName: "GitHub", wallNow: now, monotonicNow: 100)
-    func eligible(_ context: AgentTaskContext, _ classification: SecretGateRequestClassification, seconds: Double = 1) -> Bool {
-        controller.withActiveLease(authorizationGateID: "gh", launcherDesignatedRequirement: "test", launcherRuntimeProtection: .hardened, agentTaskContext: context, classification: classification,
-            wallNow: now.addingTimeInterval(seconds), monotonicNow: 100 + seconds) { _ in true } == true
+@Test func approvalWindowMatchesOnlyTheReviewedScopeAndNeverSlides() throws {
+    let process = try ProcessExecution.capture(getpid())
+    func launcher(_ execution: ProcessExecution) -> VerifiedLauncher {
+        VerifiedLauncher(execution: execution, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     }
-    #expect(eligible(task, .mutating))
-    #expect(!eligible(task, .secretDump))
-    #expect(!eligible(task, .unknown))
-    #expect(!eligible(AgentTaskContext(provider: .codex, id: UUID()), .mutating))
-    #expect(!eligible(task, .mutating, seconds: 601))
+    let policy = UUID()
+    func scope(_ classification: SecretGateRequestClassification) -> ApprovalWindowScope? {
+        ApprovalWindowScope(launcher: launcher(process), gate: "gh", policyRevision: policy, machineRevision: nil,
+                            launcherSettingsRevision: nil, task: nil, classification: classification,
+                            credential: "work", credentialRevision: nil, awsChain: nil, destinations: [])
+    }
+    #expect(scope(.unknown) == nil)
+    #expect(scope(.secretDump) == nil)
+    let reviewed = try #require(scope(.localWrite))
+    let start = ContinuousClock.now
+    var windows = ApprovalWindows()
+    windows.open(reviewed, title: "Test", now: start)
+    #expect(windows.allows(reviewed, now: start + .seconds(119)))
+    windows.open(reviewed, title: "Test", now: start + .seconds(119))
+    #expect(!windows.allows(reviewed, now: start + .seconds(120)))
+    func rejects(_ change: (inout ApprovalWindowScope) -> Void) -> Bool {
+        var other = reviewed
+        change(&other)
+        return !windows.allows(other, now: start)
+    }
+    #expect(rejects { $0.gate = "aws" })
+    #expect(rejects { $0.classification = .mutating })
+    #expect(rejects { $0.classification = .readOnly })
+    #expect(rejects { $0.policyRevision = UUID() })
+    #expect(rejects { $0.machineRevision = UUID() })
+    #expect(rejects { $0.launcherSettingsRevision = UUID() })
+    #expect(rejects { $0.credential = "personal" })
+    #expect(rejects { $0.credentialRevision = UUID() })
+    #expect(rejects { $0.destinations = ["staging"] })
+    #expect(rejects { $0.task = AgentTaskContext(provider: .codex, id: UUID()) })
+    var raw = AVProcessIdentity()
+    try #require(av_process_identity(getpid(), &raw))
+    raw.start_usec += 1
+    #expect(rejects { $0.launcher = launcher(ProcessExecution(raw)) })
+    raw.start_usec -= 1
+    raw.pidversion += 1
+    #expect(rejects { $0.launcher = launcher(ProcessExecution(raw)) })
+    let summaries = windows.summaries(now: start + .seconds(119))
+    #expect(summaries.map(\.remaining) == [1])
+    windows.end(try #require(summaries.first).id)
+    #expect(!windows.allows(reviewed, now: start))
+}
+
+@Test func missingAndUnverifiableTaskLabelsAreDistinct() {
+    #expect(AgentTaskIdentity(environment: [:]) == .absent)
+    #expect(AgentTaskIdentity(environment: ["CODEX_THREAD_ID": "invalid"]) == .unavailable)
+    let id = UUID()
+    #expect(AgentTaskIdentity(environment: ["CODEX_THREAD_ID": id.uuidString]) == .identified(.init(provider: .codex, id: id)))
+    #expect(AgentTaskIdentity(environment: ["CODEX_THREAD_ID": id.uuidString, "CLAUDE_CODE_SESSION_ID": id.uuidString]) == .unavailable)
+}
+
+@Test func existingKeychainDefaultsEnableApprovalWindows() throws {
+    let revision = UUID()
+    let legacy = Data(#"{"revision":"\#(revision)","syncEnabled":false,"accessibleAfterFirstUnlock":false}"#.utf8)
+    let defaults = try JSONDecoder().decode(KeychainDefaults.self, from: legacy)
+    #expect(defaults.rememberApprovals)
+    #expect(defaults.revision == revision)
+    #expect(!defaults.syncEnabled)
 }

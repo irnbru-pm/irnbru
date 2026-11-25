@@ -330,9 +330,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(view.unlocked.state == .off)
     #expect(view.ecosystem.state == .off)
     #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
+    #expect(view.remember.state == .on)
+    view.remember.state = .off
     view.sync.state = .on
-    #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, revision: revision))
-    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 4)
+    #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, rememberApprovals: false, revision: revision))
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 6)
 }
 
 @Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {

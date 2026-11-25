@@ -6,10 +6,10 @@ import IrnBruUI
 @MainActor final class ToolApprovals {
     private struct Pending {
         let launchers: [VerifiedLauncher]
-        let task: AgentTaskContext?
+        let task: AgentTaskIdentity
         var approvalReason: String?
         var denialOffered: Bool
-        let scriptScoped: Bool
+        var windowScope: ApprovalWindowScope?
         let signingKeyName: String?
         let request: CredentialRequest
         let cancellation: RequestCancellation
@@ -100,7 +100,9 @@ import IrnBruUI
     }
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
-    private let grants = TemporaryAccessGrantController()
+    private var windows = ApprovalWindows()
+    private var windowGeneration = UUID()
+    private var rememberApprovals = (try? KeychainDefaults.load().rememberApprovals) ?? false
     private(set) var launcherPaths: [String: String] = [:]
     var launcherNames: [String: String] = [:]
     private var stopped = false
@@ -125,9 +127,11 @@ import IrnBruUI
             try policy.validate()
             if tool == .ssh { try policy.validateSSH() }
         } catch { startupError = error }
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        let expiryTimer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.expire() }
         }
+        timer = expiryTimer
+        RunLoop.main.add(expiryTimer, forMode: .common)
     }
     func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
@@ -169,20 +173,23 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        var entry = Pending(launchers: launchers, task: task, denialOffered: false, scriptScoped: script.scoped, signingKeyName: signingKeyName, request: request,
+        var entry = Pending(launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
         if (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
         }
-        if scriptDecision == .ordinaryPolicy, tool != .ssh, tool != .gpg, operation == .use, let launcher = launchers.first, let task,
-           evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: evidence) {
-            var result: String?
-            if try grants.withActiveLease(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,
-                launcherRuntimeProtection: launcher.runtime, agentTaskContext: task, classification: request.classification, { _ in
-                    result = try fulfill(entry); return true
-                }) != nil {
+        if rememberApprovals, task != .unavailable, scriptDecision == .ordinaryPolicy, !script.scoped,
+           tool != .ssh, tool != .gpg, operation == .use,
+           let launcher = launchers.first, evidence.launchers.contains(launcher),
+           evidence.admitsLauncher(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
+            entry.windowScope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
+                machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
+                task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
+                awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
+            if let scope = entry.windowScope, windows.allows(scope) {
+                let result = try fulfill(entry)
                 ApprovalCounts.shared.record(.automaticApproval)
                 finish(.success(result), false); return
             }
@@ -228,7 +235,7 @@ import IrnBruUI
             snapshot.githubTrackingSince = githubTrackingSince
             snapshot.githubTokenReturns = githubTokenReturns.filter { names.contains($0.key) }
         }
-        snapshot.grants = grants.snapshots().map(GrantSummary.init)
+        snapshot.grants = windows.summaries()
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
         let listed = settings.launchers.filter { $0.value.toolReferences.contains(gateID) }
         snapshot.launcherSettingsRevision = settings.revision
@@ -248,7 +255,7 @@ import IrnBruUI
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? "SSH Authentication" : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
             details: "\(Host.current().localizedName ?? "This Mac")\n\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\nWorking directory: \(r.evidence.workingDirectory)\n\nLive launch chain:\n\(chain)\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
-            canGrantTenMinutes: grantScope(entry) != nil, canDenyTwoMinutes: entry.denialOffered)
+            remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.approvalReason = entry.approvalReason
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
@@ -262,7 +269,7 @@ import IrnBruUI
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
         do {
-            guard ["allow", "deny", "configureAndAllow", "allowTenMinutes", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
+            guard ["allow", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
             if action == "deny" { throw AuthorizationFailure("Denied by user.") }
             if action == "denyTwoMinutes" {
                 try validate(entry)
@@ -271,6 +278,7 @@ import IrnBruUI
                 expire()
                 throw AuthorizationFailure("Denied for two minutes.")
             }
+            let reviewedGeneration = windowGeneration
             try await authenticate()
             try validate(entry)
             let replacement: GateConfiguration?
@@ -279,12 +287,13 @@ import IrnBruUI
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
                 replacement = try edit.applying(to: gatePolicy(in: entry.request.evidence.settings), for: entry.request.evidence)
             } else { replacement = nil }
-            if action == "allowTenMinutes", grantScope(entry) == nil { throw AuthorizationFailure("Timed access is unavailable.") }
             let result = try fulfill(entry, replacement: replacement)
-            if action == "allowTenMinutes" {
-                guard let scope = grantScope(entry), let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed access is unavailable.") }
-                grants.startWithLease(scope: scope, launcherName: launcher.name, authorizationGateName: tool.title) { _ in () }
-                grantsChanged(grants.snapshots().map(GrantSummary.init))
+            if action == "allow", rememberApprovals, reviewedGeneration == windowGeneration, let scope = entry.windowScope {
+                let profile = scope.awsChain?.selected.name ?? summary(entry).credential
+                var parts = [scope.launcher.name, tool.title, profile, operationClassificationTitle(scope.classification)]
+                if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
+                windows.open(scope, title: parts.joined(separator: " · "))
+                grantsChanged(windows.summaries())
             }
             ApprovalCounts.shared.record(.manualApproval)
             entry.finish(.success(result), true)
@@ -317,15 +326,18 @@ import IrnBruUI
             throw AuthorizationFailure("Authorization context changed.")
         }
     }
-    private func grantScope(_ entry: Pending) -> TemporaryAccessGrantScope? {
-        guard !entry.scriptScoped, tool != .ssh, tool != .gpg, entry.request.operation == .use, let launcher = entry.launchers.first,
-              let runtime = launcher.runtime.secretGateAdmissionRequirement, let task = entry.task,
-              entry.request.evidence.launchers.contains(launcher) || policy.permitsDetached(launcher, evidence: entry.request.evidence),
-              temporaryAccessGrantUnavailableReason(hasToolSpecificGate: true, classification: entry.request.classification,
-                  launcherRuntimeProtection: launcher.runtime, agentTaskContext: task) == nil else { return nil }
-        return TemporaryAccessGrantScope(authorizationGateID: gateID, launcherDesignatedRequirement: launcher.requirement,
-            launcherRuntimeRequirement: runtime, agentTaskContext: task)
+    func setRememberApprovals(_ enabled: Bool) {
+        rememberApprovals = enabled
+        if !enabled { closeApprovalWindows() }
     }
+
+    func closeApprovalWindows() {
+        windowGeneration = UUID()
+        windows = ApprovalWindows()
+        for id in pending.keys { pending[id]?.windowScope = nil }
+        grantsChanged([])
+    }
+
     private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil) throws -> String? {
         try validate(entry)
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
@@ -379,7 +391,7 @@ import IrnBruUI
         try policyStore.write(JSONEncoder().encode(replacement), account: gateID)
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
-        grants.cancelAll(); grantsChanged([])
+        closeApprovalWindows()
     }
     func editGate(_ data: Data, removeReference: ((String, UUID?, () throws -> Void) throws -> Void)? = nil) async throws {
         if let startupError { throw startupError }
@@ -422,19 +434,15 @@ import IrnBruUI
     }
     func controlTemporary(_ id: UUID, action: String) throws {
         guard !stopped else { throw AuthorizationFailure("Service stopped.") }
-        switch action {
-        case "end": _ = grants.cancel(id: id); denials.cancel(id)
-        case "pause": _ = grants.setCountdownSuspended(id: id, suspended: true)
-        case "resume": _ = grants.setCountdownSuspended(id: id, suspended: false)
-        case "extend": _ = grants.addTenMinutes(id: id)
-        default: throw AuthorizationFailure("Unknown temporary access action.")
-        }
-        grantsChanged(grants.snapshots().map(GrantSummary.init))
+        guard action == "end" else { throw AuthorizationFailure("Unknown temporary access action.") }
+        windows.end(id)
+        denials.cancel(id)
+        grantsChanged(windows.summaries())
     }
     func cancel(_ execution: ProcessExecution) {
         for (id, entry) in pending where entry.request.evidence.target == execution { cancel(id, message: "Requester disconnected.") }
     }
-    func cancelAll() { stopped = true; grants.cancelAll(); grantsChanged([]); for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }; timer?.invalidate() }
+    func cancelAll() { stopped = true; closeApprovalWindows(); for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }; timer?.invalidate() }
     private func cancel(_ id: UUID, message: String) {
         guard let entry = pending.removeValue(forKey: id) else { return }
         editors.removeValue(forKey: id)?.dismiss()
@@ -444,7 +452,7 @@ import IrnBruUI
     }
     private func expire() {
         refreshCards()
-        grantsChanged(grants.snapshots().map(GrantSummary.init))
+        grantsChanged(windows.summaries())
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
             if ContinuousClock.now >= entry.expires { cancel(id, message: "Approval expired."); continue }
@@ -507,6 +515,9 @@ import IrnBruUI
             return "\(process.pid)  \(name)"
         }.joined(separator: "\n")
         let body = NSMutableAttributedString()
+        if summary.remembersApproval {
+            body.append(NSAttributedString(string: ApprovalSummary.windowNotice + "\n\n"))
+        }
         if let reason = summary.approvalReason {
             body.append(NSAttributedString(string: reason + "\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)]))
         }
@@ -526,7 +537,6 @@ import IrnBruUI
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
         more.addItem(withTitle: "More ▾")
-        if summary.canGrantTenMinutes { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1

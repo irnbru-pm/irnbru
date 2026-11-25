@@ -1,0 +1,120 @@
+import Foundation
+
+public enum AgentProvider: String, Hashable, Sendable {
+    case codex
+    case claudeCode
+
+    public var environmentVariable: String {
+        switch self {
+        case .codex: "CODEX_THREAD_ID"
+        case .claudeCode: "CLAUDE_CODE_SESSION_ID"
+        }
+    }
+
+    public var taskLabel: String {
+        switch self {
+        case .codex: "Codex task"
+        case .claudeCode: "Claude session"
+        }
+    }
+}
+
+public struct AgentTaskContext: Hashable, Sendable {
+    public let provider: AgentProvider
+    public let id: UUID
+
+    public init(provider: AgentProvider, id: UUID) {
+        self.provider = provider
+        self.id = id
+    }
+
+    public init?(environment: [String: String]) {
+        let present = AgentProvider.allCases.compactMap { provider in
+            environment[provider.environmentVariable].map { (provider, $0) }
+        }
+        guard present.count == 1,
+              let id = UUID(uuidString: present[0].1),
+              id.uuidString.caseInsensitiveCompare(present[0].1) == .orderedSame
+        else { return nil }
+        self = Self(provider: present[0].0, id: id)
+    }
+
+    public var abbreviatedID: String { String(id.uuidString.prefix(8)) }
+}
+
+extension AgentProvider: CaseIterable {}
+
+public func operationClassificationTitle(
+    _ classification: SecretGateRequestClassification
+) -> String {
+    switch classification {
+    case .readOnly: "Read Only"
+    case .localWrite: "Local Write"
+    case .update: "Homebrew Update"
+    case .mutating: "Local Write, System Write, Remote Write, or a combination"
+    case .secretDump: "Elevated Secret Application or Secret Disclosure"
+    case .unknown: "Unknown"
+    }
+}
+
+// All reads and mutations run on the helper's authorization actor.
+package struct ApprovalWindowScope: Equatable {
+    package var launcher: VerifiedLauncher
+    package var gate: String
+    package var policyRevision: UUID
+    package var machineRevision: UUID?
+    package var launcherSettingsRevision: UUID?
+    package var task: AgentTaskContext?
+    package var classification: SecretGateRequestClassification
+    package var credential: String
+    package var credentialRevision: UUID?
+    package var awsChain: AWSProfileChain?
+    package var destinations: [String?]
+
+    package init?(launcher: VerifiedLauncher, gate: String, policyRevision: UUID, machineRevision: UUID?,
+                  launcherSettingsRevision: UUID?, task: AgentTaskContext?, classification: SecretGateRequestClassification,
+                  credential: String, credentialRevision: UUID?, awsChain: AWSProfileChain?, destinations: [String?]) {
+        guard classification != .unknown, classification != .secretDump else { return nil }
+        self.launcher = launcher
+        self.gate = gate
+        self.policyRevision = policyRevision
+        self.machineRevision = machineRevision
+        self.launcherSettingsRevision = launcherSettingsRevision
+        self.task = task
+        self.classification = classification
+        self.credential = credential
+        self.credentialRevision = credentialRevision
+        self.awsChain = awsChain
+        self.destinations = destinations
+    }
+}
+
+package struct ApprovalWindows {
+    private struct Window {
+        let scope: ApprovalWindowScope
+        let deadline: ContinuousClock.Instant
+        let title: String
+    }
+    private var windows: [UUID: Window] = [:]
+
+    package init() {}
+
+    package func allows(_ scope: ApprovalWindowScope, now: ContinuousClock.Instant = .now) -> Bool {
+        windows.values.contains { $0.deadline > now && $0.scope == scope }
+    }
+
+    package mutating func open(_ scope: ApprovalWindowScope, title: String, now: ContinuousClock.Instant = .now) {
+        guard !allows(scope, now: now) else { return }
+        windows[UUID()] = Window(scope: scope, deadline: now + .seconds(120), title: title)
+    }
+
+    package mutating func end(_ id: UUID) { windows.removeValue(forKey: id) }
+
+    package mutating func summaries(now: ContinuousClock.Instant = .now) -> [GrantSummary] {
+        windows = windows.filter { $0.value.deadline > now && (try? $0.value.scope.launcher.execution.validate()) != nil }
+        return windows.map { id, window in
+            let remaining = now.duration(to: window.deadline).components
+            return GrantSummary(id: id, name: window.title, remaining: Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0))
+        }.sorted { ($0.remaining, $0.name, $0.id.uuidString) < ($1.remaining, $1.name, $1.id.uuidString) }
+    }
+}

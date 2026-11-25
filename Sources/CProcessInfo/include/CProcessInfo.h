@@ -37,7 +37,8 @@ bool av_peer_pid(int fd, pid_t *pid_out);
 bool av_signing_process_identity(pid_t pid, AVProcessIdentity *identity_out);
 bool av_process_identity(pid_t pid, AVProcessIdentity *identity_out);
 bool av_process_arguments(pid_t pid, char *out, size_t out_len);
-bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t out_len);
+typedef enum { AV_ENV_UNAVAILABLE, AV_ENV_ABSENT, AV_ENV_PRESENT } AVEnvironmentResult;
+AVEnvironmentResult av_process_environment_value(pid_t pid, const char *key, char *out, size_t out_len);
 
 // A negative prefilter only; eligible processes still require full live verification.
 typedef enum {

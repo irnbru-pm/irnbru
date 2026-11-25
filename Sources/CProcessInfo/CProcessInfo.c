@@ -95,9 +95,9 @@ bool av_process_arguments(pid_t pid, char *out, size_t out_len) {
     return written > 0;
 }
 
-bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t out_len) {
+AVEnvironmentResult av_process_environment_value(pid_t pid, const char *key, char *out, size_t out_len) {
     if (key == NULL || key[0] == '\0' || strchr(key, '=') != NULL || out_len == 0) {
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
     out[0] = '\0';
 
@@ -106,18 +106,18 @@ bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t 
     int argmax_mib[] = { CTL_KERN, KERN_ARGMAX };
     if (sysctl(argmax_mib, 2, &argmax, &argmax_len, NULL, 0) != 0 ||
         argmax <= (int)sizeof(int) || argmax > 1024 * 1024) {
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
 
     char *buffer = malloc((size_t)argmax);
     if (buffer == NULL) {
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
     size_t len = (size_t)argmax;
     int mib[] = { CTL_KERN, KERN_PROCARGS2, pid };
     if (sysctl(mib, 3, buffer, &len, NULL, 0) != 0 || len <= sizeof(int)) {
         free(buffer);
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
 
     int argc = 0;
@@ -126,13 +126,13 @@ bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t 
     char *end = buffer + len;
     if (argc <= 0) {
         free(buffer);
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
 
     size_t executable_len = strnlen(cursor, (size_t)(end - cursor));
     if (executable_len == (size_t)(end - cursor)) {
         free(buffer);
-        return false;
+        return AV_ENV_UNAVAILABLE;
     }
     cursor += executable_len + 1;
     while (cursor < end && *cursor == '\0') cursor++;
@@ -140,13 +140,13 @@ bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t 
     for (int index = 0; index < argc; index++) {
         if (cursor >= end) {
             free(buffer);
-            return false;
+            return AV_ENV_UNAVAILABLE;
         }
         size_t remaining = (size_t)(end - cursor);
         size_t value_len = strnlen(cursor, remaining);
         if (value_len == 0 || value_len == remaining) {
             free(buffer);
-            return false;
+            return AV_ENV_UNAVAILABLE;
         }
         cursor += value_len + 1;
     }
@@ -159,13 +159,13 @@ bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t 
         size_t entry_len = strnlen(cursor, (size_t)(end - cursor));
         if (entry_len == (size_t)(end - cursor)) {
             free(buffer);
-            return false;
+            return AV_ENV_UNAVAILABLE;
         }
         if (entry_len > key_len && cursor[key_len] == '=' &&
             memcmp(cursor, key, key_len) == 0) {
             if (match != NULL) {
                 free(buffer);
-                return false;
+                return AV_ENV_UNAVAILABLE;
             }
             match = cursor + key_len + 1;
             match_len = entry_len - key_len - 1;
@@ -173,14 +173,18 @@ bool av_process_environment_value(pid_t pid, const char *key, char *out, size_t 
         cursor += entry_len + 1;
     }
 
-    if (match == NULL || match_len + 1 > out_len) {
+    if (match == NULL) {
         free(buffer);
-        return false;
+        return AV_ENV_ABSENT;
+    }
+    if (match_len + 1 > out_len) {
+        free(buffer);
+        return AV_ENV_UNAVAILABLE;
     }
     memcpy(out, match, match_len);
     out[match_len] = '\0';
     free(buffer);
-    return true;
+    return AV_ENV_PRESENT;
 }
 
 // XNU's stable 56-byte PROC_PIDUNIQIDENTIFIERINFO ABI (flavor 17).

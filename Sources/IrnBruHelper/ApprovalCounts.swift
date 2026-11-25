@@ -8,9 +8,13 @@ import AppKit
     private(set) var automaticDenials = 0
     private(set) var manualApprovals = 0
 
+    var didAutoApprove: () -> Void = {}
+
     func record(_ outcome: Outcome) {
         switch outcome {
-        case .automaticApproval: automaticApprovals += 1
+        case .automaticApproval:
+            automaticApprovals += 1
+            didAutoApprove()
         case .automaticDenial: automaticDenials += 1
         case .manualApproval: manualApprovals += 1
         }

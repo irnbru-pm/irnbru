@@ -234,10 +234,8 @@ import IrnBruAuthorization
         selectRequest()
         for item in temporary.arrangedSubviews { temporary.removeArrangedSubview(item); item.removeFromSuperview() }
         for grant in snapshot.grants {
-            let label = NSTextField(labelWithString: "\(grant.name) · \(grant.task) · \(Int(grant.remaining))s\(grant.suspended ? " · Paused" : " · Write Access")")
+            let label = NSTextField(labelWithString: "\(grant.name) · \(grant.remaining)s")
             temporary.addArrangedSubview(NSStackView(views: [label,
-                control("+10 min", id: grant.id, action: "extend"),
-                control(grant.suspended ? "Resume" : "Pause", id: grant.id, action: grant.suspended ? "resume" : "pause"),
                 control("End", id: grant.id, action: "end")]))
         }
         for denial in snapshot.denials {
@@ -263,10 +261,9 @@ import IrnBruAuthorization
         requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
         approvalReason.stringValue = selected?.approvalReason ?? ""
         approvalReason.isHidden = approvalReason.stringValue.isEmpty
-        details.string = selected.map { "\($0.title)\n\n\($0.details)" } ?? ""
+        details.string = selected.map { [$0.title, $0.remembersApproval ? ApprovalSummary.windowNotice : nil, $0.details].compactMap { $0 }.joined(separator: "\n\n") } ?? ""
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
-        if selected?.canGrantTenMinutes == true { more.addItem(withTitle: "Allow for 10 minutes"); more.lastItem?.representedObject = "allowTenMinutes" }
         if selected?.canDenyTwoMinutes == true { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if selected?.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         more.isEnabled = more.numberOfItems > 1

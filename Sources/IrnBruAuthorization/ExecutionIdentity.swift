@@ -209,15 +209,35 @@ public func processArguments(_ pid: Int32) throws -> [String] {
 }
 
 // Task IDs are forgeable narrowing labels; they never establish Launcher identity.
-public func agentTaskContext(for execution: ProcessExecution) throws -> AgentTaskContext? {
+package enum AgentTaskIdentity: Equatable {
+    case absent
+    case identified(AgentTaskContext)
+    case unavailable
+
+    package var context: AgentTaskContext? {
+        if case .identified(let task) = self { return task }
+        return nil
+    }
+
+    init(environment: [String: String]) {
+        if environment.isEmpty { self = .absent }
+        else if let task = AgentTaskContext(environment: environment) { self = .identified(task) }
+        else { self = .unavailable }
+    }
+}
+
+package func agentTaskContext(for execution: ProcessExecution) throws -> AgentTaskIdentity {
     try execution.validate()
     var environment: [String: String] = [:]
     for provider in AgentProvider.allCases {
         var value = [CChar](repeating: 0, count: 64)
-        if av_process_environment_value(execution.pid, provider.environmentVariable, &value, value.count) {
+        switch av_process_environment_value(execution.pid, provider.environmentVariable, &value, value.count) {
+        case AV_ENV_ABSENT: continue
+        case AV_ENV_PRESENT:
             environment[provider.environmentVariable] = String(decoding: value.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        default: return .unavailable
         }
     }
     try execution.validate()
-    return AgentTaskContext(environment: environment)
+    return AgentTaskIdentity(environment: environment)
 }

@@ -116,7 +116,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
 
 }
 
-public enum ApprovalAction: String, Codable, Sendable { case allow, deny, allowTenMinutes, denyTwoMinutes, configureAndAllow }
+public enum ApprovalAction: String, Codable, Sendable { case allow, deny, denyTwoMinutes, configureAndAllow }
 
 // All callers use one ledger on the authorization actor. Taking a request consumes
 // the decision slot before authentication or fulfillment can suspend execution.
