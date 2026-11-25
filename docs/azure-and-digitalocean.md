@@ -1,0 +1,31 @@
+# Azure CLI and DigitalOcean CLI
+
+Install either tool from Packages or with `bru install azure-cli` and `bru install doctl`. Start the IrnBru helper, then use the provider’s ordinary login from your terminal.
+
+| | Azure | DigitalOcean |
+| --- | --- | --- |
+| Browser login | `az login` | `doctl auth login` |
+| First authenticated read | `az group list` | `doctl account get` |
+| Credential selected | The AzureCloud MSAL user cache, including all signed-in tenants and accounts | One named context, or `default` |
+| Account selection | `az account set --subscription …` selects the subscription for the command | `doctl auth login --context work` enrolls a context. `doctl auth switch --context work` selects it |
+| Local removal | `az logout` for the selected user or `az account clear` for all | `doctl auth remove --context work` |
+
+The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
+
+The helper classifies the exact read commands above, `az account show` and `doctl compute droplet list` as read-only. It classifies the exact `az account get-access-token` and `doctl auth token` invocations as disclosures. Other argument combinations go through the unknown-command policy. Help and local operations that do not touch protected credentials can run without the helper. Explicit DigitalOcean tokens supplied by the caller remain under that caller’s control.
+
+## Package and storage boundaries
+
+**Azure CLI 2.93.0.** The macOS distribution supplies Microsoft’s CLI modules and dependencies. IrnBru bundles CPython 3.14.10, runs Python in isolated mode and seals the resources and native libraries in a signed app. The bootstrap retains Azure’s dispatcher. It replaces the MSAL user token cache with an in-memory cache whose mutations are committed through the helper. Failed commits restore the worker’s previous cache. The HTTP cache stays in memory. Extension installation, self-upgrade, custom clouds, managed-identity login, service-principal login and password login are outside this integration. Subscription metadata lives in `~/.azure-irnbru`. [Azure source](https://github.com/Azure/azure-cli/tree/51552fd56854d33f646a031bbbf024cf1fbc4d42) · [Azure adapter](../Isotopes/az/)
+
+**doctl 2.8.0.** AV’s signed-target design covered an earlier personal-token workflow. This release also has browser OAuth and rotating refresh tokens. IrnBru builds the pinned Go source with a patch at token selection, save, refresh and removal. The ordinary Cobra dispatcher handles the commands. The managed YAML file under `~/Library/Application Support/IrnBru/doctl` holds settings and context names. Managed sessions require DigitalOcean’s API, its OAuth issuer and client, and disabled HTTP tracing. [Upstream source](https://github.com/digitalocean/doctl/tree/984ecbb8497f179827a51c6bbee8621f3044f3fa) · [IrnBru patch](../Isotopes/doctl/upstream.patch)
+
+Existing vendor logins remain in their original stores. Enrollment in this release uses a fresh login. Once you verify the account in IrnBru, use the original CLI if you want to remove its local session.
+
+The installer checks the archive digest, bundle signature and code hash before publishing the executable under `/opt/bru/bin`. The launcher starts only the bundled worker. A private socket carries credential requests to the launcher. The helper checks the live caller, command, active signed generation and policy, then uses its own Keychain service for each tool. A write must match the previously read value. Each serialized credential record is limited to 64 KiB. Updates arrive through the managed package catalog. [Build inputs](../Isotopes/cloud/inputs.json) · [Package builder](../Isotopes/cloud/prepare.py)
+
+## Verification
+
+The Swift installation fixture exercises publication, conflicting publication, removal and reinstallation in a temporary prefix. The worker tests use temporary home directories and a synthetic broker. They cover named DigitalOcean token use, deletion and denial, Azure command dispatch, denial before device login and cache clearing. The MSAL fixture exercises a multi-entry addition, reload and rejection of a stale writer using the packaged library. [Worker tests](../Isotopes/cloud/tests/) · [Installation tests](../Tests/IrnBruInstallationTests/StoreTests.swift)
+
+For installed-product acceptance, sign in to each provider with a disposable account, deny then approve the first authenticated read, switch subscriptions or contexts, exercise refresh, and remove the test session. A fresh Azure account can have an empty group list. DigitalOcean account lookup does not require provisioning a Droplet. These checks need real provider sessions and a running, mutually authenticated helper.

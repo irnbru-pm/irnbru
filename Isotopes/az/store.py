@@ -14,7 +14,7 @@ class SessionCache(SerializableTokenCache):
         self.deserialize(self.original)
         self.editing = False
 
-    def _edit(self, operation, *args, **kwargs):
+    def transaction(self, operation, *args, **kwargs):
         with self.guard:
             if self.editing:
                 return operation(*args, **kwargs)
@@ -23,7 +23,7 @@ class SessionCache(SerializableTokenCache):
                 result = operation(*args, **kwargs)
                 updated = self.serialize()
                 # MSAL retains empty buckets after logout.
-                if not any(json.loads(updated).values()):
+                if not any(values for kind, values in json.loads(updated).items() if kind != self.CredentialType.APP_METADATA):
                     updated = None
                 if self.original != updated:
                     self.request('delete' if updated is None else 'save', updated, self.original)
@@ -36,10 +36,10 @@ class SessionCache(SerializableTokenCache):
                 self.editing = False
 
     def add(self, event, **kwargs):
-        return self._edit(super().add, event, **kwargs)
+        return self.transaction(super().add, event, **kwargs)
 
     def modify(self, credential_type, old_entry, new_key_value_pairs=None):
-        return self._edit(super().modify, credential_type, old_entry, new_key_value_pairs)
+        return self.transaction(super().modify, credential_type, old_entry, new_key_value_pairs)
 
     def remove_account(self, account_item):
-        return self._edit(super().remove_account, account_item)
+        return self.transaction(super().remove_account, account_item)

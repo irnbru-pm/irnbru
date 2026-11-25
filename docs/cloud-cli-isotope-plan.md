@@ -44,7 +44,7 @@ AWS, Google Cloud, Cloudflare and Fly.io already have integrations. Finish their
 
 | Order | CLIs | Reason |
 | --- | --- | --- |
-| 1 | Azure `az`, DigitalOcean `doctl` | Azure fills the largest infrastructure gap. DigitalOcean has an AV hardener to compare against its current browser login and named contexts. |
+| 1 | Azure `az`, DigitalOcean `doctl` | Signed integrations implemented. Disposable-account acceptance is outstanding. [Workflows and verification](azure-and-digitalocean.md) |
 | 2 | Vercel `vercel`, Firebase `firebase`, Supabase `supabase`, Railway `railway` | Cover application deployment and managed backends. Firebase has its own CLI and credential path even when the same developer uses gcloud. AV has precedent for Supabase and Railway. |
 | 3 | Oracle Cloud `oci` | Adds a widely installed infrastructure CLI with a distinct credential model. Review profile selection and signing-key use before choosing the integration. |
 

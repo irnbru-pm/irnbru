@@ -22,6 +22,8 @@ struct PackageInformation: Sendable {
     }
 
     static func load(_ name: String) async throws -> Self {
+        if ["az", "azure-cli"].contains(name) { return Self(description: "Azure CLI with protected user login.", homepage: URL(string: "https://learn.microsoft.com/cli/azure/")) }
+        if name == "doctl" { return Self(description: "DigitalOcean CLI with protected contexts.", homepage: URL(string: "https://docs.digitalocean.com/reference/doctl/")) }
         if name == "fly" { return Self(description: "Fly.io CLI with protected login and execution control.", homepage: URL(string: "https://fly.io/docs/flyctl/")) }
         if name == "cf" {
             return Self(description: "Cloudflare CLI with protected OAuth profiles.", homepage: URL(string: "https://developers.cloudflare.com/cf/"))

@@ -43,7 +43,7 @@ os.environ.update(AZURE_CONFIG_DIR=str(Path.home() / '.azure-irnbru'),
                   AZURE_CORE_USE_COMMAND_INDEX='no', AZURE_CORE_COLLECT_TELEMETRY='no', AZURE_LOGGING_ENABLE_LOG_FILE='no',
                   AZURE_CORE_ENABLE_BROKER_ON_MAC='false')
 
-from azure.cli.core import cloud
+from azure.cli.core import cloud, _profile
 from azure.cli.core.auth import identity
 from store import SessionCache
 
@@ -67,6 +67,25 @@ def cache(instance):
     return SessionCache(request)
 
 
+def clear_accounts(profile):
+    saved = SessionCache(request)
+    if saved.original is not None:
+        request('delete', None, saved.original)
+    profile._storage[_profile._SUBSCRIPTIONS] = []
+
+
+logout_user = identity.Identity.logout_user
+
+
+def logout_one(instance, username):
+    app = instance._msal_app
+    app.token_cache.transaction(logout_user, instance, username)
+
+
+_profile.Profile.logout_all = clear_accounts
+_profile.Profile.login_with_managed_identity = unsupported
+identity.Identity.logout_user = logout_one
+identity.Identity.logout_service_principal = lambda self, username: None
 identity.Identity._load_msal_token_cache = cache
 identity.Identity._load_msal_http_cache = lambda self: {}
 identity.load_secret_store = lambda *args: EmptyPrincipalStore()

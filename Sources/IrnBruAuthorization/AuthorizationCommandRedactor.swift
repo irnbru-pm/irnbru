@@ -4,6 +4,14 @@ private let authorizationRedaction = "<redacted>"
 
 public func redactedAuthorizationArguments(tool: String, arguments: [String]) -> [String] {
     let tool = URL(fileURLWithPath: tool).lastPathComponent.lowercased()
+    if tool == "az" || tool == "doctl" {
+        // Positional arguments can also carry credentials. Only render reviewed command paths.
+        let paths = tool == "az"
+            ? [["account", "get-access-token"], ["account", "show"], ["account", "clear"], ["group", "list"], ["login"], ["logout"]]
+            : [["compute", "droplet", "list"], ["account", "get"], ["auth", "token"], ["auth", "t"], ["auth", "remove"], ["auth", "login"], ["auth", "init"]]
+        let prefix = paths.first(where: { arguments.starts(with: $0) }) ?? []
+        return prefix + (prefix.count == arguments.count ? [] : [authorizationRedaction])
+    }
     var result: [String] = []
     var index = 0
 

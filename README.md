@@ -6,7 +6,7 @@ IrnBru is Homebrew rebuilt for agents.
   - Root owned installs gated by your fingerprint.
   - Unified, consistent install control for `npm`, `uv` and beyond.
 - **Agents MUST NOT read your credentials**
-  - Managed CLIs such as `gh`, `aws`, `gcloud`, `cf`, and `fly` route protected credential
+  - Managed CLIs such as `gh`, `aws`, `gcloud`, `az`, and `doctl` route protected credential
     operations through IrnBru’s Keychain-backed helper.
 - **Agents MUST obtain human approval**
   - Application of secrets is almost as important as the secret itself.
@@ -167,6 +167,8 @@ with an `opt` link that points to the active version.
 
 ## Tool integrations
 
+- [Azure CLI and DigitalOcean CLI](docs/azure-and-digitalocean.md) \
+  Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
 - [AWS CLI](docs/aws.md) \
   Supplies temporary credentials for the selected profile and gates commands
   that need the original access keys.

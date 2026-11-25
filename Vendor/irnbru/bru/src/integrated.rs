@@ -172,8 +172,8 @@ pub fn run() -> Result<()> {
             for name in names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
                 let reply = match name.as_str() {
-                    "gh" | "gcloud" | "azure-cli" => request("managed-upgrade", "az"),
-                    "az" | "doctl" | "cf" | "fly" => request("managed-upgrade", name),
+                    "azure-cli" => request("managed-upgrade", "az"),
+                    "gh" | "gcloud" | "az" | "doctl" | "cf" | "fly" => request("managed-upgrade", name),
                     "flyctl" => request("managed-upgrade", "fly"),
                     "aws" | "awscli" => request("managed-upgrade", "aws"),
                     _ => request("bottle-upgrade", name),

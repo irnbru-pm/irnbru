@@ -22,11 +22,11 @@ import Testing
     }
     cache.refresh(); cache.refresh()
     try await settle(cache)
-    #expect(calls == 7)
+    #expect(calls == 9)
     let original = cache.snapshot
     cache.refresh()
     #expect(!cache.snapshot.refreshing)
-    #expect(calls == 7)
+    #expect(calls == 9)
     fail = true
     cache.refresh(force: true)
     #expect(cache.snapshot.inventory == original.inventory)
@@ -35,7 +35,7 @@ import Testing
     #expect(cache.snapshot.tools == original.tools)
     #expect(cache.snapshot.updates == original.updates)
     #expect(cache.snapshot.checkedAt == original.checkedAt)
-    #expect(cache.snapshot.errors.count == 7)
+    #expect(cache.snapshot.errors.count == 9)
 }
 
 @Test @MainActor func packageCacheDropsPreMutationResponsesAndRefreshesAgain() async throws {
@@ -53,7 +53,7 @@ import Testing
     try await settle(cache)
     #expect(cache.snapshot.inventory == Data("new-inventory".utf8))
     #expect(cache.snapshot.updates == Data("new-updates".utf8))
-    #expect(calls == 8)
+    #expect(calls == 10)
 }
 
 @Test @MainActor func packageCacheChecksInventoryBeforeUpdateExpiry() async throws {
@@ -64,5 +64,5 @@ import Testing
     keys = []
     cache.refresh(now: Date().addingTimeInterval(61))
     try await settle(cache)
-    #expect(keys == ["inventory", "gh", "aws", "gcloud", "cf", "fly"])
+    #expect(keys == ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl"])
 }

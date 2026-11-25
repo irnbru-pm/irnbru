@@ -337,22 +337,22 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
     }
 }
 
-@Test func gcloudArtifactPublicationAndRemoval() throws {
+@Test(arguments: [SignedCLIPackage.gcloud, .az, .doctl]) func cloudArtifactPublicationAndRemoval(_ package: SignedCLIPackage) throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let archiveURL = root.appendingPathComponent("Isotopes/gcloud/build/gcloud.tgz")
+    let archiveURL = root.appendingPathComponent("Isotopes/\(package.rawValue)/build/\(package.rawValue).tgz")
     // Signing and the live SDK are optional on ordinary Swift-only CI.
     guard FileManager.default.fileExists(atPath: archiveURL.path) else { return }
     let archive = try Data(contentsOf: archiveURL)
     try fixture { _, store in
-        #expect(throws: (any Error).self) { try store.publishBundle(.gcloud, archive: Data("wrong".utf8), replacing: nil) }
-        _ = try store.publishBundle(.gcloud, archive: archive, replacing: nil)
-        #expect(try store.bundleState(.gcloud).installed == SignedCLIPackage.gcloud.catalog)
-        #expect(throws: (any Error).self) { try store.publishBundle(.gcloud, archive: archive, replacing: nil) }
-        let plan = try store.removalPlan(["gcloud"])
+        #expect(throws: (any Error).self) { try store.publishBundle(package, archive: Data("wrong".utf8), replacing: nil) }
+        _ = try store.publishBundle(package, archive: archive, replacing: nil)
+        #expect(try store.bundleState(package).installed == package.catalog)
+        #expect(throws: (any Error).self) { try store.publishBundle(package, archive: archive, replacing: nil) }
+        let plan = try store.removalPlan([package.rawValue])
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
-        #expect(try store.bundleState(.gcloud).installed == nil)
-        _ = try store.publishBundle(.gcloud, archive: archive, replacing: nil)
-        #expect(try store.bundleState(.gcloud).installed == SignedCLIPackage.gcloud.catalog)
+        #expect(try store.bundleState(package).installed == nil)
+        _ = try store.publishBundle(package, archive: archive, replacing: nil)
+        #expect(try store.bundleState(package).installed == package.catalog)
     }
 }
 
