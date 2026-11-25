@@ -162,7 +162,8 @@ import ServiceManagement
             credentials: [cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view)
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
-            ("TOOLS", "", []),
+            ("Irn Scripts", "scroll", [scriptsView.view]),
+            ("HARDENED TOOLS", "", []),
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
             (CredentialTool.az.title, "cloud", [azPage]),
@@ -176,7 +177,6 @@ import ServiceManagement
             (CredentialTool.railway.title, "tram", [railwayPage]),
             ("SSH Agent", "key", [sshView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
-            ("Irn Scripts", "scroll", [scriptsView.view]),
             ("SETTINGS", "", []),
             ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),

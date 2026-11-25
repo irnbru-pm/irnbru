@@ -9,6 +9,12 @@ import IrnBruAuthorization
     private let requiredPackages = Dictionary(uniqueKeysWithValues: CredentialTool.allCases.compactMap { tool in
         tool.packageName.map { (tool.title, $0) }
     })
+    private let brandImages: [String: NSImage] = Dictionary(uniqueKeysWithValues: CredentialTool.allCases.compactMap { tool in
+        guard let url = Bundle.module.url(forResource: tool.rawValue, withExtension: "svg", subdirectory: "SidebarMarks"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        return (tool.title, image)
+    })
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
     private let packagesBadge = NSImageView()
@@ -63,7 +69,7 @@ import IrnBruAuthorization
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
         table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("Packages, tools and settings")
+        table.setAccessibilityLabel("Packages, Irn Scripts, hardened tools and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
@@ -246,7 +252,7 @@ import IrnBruAuthorization
             ])
         }
         cell.textField?.stringValue = pages[row].title
-        cell.imageView?.image = NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
+        cell.imageView?.image = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }

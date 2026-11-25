@@ -1,0 +1,17 @@
+# Sidebar marks
+
+The sidebar uses monochrome template images so AppKit can tint each mark for the current appearance and selection. The artwork lives in [SidebarMarks](../Sources/IrnBruApp/Resources/SidebarMarks). SSH Agent and GPG Signing are IrnBru integrations and use the system key and signature symbols.
+
+| Tool | Artwork used in IrnBru | Brand reference |
+| --- | --- | --- |
+| GitHub CLI | Outline of the Octocat with ears and tail | [GitHub Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) |
+| AWS CLI | Foreground path from the official 16 px AWS Command Line Interface architecture icon | [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) |
+| Azure CLI | Outline of the folded Azure ribbon | [Microsoft Azure icons](https://learn.microsoft.com/en-us/azure/architecture/icons/) |
+| doctl | Open DigitalOcean ring and pixel blocks | [DigitalOcean press kit](https://www.digitalocean.com/press) |
+| flyctl | Balloon detail from the Fly.io landscape mark, redrawn in outline | [Fly.io brand assets](https://fly.io/docs/about/brand/) |
+| Cloudflare CLI | Cloud silhouette and horizon lines | [Cloudflare press kit](https://www.cloudflare.com/press/press-kit/) |
+| Google Cloud CLI | Cloud outline with two strokes marking the overlapping segments | [Google Cloud icons](https://cloud.google.com/icons) |
+| Vercel CLI | Outline of the Vercel triangle | [Vercel brand assets](https://vercel.com/geist/brands) |
+| Firebase CLI | Simplified flame with an inner curl | [Firebase brand guidelines](https://firebase.google.com/brand-guidelines) |
+| Supabase CLI | Single outline around the two-part bolt | [Supabase brand assets](https://supabase.com/brand-assets) |
+| Railway CLI | Striped locomotive profile in a circle | [Railway brand assets](https://railway.com/brand) |
