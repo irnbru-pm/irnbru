@@ -276,6 +276,9 @@ import ServiceManagement
         wizard.updateHelperStatus(connection == nil ? "Connect to the menu helper to continue setup." : status.stringValue)
         window.beginSheet(wizard.window)
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        InstallerUpdate.reloadingMenuHelper ? .terminateCancel : .terminateNow
+    }
     func applicationWillTerminate(_ notification: Notification) {
         deadline?.cancel()
         connection?.invalidate()
@@ -624,7 +627,7 @@ import ServiceManagement
     nonisolated func helperWillQuit(reply: @escaping @Sendable () -> Void) {
         Task { @MainActor in
             reply()
-            NSApp.terminate(nil)
+            if !InstallerUpdate.reloadingMenuHelper { NSApp.terminate(nil) }
         }
     }
 }

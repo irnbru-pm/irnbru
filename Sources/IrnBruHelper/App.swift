@@ -150,7 +150,7 @@ import Security
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
-            Task { @MainActor in self?.quitAll() }
+            Task { @MainActor in self?.shutDown(quitApp: false) }
         }
         source.resume()
         terminationSignal = source
@@ -211,11 +211,14 @@ import Security
     @objc private func openApp() {
         NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
-    @objc private func quitAll() {
+    @objc private func quitAll() { shutDown(quitApp: true) }
+
+    private func shutDown(quitApp: Bool) {
         guard !quitting else { return }
         quitting = true
         BlessingService.shared.stop(); github?.stop(); gcloud?.stop(); cf?.stop(); fly?.stop(); cloudServices.forEach { $0.stop() }; aws?.stop(); ssh?.stop(); gpg?.stop()
         listener.suspend()
+        guard quitApp else { NSApp.terminate(nil); return }
         // Also reach an open UI whose management connection has already failed.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Identity.app) {
             var code: SecCode?

@@ -75,6 +75,21 @@ private struct LifecycleError: LocalizedError {
     static var service: SMAppService { .daemon(plistName: InstallationIdentity.service + ".plist") }
     private static var inFlight: Task<Void, Error>?
 
+    private(set) static var reloadingMenuHelper = false
+
+    private static func reloadMenuHelper() async throws {
+        // Older menu helpers send the app a quit request when launchd stops them.
+        let previous = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper)
+        reloadingMenuHelper = true
+        defer { reloadingMenuHelper = false }
+        try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while previous.contains(where: { !$0.isTerminated }) {
+            guard ContinuousClock.now < deadline else { throw LifecycleError("The previous menu helper did not quit.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     static var menuHelperNeedsRestart: Bool {
         let url = LaunchAgent(appURL: Bundle.main.bundleURL).helperURL
         return NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).contains {
@@ -102,7 +117,7 @@ private struct LifecycleError: LocalizedError {
         let pendingKey = "privilegedInstallerUpdateInProgress"
         let interrupted = UserDefaults.standard.bool(forKey: pendingKey)
         if !registered && !enable && !old && !interrupted {
-            if restartMenu { try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle() }
+            if restartMenu { try await reloadMenuHelper() }
             return
         }
         if service.status == .requiresApproval {
@@ -134,7 +149,7 @@ private struct LifecycleError: LocalizedError {
             _ = try await connection.request(.waitForIdle(retiring: bridge))
         }
         if old { try await LaunchAgent(appURL: Bundle.main.bundleURL).stopPredecessor() }
-        if restartMenu { try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle() }
+        if restartMenu { try await reloadMenuHelper() }
         if replace || !registered && (enable || interrupted) {
             try await InstallerRegistration.refresh(service)
         }
