@@ -15,7 +15,6 @@ The bundled `av` path remains a compatibility alias for existing callers.
 Review a script once, then run its declared tool permissions through IrnBru:
 
 ```sh
-export PATH="$HOME/src/irnbru/build/bin:$PATH"   # development build; leaves AV4 installed
 bru bless ./release.sh
 bru run ./release.sh argument
 bru unbless ./release.sh
@@ -63,7 +62,7 @@ the inherited marker otherwise skips the optional guard.
 For a script that requires IrnBru, use an absolute, space-free CLI path:
 
 ```sh
-#!/Users/mxcl/src/irnbru/build/bin/bru run -- /bin/sh
+#!/opt/bru/bin/bru run -- /bin/sh
 # --- irnbru
 # policies:
 #   gh: read-only
