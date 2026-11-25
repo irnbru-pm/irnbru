@@ -65,7 +65,11 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
         if tool.usesCloudSession {
             guard let cloudContext, evidence.kind == ManagedTarget(rawValue: tool.rawValue) else { throw AuthorizationFailure("Cloud credential identity mismatch.") }
-            context = tool == .az ? "AzureCloud user cache (all signed-in accounts and tenants)" : "DigitalOcean context: " + cloudContext.profile
+            switch tool {
+            case .az: context = "AzureCloud user cache (all signed-in accounts and tenants)"
+            case .doctl: context = "DigitalOcean context: " + cloudContext.profile
+            default: context = tool.title + " profile: " + cloudContext.profile
+            }
         } else if tool == .fly {
             guard evidence.kind == .fly, let flyContext else { throw AuthorizationFailure("Missing Fly app context.") }
             try flyContext.validate(operation, arguments: evidence.arguments)

@@ -97,7 +97,7 @@ import IrnBruUI
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         self.packages["az"] = .init(name: "az", desc: "Managed Azure public-cloud user session.", homepage: "https://learn.microsoft.com/cli/azure/", executables: ["az"])
         self.packages["doctl"] = .init(name: "doctl", desc: "Managed DigitalOcean context.", homepage: "https://docs.digitalocean.com/reference/doctl/", executables: ["doctl"])
-        self.packages["vercel"] = .init(name: "vercel", desc: "Vercel CLI with protected login.", homepage: "https://vercel.com/docs/cli", executables: ["vercel"])
+        self.packages["vercel"] = .init(name: "vercel", desc: "Vercel CLI with protected login.", homepage: "https://vercel.com/docs/cli", executables: ["vercel", "vc"])
         self.packages["firebase"] = .init(name: "firebase", desc: "Firebase CLI with protected login.", homepage: "https://firebase.google.com/docs/cli", executables: ["firebase"])
         self.packages["supabase"] = .init(name: "supabase", desc: "Supabase CLI with protected login.", homepage: "https://supabase.com/docs/reference/cli", executables: ["supabase"])
         self.packages["railway"] = .init(name: "railway", desc: "Railway CLI with protected login.", homepage: "https://docs.railway.com/cli", executables: ["railway"])

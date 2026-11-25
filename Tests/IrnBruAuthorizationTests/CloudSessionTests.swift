@@ -18,6 +18,9 @@ import Testing
             let evidence = ExecutionEvidence(kind: kind, target: proc, targetCodeHash: Data([1]), ancestors: [], launchers: [launcher], arguments: args, workingDirectory: "/")
             return try CredentialRequest(operation: .use, key: key, credentialRevision: nil, evidence: evidence, tool: tool, cloudContext: context)
         }
+        if tool == .supabase || tool == .railway {
+            #expect(try request(read, kind: kind).context.contains(tool.title))
+        }
         #expect(try GateConfiguration(defaultAccess: .readOnly).decision(for: request(read, kind: kind)) == .allow)
         #expect(try GateConfiguration(defaultAccess: .fullExceptSecretDumps).decision(for: request(reveal, kind: kind)) == .approvalRequired)
         #expect(try request(read + ["--custom"], kind: kind).classification == .unknown)
