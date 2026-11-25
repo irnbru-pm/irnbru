@@ -5,6 +5,19 @@ import IrnBruAuthorization
 import IrnBruInstallation
 import CProcessInfo
 
+// The accessory app has no Edit menu to route Command-V to a modal field editor.
+private final class AWSCodeField: NSSecureTextField {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "v",
+           let editor = currentEditor(), window?.firstResponder === editor {
+            editor.paste(self)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 private final class AWSPeer: @unchecked Sendable {
     let connection: xpc_connection_t
     let execution: ProcessExecution
@@ -243,7 +256,7 @@ private final class AWSPeer: @unchecked Sendable {
         alert.informativeText = "Complete sign-in in your browser, then paste the verification code from AWS."
         alert.addButton(withTitle: "Sign In")
         alert.addButton(withTitle: "Cancel")
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        let field = AWSCodeField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         field.setAccessibilityLabel("AWS verification code")
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
@@ -254,7 +267,7 @@ private final class AWSPeer: @unchecked Sendable {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], session[kCGSessionOnConsoleKey as String] as? Bool == true, session["CGSSessionScreenIsLocked"] as? Bool != true else { throw AuthorizationFailure("AWS MFA requires an active user session.") }
         let alert = NSAlert(); alert.messageText = "AWS MFA required"; alert.informativeText = "Enter the current code for \(serial)."
         alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24)); field.setAccessibilityLabel("AWS MFA code"); alert.accessoryView = field
+        let field = AWSCodeField(frame: NSRect(x: 0, y: 0, width: 280, height: 24)); field.setAccessibilityLabel("AWS MFA code"); alert.accessoryView = field
         guard alert.runModal() == .alertFirstButtonReturn else { throw AuthorizationFailure("AWS MFA canceled.") }
         let code = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (6...8).contains(code.count), code.utf8.allSatisfy({ (48...57).contains($0) }) else { throw AuthorizationFailure("MFA code must contain 6 to 8 digits.") }
