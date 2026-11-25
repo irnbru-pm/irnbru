@@ -101,8 +101,11 @@ over Homebrew core when applicable** in General settings.
 
 ### Repeat approvals
 
-By default, **Allow** on an eligible credential request remembers that launcher
-process, credential and access level for two minutes. A repeat request leaves
+Choose **Allow for 2 minutes** to remember an eligible credential request for
+the same launcher process, credential and access level, or **Allow once** for
+the current request alone. If the launcher has library validation disabled,
+the prompt explains that code loaded into its process could use that access.
+Both choices preserve the standing launcher policy. A repeat request leaves
 the original expiry in place. The menu bar icon flashes on each auto-approval.
 Open its menu to see the remaining time or choose **End window**.
 

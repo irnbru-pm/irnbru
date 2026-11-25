@@ -7,15 +7,17 @@ approvals for 2 minutes**, enabled by default on this Mac. Offer it during
 onboarding and in General settings. The helper authenticates changes to this
 preference and stores it with its device-local defaults.
 
-**Allow** on an eligible credential-use prompt opens a window after successful
-fulfillment. Its deadline is fixed at 120 seconds on a continuous clock that
+Eligible credential-use prompts offer **Allow for 2 minutes**, **Allow once** and
+**Deny** on both the helper card and the tool page. Only the timed choice opens
+a window after successful fulfillment. **Allow once** authorizes the current
+request only. Turning remembered approvals off removes the timed choice. Its deadline is fixed at 120 seconds on a continuous clock that
 includes sleep. Only a human approval opens a window. Each subsequent request
 still goes through classification, denial checks and live execution validation.
 
 Match all of the following:
 
 - The same live Verified Launcher in the original ancestry, including signing
-  requirement, admitted runtime posture, PID, PID version and process start time.
+  requirement, runtime posture, PID, PID version and process start time.
 - The same gate, gate policy revision, machine authentication revision and
   launcher settings revision.
 - The same request classification, credential key and credential revision when
@@ -24,6 +26,14 @@ Match all of the following:
 - The same Codex task or Claude session when present. Requests without either
   label can match each other. Ambiguous, malformed or unreadable task evidence
   makes the request ineligible.
+
+A verified, hardened launcher with library validation disabled can receive a
+window even when its standing policy requires library validation. The prompt
+names the launcher and explains that code loaded into its process could exercise
+the approved credential access, including matching repeats during a timed window.
+Both choices leave the standing launcher policy untouched. At expiry the helper
+evaluates the next request under that policy again. Missing hardened runtime,
+unsafe entitlements and failures to verify the launcher remain ineligible.
 
 The helper excludes unknown operations, elevated use and secret disclosure,
 credential saves and deletes, SSH and GPG signatures, and script-scoped
