@@ -100,6 +100,7 @@ import IrnBruInstallation
         }
         confirmButton.isHidden = false
         window.makeKeyAndOrderFront(nil); NSApp.activate()
+        ApprovalChime.play()
         willPresent()
         try await withCheckedThrowingContinuation { decision = $0 }
     }

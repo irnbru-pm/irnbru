@@ -38,7 +38,7 @@ mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/L
 mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
-cp Resources/NSMenuItem.png "$helper/Contents/Resources/"
+cp Resources/ApprovalChime.m4a Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
 cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"

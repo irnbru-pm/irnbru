@@ -28,6 +28,7 @@ import IrnBruAuthorization
     func answer(validate: @escaping () throws -> Void) async throws {
         let accepted = await withCheckedContinuation { continuation in
             complete = { continuation.resume(returning: $0) }; orderFrontRegardless()
+            ApprovalChime.play()
         }
         guard accepted else { throw AuthorizationFailure("Denied or script review cancelled.") }
         try validate()

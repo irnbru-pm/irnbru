@@ -45,6 +45,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
                     guard isCurrent() else { continuation.resume(returning: .abort); return }
                     NSApp.activate()
                     willPresent()
+                    ApprovalChime.play()
                     continuation.resume(returning: alert.runModal())
                 }
             }

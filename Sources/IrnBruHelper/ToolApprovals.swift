@@ -477,6 +477,7 @@ import IrnBruUI
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
             cards[id] = card; card.orderFrontRegardless()
+            ApprovalChime.play()
         }
     }
 }

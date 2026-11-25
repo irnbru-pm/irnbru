@@ -1,0 +1,16 @@
+import Foundation
+
+public enum AppPreferences {
+    // The helper and bundled CLI read preferences from the main app's domain.
+    static var defaults: UserDefaults {
+        if Bundle.main.bundleIdentifier == Identity.app { return .standard }
+        return UserDefaults(suiteName: Identity.app) ?? .standard
+    }
+
+    private static let approvalSoundKey = "playApprovalSound"
+
+    public static var playApprovalSound: Bool {
+        get { defaults.object(forKey: approvalSoundKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: approvalSoundKey) }
+    }
+}

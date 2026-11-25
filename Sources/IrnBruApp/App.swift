@@ -61,6 +61,8 @@ import ServiceManagement
         login.action = #selector(changeLogin)
         login.isEnabled = false
         UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true, "preferEcosystemPackageManagers": true])
+        let approvalSound = NSButton(checkboxWithTitle: "Play a sound for approval requests", target: self, action: #selector(changeApprovalSound))
+        approvalSound.state = AppPreferences.playApprovalSound ? .on : .off
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
         deferMajors.action = #selector(changeMajorUpgradePreference)
@@ -178,7 +180,7 @@ import ServiceManagement
             ("SETTINGS", "", []),
             ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -363,6 +365,9 @@ import ServiceManagement
     @objc private func reportIssue() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru/issues")!) }
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
+    @objc private func changeApprovalSound(_ sender: NSButton) {
+        AppPreferences.playApprovalSound = sender.state == .on
+    }
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on
         packagesView.majorUpgradePreferenceChanged(enabled: deferMajors.state == .on)

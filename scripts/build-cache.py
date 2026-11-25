@@ -15,7 +15,7 @@ CACHE = ROOT / 'build/build-cache.json'
 # are embedded in the shipped executable via include_str!, so keep them here.
 APP_INPUTS = (
     'Package*.swift', 'Sources', 'Isotopes/cloud', 'Isotopes/gcloud', 'Isotopes/fly', 'Isotopes/gh-release.json', 'Isotopes/cf-release.json',
-    'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
+    'Resources/ApprovalChime.m4a', 'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Vendor/irnbru/Cargo.*', 'Vendor/irnbru/.cargo', 'Vendor/irnbru/rust-toolchain*',
     'Vendor/irnbru/*/Cargo.toml', 'Vendor/irnbru/*/build.rs',
