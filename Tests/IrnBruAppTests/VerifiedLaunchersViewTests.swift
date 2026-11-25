@@ -146,7 +146,7 @@ import Testing
 
 @Test @MainActor func claudeCodeDownloadFindsNewestCompleteVersion() throws {
     let files = FileManager.default
-    let root = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? files.removeItem(at: root) }
     do {
         _ = try VerifiedLaunchersView.claudeCodeDownload(in: root)
@@ -163,7 +163,8 @@ import Testing
         }
     }
     let app = try VerifiedLaunchersView.claudeCodeDownload(in: root)
-    #expect(app.path == root.appendingPathComponent("2.1.10/build/claude.app").path)
+    let expected = root.appendingPathComponent("2.1.10/build/claude.app")
+    #expect(app.resolvingSymlinksInPath().path == expected.resolvingSymlinksInPath().path)
 }
 
 @Test @MainActor func claudeCodePresetChecksSignerAndUsesIndependentPermissions() async throws {
