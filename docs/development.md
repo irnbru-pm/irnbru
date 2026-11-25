@@ -115,18 +115,17 @@ existing identities. No package files or receipts are migrated.
 
 ## Command-line installation
 
-The privileged helper creates `/opt/bru/bin/bru` on its first request, pointing
-to the signature-verified bundled client.
+On launch, IrnBru asks the enabled privileged helper to refresh `/opt/bru/bin/bru`.
+The helper hardlinks a protected, root-owned bundled CLI when possible and copies
+user-writable or cross-volume binaries into private staging. It verifies the
+staged CLI’s signing identity and signature on every architecture before atomically
+replacing the public command. An identical installed CLI keeps its inode.
 
-`build.sh --install` also runs `./scripts/install-cli.sh`; you can run the latter
-separately as your normal user. It skips sudo and all writes when the installed
-command links to `/Applications/IrnBru.app/Contents/MacOS/bru`, the bundled client
-passes signature verification, and the protected directories and PATH entry are
-correct. Otherwise it asks for sudo, creates that symlink at `/opt/bru/bin/bru`,
-and adds `/opt/bru/bin` to `/etc/paths.d/bru`. App updates automatically update
-the CLI; moving or deleting the app breaks the link. Setup migrates known old
-CLI generation links without deleting their payloads. It refuses to replace a
-standalone irnbru command or unrelated PATH file.
+`build.sh --install` also runs `./scripts/install-cli.sh`, which you can run
+separately as your normal user. It skips sudo when the protected CLI and PATH
+entry are current. Otherwise it invokes the same installer and adds
+`/opt/bru/bin` to `/etc/paths.d/bru`. Setup migrates known CLI symlinks and
+preserves unrelated commands and PATH files.
 
 ```sh
 /opt/bru/bin/bru list

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only preflight; a miss falls through to the existing privileged installer."""
-import os
+import filecmp
 from pathlib import Path
 import stat
 import subprocess
@@ -19,10 +19,12 @@ def current(source=Path('/Applications/IrnBru.app/Contents/MacOS/bru'), prefix=P
     for root in [prefix / 'bin', path_file.parent]:
         for path in [root, *root.parents]:
             if not protected(path, directory=True): return False
-    if os.readlink(prefix / 'bin/bru') != str(source): return False
+    installed = prefix / 'bin/bru'
+    if not protected(installed) or stat.S_IMODE(installed.lstat().st_mode) not in (0o555, 0o755): return False
+    if not installed.samefile(source) and not filecmp.cmp(source, installed, shallow=False): return False
     if not protected(path_file) or path_file.read_bytes() != b'/opt/bru/bin\n': return False
     requirement = '=identifier "dev.mxcl.irnbru.bru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" and ! entitlement["com.apple.security.get-task-allow"] exists'
-    subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement, str(source)], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '--all-architectures', '-R', requirement, str(installed)], check=True, stderr=subprocess.DEVNULL)
     return True
 
 

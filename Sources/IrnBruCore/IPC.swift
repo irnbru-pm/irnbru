@@ -63,6 +63,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func controlTemporary(_ id: String, action: String, reply: @escaping @Sendable (String?) -> Void)
     func approvalState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func decideApproval(_ id: String, action: String, configuration: Data?, reply: @escaping @Sendable (String?) -> Void)
+    func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void)
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void)
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void)
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void)

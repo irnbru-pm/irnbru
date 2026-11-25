@@ -529,6 +529,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         installPackage("jq", candidate: candidate, reply: reply)
     }
+    func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("refresh-cli", reply: reply) }
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("status", reply: reply) }
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void) {
         installPackage("gh", candidate: Catalog.current.digest, reply: reply)

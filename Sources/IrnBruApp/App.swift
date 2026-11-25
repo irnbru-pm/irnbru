@@ -208,6 +208,7 @@ import ServiceManagement
         presentHelperSetupIfNeeded()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
+        if measuredFirstConnection { refreshBundledCLIIfEnabled() }
         guard let onboarding else { return }
         onboarding.updateHelperStatus("")
         if connection == nil { start(recover: false) }
@@ -440,6 +441,7 @@ import ServiceManagement
             measuredFirstConnection = true
             log.info("Launch to first snapshot: \(String(describing: self.launchedAt.duration(to: .now)), privacy: .public)")
         }
+        refreshBundledCLIIfEnabled()
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
         onboarding?.updateHelperStatus(status.stringValue)
         onboarding?.connected()
@@ -515,6 +517,7 @@ import ServiceManagement
                 showInstallerApproval()
                 registrationMessage = packageStatus.stringValue
             } else if service.status == .enabled {
+                refreshBundledCLIIfEnabled()
                 refreshGH()
                 secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
@@ -539,6 +542,21 @@ import ServiceManagement
     private func showInstallerApproval() {
         packageStatus.stringValue = "Approve the IrnBru installer in System Settings, then click Refresh."
         SMAppService.openSystemSettingsLoginItems()
+    }
+    private var requestedCLIRefresh = false
+    private func refreshBundledCLIIfEnabled() {
+        guard !requestedCLIRefresh, SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status == .enabled,
+              let connection else { return }
+        let finish: @Sendable (String?, String?) -> Void = { [weak self] _, error in
+            guard let error else { return }
+            Task { @MainActor in
+                self?.requestedCLIRefresh = false
+                self?.log.error("Could not refresh bru: \(error, privacy: .public)")
+            }
+        }
+        guard let peer = connection.remoteObjectProxyWithErrorHandler({ finish(nil, $0.localizedDescription) }) as? EngineService else { return }
+        requestedCLIRefresh = true
+        peer.refreshBundledCLI(reply: finish)
     }
     @objc private func refreshGH() { packageOperation(install: false) }
     @objc private func installGH() { packageOperation(install: true) }

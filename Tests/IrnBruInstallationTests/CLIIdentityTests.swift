@@ -26,7 +26,7 @@ import Darwin
     try FileManager.default.createSymbolicLink(at: file, withDestinationURL: URL(fileURLWithPath: "/bin/sh"))
     #expect(throws: (any Error).self) { try store.validateCLIExecutable(digest: digest) }
     #expect(throws: (any Error).self) { try store.validateCLIExecutable(digest: "../escape") }
-    for path in ["/tmp/bru", "/opt/bru/bin/bru", "/opt/bru/pkg/bru/invalid/bru", "/opt/bru/pkg/bru/" + digest + "/../bru"] {
+    for path in ["/tmp/bru", "/opt/bru/bin/other", "/opt/bru/pkg/bru/invalid/bru", "/opt/bru/pkg/bru/" + digest + "/../bru"] {
         #expect(throws: (any Error).self) { try InstallationStore.validateCLIExecutable(path) }
     }
 }
@@ -37,34 +37,84 @@ import Darwin
     let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
-    let source = URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/MacOS/bru")
-    let link = root.appendingPathComponent("bin/bru")
-    var verified = 0
-    try store.linkCLI(source: source) { #expect($0 == source); verified += 1 }
-    try store.linkCLI(source: source) { _ in verified += 1 }
-    #expect(verified == 2)
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == source.path)
-    #expect(throws: (any Error).self) {
-        try store.linkCLI(source: source) { _ in throw InstallError.message("Invalid signature") }
+    let source = root.appendingPathComponent("bundled")
+    let installed = root.appendingPathComponent("bin/bru")
+    let original = Data("signed CLI".utf8)
+    let updated = Data("signed new".utf8)
+    func verify(_ candidate: URL) throws {
+        let bytes = try Data(contentsOf: candidate)
+        guard bytes == original || bytes == updated else { throw InstallError.message("Invalid signature") }
     }
-    for stem in ["../pkg/bru/", "../cli/"] {
-        try FileManager.default.removeItem(at: link)
-        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: stem + String(repeating: "a", count: 64) + "/bru")
-        try store.linkCLI(source: source) { _ in }
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == source.path)
+    func inode(_ file: URL) throws -> ino_t {
+        var info = stat()
+        try #require(lstat(file.path, &info) == 0)
+        #expect(info.st_mode & S_IFMT == S_IFREG)
+        return info.st_ino
     }
-    try FileManager.default.removeItem(at: link)
-    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/bin/sh")
-    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "/bin/sh")
-    try FileManager.default.removeItem(at: link)
-    try Data("unmanaged".utf8).write(to: link)
-    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
-    #expect(try Data(contentsOf: link) == Data("unmanaged".utf8))
+    try original.write(to: source)
+    try #require(chmod(source.path, 0o755) == 0)
+    try store.installCLI(source: source, verify: verify)
+    #expect(try inode(installed) == inode(source))
+
+    // A rename of the bundle entry during verification cannot redirect publication.
+    for target in [source.path, "../pkg/bru/" + String(repeating: "a", count: 64) + "/bru",
+                   "../cli/" + String(repeating: "b", count: 64) + "/bru"] {
+        try FileManager.default.removeItem(at: installed)
+        try FileManager.default.createSymbolicLink(atPath: installed.path, withDestinationPath: target)
+        try store.installCLI(source: source) { staged in
+            #expect(staged != source && staged != installed)
+            try verify(staged)
+            try Data("untrusted".utf8).write(to: source, options: .atomic)
+        }
+        #expect(try Data(contentsOf: installed) == original)
+        try original.write(to: source, options: .atomic)
+        try #require(chmod(source.path, 0o755) == 0)
+    }
+
+    // Writable sources must be copied. A same-size change still triggers an update.
+    try updated.write(to: source)
+    try #require(chmod(source.path, 0o775) == 0)
+    try store.installCLI(source: source, verify: verify)
+    let copied = try inode(installed)
+    #expect(try copied != inode(source))
+    try store.installCLI(source: source, verify: verify)
+    #expect(try inode(installed) == copied)
+    try Data("bad update".utf8).write(to: source)
+    #expect(throws: (any Error).self) { try store.installCLI(source: source, verify: verify) }
+    #expect(try inode(installed) == copied)
+    #expect(try Data(contentsOf: installed) == updated)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: installed.deletingLastPathComponent().path) == ["bru"])
+    try FileManager.default.removeItem(at: installed)
+    try FileManager.default.createSymbolicLink(atPath: installed.path, withDestinationPath: "/bin/sh")
+    #expect(throws: (any Error).self) { try store.installCLI(source: source, verify: verify) }
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: installed.path) == "/bin/sh")
+    try FileManager.default.removeItem(at: installed)
+    try Data("unmanaged".utf8).write(to: installed)
+    try #require(chmod(installed.path, 0o755) == 0)
+    #expect(throws: (any Error).self) { try store.installCLI(source: source, verify: verify) }
+    #expect(try Data(contentsOf: installed) == Data("unmanaged".utf8))
     try FileManager.default.removeItem(at: root.appendingPathComponent("bin"))
     let outside = root.appendingPathComponent("outside")
     try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("bin"), withDestinationURL: outside)
-    #expect(throws: (any Error).self) { try store.linkCLI(source: source) { _ in } }
+    #expect(throws: (any Error).self) { try store.installCLI(source: source, verify: verify) }
     #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+}
+
+@Test func publishedRunnerAcceptsTheSignedBundledCLIWhenAvailable() throws {
+    let source = URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/MacOS/bru")
+    guard FileManager.default.fileExists(atPath: source.path) else { return }
+    let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+    defer { free(resolved) }
+    let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
+    let fixture = root.appendingPathComponent("fixture")
+    try Data(contentsOf: source).write(to: fixture)
+    try store.installCLI(source: fixture, verify: InstallationStore.verifyCLI)
+    let command = root.appendingPathComponent("bin/bru").path
+    try store.validateRunner(at: command)
+    try Data("invalid signature".utf8).write(to: fixture)
+    #expect(throws: (any Error).self) { try store.installCLI(source: fixture, verify: InstallationStore.verifyCLI) }
+    try store.validateRunner(at: command)
 }

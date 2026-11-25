@@ -5,10 +5,9 @@ Homebrew layout and runtime-pinning requirements are superseded by
 retain their existing generation rules.
 
 
-Update: CLI setup now symlinks `/opt/bru/bin/bru` directly to
-`/Applications/IrnBru.app/Contents/MacOS/bru`. The bundled signature is checked
-during setup; no new CLI generations are copied. Existing generations remain
-for running processes. Moving or deleting the app breaks the command link.
+The privileged helper now publishes a verified hardlink or copy of the bundled
+CLI at `/opt/bru/bin/bru`. The app requests a refresh on launch. See
+[Command-line installation](../development.md#command-line-installation).
 
 
 Accepted: all newly published package payloads live under

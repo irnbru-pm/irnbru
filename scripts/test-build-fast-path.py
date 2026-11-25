@@ -20,22 +20,27 @@ cli = load('cli-current')
 
 
 class FastPathTests(unittest.TestCase):
-    def test_cli_requires_bundled_link_signature_and_path_setup(self):
+    def test_cli_requires_current_protected_binary_signature_and_path_setup(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             source = root / 'source'
             source.write_bytes(b'client')
             prefix = root / 'prefix'
             (prefix / 'bin').mkdir(parents=True)
             link = prefix / 'bin/bru'
-            link.symlink_to(source)
+            link.write_bytes(source.read_bytes())
+            link.chmod(0o555)
             path_file = root / 'paths/bru'
             path_file.parent.mkdir()
             path_file.write_bytes(b'/opt/bru/bin\n')
-            with patch.object(cli, 'protected', return_value=True), patch.object(cli.subprocess, 'run') as verify:
+            with patch.object(cli, 'protected', side_effect=lambda path, **_: not path.is_symlink()), patch.object(cli.subprocess, 'run') as verify:
                 self.assertTrue(cli.current(source, prefix, path_file))
-                self.assertEqual(verify.call_args.args[0][-1], str(source))
-                source.write_bytes(b'updated client')
+                self.assertEqual(verify.call_args.args[0][-1], str(link))
+                source.write_bytes(b'update')
+                self.assertFalse(cli.current(source, prefix, path_file))
+                link.unlink()
+                os.link(source, link)
+                source.chmod(0o755)
                 self.assertTrue(cli.current(source, prefix, path_file))
                 verify.side_effect = subprocess.CalledProcessError(1, 'codesign')
                 with self.assertRaises(subprocess.CalledProcessError):

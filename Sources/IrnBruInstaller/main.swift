@@ -139,9 +139,7 @@ actor Installer {
     private var store: InstallationStore?
     private func setupStore() throws {
         guard store == nil else { return }
-        let candidate = try InstallationStore(catalog: .current)
-        try candidate.installBundledCLI()
-        store = candidate
+        store = try InstallationStore(catalog: .current)
     }
     func jqState() throws -> Data {
         throw InstallError.message("Use the general bottle inventory for jq.")
@@ -219,6 +217,9 @@ actor Installer {
         try setupStore()
         guard let store else { throw InstallError.message("Installer unavailable.") }
         switch operation {
+        case "refresh-cli":
+            try store.installBundledCLI()
+            return "bru is current."
         case "status": return try store.status()
         case "install":
             guard let data else { throw InstallError.message("Missing artifact.") }
@@ -344,6 +345,12 @@ final class Session: NSObject, InstallationService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
+    func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task {
+            do { reply(try await installer.perform("refresh-cli"), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func status(reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             do { reply(try await installer.perform("status"), nil) }
@@ -391,6 +398,10 @@ final class Delegate: NSObject, NSXPCListenerDelegate {
 guard geteuid() == 0 else {
     fputs("IrnBruInstaller must run as a system LaunchDaemon.\n", stderr)
     exit(1)
+}
+if CommandLine.arguments.dropFirst() == ["--install-cli"] {
+    do { try InstallationStore(catalog: .current).installBundledCLI(); exit(0) }
+    catch { fputs("CLI installation failed: \(error.localizedDescription)\n", stderr); exit(1) }
 }
 let delegate = Delegate()
 let listener = NSXPCListener(machServiceName: InstallationIdentity.service)

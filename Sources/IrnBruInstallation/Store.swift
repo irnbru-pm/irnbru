@@ -72,13 +72,17 @@ public final class InstallationStore {
         _ = try store.installedCatalog(digest, at: gh)
     }
     public static func validateCLIExecutable(_ path: String) throws {
-        let prefix = "/opt/bru/pkg/bru/", suffix = "/bru"
-        guard path.hasPrefix(prefix), path.hasSuffix(suffix) else { throw InstallError.message("Not an installed bru runner.") }
-        let digest = String(path.dropFirst(prefix.count).dropLast(suffix.count))
-        guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid bru generation path.") }
         let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
             catalog: .current, verify: Catalog.verifySignature, create: false)
-        try store.validateCLIExecutable(digest: digest)
+        try store.validateRunner(at: path)
+    }
+
+    func validateRunner(at path: String) throws {
+        if path == base.path + "/bin/bru" { return try validatePublicCLI() }
+        let prefix = base.path + "/pkg/bru/", suffix = "/bru"
+        guard path.hasPrefix(prefix), path.hasSuffix(suffix) else { throw InstallError.message("Not an installed bru runner.") }
+        let digest = String(path.dropFirst(prefix.count).dropLast(suffix.count))
+        try validateCLIExecutable(digest: digest)
     }
     // Live signature and execution identity are checked separately by the helper.
     func validateCLIExecutable(digest: String) throws {

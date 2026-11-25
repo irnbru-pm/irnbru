@@ -107,6 +107,7 @@ final class InstallationClient: Sendable {
         case "aws-install", "aws-update":
             guard let payload else { finish(nil, "Missing package."); return }
             proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
+        case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
         case "status": proxy.status(reply: finish)
         case "install":
             guard let payload else { finish(nil, "Missing package."); return }
