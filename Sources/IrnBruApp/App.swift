@@ -132,7 +132,7 @@ import ServiceManagement
             protections: ["Stores the Azure public-cloud user session in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [azView.oauthAccounts], loginCommand: "az login", execution: azView.view)
         let vercelPage = CredentialToolPage(
-            homepage: "https://vercel.com/docs/cli", source: "https://github.com/irnbru-pm/vercel/tree/irnbru",
+            homepage: "https://vercel.com", source: "https://github.com/irnbru-pm/vercel/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "VercelPreview", withExtension: "jpg"),
             protections: ["Stores Vercel access and refresh tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [vercelView.oauthAccounts], loginCommand: "vercel login", execution: vercelView.view)
