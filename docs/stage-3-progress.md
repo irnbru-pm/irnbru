@@ -1,5 +1,8 @@
 # Stage three: local gh credentials and approvals
 
+The ten-minute grant described in this historical validation was superseded by [ADR 0057](adr/0057-two-minute-approval-windows.md).
+
+
 Implemented and locally validated on macOS 27.2, November 5, 2026. The signed
 menu helper owns credentials, policy, pending decisions, temporary state, and
 fulfillment. The main AppKit app is an authenticated view/controller. av4 remains

@@ -31,6 +31,10 @@ You can allow routine reads while requiring approval for writes.
 `gh auth token` requests **Secret Exfiltration**. Approving that request
 prints a reusable bearer token. Use `gh auth status` to check a login.
 
+With approval windows enabled, approving a write lets the same launcher process
+repeat that access level for the same credential for two minutes. A token
+disclosure cannot use this window. [Approval windows](adr/0057-two-minute-approval-windows.md)
+
 The GitHub Credentials table shows each account, when its credential was first
 saved, and how often a token was returned to `gh auth token` on this Mac.
 To remove a local login, run `gh auth logout` and select the account. To

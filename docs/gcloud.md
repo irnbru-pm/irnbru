@@ -26,7 +26,7 @@ Service commands and their flags use Google's normal dispatcher. For example, us
 
 ## Execution Control
 
-Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or manage temporary grants. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. Eligible requests offer temporary access scoped to the verified launcher and agent task.
+Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or end open approval windows. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. An eligible approval can be reused for two minutes by the same launcher process and task for the same account, project, billing project and access level. [Approval windows](adr/0057-two-minute-approval-windows.md)
 
 The initial policy allows read-only use by an admitted launcher. The classifier recognizes the exact commands `projects list`, `compute instances list` and `storage buckets list` as reads and `auth revoke` as a mutation. Other invocations, including additional flags, use the Unknown policy. For example, a read-only rule can authorize `gcloud projects list` automatically, while `gcloud projects list --limit=5` requires review under the initial policy. The signed bootstrap rejects `--flags-file` before dispatch.
 

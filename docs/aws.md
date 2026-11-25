@@ -70,6 +70,10 @@ either login method remain valid until they expire.
 ## What approval covers
 
 The AWS gate applies to the Verified Launcher and command across profiles.
+A two-minute approval window also binds the selected profile and resolved role
+chain, including when two profiles share the same source access keys.
+[Approval windows](adr/0057-two-minute-approval-windows.md)
+
 Reads, writes and explicit disclosure (such as `aws configure export-credentials`)
 have separate classifications. Commands that can require the original access
 keys use **Elevated Secret Application**. Keep a separate access-key profile

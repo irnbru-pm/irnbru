@@ -1,0 +1,43 @@
+# 0057. Remember matching approvals for two minutes
+
+A user often approves several commands from one task against the same credential.
+The previous ten-minute action granted a broad write level and required a
+separate choice on every new window. Replace it with **Remember matching
+approvals for 2 minutes**, enabled by default on this Mac. Offer it during
+onboarding and in General settings. The helper authenticates changes to this
+preference and stores it with its device-local defaults.
+
+**Allow** on an eligible credential-use prompt opens a window after successful
+fulfillment. Its deadline is fixed at 120 seconds on a continuous clock that
+includes sleep. Only a human approval opens a window. Each subsequent request
+still goes through classification, denial checks and live execution validation.
+
+Match all of the following:
+
+- The same live Verified Launcher in the original ancestry, including signing
+  requirement, admitted runtime posture, PID, PID version and process start time.
+- The same gate, gate policy revision, machine authentication revision and
+  launcher settings revision.
+- The same request classification, credential key and credential revision when
+  available. AWS also binds the resolved profile chain. Google Cloud binds the
+  project and billing project, and Cloudflare binds the account and zone.
+- The same Codex task or Claude session when present. Requests without either
+  label can match each other. Ambiguous, malformed or unreadable task evidence
+  makes the request ineligible.
+
+The helper excludes unknown operations, elevated use and secret disclosure,
+credential saves and deletes, SSH and GPG signatures, and script-scoped
+requests. Detached attribution cannot open or reuse a window. Standing policy
+decisions continue to take precedence.
+
+The menu bar counts open windows and lists their scope, time remaining and an
+**End window** action. Turning off the setting closes all windows immediately.
+Windows live in helper memory and expire on launcher exit or helper restart.
+The existing two-minute denial action remains available.
+
+**Flash the menu bar icon on auto-approval** is a separate default-on choice
+in onboarding and General settings. Successful automatic approvals briefly dim
+alternating halves of the icon for 0.4 seconds, including approvals from
+standing policy and script rules. This follows Automic Vault's feedback pattern.
+
+This decision supersedes the timed allow action in [ADR 0010](0010-helper-owned-engine-and-mac-approvals.md).

@@ -99,6 +99,17 @@ A process running as root can replace the executable at an enrolled path.
 For stronger publisher identity, enable **Prefer codesigned vendor’d binaries
 over Homebrew core when applicable** in General settings.
 
+### Repeat approvals
+
+By default, **Allow** on an eligible credential request remembers that launcher
+process, credential and access level for two minutes. A repeat request leaves
+the original expiry in place. The menu bar icon flashes on each auto-approval.
+Open its menu to see the remaining time or choose **End window**.
+
+Choose either preference during onboarding or in **General → On this Mac**.
+Turning off **Remember matching approvals for 2 minutes** closes open windows.
+[Approval scope and exclusions](docs/adr/0057-two-minute-approval-windows.md)
+
 ## Irn Scripts
 
 Add some YAML front matter to a script to:

@@ -61,10 +61,9 @@ available alongside them. These actions decide the same bound request as the
 full detail view and preserve the presenting Mac's authentication requirements;
 using the compact surface does not bypass Touch ID when required.
 
-Use disclosure indicators beside the compact Allow and Deny actions to reveal
-“Allow for 10 minutes” and “Deny for 2 minutes,” respectively. These options are
-available without opening the main app and preserve their existing eligibility,
-scope, expiry, and authentication rules.
+Eligible **Allow** decisions remember matching requests for two minutes when
+enabled on this Mac. The notification explains this before approval. Keep
+**Deny for 2 minutes** in the additional actions. [ADR 0057](0057-two-minute-approval-windows.md)
 
 Include “Configure gate…” under Allow's disclosure indicator. It opens the main
 app directly to the gate-settings editor for that pending request's exact
@@ -201,10 +200,9 @@ elsewhere does not sync that Blessing or grant authority on every device. Preser
 the applicable authentication rules for each approval device. Detailed review
 layout and the inventory of remaining approval workflows require design.
 
-Preserve the existing “Allow for 10 minutes” Temporary Access Grant and “Deny for
-2 minutes” Temporary Launcher Denial controls, including their current eligibility,
-scoping, expiry, and enforcement rules. These remain temporary decisions; the new
-persistent-policy editor does not replace or broaden them.
+The helper owns the fixed approval windows and the temporary launcher denials.
+The status menu lists each open approval window and lets the user end it.
+[ADR 0057](0057-two-minute-approval-windows.md)
 
 Add an action to the approval dropdown that opens the current gate's settings
 as a subordinate modal attached to the approval window. Initialize it for the

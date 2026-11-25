@@ -11,7 +11,7 @@ claims that stage 1 already implements credential handling.
 | AWS | Profile/value selection and reviewed command classification; unknown operations do not inherit read-only authority | `AWSCredentials.swift`, `AWSReadOnlyCommandPolicy.swift` and tests |
 | SSH agent | Exact public-key digest selects credential and independent gate; original live ancestry; authentication-only signing; no arbitrary signing or key mutation | `SSHAgent.swift`, `SSHAgentRuntime.swift`, `SSHAgentTests.swift` |
 | GPG signing | Git-compatible signing, alternate credential rules, no private key/passphrase returned to Git, in-bundle executable resolution | `GPGSigning.swift`, `GPGSigningTests.swift` |
-| Temporary access | Exact existing eligibility, scope, expiry, runtime posture, task context narrowing, denial threshold | `TemporaryAccessGrantTests.swift`, domain language |
+| Temporary access | Fixed two-minute window, exact launcher execution and permission, task context narrowing, denial threshold | `TemporaryAccessTests.swift`, [ADR 0057](adr/0057-two-minute-approval-windows.md) |
 | Blessings | Exact script and declarations; narrowed inherited capabilities; changed/revoked script loses authority; retained old contents for diffs | `BlessedScripts.swift` and tests |
 | Fulfillment | Complete immutable request, validated inputs and live request recheck before release; every failure fails closed | `AuthorizationFulfillmentTransactionTests.swift` with av5 history exception |
 | Relay | Encrypted request-bound responses, first valid response wins, replay/stale rejection, reconnect behavior, account-wide recovery | `ApprovalRelayClient.swift` and tests; architecture |
