@@ -468,7 +468,7 @@ import ServiceManagement
         secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
-        connection?.remoteObjectProxyWithErrorHandler { _ in } as? EngineService
+        connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
         onboarding?.disconnected(message)
@@ -601,7 +601,7 @@ import ServiceManagement
                 self.refreshPackageButton.isEnabled = true
             }
         }
-        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, error.localizedDescription) }) as? EngineService else {
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ @Sendable error in finish(nil, error.localizedDescription) }) as? EngineService else {
             finish(nil, "Engine unavailable."); return
         }
         if install { proxy.installGH(reply: finish) } else { proxy.ghStatus(reply: finish) }

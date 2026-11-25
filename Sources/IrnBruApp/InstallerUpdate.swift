@@ -11,7 +11,7 @@ private struct LifecycleError: LocalizedError {
 }
 
 // Each instance owns a single authenticated request and any idle lock it leases.
-@MainActor private final class LifecycleConnection {
+@MainActor final class LifecycleConnection {
     private let connection: NSXPCConnection
     init(_ name: String) {
         connection = NSXPCConnection(machServiceName: name, options: .privileged)
@@ -28,7 +28,7 @@ private struct LifecycleError: LocalizedError {
                     continuation.resume()
                 }
             }
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ _ in finish() }) as? InstallerLifecycleService else {
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable _ in finish() }) as? InstallerLifecycleService else {
                 finish(); return
             }
             peer.releaseIdle(reply: finish)
@@ -54,7 +54,7 @@ private struct LifecycleError: LocalizedError {
             connection.invalidationHandler = disconnected
             connection.interruptionHandler = disconnected
             connection.activate()
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ finish(.failure($0)) }) as? InstallerLifecycleService else {
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable error in finish(.failure(error)) }) as? InstallerLifecycleService else {
                 disconnected(); return
             }
             let reply: @Sendable (String?) -> Void = { error in
