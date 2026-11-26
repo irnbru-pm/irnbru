@@ -30,7 +30,16 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
+    public var opensWindowByDefault: Bool { remembersApproval && launcherRuntime == .hardened }
+    public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
+    public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
+    public var primaryAllowAction: String { opensWindowByDefault ? "allowTwoMinutes" : "allowOnce" }
+
     public var windowNotice: String? {
+        if opensWindowByDefault { return "Allow remembers matching requests from this launcher process for 2 minutes." }
+        if offersWindowChoice, launcherRuntime == .protectedInstallation {
+            return "IrnBru verified this launcher by its protected installation path. Choose whether to allow one request or matching requests for 2 minutes."
+        }
         if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
             let caveat = "\(launcher) has library validation disabled. Code loaded into this process could use the approved credential access."
             return remembersApproval ? caveat + " A 2-minute approval lets it repeat matching requests until the window expires." : caveat

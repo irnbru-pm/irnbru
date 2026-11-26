@@ -7,10 +7,15 @@ approvals for 2 minutes**, enabled by default on this Mac. Offer it during
 onboarding and in General settings. The helper authenticates changes to this
 preference and stores it with its device-local defaults.
 
-Eligible credential-use prompts offer **Allow for 2 minutes**, **Allow once** and
-**Deny** on both the helper card and the tool page. Only the timed choice opens
-a window after successful fulfillment. **Allow once** authorizes the current
-request only. Turning remembered approvals off removes the timed choice. Its deadline is fixed at 120 seconds on a continuous clock that
+An eligible request from a signed, hardened Verified Launcher with library
+validation enabled presents **Allow** and **Deny**. Choosing **Allow** opens
+the window after successful fulfillment. The prompt explains the two-minute
+duration. A launcher with disabled library validation or verified by protected
+installation path presents **Allow once** and **Allow for 2 minutes**, so the
+user explicitly chooses the duration. Both the helper card and the tool page
+follow these rules. Turning remembered approvals off makes approval one-time.
+
+The deadline is fixed at 120 seconds on a continuous clock that
 includes sleep. Only a human approval opens a window. Each subsequent request
 still goes through classification, denial checks and live execution validation.
 

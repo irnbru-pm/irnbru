@@ -268,7 +268,8 @@ import IrnBruAuthorization
         approvalReason.stringValue = selected?.approvalReason ?? ""
         approvalReason.isHidden = approvalReason.stringValue.isEmpty
         details.string = selected.map { [$0.title, $0.windowNotice, $0.details].compactMap { $0 }.joined(separator: "\n\n") } ?? ""
-        timed.isHidden = selected?.remembersApproval != true
+        allow.title = selected?.primaryAllowTitle ?? "Allow once"
+        timed.isHidden = selected?.offersWindowChoice != true
         timed.isEnabled = !timed.isHidden
         allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
         more.removeAllItems(); more.addItem(withTitle: "More ▾")
@@ -296,7 +297,7 @@ import IrnBruAuthorization
         guard let state else { return }
         peer()?.setApprovalTouchID(touchID.state == .on, revision: state.policy.revision.uuidString, reply: completion)
     }
-    @objc private func approve() { decide("allowOnce") }
+    @objc private func approve() { if let selected { decide(selected.primaryAllowAction) } }
     @objc private func approveTimed() { decide("allowTwoMinutes") }
     @objc private func reject() { decide("deny") }
     private func decide(_ action: String) {

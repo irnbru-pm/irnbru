@@ -31,7 +31,7 @@ You can allow routine reads while requiring approval for writes.
 `gh auth token` requests **Secret Exfiltration**. Approving that request
 prints a reusable bearer token. Use `gh auth status` to check a login.
 
-With approval windows enabled, choosing **Allow for 2 minutes** on a write lets the same launcher process
+With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
 repeat that access level for the same credential for two minutes. A token
 disclosure cannot use this window. [Approval windows](adr/0057-two-minute-approval-windows.md)
 

@@ -590,7 +590,8 @@ import IrnBruUI
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
-        let allow = NSButton(title: allowTitle ?? "Allow once", target: self, action: allowTitle == nil ? #selector(allowOnce) : #selector(allowRequest))
+        let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
+        let allow = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: self, action: allowTitle == nil ? primaryAction : #selector(allowRequest))
         let timed = NSButton(title: "Allow for 2 minutes", target: self, action: #selector(allowTimed))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
@@ -601,7 +602,7 @@ import IrnBruUI
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
-        let actionRows = summary.remembersApproval
+        let actionRows = summary.offersWindowChoice
             ? [NSStackView(views: [deny, allow, timed]), NSStackView(views: [more, detail])]
             : [NSStackView(views: [deny, allow, more, detail])]
         let stack = NSStackView(views: [title, label] + (summary.signingKeyName.map { [NSTextField(labelWithString: "Signing key: " + $0)] } ?? []) + [scroll] + actionRows)

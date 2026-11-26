@@ -61,8 +61,9 @@ available alongside them. These actions decide the same bound request as the
 full detail view and preserve the presenting Mac's authentication requirements;
 using the compact surface does not bypass Touch ID when required.
 
-Eligible prompts offer **Allow for 2 minutes** alongside **Allow once** when
-remembered approvals are enabled on this Mac. The notification explains any
+When remembered approvals are enabled, **Allow** opens a two-minute window for
+standard eligible requests. Eligible launchers with a runtime or identity caveat
+offer **Allow for 2 minutes** alongside **Allow once**. The notification explains any
 library-validation caveat before approval. Keep
 **Deny for 2 minutes** in the additional actions. [ADR 0057](0057-two-minute-approval-windows.md)
 
