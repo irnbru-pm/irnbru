@@ -288,8 +288,7 @@ import IrnBruUI
                 try Task.checkCancellation()
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 let key = result.requirement
-                var preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
-                if rows[key] == nil { preferences.listedTools = ["gh"] }
+                let preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
                 let row = rows[key] ?? install(key, preferences)
                 row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
@@ -417,6 +416,7 @@ import IrnBruUI
         }
         let outsideControls = NSStackView(views: [outside, outsideInfo])
         initialGate.addItems(withTitles: Self.packageTools.map(\.title))
+        if references.isEmpty { draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue] }
         initialGate.setAccessibilityLabel("Initial tool gate")
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
