@@ -5,6 +5,7 @@ import IrnBruUI
 
 @MainActor final class ToolApprovals {
     private struct Pending {
+        let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
         let task: AgentTaskIdentity
         var approvalReason: String?
@@ -143,7 +144,7 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -190,7 +191,7 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
-        var entry = Pending(launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
+        var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
         if (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
@@ -267,7 +268,7 @@ import IrnBruUI
         let title = tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
-        let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" }
+        let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: tool == .ssh ? (r.gitSSH?.title ?? "SSH Authentication") : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",

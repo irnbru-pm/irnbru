@@ -67,3 +67,15 @@ import Testing
         }
     }
 }
+
+@Test @MainActor func ordinarySSHCardExplainsBundledGitAndGlobalSwitch() throws {
+    let fork = "/Applications/Fork.app/Contents"
+    let chain = [fork + "/Resources/git-instance/bin/git", fork + "/MacOS/Fork"]
+    let message = try #require(SSHService.ordinaryGitNotice(ancestorPaths: chain, integrationEnabled: false))
+    #expect(message.contains("Fork is using its bundled Git"))
+    #expect(message.contains("/usr/bin/git"))
+    #expect(message.contains("Turn on"))
+    let enabled = try #require(SSHService.ordinaryGitNotice(ancestorPaths: chain, integrationEnabled: true))
+    #expect(!enabled.contains("Turn on"))
+    #expect(SSHService.ordinaryGitNotice(ancestorPaths: ["/bin/zsh"], integrationEnabled: false) == nil)
+}

@@ -160,6 +160,25 @@ import IrnBruAuthorization
         }
         self.socket = socket
     }
+    // Display context only. Authorization uses the live signatures and transport checks.
+    static func ordinaryGitNotice(ancestorPaths: [String], integrationEnabled: Bool) -> String? {
+        guard let parent = ancestorPaths.first else { return nil }
+        let git = URL(fileURLWithPath: parent)
+        guard git.lastPathComponent == "git" else { return nil }
+        var explanation = "Git requested ordinary SSH authentication. The SSH key’s policy applies. Git + SSH permissions require Apple Git (/usr/bin/git) with the IrnBru transport."
+        if let bundle = git.pathComponents.lastIndex(where: { $0.hasSuffix(".app") }) {
+            let appPath = NSString.path(withComponents: Array(git.pathComponents[...bundle]))
+            if ancestorPaths.dropFirst().contains(where: { $0.hasPrefix(appPath + "/") }) {
+                let app = URL(fileURLWithPath: appPath).deletingPathExtension().lastPathComponent
+                explanation = "\(app) is using its bundled Git. The SSH key’s policy applies. Select Apple Git (/usr/bin/git) in \(app)’s Git settings to use its git + ssh permissions."
+            }
+        }
+        if !integrationEnabled {
+            explanation += " Turn on “Use git + ssh for all repositories” in IrnBru."
+        }
+        return explanation
+    }
+
     private func respond(peer: SSHSocketPeer, packet: Data) async {
         do {
             guard !stopped, configuration.enabled else { throw AuthorizationFailure("SSH agent is disabled.") }
@@ -179,6 +198,7 @@ import IrnBruAuthorization
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
             let git = try GitSSHOperation.capture(evidence, enabled: configuration.gitSSHEnabled)
+            let gitNotice = git == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path), integrationEnabled: configuration.gitSSHEnabled) : nil
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)
@@ -196,7 +216,7 @@ import IrnBruAuthorization
             let value: String = try await withCheckedThrowingContinuation { continuation in
                 do {
                     try gate.submit(operation: .use, key: credential.secretName, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                        gitSSH: git, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
+                        gitSSH: git, gitSSHNotice: gitNotice, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
                             continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("SSH credential disappeared.")) })
                         })
                 } catch { continuation.resume(throwing: error) }
