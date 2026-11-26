@@ -63,11 +63,11 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
         known.merging(settings.launchers.mapValues(\.name)) { _, saved in saved }
     }
 
-    public func scriptRuntimes(for id: String) -> [LauncherRuntimeRequirement] {
-        guard settings.launchers[id] != nil || known[id] != nil else { return [] }
-        if id.hasPrefix(ProtectedLauncher.key(for: "/opt/bru/")) { return [.protectedInstallation] }
+    public func scriptRuntime(for id: String) -> LauncherRuntimeRequirement? {
+        guard settings.launchers[id] != nil || known[id] != nil else { return nil }
+        if id.hasPrefix(ProtectedLauncher.key(for: "/opt/bru/")) { return .protectedInstallation }
         let allowsLibraries = settings.launchers[id]?.allowLibraryValidationDisabled ?? (legacyLibraries?.contains(id) == true)
-        return allowsLibraries ? [.hardened, .hardenedAllowingLibraryValidationDisabled] : [.hardened]
+        return allowsLibraries ? .hardenedAllowingLibraryValidationDisabled : .hardened
     }
 
     public init(settings: LauncherSettings, known: [String: String], legacyDetached: Set<String>) {

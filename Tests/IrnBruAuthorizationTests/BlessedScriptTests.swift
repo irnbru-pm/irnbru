@@ -155,14 +155,17 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     let protected = "bru-path:/opt/bru/bin/example"
     var snapshot = LauncherSettingsSnapshot(settings: settings, known: ["app": "Legacy", protected: "Example"], legacyDetached: [])
     snapshot.legacyLibraries = ["app"]
-    #expect(snapshot.scriptRuntimes(for: "missing").isEmpty)
-    #expect(snapshot.scriptRuntimes(for: protected) == [.protectedInstallation])
-    #expect(snapshot.scriptRuntimes(for: "app") == [.hardened, .hardenedAllowingLibraryValidationDisabled])
+    #expect(snapshot.scriptRuntime(for: "missing") == nil)
+    #expect(snapshot.scriptRuntime(for: protected) == .protectedInstallation)
+    #expect(snapshot.scriptRuntime(for: "app") == .hardenedAllowingLibraryValidationDisabled)
     var preferences = LauncherPreferences(name: "Configured", path: "/Applications/Example.app")
     preferences.allowLibraryValidationDisabled = false
     snapshot.settings.launchers["app"] = preferences
     #expect(snapshot.launcherNames["app"] == "Configured")
-    #expect(snapshot.scriptRuntimes(for: "app") == [.hardened])
+    #expect(snapshot.scriptRuntime(for: "app") == .hardened)
+    snapshot.settings.launchers["app"]?.allowLibraryValidationDisabled = true
+    snapshot.legacyLibraries = []
+    #expect(snapshot.scriptRuntime(for: "app") == .hardenedAllowingLibraryValidationDisabled)
 }
 
 @Test func addingScriptLauncherPreservesEarlierEndorsementsAndReviewedBytes() throws {

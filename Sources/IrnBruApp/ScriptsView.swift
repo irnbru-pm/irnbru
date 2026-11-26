@@ -88,8 +88,9 @@ import SwiftUI
                     return
                 }
                 state.launcherNames = snapshot.launcherNames
-                state.launchers = snapshot.launcherNames.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.flatMap { id, name in
-                    snapshot.scriptRuntimes(for: id).map { ScriptLauncherChoice(requirement: id, name: name, runtime: $0) }
+                state.launchers = snapshot.launcherNames.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.compactMap { id, name in
+                    guard let runtime = snapshot.scriptRuntime(for: id) else { return nil }
+                    return ScriptLauncherChoice(requirement: id, name: name, runtime: runtime)
                 }
             }
         }
@@ -132,7 +133,7 @@ private struct ScriptLauncherChoice: Identifiable {
     let requirement: String
     let name: String
     let runtime: LauncherRuntimeRequirement
-    var id: String { requirement + "\n" + runtime.rawValue }
+    var id: String { requirement }
 }
 
 @Observable @MainActor private final class ScriptSettingsState {
@@ -284,25 +285,32 @@ private struct ScriptLauncherChoice: Identifiable {
             else if state.launchers.isEmpty {
                 Text("Add a launcher on the Verified Launchers page first.").foregroundStyle(.secondary)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(state.launchers) { choice in
-                            Button {
-                                choosingLauncher = false
-                                endorse(record, choice)
-                            } label: {
-                                LabeledContent(choice.name, value: choice.runtime.title)
-                            }
-                            .disabled(record.endorsedLaunchers[choice.requirement] == choice.runtime)
-                            .help(choice.requirement)
-                        }
-                    }
+                ViewThatFits(in: .vertical) {
+                    launcherRows(record).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { launcherRows(record) }
+                        .frame(height: 240)
                 }
                 .frame(maxHeight: 240)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(width: 355, alignment: .leading)
         .padding()
+    }
+
+    private func launcherRows(_ record: ScriptBlessingSummary) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(state.launchers) { choice in
+                Button {
+                    choosingLauncher = false
+                    endorse(record, choice)
+                } label: {
+                    LabeledContent(choice.name, value: choice.runtime.title)
+                }
+                .disabled(record.endorsedLaunchers[choice.requirement] == choice.runtime)
+                .help(choice.requirement)
+            }
+        }
     }
 
     @ViewBuilder private func status(for record: ScriptBlessingSummary) -> some View {

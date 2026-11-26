@@ -159,13 +159,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision),
                   let runtime = LauncherRuntimeRequirement(rawValue: runtime) else { throw IPCError.invalidSnapshot }
             let snapshot = try launcherSnapshot()
-            guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntimes(for: launcher).contains(runtime) else {
+            guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntime(for: launcher) == runtime else {
                 throw AuthorizationFailure("Choose an available Verified Launcher.")
             }
             try await BlessingService.shared.endorse(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: requester.get()) {
                 let current = try self.launcherSnapshot()
                 guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
-                      current.launcherNames[launcher] == name, current.scriptRuntimes(for: launcher).contains(runtime) else {
+                      current.launcherNames[launcher] == name, current.scriptRuntime(for: launcher) == runtime else {
                     throw AuthorizationFailure("Launcher settings changed. Review the launcher again.")
                 }
             }
