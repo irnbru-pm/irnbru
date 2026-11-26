@@ -6,13 +6,14 @@ IrnBru is Homebrew rebuilt for agents.
   - Root owned installs gated by your fingerprint.
   - Unified, consistent install control for `npm`, `uv` and beyond.
 - **Agents MUST NOT read your credentials**
-  - Managed CLIs such as `gh`, `aws`, `gcloud`, `az`, and `doctl` route protected credential
-    operations through IrnBru’s Keychain-backed helper.
+  - Hardened tools like `gh`, `aws`, `gcloud`, `az`, and `doctl` are patched to 
+    stop storing secrets in plaintext and route protected credential
+    operations through IrnBru.
 - **Agents MUST obtain human approval**
   - Application of secrets is almost as important as the secret itself.
-  - All sensitive usage of secrets imposes an IrnBru Approval Gate secured with
+  - All sensitive secret usage requires Human Approval gated by
     your fingerprint.
-  - Fully configurable per severity level and per app or CLI.
+  - Fully configurable per severity level and app or CLI.
 
 > [!IMPORTANT]
 > We bring modern macOS security primitives to the command line: codesigning &,
