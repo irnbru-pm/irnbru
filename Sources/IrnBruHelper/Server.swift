@@ -185,7 +185,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 throw AuthorizationFailure("Launcher settings changed. Review the current settings.")
             }
             if !ssh.gitSSHAvailable, next.launchers.contains(where: { id, prefs in
-                (prefs.gitSSHAccess ?? .deny) != .deny && prefs.gitSSHAccess != previous.launchers[id]?.gitSSHAccess
+                (prefs.gitSSHAccess == .read || prefs.gitSSHAccess == .push) && prefs.gitSSHAccess != previous.launchers[id]?.gitSSHAccess
             }) { throw AuthorizationFailure("Enable the SSH Agent to grant Git access.") }
             guard next.launchers.values.allSatisfy({ prefs in
                 prefs.automaticSigningSlot.map { self.gpg.hasSigningKey($0) } ?? true

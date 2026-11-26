@@ -53,7 +53,7 @@ import IrnBruUI
                 let picker = NSPopUpButton()
                 picker.identifier = .init(id)
                 picker.addItems(withTitles: GitSSHAccess.allCases.map(\.title))
-                picker.selectItem(withTitle: (state.settings.launchers[id]?.gitSSHAccess ?? .deny).title)
+                picker.selectItem(withTitle: (state.settings.launchers[id]?.gitSSHAccess ?? .approvalRequired).title)
                 picker.setAccessibilityLabel("Git access for " + name)
                 picker.target = self
                 picker.action = #selector(self.change(_:))
@@ -73,7 +73,7 @@ import IrnBruUI
         var next = state.settings
         var prefs = next.launchers[id] ?? LauncherPreferences(name: name, path: "")
         if next.launchers[id] == nil { prefs.listedTools = [] }
-        prefs.gitSSHAccess = access == .deny ? nil : access
+        prefs.gitSSHAccess = access == .approvalRequired ? nil : access
         next.launchers[id] = prefs
         guard let data = try? JSONEncoder().encode(next) else { return }
         saving = true

@@ -205,7 +205,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
             prefs.initialPolicies?.removeValue(forKey: gate)
-            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && (prefs.gitSSHAccess ?? .deny) == .deny && !hasOtherRule ? nil : prefs
+            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && prefs.gitSSHAccess == nil && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
     }

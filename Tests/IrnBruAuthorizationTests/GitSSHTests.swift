@@ -9,9 +9,10 @@ import Testing
         ])
         #expect(operation.destination == "git@example.org:2222")
         #expect(operation.repository == "/team/project.git")
-        #expect(!GitSSHAccess.deny.allows(operation))
-        #expect(GitSSHAccess.read.allows(operation) == !write)
-        #expect(GitSSHAccess.push.allows(operation))
+        #expect(GitSSHAccess.approvalRequired.decision(for: operation) == .approvalRequired)
+        #expect(GitSSHAccess.deny.decision(for: operation) == .deny)
+        #expect(GitSSHAccess.read.decision(for: operation) == (write ? .deny : .allow))
+        #expect(GitSSHAccess.push.decision(for: operation) == .allow)
     }
 }
 
@@ -29,9 +30,16 @@ import Testing
     }
 }
 
-@Test func legacyLaunchersStartWithNoGitAccess() throws {
+@Test func legacyLaunchersHaveNoExplicitGitRule() throws {
     let prefs = try JSONDecoder().decode(LauncherPreferences.self, from: Data(#"{"name":"Terminal","path":"","helpers":{}}"#.utf8))
-    #expect((prefs.gitSSHAccess ?? .deny) == .deny)
+    #expect(prefs.gitSSHAccess == nil)
+    var settings = LauncherSettings()
+    var denied = prefs
+    denied.gitSSHAccess = .deny
+    settings.launchers["terminal"] = denied
+    settings.removeReference("terminal", from: "gh", hasOtherRule: false)
+    let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(settings))
+    #expect(saved.launchers["terminal"]?.gitSSHAccess == .deny)
 }
 
 @Test func managedGitTransportRequiresVerifiedParent() throws {

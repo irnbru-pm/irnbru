@@ -158,9 +158,18 @@ import IrnBruUI
         let effectivePolicy = gatePolicy(in: evidence.settings)
         let candidates = launcherCandidates(evidence)
         let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
+        var gitApprovalReason: String?
         if let gitSSH {
-            guard tool == .ssh, let launcher = launchers.first, evidence.admitsLauncher(launcher),
-                  evidence.settings.launchers[launcher.requirement]?.gitSSHAccess?.allows(gitSSH) == true else {
+            guard tool == .ssh, let launcher = launchers.first, evidence.admitsLauncher(launcher) else {
+                ApprovalCounts.shared.record(.automaticDenial)
+                throw AuthorizationFailure("Git + SSH requires an eligible Verified Launcher.")
+            }
+            let access = evidence.settings.launchers[launcher.requirement]?.gitSSHAccess ?? .approvalRequired
+            switch access.decision(for: gitSSH) {
+            case .allow: break
+            case .approvalRequired:
+                gitApprovalReason = "\(launcher.name) has no git + ssh rule. This \(gitSSH.title) needs your approval."
+            case .deny:
                 ApprovalCounts.shared.record(.automaticDenial)
                 throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
             }
@@ -193,7 +202,7 @@ import IrnBruUI
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
-        if (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
+        if gitApprovalReason == nil, (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
@@ -213,9 +222,9 @@ import IrnBruUI
             }
         }
         entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
-        entry.approvalReason = scriptDecision == .approvalRequired
+        entry.approvalReason = gitApprovalReason ?? (scriptDecision == .approvalRequired
             ? "This operation falls outside the permissions verified for this script execution."
-            : evaluation.reason
+            : evaluation.reason)
         pending[request.id] = entry
         order.append(request.id)
         notify(); refreshCards()

@@ -1,18 +1,24 @@
 import Foundation
 
 public enum GitSSHAccess: String, Codable, CaseIterable, Sendable {
-    case deny, read, push
+    case approvalRequired, deny, read, push
 
     public var title: String {
         switch self {
+        case .approvalRequired: "Approval Required"
         case .deny: "Deny"
         case .read: "Allow reads"
         case .push: "Allow reads and pushes"
         }
     }
 
-    public func allows(_ operation: GitSSHOperation) -> Bool {
-        self == .push || (self == .read && operation.classification == .readOnly)
+    public func decision(for operation: GitSSHOperation) -> GateDecision {
+        switch self {
+        case .approvalRequired: .approvalRequired
+        case .deny: .deny
+        case .read: operation.classification == .readOnly ? .allow : .deny
+        case .push: .allow
+        }
     }
 }
 
