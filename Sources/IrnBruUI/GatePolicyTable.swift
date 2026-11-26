@@ -51,12 +51,7 @@ import IrnBruAuthorization
     }
     private func name(_ launcher: String?) -> String {
         guard let launcher else { return "Default Policy" }
-        let identifier = launcherBundleIdentifier(launcher)
-        if let saved = snapshot?.launcherNames[launcher], !saved.isEmpty, saved != launcher, saved != identifier { return saved }
-        if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
-            return url.deletingPathExtension().lastPathComponent
-        }
-        return identifier ?? "Verified Launcher"
+        return launcherDisplayName(launcher, saved: snapshot?.launcherNames[launcher])
     }
     private func clear(_ stack: NSStackView) {
         for child in stack.arrangedSubviews { stack.removeArrangedSubview(child); child.removeFromSuperview() }
@@ -245,6 +240,15 @@ import IrnBruAuthorization
     override var alignmentRectInsets: NSEdgeInsets {
         NSEdgeInsets(top: 0, left: 1, bottom: 0, right: -1)
     }
+}
+
+@MainActor public func launcherDisplayName(_ launcher: String, saved: String?) -> String {
+    let identifier = launcherBundleIdentifier(launcher)
+    if let saved, !saved.isEmpty, saved != launcher, saved != identifier { return saved }
+    if let identifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+        return url.deletingPathExtension().lastPathComponent
+    }
+    return identifier ?? "Verified Launcher"
 }
 
 public func launcherBundleIdentifier(_ requirement: String) -> String? {

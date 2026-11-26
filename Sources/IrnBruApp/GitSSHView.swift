@@ -47,9 +47,8 @@ import IrnBruUI
             }
             self.snapshot = state
             self.clearRows()
-            let names = state.launcherNames
-            for id in names.keys.sorted(by: { (names[$0]!, $0) < (names[$1]!, $1) }) {
-                let name = names[id]!
+            let names = state.launcherNames.map { (id: $0.key, name: launcherDisplayName($0.key, saved: $0.value)) }
+            for (id, name) in names.sorted(by: { ($0.name, $0.id) < ($1.name, $1.id) }) {
                 let picker = NSPopUpButton()
                 picker.identifier = .init(id)
                 picker.addItems(withTitles: GitSSHAccess.allCases.map(\.title))
