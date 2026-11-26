@@ -56,6 +56,12 @@ import IrnBruAuthorization
         guard current.generation == configuration.generation else { throw AuthorizationFailure("SSH settings changed; refreshing.") }
         return try JSONEncoder().encode(SSHAgentSnapshot(configuration: current, socketPath: socketPath, error: failure, keys: keys))
     }
+    func gateName(for gate: ToolApprovals) -> String? {
+        guard gate.tool == .ssh,
+              let credential = configuration.credentials.first(where: { gates[$0.gateID] === gate }) else { return nil }
+        return "SSH Agent (\(credential.name))"
+    }
+
     func gate(_ id: String) throws -> ToolApprovals {
         guard let gate = gates[id], !stopped else { throw AuthorizationFailure("Unknown SSH credential gate.") }
         return gate

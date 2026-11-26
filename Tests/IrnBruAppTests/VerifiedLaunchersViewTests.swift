@@ -189,3 +189,34 @@ import Testing
         #expect(VerifiedLaunchersView.isClaudeCode(scan.preferences.parentSigner))
     }
 }
+
+@Test @MainActor func verifiedLaunchersDropForkAfterItsLastSigningAssignmentIsRemoved() throws {
+    _ = NSApplication.shared
+    let page = VerifiedLaunchersView { nil }
+    var settings = LauncherSettings()
+    settings.launchers["current"] = LauncherPreferences(name: "Fork", path: "/Applications/Fork.app")
+    var old = LauncherPreferences(name: "com.DanPristupov.Fork", path: "")
+    old.listedTools = []
+    old.automaticSigningSlot = 1
+    settings.launchers["old"] = old
+    var snapshot = LauncherSettingsSnapshot(settings: settings, known: [:], legacyDetached: [])
+    snapshot.gateNamesByLauncher = ["current": ["GitHub CLI"]]
+    page.present(snapshot)
+    let list = try #require(page.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
+    #expect(list.arrangedSubviews.count == 2)
+    snapshot.settings.launchers["old"]?.automaticSigningSlot = nil
+    page.present(snapshot)
+    #expect(list.arrangedSubviews.count == 1)
+    snapshot.settings.launchers["old"]?.listedTools = ["gpg", "ssh-agent/removed"]
+    page.present(snapshot)
+    #expect(list.arrangedSubviews.count == 1)
+    snapshot.settings.launchers["old"]?.gitSSHAccess = .deny
+    page.present(snapshot)
+    #expect(list.arrangedSubviews.count == 2)
+    #expect(snapshot.references(for: "old") == ["git + ssh (Deny)"])
+    snapshot.settings.launchers["old"]?.gitSSHAccess = nil
+    snapshot.gateNamesByLauncher?["old"] = ["SSH Agent (work)"]
+    snapshot.known["old"] = old.name
+    page.present(snapshot)
+    #expect(list.arrangedSubviews.count == 2)
+}

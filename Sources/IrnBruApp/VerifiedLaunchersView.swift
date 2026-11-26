@@ -37,7 +37,7 @@ import IrnBruUI
         choose.showsIndicator = false
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
         let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, or herdr.")
-        let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove its references in each tool’s authorization gate. It disappears from this list when you remove the last reference.")
+        let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. It disappears from this list when you remove the last reference.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
         guidance.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
@@ -85,8 +85,8 @@ import IrnBruUI
         let previous = snapshot
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
-        let ids = Set(next.known.keys).union(next.settings.launchers.keys)
-        for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.settings.launchers[id] != nil || previous?.known[id] != nil) {
+        let ids = Set(next.launcherNames.keys.filter { !next.references(for: $0).isEmpty })
+        for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.references(for: id).isEmpty == false) {
             row.removeFromSuperview(); rows[id] = nil
         }
         for id in ids {
@@ -94,6 +94,7 @@ import IrnBruUI
             if rows[id] == nil || previous?.settings.launchers[id] != next.settings.launchers[id]
                 || previous?.legacyDetached.contains(id) != next.legacyDetached.contains(id)
                 || previous?.legacyLibraries?.contains(id) != next.legacyLibraries?.contains(id)
+                || previous?.references(for: id) != next.references(for: id)
                 || previous?.observedPaths?[id] != next.observedPaths?[id] {
                 install(id, prefs)
             }
@@ -105,10 +106,10 @@ import IrnBruUI
 
     @discardableResult private func install(_ id: String, _ prefs: LauncherPreferences) -> LauncherSettingsRow {
         rows[id]?.removeFromSuperview()
-        let isNew = snapshot?.settings.launchers[id] == nil && snapshot?.known[id] == nil
+        let references = snapshot?.references(for: id) ?? []
         var prefs = prefs
-        if !isNew, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
-        let row = LauncherSettingsRow(id: id, preferences: prefs, newEntry: isNew, legacy: snapshot?.legacyDetached.contains(id) == true,
+        if !references.isEmpty, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
+        let row = LauncherSettingsRow(id: id, preferences: prefs, references: references, legacy: snapshot?.legacyDetached.contains(id) == true,
                                       legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
@@ -148,7 +149,7 @@ import IrnBruUI
 
     static func fillMenu(_ menu: NSMenu, target: AnyObject, action: Selector, snapshot: LauncherSettingsSnapshot?) {
         menu.removeAllItems()
-        let saved = snapshot?.settings.launchers ?? [:]
+        let saved = snapshot.map { state in state.settings.launchers.filter { !state.references(for: $0.key).isEmpty } } ?? [:]
         let recent = UserDefaults.standard.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
         let ordered = recent.filter { saved[$0] != nil }
         func add(_ title: String, id: String? = nil) {
@@ -287,7 +288,9 @@ import IrnBruUI
                 try Task.checkCancellation()
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 let key = result.requirement
-                let row = rows[key] ?? install(key, LauncherPreferences(name: result.preferences.name, path: ""))
+                var preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
+                if rows[key] == nil { preferences.listedTools = ["gh"] }
+                let row = rows[key] ?? install(key, preferences)
                 row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
                 message("")
@@ -370,7 +373,7 @@ import IrnBruUI
     var hasEdits: Bool { storageDraft != baseline }
     var name: String { draft.name }
 
-    init(id: String, preferences: LauncherPreferences, newEntry: Bool, legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
+    init(id: String, preferences: LauncherPreferences, references: [String], legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
         baseline = preferences; draft = preferences
         let bundleID = preferences.bundleIdentifier ?? launcherBundleIdentifier(id)
         if let path = preferences.path.isEmpty ? observedPath : preferences.path {
@@ -417,8 +420,12 @@ import IrnBruUI
         initialGate.setAccessibilityLabel("Initial tool gate")
         initialGate.target = self; initialGate.action = #selector(changeGate)
         let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
-        gateRow.isHidden = !newEntry
-        for item in [header, identity, gateRow, libraryControls, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
+        gateRow.isHidden = !references.isEmpty
+        let usage = NSTextField(wrappingLabelWithString: "Used by " + references.joined(separator: ", "))
+        usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        usage.textColor = .secondaryLabelColor
+        usage.isHidden = references.isEmpty
+        for item in [header, identity, usage, gateRow, libraryControls, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }

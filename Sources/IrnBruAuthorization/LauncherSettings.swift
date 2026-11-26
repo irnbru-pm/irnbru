@@ -56,6 +56,22 @@ struct SignedLauncherIdentity {
 public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var settings: LauncherSettings
     public var known: [String: String]
+    // Gate names for the same effective rules shown in execution control.
+    public var gateNamesByLauncher: [String: Set<String>]?
+    public func references(for id: String) -> [String] {
+        let prefs = settings.launchers[id]
+        var names: Set<String>
+        if let gateNamesByLauncher {
+            names = gateNamesByLauncher[id] ?? []
+        } else {
+            // Older helpers only identify explicit rules and saved enrollments.
+            names = Set((prefs?.toolReferences ?? []).map { CredentialTool(rawValue: $0)?.title ?? $0 })
+            if known[id] != nil && names.isEmpty { names.insert("Execution control") }
+        }
+        if let slot = prefs?.automaticSigningSlot { names.insert("GPG Signing (key \(slot))") }
+        if let access = prefs?.gitSSHAccess { names.insert("git + ssh (\(access.title))") }
+        return names.sorted()
+    }
     public var observedPaths: [String: String]?
     public var legacyLibraries: Set<String>?
     public var legacyDetached: Set<String>

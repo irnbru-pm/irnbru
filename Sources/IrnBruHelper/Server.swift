@@ -33,7 +33,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         self.engine = engine; self.installation = installation; self.approvals = approvals; self.updates = updates
     }
     @MainActor private func gate(_ tool: String) throws -> ToolApprovals {
-        if tool.hasPrefix("ssh-agent/") { return try ssh.gate(tool) }
+        if isSSHAgentGateID(tool) { return try ssh.gate(tool) }
         if tool == "gpg" { return gpg.approvals }
         if let gate = cloudGates[tool] { return gate }
         switch tool { case "gh": return approvals; case "aws": return awsApprovals; case "fly": return flyApprovals; case "cf": return cfApprovals; case "gcloud": return gcloudApprovals; default: throw IPCError.invalidSnapshot }
@@ -130,11 +130,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         catch { reply(nil, error.localizedDescription) }
     }
     @MainActor private func launcherSnapshot() throws -> LauncherSettingsSnapshot {
+        let settings = try LauncherSettings.load()
+        var gateNames: [String: Set<String>] = [:]
         var known: [String: String] = [:]
         var paths: [String: String] = [:]
         var legacyLibraries: Set<String> = []
         var legacy: Set<String> = []
         for gate in launcherGates {
+            let name = ssh.gateName(for: gate) ?? gate.tool.title
+            for id in gate.policy.includingEnrollments(in: settings, gate: gate.gateID).launchers.keys {
+                gateNames[id, default: []].insert(name)
+            }
             for (id, rule) in gate.policy.launchers {
                 known[id] = gate.launcherNames[id] ?? known[id] ?? id
                 if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
@@ -142,7 +148,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
             paths.merge(gate.launcherPaths) { _, path in path }
         }
-        var snapshot = try LauncherSettingsSnapshot(settings: LauncherSettings.load(), known: known, legacyDetached: legacy)
+        var snapshot = LauncherSettingsSnapshot(settings: settings, known: known, legacyDetached: legacy)
+        snapshot.gateNamesByLauncher = gateNames
         snapshot.observedPaths = paths; snapshot.legacyLibraries = legacyLibraries
         return snapshot
     }
