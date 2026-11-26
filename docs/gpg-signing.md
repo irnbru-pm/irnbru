@@ -56,7 +56,7 @@ When Git supplies its usual committer identity, IrnBru signs with the assigned
 key for the nearest matching verified launcher. Without an assignment it asks
 before using the default key. When Git requests a fingerprint, IrnBru uses that
 key. If it differs from the assignment, or the launcher has no assignment,
-IrnBru asks you to **Allow Once** or **Deny** for the requested key.
+IrnBru requires approval for the requested key. A matching two-minute window can supply that approval.
 
 The approval binds the exact payload, its size and SHA-256 digest, the selected
 key revision and the calling process.
@@ -68,3 +68,7 @@ signature. If Git cannot sign, check that the menu bar app is running, the
 adapter path matches the installed bundle, and Git runs as your normal user.
 The adapter accepts signing payloads up to 16 MiB.
 See the [signing design](adr/0020-helper-owned-gpg-signing.md).
+
+## Repeat approvals
+
+Allowing a two-minute window lets the same launcher process sign further payloads with the same selected key. Each request still validates its own payload. Changing the signing configuration closes the window.

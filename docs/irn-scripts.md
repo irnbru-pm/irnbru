@@ -27,7 +27,7 @@ existing launcher endorsements that will carry forward to the new version.
 Use `bru bless -e ./release.sh` (or `--endorse-launcher`) when blessing a new or
 changed script to endorse the invoking Verified Launcher. A run from an endorsed
 Verified Launcher can proceed automatically. A run that grants authority and
-has no endorsed launcher in its process chain prompts for **Allow Once**.
+has no endorsed launcher in its process chain prompts for approval unless a matching two-minute window is open.
 From that prompt, choose **More → Configure Gate…** to endorse the verified
 caller and run, or open the script’s settings. In **Irn Scripts**, select the
 script and choose **Add Verified Launcher…** or **Revoke Blessing…**.
@@ -161,3 +161,7 @@ keep shell tracing disabled while handling it. The helper checks the running
 script and its capability ceiling on each read. Setting `BRU_RUN` manually
 grants no access. A script run without IrnBru can accept a caller-supplied
 environment variable instead.
+
+## Repeat approvals
+
+A two-minute run approval covers the same launcher process, blessing revision, arguments and working directory. A credential approval inside a script also matches the active script processes and blessing revisions. Endorsements remain a separate standing decision.

@@ -22,7 +22,7 @@ helper's management interface returns only public metadata. Each verified launch
 Git's explicit fingerprint selects the key for that invocation. Otherwise the
 nearest assigned launcher selects its key, falling back to the default key.
 Automatic signing requires a verified launcher assigned to the selected key.
-Other requests require one-time approval under the machine authentication policy.
+Other requests require user approval under the machine authentication policy or a matching [two-minute approval window](0057-two-minute-approval-windows.md).
 See [GPG signing](../gpg-signing.md).
 
 A separate signed, hardened, unentitled child reuses AV4's OpenPGP parser and

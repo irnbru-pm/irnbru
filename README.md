@@ -107,7 +107,9 @@ matching requests for two minutes. Launchers with disabled library validation
 or verified by protected installation path show **Allow once** and **Allow for
 2 minutes** with an explanation of the caveat. A repeat request leaves
 the original expiry in place. The menu bar icon flashes on each auto-approval.
-Open its menu to see the remaining time or choose **End window**.
+Open its menu to see the remaining time or choose **End window**. This applies
+to approval requests including Git over SSH, signing, script reviews and package
+removal. Package installs and upgrades require fresh approval.
 
 Choose either preference during onboarding or in **General → On this Mac**.
 Turning off **Remember matching approvals for 2 minutes** closes open windows.

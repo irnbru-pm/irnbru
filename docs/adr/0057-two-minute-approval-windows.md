@@ -40,10 +40,25 @@ Both choices leave the standing launcher policy untouched. At expiry the helper
 evaluates the next request under that policy again. Missing hardened runtime,
 unsafe entitlements and failures to verify the launcher remain ineligible.
 
-The helper excludes unknown operations, elevated use and secret disclosure,
-credential saves and deletes, SSH and GPG signatures, and script-scoped
-requests. Detached attribution cannot open or reuse a window. Standing policy
-decisions continue to take precedence.
+Apply this rule to every approval except package installation and upgrade.
+Detached attribution cannot open or reuse a window. Each request still has to
+pass the gate’s denial checks. Additional matching rules depend on the operation.
+
+- SSH binds the enrolled key. The managed Git transport also binds the destination,
+  repository and service, so a read window covers another fetch from that same
+  repository. Ordinary SSH binds the client path and arguments. The agent protocol
+  does not independently attest the remote destination.
+- GPG binds the signing key and configuration generation. Each signature covers
+  its own payload. The window can authorize signing a different payload.
+- Credential use, save and delete have distinct windows. Unknown and elevated
+  requests bind the executable path and arguments. Script-scoped credential
+  requests also bind the script processes and blessing revisions.
+- Script execution binds the reviewed blessing, arguments and working directory.
+  Blessing, endorsement and revocation bind their specific change and prior
+  revision. Changes to script contents or endorsements require a matching review.
+- Package removal binds the installer’s reviewed removal plan, including installed
+  generations and state. Each execution still requires the installer’s job-specific
+  approval digest.
 
 The menu bar counts open windows and lists their scope, time remaining and an
 **End window** action. Turning off the setting closes all windows immediately.

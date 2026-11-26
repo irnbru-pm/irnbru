@@ -87,3 +87,7 @@ If you configured a repository with an earlier build, its local IrnBru command
 works while SSH Agent is on. To let it follow your global Git
 configuration after switching off, remove that old entry with
 `git config --local --unset core.sshCommand` in that repository.
+
+## Repeat approvals
+
+A two-minute Git read approval covers another read with the same key, launcher process, destination and repository. A push needs its own approval. Ordinary SSH windows match the key and client invocation. Open the menu bar item to see or end a window.
