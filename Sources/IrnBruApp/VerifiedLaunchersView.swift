@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruAuthorization
 import IrnBruCore
 import IrnBruUI
@@ -37,7 +38,7 @@ import IrnBruUI
         choose.showsIndicator = false
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
         let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, or herdr.")
-        let guidance = NSTextField(wrappingLabelWithString: "Select the helpers that should share the parent’s policies. For a helper that needs different permissions, leave it unselected here and add its executable as a separate launcher with its own gate rules.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. It disappears from this list when you remove the last reference.")
+        let guidance = NSTextField(wrappingLabelWithString: "Add a helper to share its parent’s policies. To give it separate gate rules, add its executable as a launcher instead.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. It disappears from this list when you remove the last reference.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
         guidance.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
@@ -112,7 +113,7 @@ import IrnBruUI
         let row = LauncherSettingsRow(id: id, preferences: prefs, references: references, legacy: snapshot?.legacyDetached.contains(id) == true,
                                       legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
-            if let url { self?.inspect(url, expecting: id) } else { self?.chooseFile(expecting: id) }
+            if let url { self?.inspect(url, expecting: id, pickHelper: true) } else { self?.chooseFile(expecting: id, pickHelper: true) }
         }
         row.didEdit = { [weak self] in self?.updateSaveButton() }
         rows[id] = row
@@ -137,7 +138,7 @@ import IrnBruUI
                     let result = try await LauncherScan.inspect(url)
                     try Task.checkCancellation()
                     guard result.requirement == id else { throw AuthorizationFailure("Signing identity changed.") }
-                    if rows[id] === row { row.show(result.preferences, expand: false) }
+                    if rows[id] === row { row.show(result.preferences) }
                 } catch {
                     if Task.isCancelled { return }
                     errors.append("\(row.name): \(error.localizedDescription)")
@@ -224,11 +225,11 @@ import IrnBruUI
         }
     }
 
-    private func chooseFile(expecting id: String?, preset: String? = nil) {
+    private func chooseFile(expecting id: String?, preset: String? = nil, pickHelper: Bool = false) {
         guard let window = view.window else { return }
         let panel = NSOpenPanel(); panel.prompt = "Review Launcher"
         panel.beginSheetModal(for: window) { [weak self] result in
-            if result == .OK, let url = panel.url { self?.inspect(url, expecting: id, preset: preset) }
+            if result == .OK, let url = panel.url { self?.inspect(url, expecting: id, preset: preset, pickHelper: pickHelper) }
         }
     }
 
@@ -269,8 +270,8 @@ import IrnBruUI
         defaults.parentSigner = scanned.parentSigner
         defaults.bundleIdentifier = scanned.bundleIdentifier
         defaults.allowLibraryValidationDisabled = true
-        let selected = (scanned.helperSigners ?? [:]).filter { _, signer in
-            guard signer.team == "2DC432GLL2" else { return false }
+        let selected = (scanned.helperSigners ?? [:]).filter { path, signer in
+            guard scanned.scannedExceptions?[path] == nil, signer.team == "2DC432GLL2" else { return false }
             return signer.identifier == "codex" || (signer.identifier == "com.openai.codex.helper"
                 && signer.executableName == "Codex (Aperitif)")
         }
@@ -279,7 +280,7 @@ import IrnBruUI
         return defaults
     }
 
-    private func inspect(_ url: URL, expecting id: String?, preset: String? = nil) {
+    private func inspect(_ url: URL, expecting id: String?, preset: String? = nil, pickHelper: Bool = false) {
         scan?.cancel()
         message("Checking launcher identity for \(url.lastPathComponent)…")
         scan = Task {
@@ -293,6 +294,7 @@ import IrnBruUI
                 row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
                 row.scrollToVisible(row.bounds)
                 message("")
+                if pickHelper { row.presentPicker() }
             } catch {
                 if !Task.isCancelled { message(error.localizedDescription) }
             }
@@ -334,24 +336,23 @@ import IrnBruUI
     }
 }
 
-@MainActor private final class LauncherSettingsRow: NSView {
+@MainActor final class LauncherSettingsRow: NSView {
+    private let requirement: String
     private let baseline: LauncherPreferences
     private(set) var draft: LauncherPreferences
-    private var scannedSigners: [String: HelperSigner] = [:]
-    private let outsideNote = "An app bundle is the .app folder that contains the app and its helper programs. Turn this on to let a selected helper use the launcher’s gate permissions when it runs from another folder. IrnBru verifies the installed app and the helper’s signing identity, so copies and other versions with the same identity can qualify."
-    private let outside = NSButton(checkboxWithTitle: "Allow helpers outside parent bundle", target: nil, action: nil)
+    private var locationScan: Task<Void, Never>?
+    private var scanned: LauncherPreferences?
+    private let add = NSButton(title: "Add Helper…", target: nil, action: nil)
     private let libraryInfo = NSButton()
-    private let outsideInfo = NSButton()
     private static let packageTools = CredentialTool.allCases.filter { $0.packageName != nil }
     private let initialGate = NSPopUpButton()
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
-    private var candidates: [String: String]?
     private var appURL: URL?
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let identity = NSTextField(wrappingLabelWithString: "")
-    private let libraries = NSButton(checkboxWithTitle: "Allow with library validation disabled", target: nil, action: nil)
-    private let libraryNote = "Library validation is a macOS check that normally lets a process load only code signed by Apple or its own developer. Turn this on to let the launcher and its selected helpers qualify for gate permissions even when they disable that check. Third-party plug-ins they load can then use those permissions."
+    private let libraries = NSButton(checkboxWithTitle: "Allow launcher with library validation disabled", target: nil, action: nil)
+    private let libraryNote = "Library validation is a macOS check that normally lets a process load only code signed by Apple or its own developer. Turn this on to let this launcher qualify for gate permissions even when they disable that check. Third-party plug-ins they load can then use those permissions."
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
@@ -359,20 +360,21 @@ import IrnBruUI
     var inspect: ((URL?) -> Void)?
     var didEdit: (() -> Void)?
     var missingSigner: Bool {
-        draft.allowOutsideBundle == true && (draft.parentSigner == nil || draft.selectedHelpers?.values.contains { $0.signer == nil } == true || draft.helpers.keys.contains { draft.helperSigners?[$0] == nil })
+        draft.selectedHelpers?.values.contains { $0.allowOutsideBundle == true && ($0.signer == nil || draft.parentSigner == nil) } == true
     }
     var isEditable = true {
         didSet {
-            for control in [disclosure, detached, libraries, outside, initialGate] + helperList.arrangedSubviews.compactMap({ $0 as? NSButton ?? ($0 as? NSStackView)?.arrangedSubviews.first as? NSButton }) {
-                control.isEnabled = isEditable
-            }
+            guard oldValue != isEditable else { return }
+            for control in [disclosure, detached, libraries, add, initialGate] { control.isEnabled = isEditable }
+            renderHelpers()
         }
     }
-    var storageDraft: LauncherPreferences { candidates == nil ? draft : draft.forStorage() }
+    var storageDraft: LauncherPreferences { draft.path.isEmpty || scanned == nil ? draft : draft.forStorage() }
     var hasEdits: Bool { storageDraft != baseline }
     var name: String { draft.name }
 
     init(id: String, preferences: LauncherPreferences, references: [String], legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
+        requirement = id
         baseline = preferences; draft = preferences
         let bundleID = preferences.bundleIdentifier ?? launcherBundleIdentifier(id)
         if let path = preferences.path.isEmpty ? observedPath : preferences.path {
@@ -408,13 +410,9 @@ import IrnBruUI
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
-        outside.target = self; outside.action = #selector(editOutside)
-        outside.state = draft.allowOutsideBundle == true ? .on : .off
-        for (button, description) in [(libraryInfo, "About disabled library validation"), (outsideInfo, "About helpers outside the parent bundle")] {
-            button.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: description)
-            button.isBordered = false; button.target = self; button.action = #selector(showInfo(_:))
-        }
-        let outsideControls = NSStackView(views: [outside, outsideInfo])
+        libraryInfo.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About disabled library validation")
+        libraryInfo.isBordered = false; libraryInfo.target = self; libraryInfo.action = #selector(showInfo(_:))
+        add.target = self; add.action = #selector(chooseHelper)
         initialGate.addItems(withTitles: Self.packageTools.map(\.title))
         if references.isEmpty { draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue] }
         initialGate.setAccessibilityLabel("Initial tool gate")
@@ -425,7 +423,7 @@ import IrnBruUI
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
         usage.isHidden = references.isEmpty
-        for item in [header, identity, usage, gateRow, libraryControls, outsideControls, disclosure, helperList] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, gateRow, libraryControls, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -438,21 +436,28 @@ import IrnBruUI
             header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(equalTo: details.widthAnchor),
             helperList.widthAnchor.constraint(equalTo: details.widthAnchor)
         ])
-        helperList.isHidden = true; updateControls()
+        renderHelpers(); updateControls()
     }
     required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        locationScan?.cancel()
+        guard window != nil, scanned == nil, draft.selectedHelpers?.isEmpty == false, let url = rescanURL else { return }
+        locationScan = Task { [weak self] in
+            guard let result = try? await LauncherScan.inspect(url), !Task.isCancelled,
+                  let self, self.scanned == nil, result.requirement == self.requirement else { return }
+            self.scanned = result.preferences
+            self.renderHelpers()
+        }
+    }
 
     @objc private func changeGate() {
         draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue]
         updateControls()
     }
-    @objc private func editOutside() {
-        draft.allowOutsideBundle = outside.state == .on
-        if outside.state == .on, candidates == nil { inspect?(appURL) }
-        updateControls()
-    }
     @objc private func showInfo(_ sender: NSButton) {
-        let label = NSTextField(wrappingLabelWithString: sender === libraryInfo ? libraryNote : outsideNote)
+        let label = NSTextField(wrappingLabelWithString: libraryNote)
         let stack = NSStackView(views: [label]); stack.edgeInsets = .init(top: 12, left: 14, bottom: 12, right: 14)
         label.widthAnchor.constraint(equalToConstant: 280).isActive = true
         let controller = NSViewController(); controller.view = stack
@@ -460,7 +465,7 @@ import IrnBruUI
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
-    func show(_ scanned: LauncherPreferences, expand: Bool = true, preset: String? = nil) {
+    func show(_ scanned: LauncherPreferences, preset: String? = nil) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
         draft.path = scanned.path
         draft.bundleIdentifier = scanned.bundleIdentifier
@@ -471,60 +476,67 @@ import IrnBruUI
         title.stringValue = draft.name
         identity.stringValue = scanned.path
         identity.toolTip = scanned.path
-        // Restore selections at their current scan locations, including unsaved edits.
-        var selection = storageDraft.selectedHelpers ?? [:]
-        draft.helpers = [:]
+        draft.selectedHelpers = draft.forStorage().selectedHelpers ?? [:]
+        draft.helpers.removeAll()
         draft.helperSigners = nil
-        // A vendor can ship multiple copies of the same executable identity.
-        // Present one checkbox for the permission they share.
-        var seen = Set<String>()
-        candidates = scanned.helpers.sorted { $0.key < $1.key }.reduce(into: [:]) { choices, item in
-            if seen.insert(item.value).inserted { choices[item.key] = item.value }
-        }
-        for (location, key) in candidates ?? [:] where selection[key] != nil {
-            draft.helpers[location] = key
-            selection.removeValue(forKey: key)
-        }
-        draft.selectedHelpers = selection
-        scannedSigners = scanned.helperSigners ?? [:]
+        self.scanned = scanned
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
         if defaults.allowLibraryValidationDisabled == true {
-            draft.allowLibraryValidationDisabled = defaults.allowLibraryValidationDisabled
+            draft.allowLibraryValidationDisabled = true
             libraries.allowsMixedState = false
             libraries.state = .on
         }
-        let recommendedKeys = Set(defaults.helpers.values)
-        for (path, signer) in scannedSigners where candidates?[path] != nil {
-            let recommended = preset == "Claude" && VerifiedLaunchersView.isClaudeCode(signer)
-            if let key = scanned.helpers[path], recommended || recommendedKeys.contains(key) { draft.helpers[path] = key }
-            if draft.helpers[path] == scanned.helpers[path] { rememberSigner(signer, path: path) }
+        for (path, key) in scanned.helpers where draft.selectedHelpers?[key] == nil {
+            let signer = scanned.helperSigners?[path]
+            if scanned.scannedExceptions?[path] == nil,
+               defaults.helpers[path] != nil || (preset == "Claude" && VerifiedLaunchersView.isClaudeCode(signer)) {
+                draft.selectedHelpers?[key] = .init(name: (path as NSString).lastPathComponent, signer: signer)
+            }
         }
-        if expand { helperList.isHidden = false }
         renderHelpers(); updateControls()
     }
 
-    @objc private func toggleHelpers() {
-        if !helperList.isHidden { helperList.isHidden = true }
-        else {
-            helperList.isHidden = false; renderHelpers()
-            if candidates == nil {
-                let url = draft.path.isEmpty ? appURL : URL(fileURLWithPath: draft.path)
-                inspect?(url)
-            }
+    @objc private func chooseHelper() {
+        inspect?(appURL)
+    }
+
+    func presentPicker() {
+        guard let scanned, let window, isEditable else { return }
+        let sheet = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.title = "Add Helper"
+        let picker = LauncherHelperPicker(scan: scanned, selected: draft.selectedHelpers ?? [:]) { [weak self] path, outside in
+            defer { window.endSheet(sheet); sheet.contentViewController = nil }
+            guard let self, self.window === window, self.isEditable, let path, let key = scanned.helpers[path] else { return }
+            var helper = SelectedLauncherHelper(name: (path as NSString).lastPathComponent, signer: scanned.helperSigners?[path])
+            helper.approvedException = scanned.scannedExceptions?[path]
+            helper.allowOutsideBundle = outside ? true : nil
+            self.draft.selectedHelpers?[key] = helper
+            self.helperList.isHidden = false
+            self.renderHelpers(); self.updateControls()
         }
+        let controller = NSHostingController(rootView: picker)
+        sheet.contentViewController = controller
+        sheet.setContentSize(controller.view.fittingSize)
+        window.beginSheet(sheet)
+    }
+
+    @objc private func toggleHelpers() {
+        helperList.isHidden.toggle()
         updateControls()
     }
 
     private func renderHelpers() {
         for child in helperList.arrangedSubviews { child.removeFromSuperview() }
-        for (key, helper) in (draft.selectedHelpers ?? [:]).sorted(by: { $0.value.name < $1.value.name }) {
-            let box = NSButton(checkboxWithTitle: helper.name, target: self, action: #selector(editSavedHelper(_:)))
-            box.state = .on
-            box.identifier = .init(key)
-            helperList.addArrangedSubview(box)
-            if let signer = helper.signer { helperList.addArrangedSubview(helperDetail(signer.identifier)) }
+        var locations = draft.helpers
+        var located = Set(locations.values)
+        for (path, key) in (scanned?.helpers ?? [:]).sorted(by: { $0.key < $1.key })
+            where draft.selectedHelpers?[key] != nil && located.insert(key).inserted {
+            locations[path] = key
         }
-        let paths = Set((candidates ?? [:]).keys).union(draft.helpers.keys)
+        for (key, helper) in (draft.selectedHelpers ?? [:]).sorted(by: { ($0.value.name, $0.key) < ($1.value.name, $1.key) }) where !located.contains(key) {
+            addHelper(key, helper: helper, path: nil, depth: 1)
+        }
+        let paths = locations.keys
         if let team = draft.parentSigner?.team, !paths.isEmpty {
             helperList.addArrangedSubview(helperDetail("Team ID  \(team)"))
         }
@@ -551,10 +563,11 @@ import IrnBruUI
             let members = groups[containers, default: []].sorted {
                 (($0 as NSString).lastPathComponent, $0) < (($1 as NSString).lastPathComponent, $1)
             }
-            for path in members { addHelper(path, depth: containers.count) }
-        }
-        if paths.isEmpty, draft.selectedHelpers?.isEmpty != false, candidates != nil {
-            helperList.addArrangedSubview(NSTextField(labelWithString: "No eligible nested helpers found."))
+            for path in members {
+                guard let key = locations[path] else { continue }
+                let helper = draft.selectedHelpers?[key] ?? SelectedLauncherHelper(name: (path as NSString).lastPathComponent, signer: draft.helperSigners?[path])
+                addHelper(key, helper: helper, path: path, depth: containers.count + 1)
+            }
         }
     }
 
@@ -565,25 +578,39 @@ import IrnBruUI
         return label
     }
 
-    private func addHelper(_ path: String, depth: Int) {
-        let fullPath = appURL?.appendingPathComponent(path).path ?? path
-        let box = NSButton(checkboxWithTitle: (path as NSString).lastPathComponent, target: self, action: #selector(editHelper(_:)))
-        box.identifier = .init(path); box.setAccessibilityLabel(fullPath); box.toolTip = fullPath
-        box.state = draft.helpers[path] != nil && (candidates?[path] == nil || candidates?[path] == draft.helpers[path]) ? .on : .off
-        let signer = scannedSigners[path] ?? draft.helperSigners?[path]
-        var metadata = signer?.identifier ?? launcherBundleIdentifier(draft.helpers[path] ?? "") ?? "Signing ID unavailable"
-        if signer?.team == nil { metadata += signer == nil ? "  ·  Team ID unavailable" : "  ·  No Team ID" }
-        else if let team = signer?.team, team != draft.parentSigner?.team { metadata += "  ·  Team ID  \(team)" }
-        let signing = helperDetail(metadata), location = helperDetail(fullPath)
-        let row = NSStackView(views: [box, signing, location])
-        let inset = CGFloat(depth * 18)
+    private func addHelper(_ key: String, helper: SelectedLauncherHelper, path: String?, depth: Int) {
+        let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: "Remove " + helper.name) ?? NSImage(),
+                              target: self, action: #selector(removeHelper(_:)))
+        remove.identifier = .init(key); remove.isBordered = false; remove.isEnabled = isEditable
+        let row = NSStackView()
         row.orientation = .vertical; row.alignment = .leading; row.spacing = 3
-        row.edgeInsets = .init(top: 2, left: inset, bottom: 5, right: 0)
+        row.edgeInsets = .init(top: 2, left: CGFloat(depth * 18), bottom: 5, right: 0)
+        row.addArrangedSubview(NSStackView(views: [NSTextField(labelWithString: helper.name), remove]))
+        if let signer = helper.signer {
+            var text = signer.identifier
+            if let team = signer.team, team != draft.parentSigner?.team { text += "  ·  Team ID  " + team }
+            row.addArrangedSubview(helperDetail(text))
+        }
+        if let path { row.addArrangedSubview(helperDetail(appURL?.appendingPathComponent(path).path ?? path)) }
+        var warnings = [helper.approvedException?.exposureDescription].compactMap { $0 }
+        if let path, let required = scanned?.scannedExceptions?[path], required != helper.approvedException {
+            warnings.append("Approval required · " + required.exposureDescription)
+        }
+        if helper.allowOutsideBundle == true { warnings.append("Allowed outside parent bundle") }
+        for warning in warnings {
+            let label = NSTextField(wrappingLabelWithString: warning)
+            label.textColor = .systemOrange; row.addArrangedSubview(label)
+        }
         helperList.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
-        for field in [signing, location] {
-            field.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -inset).isActive = true
-        }
+    }
+
+    @objc private func removeHelper(_ sender: NSButton) {
+        guard let key = sender.identifier?.rawValue else { return }
+        draft.selectedHelpers?[key] = nil
+        draft.helpers = draft.helpers.filter { $0.value != key }
+        draft.helperSigners = draft.helperSigners?.filter { draft.helpers[$0.key] != nil }
+        renderHelpers(); updateControls()
     }
 
     private func updateControls() {
@@ -594,28 +621,10 @@ import IrnBruUI
         libraries.superview?.isHidden = pathOnly
         disclosure.isHidden = pathOnly
         if pathOnly { helperList.isHidden = true }
-        outside.superview?.isHidden = appURL?.pathExtension != "app"
+        add.isHidden = appURL != nil && appURL?.pathExtension != "app"
         didEdit?()
     }
 
-    private func rememberSigner(_ signer: HelperSigner, path: String) {
-        if draft.helperSigners == nil { draft.helperSigners = [:] }
-        draft.helperSigners?[path] = signer
-    }
-
-    @objc private func editSavedHelper(_ sender: NSButton) {
-        guard let key = sender.identifier?.rawValue else { return }
-        draft.selectedHelpers?[key] = sender.state == .on ? baseline.selectedHelpers?[key] : nil
-        updateControls()
-    }
-
-    @objc private func editHelper(_ sender: NSButton) {
-        guard let path = sender.identifier?.rawValue else { return }
-        draft.helpers[path] = sender.state == .on ? candidates?[path] ?? baseline.helpers[path] : nil
-        if sender.state == .on, let signer = scannedSigners[path] { rememberSigner(signer, path: path) }
-        else { draft.helperSigners?[path] = nil }
-        updateControls()
-    }
     @objc private func editLibraries() {
         libraries.allowsMixedState = false
         draft.allowLibraryValidationDisabled = libraries.state == .on
@@ -624,5 +633,67 @@ import IrnBruUI
     @objc private func editDetached() {
         detached.allowsMixedState = false; draft.detached = detached.state == .on
         updateControls()
+    }
+}
+
+private struct LauncherHelperPicker: View {
+    let scan: LauncherPreferences
+    let selected: [String: SelectedLauncherHelper]
+    let finish: (String?, Bool) -> Void
+    @State private var selection: String?
+    @State private var outside = false
+    @State private var confirming = false
+
+    private var current: SelectedLauncherHelper? {
+        selection.flatMap { scan.helpers[$0] }.flatMap { selected[$0] }
+    }
+
+    private var exception: LauncherRuntimeProtection? {
+        selection.flatMap { scan.scannedExceptions?[$0] }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add Helper to \(scan.name)").font(.headline)
+            List(selection: $selection) {
+                ForEach(scan.helpers.keys.sorted(), id: \.self) { path in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text((path as NSString).lastPathComponent)
+                            if let key = scan.helpers[path], selected[key] != nil {
+                                Label("Added", systemImage: "checkmark").font(.caption)
+                            }
+                        }
+                        Text(path).font(.caption).foregroundStyle(.secondary)
+                        if let risk = scan.scannedExceptions?[path] {
+                            Label(risk.exposureDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        }
+                    }
+                    .tag(path)
+                }
+            }
+            .overlay { if scan.helpers.isEmpty { Text("No eligible nested helpers found.").foregroundStyle(.secondary) } }
+            .onChange(of: selection) { outside = current?.allowOutsideBundle == true }
+            Toggle("Allow this helper outside its parent bundle", isOn: $outside)
+                .disabled(selection == nil)
+            HStack {
+                Spacer()
+                Button("Cancel") { finish(nil, false) }.keyboardShortcut(.cancelAction)
+                Button(current == nil ? "Add Helper" : "Update Helper") {
+                    if exception != nil || outside { confirming = true }
+                    else { finish(selection, outside) }
+                }
+                .disabled(selection == nil || (current != nil && current?.approvedException == exception && (current?.allowOutsideBundle == true) == outside))
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 400)
+        .alert("Approve exceptions for \((selection as NSString?)?.lastPathComponent ?? "helper")?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Approve") { finish(selection, outside) }
+        } message: {
+            Text(([exception?.exposureDescription, outside ? "Copies with this signing identity can use the launcher’s permissions outside its bundle." : nil].compactMap { $0 }).joined(separator: "\n\n"))
+        }
     }
 }

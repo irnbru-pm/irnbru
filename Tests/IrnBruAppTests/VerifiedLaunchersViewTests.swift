@@ -58,18 +58,18 @@ import Testing
     let safari = try #require(snapshot.settings.launchers["identifier \"com.apple.Safari\""]?.path)
     #expect(fields(first).contains { $0.stringValue == safari && $0.isSelectable })
     let helpers = try #require(buttons(first).first { $0.title.hasPrefix("Nested helpers") })
-    helpers.performClick(nil)
+    #expect(helpers.title == "Nested helpers (2)")
     #expect(fields(first).contains { $0.stringValue == safari + "/Contents/MacOS/Example Helper" && $0.isSelectable })
     let labels = fields(first).map(\.stringValue)
     #expect(labels.filter { $0.contains("TESTTEAM") }.count == 1)
     #expect(labels.contains("example"))
     #expect(labels.contains { $0.contains("agent") && $0.contains("OTHERTEAM") })
     #expect(labels.filter { ["Example.framework", "Agent.app"].contains($0) } == ["Example.framework", "Agent.app"])
-    #expect(buttons(first).contains { $0.title == "agent" && $0.state == .on })
-    #expect(buttons(first).contains { $0.title == "Allow helpers outside parent bundle" })
+    #expect(labels.contains("agent"))
+    #expect(buttons(first).contains { $0.title == "Add Helper…" })
     let save = try #require(page.toolbarItems.last)
     #expect(!save.isEnabled)
-    let toggle = try #require(buttons(first).first { $0.title == "Allow with library validation disabled" })
+    let toggle = try #require(buttons(first).first { $0.title == "Allow launcher with library validation disabled" })
     toggle.performClick(nil)
     page.present(snapshot)
     let other = try #require(buttons(second).first { $0.title == "Allow detached processes" })
@@ -127,7 +127,7 @@ import Testing
     }
 }
 
-@Test @MainActor func chatGPTPresetSelectsCodexAndAperitif() {
+@Test @MainActor func chatGPTPresetLeavesExceptionHelpersForIndividualReview() {
     let codex = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     let helpers = "Contents/Frameworks/Codex Framework.framework/Versions/123/Helpers/"
     let aperitif = helpers + "Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
@@ -140,8 +140,9 @@ import Testing
     scan.helperSigners = [codex: HelperSigner(identifier: "codex", team: "2DC432GLL2"),
                           aperitif: helperSigner, gpu: gpuSigner,
                           "other": HelperSigner(identifier: "codex", team: "OTHER")]
+    scan.scannedExceptions = [aperitif: .hardenedWithLibraryValidationDisabled]
     let preset = VerifiedLaunchersView.chatGPTDefaults(from: scan)
-    #expect(preset.helpers == [codex: "cli", aperitif: "helper"])
+    #expect(preset.helpers == [codex: "cli"])
     #expect(preset.helperSigners == scan.helperSigners?.filter { preset.helpers[$0.key] != nil })
     #expect(preset.allowLibraryValidationDisabled == true)
 }
@@ -219,4 +220,29 @@ import Testing
     snapshot.known["old"] = old.name
     page.present(snapshot)
     #expect(list.arrangedSubviews.count == 2)
+}
+
+@Test @MainActor func scanningShowsOnlyEndorsedHelpersAndFlagsUnapprovedChanges() throws {
+    _ = NSApplication.shared
+    let app = "/Applications/Example.app"
+    var scan = LauncherPreferences(name: "Example", path: app)
+    let used = "Contents/Helpers/Agent", unused = "Contents/Helpers/Other"
+    scan.parentSigner = HelperSigner(identifier: "app", team: "TEAM")
+    scan.helpers = [used: "agent", unused: "other"]
+    scan.scannedExceptions = [used: .hardenedRuntimeMissing, unused: .hardenedWithLibraryValidationDisabled]
+    var saved = LauncherPreferences(name: scan.name, path: "")
+    saved.parentSigner = scan.parentSigner
+    saved.selectedHelpers = ["agent": SelectedLauncherHelper(name: "Agent", signer: nil)]
+    let row = LauncherSettingsRow(id: "app", preferences: saved, references: ["GitHub CLI"], legacy: false, legacyLibraries: false, observedPath: nil)
+    row.show(scan)
+    func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+    let children = descendants(row)
+    let labels = children.compactMap { $0 as? NSTextField }
+    #expect(labels.contains { $0.stringValue == "Agent" })
+    #expect(!labels.contains { $0.stringValue.contains("Other") })
+    #expect(labels.contains { $0.stringValue.contains("Approval required") && $0.textColor == .systemOrange })
+    #expect(row.storageDraft == saved)
+    let remove = try #require(children.compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "agent" })
+    remove.performClick(nil)
+    #expect(row.storageDraft.selectedHelpers?.isEmpty == true)
 }

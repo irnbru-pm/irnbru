@@ -34,8 +34,11 @@ import Testing
     var config = GateConfiguration(defaultAccess: .noAccess, defaultDenial: .noAccess)
     config.launchers["parent"] = LauncherRule(access: .readOnly, runtime: .hardened)
     func decision(_ candidates: [VerifiedLauncher]) throws -> GateDecision {
-        let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [],
+        var evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [],
                                          launchers: candidates, arguments: ["pr", "list"], workingDirectory: "/")
+        var prefs = LauncherPreferences(name: parent.name, path: "")
+        prefs.selectedHelpers = [helper.requirement: .init(name: helper.name, signer: nil)]
+        evidence.settings.launchers[parent.requirement] = prefs
         let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
         return config.decision(for: request)
     }
@@ -108,8 +111,8 @@ import Testing
     #expect(result.decision == .approvalRequired)
     let reason = try #require(result.reason)
     #expect(reason.contains("cli (com.example.cli) uses Default Policy"))
-    #expect(reason.contains("Allow helpers outside parent bundle"))
-    #expect(reason.contains("Allow with library validation disabled"))
+    #expect(reason.contains("Allow this helper outside its parent bundle"))
+    #expect(reason.contains("Allow launcher with library validation disabled"))
 
     config.launchers[helper.requirement] = LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled)
     #expect(config.evaluation(for: request).decision == .allow)
@@ -130,4 +133,27 @@ import Testing
     #expect(gate.decision(for: request) == .deny)
     gate.launchers[helper.requirement] = allow
     #expect(gate.decision(for: request) == .allow)
+}
+
+@Test func endorsedHelperRequiresItsOwnConfirmedRuntimeException() throws {
+    let process = try ProcessExecution.capture(getpid())
+    var prefs = LauncherPreferences(name: "Parent", path: "")
+    prefs.allowLibraryValidationDisabled = true
+    prefs.selectedHelpers = ["agent": .init(name: "Agent", signer: nil), "sibling": .init(name: "Sibling", signer: nil)]
+    for runtime: LauncherRuntimeProtection in [.hardenedWithLibraryValidationDisabled, .hardenedRuntimeMissing,
+                                              .unsafeEntitlements(["debug"]), .missingRuntimeWithEntitlements(["debug"])] {
+        prefs.selectedHelpers?["agent"]?.approvedException = runtime
+        let saved = try JSONDecoder().decode(LauncherPreferences.self, from: JSONEncoder().encode(prefs))
+        for key in ["agent", "sibling"] {
+            var launcher = VerifiedLauncher(execution: process, identifier: "parent", requirement: "parent", runtime: runtime, name: "Parent")
+            launcher.endorsedHelperRequirement = key
+            var evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [process],
+                                             launchers: [launcher], arguments: [], workingDirectory: "/")
+            evidence.settings.launchers["parent"] = saved
+            #expect(evidence.admitsLauncher(launcher) == (key == "agent"))
+            #expect(evidence.admitsApprovalWindow(launcher, legacyRule: nil) == (key == "agent" && runtime.allowsSecretGateAccess))
+            evidence.settings.launchers["parent"]?.selectedHelpers?[key]?.approvedException = .unsafeEntitlements(["other"])
+            #expect(!evidence.admitsLauncher(launcher))
+        }
+    }
 }

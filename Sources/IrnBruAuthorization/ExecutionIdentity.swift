@@ -182,7 +182,8 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
     let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
-    guard runtime.allowsSecretGateAccess else { return parents }
+    // Keep the independent identity for explicit helper rules, including denials.
+    guard runtime.allowsSecretGateAccess || !parents.isEmpty else { return [] }
     let bundlePath = live.bundleURL.flatMap { $0.pathExtension == "app" ? $0.path : nil }
     if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled

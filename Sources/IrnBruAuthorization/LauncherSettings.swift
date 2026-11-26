@@ -122,7 +122,6 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     // Recorded only when upgrading an existing designated-requirement policy.
     public var previousRequirement: String?
     public var bundleIdentifier: String?
-    public var allowOutsideBundle: Bool?
     // Manually added launchers are listed in GitHub CLI until another gate references them.
     public var initialPolicies: [String: LauncherRule]?
     public var listedTools: Set<String>?
@@ -140,9 +139,9 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
         saved.path = ""
         var selection = selectedHelpers ?? [:]
         for (location, key) in helpers {
-            var helper = selection[key] ?? SelectedLauncherHelper(name: (location as NSString).lastPathComponent,
-                                                    signer: helperSigners?[location])
-            helper.signer = helperSigners?[location] ?? helper.signer
+            var helper = SelectedLauncherHelper(name: (location as NSString).lastPathComponent, signer: helperSigners?[location])
+            helper.approvedException = selection[key]?.approvedException
+            helper.allowOutsideBundle = selection[key]?.allowOutsideBundle
             selection[key] = helper
         }
         saved.scannedExceptions = nil

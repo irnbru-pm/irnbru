@@ -114,7 +114,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
                     if let prefs, prefs.selectedHelpers?[launcher.requirement] != nil,
                        let bundle = parent.bundlePath, !launcher.execution.path.hasPrefix(bundle + "/"),
                        prefs.selectedHelpers?[launcher.requirement]?.allowOutsideBundle != true {
-                        reasons.append("\(launcher.name) is selected under \(parent.name), but runs outside its bundle. Review “Allow helpers outside parent bundle”.")
+                        reasons.append("\(launcher.name) is selected under \(parent.name), but runs outside its bundle. Review “Allow this helper outside its parent bundle”.")
                     } else {
                         reasons.append("\(parent.name)’s rule applies to its verified helpers. Review its helper list or configure \(launcher.name) separately.")
                     }
@@ -164,7 +164,7 @@ extension ExecutionEvidence {
     }
 
     public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
-        launchers.contains(launcher) && (launcher.endorsedHelperRequirement != nil || launcher.runtime.secretGateAdmissionRequirement != nil) &&
+        launchers.contains(launcher) && launcher.runtime.secretGateAdmissionRequirement != nil &&
             launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
     }
 
@@ -199,7 +199,7 @@ extension ExecutionEvidence {
         if requirement.allows(launcher.runtime) { return nil }
         if launcher.runtime == .hardenedWithLibraryValidationDisabled && requirement == .hardened {
             if forApprovalWindow { return nil }
-            return "\(launcher.name) disables library validation. Review “Allow with library validation disabled” in Verified Launchers."
+            return "\(launcher.name) disables library validation. Review “Allow launcher with library validation disabled” in Verified Launchers."
         }
         return "\(launcher.name) does not meet the configured runtime requirement."
     }

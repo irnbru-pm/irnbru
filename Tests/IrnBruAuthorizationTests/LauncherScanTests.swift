@@ -41,6 +41,8 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
     #expect(!independent.contains { $0.requirement == scan.requirement })
     var selected = scan.preferences
     selected.helpers = [relative: helper]
+    selected.selectedHelpers = [helper: .init(name: "Helper", signer: nil)]
+    selected.selectedHelpers?[helper]?.approvedException = scan.preferences.scannedExceptions?[relative]
     settings.launchers[scan.requirement] = selected.forStorage()
     let associated = try verifiedLaunchers(execution, settings: settings)
     #expect(associated.first?.requirement == scan.requirement)
@@ -50,6 +52,7 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
     let oldLocation = "Contents/PreviousVersion/" + URL(fileURLWithPath: relative).lastPathComponent
     legacy.helpers = [oldLocation: helperRequirement]
     legacy.helperSigners = nil
+    legacy.selectedHelpers = nil
     legacy.automaticSigningSlot = 2
     var migrated = LauncherSettings()
     migrated.launchers[original] = legacy
@@ -58,7 +61,8 @@ func selectedNestedExecutableRepresentsItsSignedParent() async throws {
     #expect(saved.automaticSigningSlot == 2)
     #expect(saved.selectedHelpers?.keys.sorted() == [helper])
     #expect(saved.path.isEmpty && saved.helpers.isEmpty)
-    #expect(try verifiedLaunchers(execution, settings: migrated).first?.requirement == scan.requirement)
+    let restored = try verifiedLaunchers(execution, settings: migrated)
+    #expect((restored.first?.requirement == scan.requirement) == (scan.preferences.scannedExceptions?[relative] == nil))
     let once = migrated
     try migrated.upgradePathSelections()
     #expect(migrated == once)
@@ -106,7 +110,9 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
         return try verifiedLaunchers(execution, settings: settings).first?.requirement == scan.requirement
     }
     #expect(try !representsParent())
-    prefs.allowOutsideBundle = true
+    prefs.selectedHelpers = [helper: .init(name: "rg", signer: signer)]
+    prefs.selectedHelpers?[helper]?.allowOutsideBundle = true
+    prefs.selectedHelpers?[helper]?.approvedException = scan.preferences.scannedExceptions?[relative]
     #expect(try representsParent())
     prefs.parentSigner?.identifier = "wrong"
     #expect(try !representsParent())
@@ -114,9 +120,12 @@ func outsideHelperRequiresSelectedSignerAndInstalledParent() async throws {
     prefs.helperSigners?[relative]?.team = "wrong"
     #expect(try !representsParent())
     prefs.helperSigners?[relative] = signer
+    let endorsed = prefs.selectedHelpers
+    prefs.selectedHelpers = nil
     prefs.helpers.removeAll()
     #expect(try !representsParent())
     prefs.helpers[relative] = helper
+    prefs.selectedHelpers = endorsed
     prefs.bundleIdentifier = "invalid.missing.app"
     #expect(try !representsParent())
 }

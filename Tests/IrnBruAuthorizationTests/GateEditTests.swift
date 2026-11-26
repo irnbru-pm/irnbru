@@ -96,12 +96,12 @@ import Testing
     var settings = LauncherSettings()
     var prefs = LauncherPreferences(name: "Editor", path: "/Applications/Editor.app")
     prefs.listedTools = ["aws", "gh"]
-    prefs.allowOutsideBundle = true
+    prefs.detached = true
     settings.launchers["editor"] = prefs
     settings.removeReference("editor", from: "gh", hasOtherRule: false)
     #expect(settings.launchers["editor"]?.listedTools == ["aws"])
     settings.removeReference("editor", from: "aws", hasOtherRule: true)
-    #expect(settings.launchers["editor"]?.allowOutsideBundle == true)
+    #expect(settings.launchers["editor"]?.detached == true)
     settings.removeReference("editor", from: "gpg", hasOtherRule: false)
     #expect(settings.launchers.isEmpty)
 

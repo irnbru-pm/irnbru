@@ -104,13 +104,13 @@ public enum LauncherRuntimeProtection: Codable, Equatable, Sendable {
         case .hardened:
             "Hardened Runtime"
         case .hardenedWithLibraryValidationDisabled:
-            "Hardened Runtime; library validation disabled; third-party code can run inside the Target"
+            "Library validation disabled. Third-party code can run inside this process."
         case .hardenedRuntimeMissing:
-            "Hardened Runtime not enabled; Secret may be exposed to debugging or process-memory inspection"
+            "Hardened Runtime disabled. Debuggers may inspect secrets in process memory."
         case .missingRuntimeWithEntitlements(let entitlements):
-            "Hardened Runtime not enabled; " + entitlements.joined(separator: ", ")
+            "Hardened Runtime disabled. Enabled entitlements include " + entitlements.joined(separator: ", ")
         case .unsafeEntitlements(let entitlements):
-            "Hardened Runtime weakened by \(entitlements.joined(separator: ", ")); Secret may be exposed to injected or debugging code"
+            "Hardened Runtime weakened by \(entitlements.joined(separator: ", ")). Injected code or debuggers may access secrets."
         }
     }
 }

@@ -216,9 +216,14 @@ Escalate only choices that change agreed product behavior or security boundaries
   of existing secrets. Distinguish sync eligibility from confirmed cloud delivery.
   See [ADR 0053](adr/0053-new-secret-keychain-defaults.md).
 
-## Planned per-helper library validation settings
+## Verified launcher helper exceptions
 
-Allow each selected helper to have its own library-validation exception. Match
-the exception to the verified helper that launched the command, so enabling it
-for Codex (Aperitif) grants no exception to ChatGPT itself or its other helpers.
-Account for existing bundle-wide choices when migrating saved launcher settings.
+Verified Launchers lists endorsed helpers under their parent. Add Helper scans
+the signed bundle and lets the user review one executable at a time. Runtime
+exceptions and permission to run outside the bundle are saved with the selected
+helper’s signing identity. A changed runtime exception requires fresh approval.
+
+Existing endorsements remain selected. A legacy library-validation exception
+applies to the parent executable only. Helpers that previously relied on a
+bundle-wide runtime or outside-bundle exception require individual review.
+Detached-process permission remains a launcher setting.
