@@ -169,3 +169,23 @@ func protectedBottleLauncherRequiresExactEnrollment() async throws {
     settings.launchers[scan.requirement]?.path = bin.path + "-other"
     #expect(try verifiedLaunchers(execution, settings: settings).isEmpty)
 }
+
+@Test func legacyLibraryApprovalMigratesOnlyToPreviouslyEndorsedMatchingHelpers() throws {
+    let json = """
+    {"name":"App","path":"","helpers":{},"allowLibraryValidationDisabled":true,
+     "selectedHelpers":{"agent":{"name":"Agent"},"other":{"name":"Other"},"safe":{"name":"Safe"}}}
+    """
+    var prefs = try JSONDecoder().decode(LauncherPreferences.self, from: Data(json.utf8))
+    var scan = LauncherPreferences(name: "App", path: "")
+    scan.helpers = ["a": "agent", "b": "other", "c": "unselected", "d": "safe"]
+    scan.scannedExceptions = ["a": .hardenedWithLibraryValidationDisabled, "b": .hardenedRuntimeMissing,
+                              "c": .hardenedWithLibraryValidationDisabled]
+    prefs.migrateLibraryValidation(from: scan)
+    #expect(prefs.selectedHelpers?["agent"]?.admits(.hardenedWithLibraryValidationDisabled) == true)
+    #expect(prefs.selectedHelpers?["other"]?.approvedException == nil)
+    #expect(prefs.selectedHelpers?["unselected"] == nil)
+    scan.scannedExceptions?["d"] = .hardenedWithLibraryValidationDisabled
+    prefs = try JSONDecoder().decode(LauncherPreferences.self, from: JSONEncoder().encode(prefs))
+    prefs.migrateLibraryValidation(from: scan)
+    #expect(prefs.selectedHelpers?["safe"]?.approvedException == nil)
+}

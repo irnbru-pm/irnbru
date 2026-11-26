@@ -94,7 +94,6 @@ import IrnBruUI
             let prefs = next.settings.launchers[id] ?? LauncherPreferences(name: next.known[id] ?? id, path: "")
             if rows[id] == nil || previous?.settings.launchers[id] != next.settings.launchers[id]
                 || previous?.legacyDetached.contains(id) != next.legacyDetached.contains(id)
-                || previous?.legacyLibraries?.contains(id) != next.legacyLibraries?.contains(id)
                 || previous?.references(for: id) != next.references(for: id)
                 || previous?.observedPaths?[id] != next.observedPaths?[id] {
                 install(id, prefs)
@@ -111,7 +110,7 @@ import IrnBruUI
         var prefs = prefs
         if !references.isEmpty, snapshot?.settings.launchers[id] == nil { prefs.listedTools = [] }
         let row = LauncherSettingsRow(id: id, preferences: prefs, references: references, legacy: snapshot?.legacyDetached.contains(id) == true,
-                                      legacyLibraries: snapshot?.legacyLibraries?.contains(id) == true, observedPath: snapshot?.observedPaths?[id])
+                                      observedPath: snapshot?.observedPaths?[id])
         row.inspect = { [weak self] url in
             if let url { self?.inspect(url, expecting: id, pickHelper: true) } else { self?.chooseFile(expecting: id, pickHelper: true) }
         }
@@ -269,7 +268,6 @@ import IrnBruUI
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
         defaults.parentSigner = scanned.parentSigner
         defaults.bundleIdentifier = scanned.bundleIdentifier
-        defaults.allowLibraryValidationDisabled = true
         let selected = (scanned.helperSigners ?? [:]).filter { path, signer in
             guard scanned.scannedExceptions?[path] == nil, signer.team == "2DC432GLL2" else { return false }
             return signer.identifier == "codex" || (signer.identifier == "com.openai.codex.helper"
@@ -278,6 +276,15 @@ import IrnBruUI
         defaults.helpers = scanned.helpers.filter { selected[$0.key] != nil }
         defaults.helperSigners = selected
         return defaults
+    }
+
+    static func confirmLauncherException(_ preferences: LauncherPreferences, in window: NSWindow) async -> Bool {
+        let review = NSAlert()
+        review.messageText = "Add \(preferences.name) with library validation disabled?"
+        review.informativeText = preferences.path + "\n\n" + LauncherRuntimeProtection.hardenedWithLibraryValidationDisabled.exposureDescription
+        review.addButton(withTitle: "Approve and Add Launcher")
+        review.addButton(withTitle: "Cancel")
+        return await review.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
     private func inspect(_ url: URL, expecting id: String?, preset: String? = nil, pickHelper: Bool = false) {
@@ -290,8 +297,16 @@ import IrnBruUI
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 let key = result.requirement
                 let preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
+                let newPreset = snapshot?.settings.launchers[key] == nil && !pickHelper ? preset : nil
+                let defaults = Self.presetDefaults(newPreset, from: result.preferences)
+                if defaults.allowLibraryValidationDisabled == true {
+                    guard let window = view.window,
+                          await Self.confirmLauncherException(defaults, in: window)
+                    else { message(""); return }
+                    try Task.checkCancellation()
+                }
                 let row = rows[key] ?? install(key, preferences)
-                row.show(result.preferences, preset: snapshot?.settings.launchers[key] == nil ? preset : nil)
+                row.show(result.preferences, preset: newPreset)
                 row.scrollToVisible(row.bounds)
                 message("")
                 if pickHelper { row.presentPicker() }
@@ -343,7 +358,6 @@ import IrnBruUI
     private var locationScan: Task<Void, Never>?
     private var scanned: LauncherPreferences?
     private let add = NSButton(title: "Add Helper…", target: nil, action: nil)
-    private let libraryInfo = NSButton()
     private static let packageTools = CredentialTool.allCases.filter { $0.packageName != nil }
     private let initialGate = NSPopUpButton()
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
@@ -351,8 +365,6 @@ import IrnBruUI
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let identity = NSTextField(wrappingLabelWithString: "")
-    private let libraries = NSButton(checkboxWithTitle: "Allow launcher with library validation disabled", target: nil, action: nil)
-    private let libraryNote = "Library validation is a macOS check that normally lets a process load only code signed by Apple or its own developer. Turn this on to let this launcher qualify for gate permissions even when they disable that check. Third-party plug-ins they load can then use those permissions."
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
@@ -365,7 +377,7 @@ import IrnBruUI
     var isEditable = true {
         didSet {
             guard oldValue != isEditable else { return }
-            for control in [disclosure, detached, libraries, add, initialGate] { control.isEnabled = isEditable }
+            for control in [disclosure, detached, add, initialGate] { control.isEnabled = isEditable }
             renderHelpers()
         }
     }
@@ -373,7 +385,7 @@ import IrnBruUI
     var hasEdits: Bool { storageDraft != baseline }
     var name: String { draft.name }
 
-    init(id: String, preferences: LauncherPreferences, references: [String], legacy: Bool, legacyLibraries: Bool, observedPath: String?) {
+    init(id: String, preferences: LauncherPreferences, references: [String], legacy: Bool, observedPath: String?) {
         requirement = id
         baseline = preferences; draft = preferences
         let bundleID = preferences.bundleIdentifier ?? launcherBundleIdentifier(id)
@@ -401,17 +413,10 @@ import IrnBruUI
         detached.state = detached.allowsMixedState ? .mixed : draft.detached == true ? .on : .off
         detached.toolTip = "Requires a previously verified launch chain. SSH always requires a live launcher."
         detached.target = self; detached.action = #selector(editDetached)
-        libraries.allowsMixedState = legacyLibraries && draft.allowLibraryValidationDisabled == nil
-        libraries.state = libraries.allowsMixedState ? .mixed : draft.allowLibraryValidationDisabled == true ? .on : .off
-        libraries.target = self; libraries.action = #selector(editLibraries)
-        libraries.toolTip = libraryNote
-        let libraryControls = NSStackView(views: [libraries, libraryInfo])
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
-        libraryInfo.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About disabled library validation")
-        libraryInfo.isBordered = false; libraryInfo.target = self; libraryInfo.action = #selector(showInfo(_:))
         add.target = self; add.action = #selector(chooseHelper)
         initialGate.addItems(withTitles: Self.packageTools.map(\.title))
         if references.isEmpty { draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue] }
@@ -423,7 +428,7 @@ import IrnBruUI
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
         usage.isHidden = references.isEmpty
-        for item in [header, identity, usage, gateRow, libraryControls, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, gateRow, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -456,15 +461,6 @@ import IrnBruUI
         draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue]
         updateControls()
     }
-    @objc private func showInfo(_ sender: NSButton) {
-        let label = NSTextField(wrappingLabelWithString: libraryNote)
-        let stack = NSStackView(views: [label]); stack.edgeInsets = .init(top: 12, left: 14, bottom: 12, right: 14)
-        label.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        let controller = NSViewController(); controller.view = stack
-        let popover = NSPopover(); popover.contentViewController = controller; popover.behavior = .transient
-        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
-    }
-
     func show(_ scanned: LauncherPreferences, preset: String? = nil) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
         draft.path = scanned.path
@@ -483,8 +479,6 @@ import IrnBruUI
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
         if defaults.allowLibraryValidationDisabled == true {
             draft.allowLibraryValidationDisabled = true
-            libraries.allowsMixedState = false
-            libraries.state = .on
         }
         for (path, key) in scanned.helpers where draft.selectedHelpers?[key] == nil {
             let signer = scanned.helperSigners?[path]
@@ -592,10 +586,8 @@ import IrnBruUI
             row.addArrangedSubview(helperDetail(text))
         }
         if let path { row.addArrangedSubview(helperDetail(appURL?.appendingPathComponent(path).path ?? path)) }
-        var warnings = [helper.approvedException?.exposureDescription].compactMap { $0 }
-        if let path, let required = scanned?.scannedExceptions?[path], required != helper.approvedException {
-            warnings.append("Approval required · " + required.exposureDescription)
-        }
+        let runtime = path.flatMap { scanned?.scannedExceptions?[$0] } ?? helper.approvedException
+        var warnings = [runtime?.exposureDescription].compactMap { $0 }
         if helper.allowOutsideBundle == true { warnings.append("Allowed outside parent bundle") }
         for warning in warnings {
             let label = NSTextField(wrappingLabelWithString: warning)
@@ -618,18 +610,12 @@ import IrnBruUI
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         let pathOnly = draft.parentSigner == nil && draft.path.hasPrefix("/opt/bru/") && appURL?.pathExtension != "app"
-        libraries.superview?.isHidden = pathOnly
         disclosure.isHidden = pathOnly
         if pathOnly { helperList.isHidden = true }
         add.isHidden = appURL != nil && appURL?.pathExtension != "app"
         didEdit?()
     }
 
-    @objc private func editLibraries() {
-        libraries.allowsMixedState = false
-        draft.allowLibraryValidationDisabled = libraries.state == .on
-        updateControls()
-    }
     @objc private func editDetached() {
         detached.allowsMixedState = false; draft.detached = detached.state == .on
         updateControls()

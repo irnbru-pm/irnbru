@@ -199,7 +199,7 @@ extension ExecutionEvidence {
         if requirement.allows(launcher.runtime) { return nil }
         if launcher.runtime == .hardenedWithLibraryValidationDisabled && requirement == .hardened {
             if forApprovalWindow { return nil }
-            return "\(launcher.name) disables library validation. Review “Allow launcher with library validation disabled” in Verified Launchers."
+            return "\(launcher.name) disables library validation. Its launcher policy requires library validation."
         }
         return "\(launcher.name) does not meet the configured runtime requirement."
     }

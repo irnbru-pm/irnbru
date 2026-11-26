@@ -112,7 +112,7 @@ import Testing
     let reason = try #require(result.reason)
     #expect(reason.contains("cli (com.example.cli) uses Default Policy"))
     #expect(reason.contains("Allow this helper outside its parent bundle"))
-    #expect(reason.contains("Allow launcher with library validation disabled"))
+    #expect(reason.contains("Its launcher policy requires library validation"))
 
     config.launchers[helper.requirement] = LauncherRule(access: .readOnly, runtime: .hardenedAllowingLibraryValidationDisabled)
     #expect(config.evaluation(for: request).decision == .allow)

@@ -129,8 +129,20 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var gitSSHAccess: GitSSHAccess?
     public var automaticSigningSlot: Int?
     public var detached: Bool?
+    // Absent in settings that could grant library validation to the whole bundle.
+    var usesIndividualHelperExceptions: Bool? = true
     public var allowLibraryValidationDisabled: Bool?
     public init(name: String, path: String) { self.name = name; self.path = path }
+
+    mutating func migrateLibraryValidation(from scan: LauncherPreferences) {
+        guard usesIndividualHelperExceptions != true, allowLibraryValidationDisabled == true else { return }
+        for (path, key) in scan.helpers where scan.scannedExceptions?[path] == .hardenedWithLibraryValidationDisabled {
+            if selectedHelpers?[key]?.approvedException == nil {
+                selectedHelpers?[key]?.approvedException = .hardenedWithLibraryValidationDisabled
+            }
+        }
+        usesIndividualHelperExceptions = true
+    }
 
     // The picker uses paths to display the scan. Only identities leave the picker.
     public func forStorage() -> Self {
@@ -167,6 +179,13 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         var settings = try load()
         let original = settings
         try settings.upgradePathSelections()
+        for (id, prefs) in settings.launchers where prefs.usesIndividualHelperExceptions != true &&
+            prefs.allowLibraryValidationDisabled == true && prefs.selectedHelpers?.isEmpty == false {
+            guard let bundle = prefs.bundleIdentifier,
+                  let url = LauncherScan.installedApplication(bundleID: bundle, matching: id),
+                  let scan = try? LauncherScan.scan(url), scan.requirement == id else { continue }
+            settings.launchers[id]?.migrateLibraryValidation(from: scan.preferences)
+        }
         if settings != original {
             settings.revision = UUID()
             try store.write(JSONEncoder().encode(settings), account: "settings")

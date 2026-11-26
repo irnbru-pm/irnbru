@@ -130,7 +130,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         catch { reply(nil, error.localizedDescription) }
     }
     @MainActor private func launcherSnapshot() throws -> LauncherSettingsSnapshot {
-        let settings = try LauncherSettings.load()
+        let settings = try LauncherSettings.loadUpgradingSelections()
         var gateNames: [String: Set<String>] = [:]
         var known: [String: String] = [:]
         var paths: [String: String] = [:]

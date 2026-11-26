@@ -69,14 +69,12 @@ import Testing
     #expect(buttons(first).contains { $0.title == "Add Helper…" })
     let save = try #require(page.toolbarItems.last)
     #expect(!save.isEnabled)
-    let toggle = try #require(buttons(first).first { $0.title == "Allow launcher with library validation disabled" })
-    toggle.performClick(nil)
+    #expect(!buttons(page.view).contains { $0.title.localizedCaseInsensitiveContains("library validation") })
     page.present(snapshot)
     let other = try #require(buttons(second).first { $0.title == "Allow detached processes" })
     other.performClick(nil)
     #expect(save.isEnabled)
     let pending = try #require(page.pendingSettings)
-    #expect(pending.launchers["identifier \"com.apple.Safari\""]?.allowLibraryValidationDisabled == true)
     #expect(pending.launchers["identifier \"com.apple.Terminal\""]?.detached == true)
     #expect(!buttons(page.view).contains { $0.title == "Save Changes" })
     snapshot.settings = pending
@@ -144,7 +142,7 @@ import Testing
     let preset = VerifiedLaunchersView.chatGPTDefaults(from: scan)
     #expect(preset.helpers == [codex: "cli"])
     #expect(preset.helperSigners == scan.helperSigners?.filter { preset.helpers[$0.key] != nil })
-    #expect(preset.allowLibraryValidationDisabled == true)
+    #expect(preset.allowLibraryValidationDisabled != true)
 }
 
 @Test @MainActor func claudeCodeDownloadFindsNewestCompleteVersion() throws {
@@ -222,7 +220,7 @@ import Testing
     #expect(list.arrangedSubviews.count == 2)
 }
 
-@Test @MainActor func scanningShowsOnlyEndorsedHelpersAndFlagsUnapprovedChanges() throws {
+@Test @MainActor func scanningShowsOnlyEndorsedHelpersWithDescriptiveExceptionText() throws {
     _ = NSApplication.shared
     let app = "/Applications/Example.app"
     var scan = LauncherPreferences(name: "Example", path: app)
@@ -233,14 +231,15 @@ import Testing
     var saved = LauncherPreferences(name: scan.name, path: "")
     saved.parentSigner = scan.parentSigner
     saved.selectedHelpers = ["agent": SelectedLauncherHelper(name: "Agent", signer: nil)]
-    let row = LauncherSettingsRow(id: "app", preferences: saved, references: ["GitHub CLI"], legacy: false, legacyLibraries: false, observedPath: nil)
+    let row = LauncherSettingsRow(id: "app", preferences: saved, references: ["GitHub CLI"], legacy: false, observedPath: nil)
     row.show(scan)
     func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
     let children = descendants(row)
     let labels = children.compactMap { $0 as? NSTextField }
     #expect(labels.contains { $0.stringValue == "Agent" })
     #expect(!labels.contains { $0.stringValue.contains("Other") })
-    #expect(labels.contains { $0.stringValue.contains("Approval required") && $0.textColor == .systemOrange })
+    #expect(labels.contains { $0.stringValue == LauncherRuntimeProtection.hardenedRuntimeMissing.exposureDescription && $0.textColor == .systemOrange })
+    #expect(!labels.contains { $0.stringValue.contains("Approval required") })
     #expect(row.storageDraft == saved)
     let remove = try #require(children.compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "agent" })
     remove.performClick(nil)

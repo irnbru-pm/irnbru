@@ -223,7 +223,7 @@ the signed bundle and lets the user review one executable at a time. Runtime
 exceptions and permission to run outside the bundle are saved with the selected
 helper’s signing identity. A changed runtime exception requires fresh approval.
 
-Existing endorsements remain selected. A legacy library-validation exception
-applies to the parent executable only. Helpers that previously relied on a
-bundle-wide runtime or outside-bundle exception require individual review.
+Existing endorsements remain selected. When upgrading an old bundle-wide library-validation approval, IrnBru verifies
+the installed bundle and carries it forward for already endorsed helpers that
+disable library validation. New helper exceptions are confirmed during enrollment.
 Detached-process permission remains a launcher setting.

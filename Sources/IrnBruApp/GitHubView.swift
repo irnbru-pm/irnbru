@@ -125,13 +125,8 @@ import IrnBruAuthorization
                     id = scan.requirement
                     if next.launchers[id] == nil {
                         var preferences = VerifiedLaunchersView.presetDefaults(item.title, from: scan.preferences)
-                        if item.title == "Claude Code" {
-                            let review = NSAlert()
-                            review.messageText = "Add Claude Code as a verified launcher?"
-                            review.informativeText = "IrnBru verified Anthropic’s signature at \(preferences.path). This preset allows Claude Code to run with library validation disabled."
-                            review.addButton(withTitle: "Add Launcher")
-                            review.addButton(withTitle: "Cancel")
-                            guard await review.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
+                        if preferences.allowLibraryValidationDisabled == true {
+                            guard await VerifiedLaunchersView.confirmLauncherException(preferences, in: window) else { return }
                         }
                         preferences.listedTools = []
                         next.launchers[id] = preferences.forStorage()
