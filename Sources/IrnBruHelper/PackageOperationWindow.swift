@@ -1,5 +1,6 @@
 import AppKit
 import IrnBruInstallation
+import IrnBruAuthorization
 
 /// CLI requests show only approval; GUI requests keep progress in the same window.
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
@@ -8,6 +9,8 @@ import IrnBruInstallation
     private let title = NSTextField(labelWithString: "")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
     let spinner = NSProgressIndicator()
+    private let timedButton = NSButton(title: "Allow for 2 minutes", target: nil, action: nil)
+    private(set) var rememberApproval = false
     let confirmButton = NSButton(title: "", target: nil, action: nil)
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private let details = NSStackView()
@@ -43,7 +46,8 @@ import IrnBruInstallation
         confirmButton.bezelStyle = .rounded; confirmButton.target = self; confirmButton.action = #selector(approve)
         cancelButton.bezelStyle = .rounded; cancelButton.target = self; cancelButton.action = #selector(Self.cancel)
         cancelButton.keyEquivalent = "\u{1b}"
-        let buttons = NSStackView(views: [cancelButton, confirmButton]); buttons.spacing = 8
+        timedButton.isHidden = true; timedButton.target = self; timedButton.action = #selector(approveTimed)
+        let buttons = NSStackView(views: [cancelButton, confirmButton, timedButton]); buttons.spacing = 8
         let stack = NSStackView(views: [title, progress, details, buttons])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -68,7 +72,7 @@ import IrnBruInstallation
         status.stringValue = message
         spinner.isHidden = false; spinner.startAnimation(nil)
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
         let content = PackageReviewDetails(review: review, managed: managed, installing: confirmButton.title == "Install")
@@ -98,16 +102,23 @@ import IrnBruInstallation
                 status.stringValue = "\(counts.joined(separator: ", ")). Downloads begin after approval. No credential access is granted."
             }
         }
+        if let windowSummary {
+            rememberApproval = windowSummary.opensWindowByDefault
+            timedButton.isHidden = !windowSummary.offersWindowChoice
+            confirmButton.title = windowSummary.primaryAllowTitle
+            if let notice = windowSummary.windowNotice { status.stringValue += "\n" + notice }
+        }
         confirmButton.isHidden = false
         window.makeKeyAndOrderFront(nil); NSApp.activate()
         ApprovalChime.play()
         willPresent()
         try await withCheckedThrowingContinuation { decision = $0 }
     }
+    @objc private func approveTimed() { rememberApproval = true; approve() }
     @objc func approve() {
         guard let decision, !canceled, !finished else { return }
         self.decision = nil; approved = true
-        confirmButton.isHidden = true; cancelButton.isEnabled = false
+        timedButton.isHidden = true; confirmButton.isHidden = true; cancelButton.isEnabled = false
         details.isHidden = true
         window.setContentSize(NSSize(width: 660, height: 200))
         if approvalOnly { window.orderOut(nil) }
@@ -129,7 +140,7 @@ import IrnBruInstallation
         if approvalOnly { window.close(); return }
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
-        details.isHidden = true; confirmButton.isHidden = true
+        details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
         window.setContentSize(NSSize(width: 660, height: 260))
     }

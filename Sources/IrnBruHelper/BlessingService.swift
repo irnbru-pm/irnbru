@@ -28,7 +28,18 @@ private final class ScriptPeer: @unchecked Sendable {
     private var stopped = true
     private var reviews: [UUID: () -> Void] = [:]
     private enum ReviewDecision {
-        case denied, allowed
+        case denied, allowed, automatic
+        case timed(ToolApprovals.ReviewWindow)
+
+        var isAutomatic: Bool {
+            if case .automatic = self { return true }
+            return false
+        }
+
+        @MainActor func record(using authentication: ToolApprovals) {
+            if case let .timed(ticket) = self { authentication.openReview(ticket) }
+            ApprovalCounts.shared.record(isAutomatic ? .automaticApproval : .manualApproval)
+        }
         case endorse(VerifiedLauncher, LauncherRuntimeRequirement)
     }
     var openConfiguration: (String) -> Void = { _ in }
@@ -96,9 +107,9 @@ private final class ScriptPeer: @unchecked Sendable {
             try validateRequester()
             guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
-        _ = try await review(title: "Revoke Irn Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Irn Script", validate: check)
-        try await authentication.authenticate(); try check(); try store.delete(account(path))
-        ApprovalCounts.shared.record(.manualApproval)
+        let decision = try await review(title: "Revoke Irn Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Irn Script", revision: revision, validate: check)
+        if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try store.delete(account(path))
+        decision.record(using: authentication)
     }
     func endorse(path: String, revision: UUID, launcher: String, name: String, runtime: LauncherRuntimeRequirement,
                  evidence: ExecutionEvidence,
@@ -120,11 +131,11 @@ private final class ScriptPeer: @unchecked Sendable {
         let updated = try old.endorsing(launcher, runtime: runtime)
         let encoded = try encode(updated)
         let details = "Allow \(name) to run this exact script automatically.\n\(launcher)\nRequired runtime: \(runtime.rawValue)"
-        _ = try await review(title: "Endorse Verified Launcher?", details: details, blessing: updated, evidence: evidence, confirm: "Endorse Launcher", validate: check)
-        try await authentication.authenticate()
+        let decision = try await review(title: "Endorse Verified Launcher?", details: details, blessing: updated, evidence: evidence, confirm: "Endorse Launcher", revision: revision, validate: check)
+        if !decision.isAutomatic { try await authentication.authenticate() }
         try check()
         try store.write(encoded, account: account(path))
-        ApprovalCounts.shared.record(.manualApproval)
+        decision.record(using: authentication)
     }
 
     private func encode(_ blessing: ScriptBlessing) throws -> Data {
@@ -273,24 +284,24 @@ private final class ScriptPeer: @unchecked Sendable {
             let encoded = try encode(blessing)
             let details = blessing.endorsedLaunchers.isEmpty ? "Runs that grant authority require approval until a Verified Launcher is endorsed."
                 : "The Verified Launchers listed below will be able to run this reviewed version automatically."
-            _ = try await review(title: old == nil ? "Bless Irn Script?" : "Review Irn Script Changes?", details: details, blessing: blessing, evidence: evidence,
-                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Irn Script", validate: check)
-            try await authentication.authenticate(); try check(); try blessing.validateFile()
+            let decision = try await review(title: old == nil ? "Bless Irn Script?" : "Review Irn Script Changes?", details: details, blessing: blessing, evidence: evidence,
+                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Irn Script", revision: old?.revision, validate: check)
+            if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try blessing.validateFile()
             try store.write(encoded, account: account(request.path))
-            ApprovalCounts.shared.record(.manualApproval)
+            decision.record(using: authentication)
             return Data()
         }
         guard let old else { throw AuthorizationFailure("Irn Script is not blessed. Run bru bless PATH first.") }
         guard old.contents == contents else { throw AuthorizationFailure("Irn Script changed. Run bru bless PATH to review the update.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         let needsApproval = grantsAuthority && !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
-        var decision = ReviewDecision.allowed
+        var decision = ReviewDecision.automatic
         if needsApproval {
             let details = "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Irn Script?", details: details, blessing: old, evidence: evidence,
-                                        confirm: "Allow Once", invocation: invocation, validate: check)
-            try await authentication.authenticate()
+                                        confirm: "Run Irn Script", revision: old.revision, invocation: invocation, arguments: request.arguments, validate: check)
+            if !decision.isAutomatic { try await authentication.authenticate() }
         }
         try check(); try validate(old)
         let reviewed: ScriptBlessing
@@ -301,13 +312,18 @@ private final class ScriptPeer: @unchecked Sendable {
             reviewed = old
         }
         peer.prepared = (reviewed, request.arguments, evidence, revision)
-        ApprovalCounts.shared.record(needsApproval ? .manualApproval : .automaticApproval)
+        decision.record(using: authentication)
         return contents
     }
     private func review(title: String, details: String, blessing: ScriptBlessing, evidence: ExecutionEvidence,
-                        previous: Data? = nil, confirm: String, invocation: String? = nil,
+                        previous: Data? = nil, confirm: String, revision: UUID?, invocation: String? = nil, arguments: [String] = [],
                         validate: @escaping () throws -> Void) async throws -> ReviewDecision {
         guard reviews.count < 8 else { throw AuthorizationFailure("Too many pending script approvals.") }
+        try validate()
+        let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value.rawValue] }
+        let ticket = try authentication?.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
+            revision: revision, binding: [blessing.digest, evidence.workingDirectory] + endorsements + arguments)
+        if authentication?.allowsReview(ticket) == true { return .automatic }
         let id = UUID()
         var finish: ((ReviewDecision) -> Void)?
         let resolve: (ReviewDecision) -> Void = { decision in
@@ -325,22 +341,28 @@ private final class ScriptPeer: @unchecked Sendable {
         var summary = ApprovalSummary(id: id, title: title, credential: blessing.path,
             launcher: requester?.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
             classification: invocation == nil ? "Script Blessing" : "Script execution",
-            details: details, remembersApproval: false, canDenyTwoMinutes: false)
+            details: details, remembersApproval: invocation != nil && ticket != nil, canDenyTwoMinutes: false)
+        summary.launcherRuntime = requester?.runtime.secretGateAdmissionRequirement
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?
         let showReview = {
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
             if window == nil {
-                window = ScriptReview(title: title, details: details, caller: [invocation, caller].compactMap { $0 }.joined(separator: "\n\n"),
-                                      blessing: blessing, previous: previous, confirm: confirm) { resolve($0 ? .allowed : .denied) }
+                window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"), caller: [invocation, caller].compactMap { $0 }.joined(separator: "\n\n"),
+                                      blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true) { timed in
+                    if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
+                    else { resolve(.allowed) }
+                }
             }
             window?.present()
         }
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: invocation == nil ? "Review…" : "Allow Once",
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: invocation == nil ? "Review…" : nil,
                                 canConfigure: true, showsDetails: invocation != nil, details: showReview) { action in
             switch action {
             case "allow": if invocation == nil { showReview() } else { resolve(.allowed) }
+            case "allowTwoMinutes": if invocation != nil, let ticket { resolve(.timed(ticket)) }
+            case "allowOnce": if invocation != nil { resolve(.allowed) }
             case "deny": resolve(.denied)
             default: break
             }

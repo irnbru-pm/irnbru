@@ -577,6 +577,9 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
         let removal = try store.removalPlan(["example", "example", "absent"])
         let review = try removal.review(job: UUID())
+        let repeatReview = try removal.review(job: UUID())
+        #expect(review.digest != repeatReview.digest)
+        #expect(try #require(review.removalPlanDigest) == repeatReview.removalPlanDigest)
         #expect(review.removing == true && review.packages.count == 1)
         #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { false }, isRunning: { _ in false }) }
         #expect(throws: (any Error).self) { try store.uninstall(removal, connected: { true }, isRunning: { _ in true }) }

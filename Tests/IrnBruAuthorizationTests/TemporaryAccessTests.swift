@@ -9,14 +9,12 @@ import Testing
         VerifiedLauncher(execution: execution, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
     }
     let policy = UUID()
-    func scope(_ classification: SecretGateRequestClassification) -> ApprovalWindowScope? {
+    func scope(_ classification: SecretGateRequestClassification) -> ApprovalWindowScope {
         ApprovalWindowScope(launcher: launcher(process), gate: "gh", policyRevision: policy, machineRevision: nil,
                             launcherSettingsRevision: nil, task: nil, classification: classification,
                             credential: "work", credentialRevision: nil, awsChain: nil, destinations: [])
     }
-    #expect(scope(.unknown) != nil)
-    #expect(scope(.secretDump) != nil)
-    let reviewed = try #require(scope(.localWrite))
+    let reviewed = scope(.localWrite)
     let start = ContinuousClock.now
     var windows = ApprovalWindows()
     windows.open(reviewed, title: "Test", now: start)
@@ -43,6 +41,34 @@ import Testing
     #expect(rejects { $0.credentialRevision = UUID() })
     #expect(rejects { $0.destinations = ["staging"] })
     #expect(rejects { $0.task = AgentTaskContext(provider: .codex, id: UUID()) })
+    var git = scope(.readOnly)
+    git.gate = "ssh-agent/work"
+    git.credential = "work-key"
+    let read = GitSSHOperation(service: "git-upload-pack", destination: "git@host", repository: "work/repo")
+    git.gitSSH = read
+    windows.open(git, title: "Git read", now: start)
+    #expect(windows.allows(git, now: start + .seconds(1)))
+    for changed in [
+        GitSSHOperation(service: "git-receive-pack", destination: read.destination, repository: read.repository),
+        GitSSHOperation(service: read.service, destination: "git@other", repository: read.repository),
+        GitSSHOperation(service: read.service, destination: read.destination, repository: "work/other"),
+        nil
+    ] {
+        var other = git
+        other.gitSSH = changed
+        #expect(!windows.allows(other, now: start))
+    }
+    git.credential = "other-key"
+    #expect(!windows.allows(git, now: start))
+    var save = scope(.unknown)
+    save.operation = .save
+    windows.open(save, title: "Save", now: start)
+    let revision = UUID()
+    windows.updateCredentialRevision(for: save, to: revision)
+    #expect(!windows.allows(save, now: start))
+    save.credentialRevision = revision
+    #expect(windows.allows(save, now: start + .seconds(119)))
+    #expect(!windows.allows(save, now: start + .seconds(120)))
     let config = """
     [profile source]
     region = us-east-1

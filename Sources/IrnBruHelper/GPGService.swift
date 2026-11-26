@@ -164,6 +164,7 @@ private final class GPGPeer: @unchecked Sendable {
         do { try store.write(JSONEncoder().encode(next), account: "configuration") }
         catch { startupError = error; throw error } // fail closed after a partial metadata publication
         configuration = next
+        approvals.closeApprovalWindows()
         fingerprints.removeAll()
     }
     private func validate(_ generation: UUID, _ revision: UUID) throws {

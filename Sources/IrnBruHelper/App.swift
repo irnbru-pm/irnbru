@@ -114,7 +114,7 @@ import Security
         }
         let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, gpg.approvals] + cloud
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
-        let observe: (ToolApprovals) -> Void = { gate in
+        let observe: (ToolApprovals) -> Void = { [weak self] gate in
             let tool = gate.gateID
             gate.grantsChanged = { [weak self] grants in
                 guard grants != grantsByTool[tool, default: []] else { return }

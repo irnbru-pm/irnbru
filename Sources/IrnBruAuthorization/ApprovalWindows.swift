@@ -97,7 +97,7 @@ package struct ApprovalWindowScope: Equatable {
 
 package struct ApprovalWindows {
     private struct Window {
-        let scope: ApprovalWindowScope
+        var scope: ApprovalWindowScope
         let deadline: ContinuousClock.Instant
         let title: String
     }
@@ -112,6 +112,12 @@ package struct ApprovalWindows {
     package mutating func open(_ scope: ApprovalWindowScope, title: String, now: ContinuousClock.Instant = .now) {
         guard !allows(scope, now: now) else { return }
         windows[UUID()] = Window(scope: scope, deadline: now + .seconds(120), title: title)
+    }
+
+    package mutating func updateCredentialRevision(for scope: ApprovalWindowScope, to revision: UUID?) {
+        for id in windows.keys where windows[id]?.scope == scope {
+            windows[id]?.scope.credentialRevision = revision
+        }
     }
 
     package mutating func end(_ id: UUID) { windows.removeValue(forKey: id) }

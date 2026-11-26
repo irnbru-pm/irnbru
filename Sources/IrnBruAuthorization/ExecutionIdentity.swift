@@ -100,7 +100,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var cwd = [CChar](repeating: 0, count: 4096)
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
-                          launchers: launchers, arguments: arguments,
+                          launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
                           workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         result.settings = settings
         try target.validate()

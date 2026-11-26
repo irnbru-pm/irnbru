@@ -2,13 +2,15 @@ import AppKit
 import IrnBruAuthorization
 
 @MainActor final class ScriptReview: NSPanel, NSWindowDelegate {
+    private let offersWindowChoice: Bool
     private let reviewText: String
     private let confirmTitle: String
     private let blessing: ScriptBlessing
     private let previous: Data?
     private let caller: String
     private var complete: ((Bool) -> Void)?
-    init(title: String, details: String, caller: String, blessing: ScriptBlessing, previous: Data?, confirm: String, complete: @escaping (Bool) -> Void) {
+    init(title: String, details: String, caller: String, blessing: ScriptBlessing, previous: Data?, confirm: String, offersWindowChoice: Bool, complete: @escaping (Bool) -> Void) {
+        self.offersWindowChoice = offersWindowChoice
         reviewText = details; confirmTitle = confirm
         self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
         super.init(contentRect: NSRect(x: 0, y: 0, width: 720, height: 620), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -64,9 +66,12 @@ import IrnBruAuthorization
             body.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -6)
         ])
         let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
-        let confirm = NSButton(title: confirmTitle, target: self, action: #selector(approve))
+        let confirm = NSButton(title: offersWindowChoice ? "Allow once" : confirmTitle, target: self, action: #selector(approve))
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let footer = NSStackView(views: [cancel, spacer, confirm]); footer.distribution = .fill
+        if offersWindowChoice {
+            footer.addArrangedSubview(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
+        }
         let divider = NSBox(); divider.boxType = .separator
         install([scroll, divider, footer])
         for view in [scroll, divider, footer] { view.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true }
@@ -115,7 +120,8 @@ import IrnBruAuthorization
         return box
     }
     @objc private func dismiss() { orderOut(nil) }
-    @objc private func approve() { complete?(true) }
+    @objc private func approve() { complete?(false) }
+    @objc private func approveTimed() { complete?(true) }
     func windowShouldClose(_ sender: NSWindow) -> Bool { dismiss(); return false }
 }
 

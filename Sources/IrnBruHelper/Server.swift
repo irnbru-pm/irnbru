@@ -41,12 +41,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    private func scriptRequester() throws -> ExecutionEvidence {
+    private func scriptRequester(kind: ManagedTarget = .managementApp) throws -> ExecutionEvidence {
         guard let connection = NSXPCConnection.current(), connected.withLock({ $0 }) else {
             throw AuthorizationFailure("IrnBru settings disconnected.")
         }
         let process = try ProcessExecution.capture(connection.processIdentifier)
-        let evidence = try ExecutionEvidence.capture(pid: process.pid, requiredTarget: process.path, kind: .managementApp)
+        let evidence = try ExecutionEvidence.capture(pid: process.pid, requiredTarget: process.path, kind: kind)
         guard evidence.target == process else { throw AuthorizationFailure("Settings requester changed.") }
         return evidence
     }
@@ -416,6 +416,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
+        let requester = removing ? ((try? scriptRequester()) ?? (try? scriptRequester(kind: .scriptRunner))) : nil
         var seen = Set<String>()
         let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
@@ -475,9 +476,21 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(names.joined(separator: ", ")).", nil); return
                 }
                 let pending = review?.current == false ? review : nil
-                try await operation.review(pending, managed: candidates, requested: Set(names), willPresent: packageApprovalNotice)
-                packageProgress("Authenticating installation approval…")
-                try await approvals.authenticate()
+                var ticket: ToolApprovals.ReviewWindow?
+                if removing, let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
+                    try requester.validate()
+                    ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
+                        revision: nil, binding: [digest])
+                }
+                let automatic = approvals.allowsReview(ticket)
+                if automatic {
+                    operation.beginApprovedOperation()
+                } else {
+                    try await operation.review(pending, managed: candidates, requested: Set(names), windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
+                    packageProgress("Authenticating approval…")
+                    try await approvals.authenticate()
+                }
+                if ticket != nil { try requester?.validate() }
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
@@ -501,7 +514,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let result = results.joined(separator: "\n")
                 operation.complete()
-                ApprovalCounts.shared.record(.manualApproval)
+                if operation.rememberApproval { approvals.openReview(ticket) }
+                ApprovalCounts.shared.record(automatic ? .automaticApproval : .manualApproval)
                 reply(result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }

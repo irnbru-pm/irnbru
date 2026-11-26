@@ -54,7 +54,7 @@ public struct RemovalPlan: Codable, Sendable {
             if let winner = selection.winner { destinations += selection.family.destinations(winner) }
             else { removed += selection.family.paths.map { "/opt/bru/" + $0 } }
         }
-        return BottleReview(removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
+        return BottleReview(removalPlanDigest: TreeManifest.hash(try encoder.encode(self)), removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
                 .init(name: $0.name, version: $0.version, generation: $0.generation, bottleDigest: $0.generation)
             }, preparationNotices: ["Public command links are updated. Protected files and dependency generations remain on disk and can still run by absolute path. Credentials, policies and configuration are unchanged. Services are not stopped and lifecycle scripts are not run."],

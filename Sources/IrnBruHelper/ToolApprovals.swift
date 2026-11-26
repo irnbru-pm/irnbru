@@ -103,6 +103,51 @@ import IrnBruUI
     private var provenance = RetainedProvenance()
     private var denials = LauncherDenials()
     private var windows = ApprovalWindows()
+    private var reviewWindows = ApprovalWindows()
+
+    struct ReviewWindow {
+        let scope: ApprovalWindowScope
+        let generation: UUID
+        let summary: ApprovalSummary
+    }
+
+    func reviewWindow(evidence: ExecutionEvidence, action: String, subject: String, revision: UUID?, binding: [String]) throws -> ReviewWindow? {
+        guard rememberApprovals, !stopped, let launcher = evidence.launchers.first,
+              evidence.admitsApprovalWindow(launcher, legacyRule: nil),
+              let task = try? agentTaskContext(for: evidence.target), task != .unavailable else { return nil }
+        var scope = ApprovalWindowScope(launcher: launcher, gate: action, policyRevision: policy.revision,
+            machineRevision: machineRevision?(), launcherSettingsRevision: evidence.settings.revision,
+            task: task.context, classification: .localWrite, credential: subject, credentialRevision: revision,
+            awsChain: nil, destinations: [])
+        scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(binding)))
+        var summary = ApprovalSummary(id: UUID(), title: action, credential: subject, launcher: launcher.name,
+            classification: action, details: "", remembersApproval: true, canDenyTwoMinutes: false)
+        summary.launcherRuntime = launcher.runtime.secretGateAdmissionRequirement
+        return ReviewWindow(scope: scope, generation: windowGeneration, summary: summary)
+    }
+
+    private func current(_ ticket: ReviewWindow) -> Bool {
+        rememberApprovals && ticket.generation == windowGeneration && ticket.scope.policyRevision == policy.revision &&
+            ticket.scope.machineRevision == machineRevision?()
+    }
+
+    func allowsReview(_ ticket: ReviewWindow?) -> Bool {
+        guard let ticket, current(ticket) else { return false }
+        return reviewWindows.allows(ticket.scope)
+    }
+
+    func openReview(_ ticket: ReviewWindow?) {
+        guard let ticket, current(ticket) else { return }
+        let scope = ticket.scope
+        let title = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid)) · \(scope.gate) · \(scope.credential)"
+        reviewWindows.open(scope, title: title)
+        publishWindows()
+    }
+
+    private func publishWindows() {
+        grantsChanged(windows.summaries() + reviewWindows.summaries())
+    }
+
     private var windowGeneration = UUID()
     private var rememberApprovals = (try? KeychainDefaults.load().rememberApprovals) ?? false
     private(set) var launcherPaths: [String: String] = [:]
@@ -226,6 +271,10 @@ import IrnBruUI
             entry.windowScope = scope
             if windows.allows(scope) {
                 let result = try fulfill(entry)
+                if operation != .use {
+                    do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
+                    catch { closeApprovalWindows() }
+                }
                 ApprovalCounts.shared.record(.automaticApproval)
                 finish(.success(result), false); return
             }
@@ -282,7 +331,7 @@ import IrnBruUI
     private func summary(_ entry: Pending) -> ApprovalSummary {
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
-        let effect = tool == .gpg ? "Approving permits one detached OpenPGP signature of this payload. Git receives the signature, never the private key." : tool == .ssh ? "Approving permits one SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
+        let effect = tool == .gpg ? "Each approval permits a detached OpenPGP signature. A matching window can authorize signatures for other payloads. Git receives the signature, never the private key." : tool == .ssh ? "Each matching request permits an SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
         let title = tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
@@ -330,8 +379,7 @@ import IrnBruUI
                 }
             }
             let result = try fulfill(entry, replacement: replacement)
-            if action == "allowTwoMinutes", var scope = entry.windowScope {
-                if entry.request.operation != .use { scope.credentialRevision = try credentialRevision(entry.request.key) }
+            if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let reviewed = summary(entry)
                 let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
@@ -339,7 +387,7 @@ import IrnBruUI
                 var parts = [launcher, tool.title, profile, access]
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 windows.open(scope, title: parts.joined(separator: " · "))
-                grantsChanged(windows.summaries())
+                publishWindows()
             }
             ApprovalCounts.shared.record(.manualApproval)
             entry.finish(.success(result), true)
@@ -348,6 +396,11 @@ import IrnBruUI
             throw error
         }
     }
+    private func refreshRevision(_ scope: inout ApprovalWindowScope) -> Bool {
+        do { scope.credentialRevision = try credentialRevision(scope.credential); return true }
+        catch { return false }
+    }
+
     func authenticate() async throws {
         if let machineAuthentication { try await machineAuthentication(); return }
         if policy.requireTouchID {
@@ -379,6 +432,7 @@ import IrnBruUI
 
     func closeApprovalWindows() {
         windowGeneration = UUID()
+        reviewWindows = ApprovalWindows()
         windows = ApprovalWindows()
         for id in pending.keys { pending[id]?.windowScope = nil }
         grantsChanged([])
@@ -481,9 +535,10 @@ import IrnBruUI
     func controlTemporary(_ id: UUID, action: String) throws {
         guard !stopped else { throw AuthorizationFailure("Service stopped.") }
         guard action == "end" else { throw AuthorizationFailure("Unknown temporary access action.") }
+        reviewWindows.end(id)
         windows.end(id)
         denials.cancel(id)
-        grantsChanged(windows.summaries())
+        publishWindows()
     }
     func cancel(_ execution: ProcessExecution) {
         for (id, entry) in pending where entry.request.evidence.target == execution { cancel(id, message: "Requester disconnected.") }
@@ -498,7 +553,7 @@ import IrnBruUI
     }
     private func expire() {
         refreshCards()
-        grantsChanged(windows.summaries())
+        publishWindows()
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
             if ContinuousClock.now >= entry.expires { cancel(id, message: "Approval expired."); continue }
