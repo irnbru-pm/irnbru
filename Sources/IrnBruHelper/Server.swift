@@ -207,7 +207,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
             next.revision = UUID()
             try LauncherSettings.store.write(JSONEncoder().encode(next), account: "settings")
-            for gate in launcherGates { gate.closeApprovalWindows() }
+            for gate in launcherGates + [gpg.approvals] { gate.closeApprovalWindows() }
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
@@ -227,7 +227,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                   try KeychainDefaults.load() == current else { throw AuthorizationFailure("Keychain defaults or authentication settings changed.") }
             next.revision = UUID()
             try KeychainDefaults.store.write(JSONEncoder().encode(next), account: "defaults")
-            for gate in launcherGates { gate.setRememberApprovals(next.rememberApprovals) }
+            for gate in launcherGates + [gpg.approvals] { gate.setRememberApprovals(next.rememberApprovals) }
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }

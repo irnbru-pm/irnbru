@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import LocalAuthentication
 import IrnBruAuthorization
 import IrnBruUI
@@ -144,7 +145,7 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -207,15 +208,23 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
         }
-        if rememberApprovals, task != .unavailable, scriptDecision == .ordinaryPolicy, !script.scoped,
-           tool != .ssh, tool != .gpg, operation == .use,
+        if rememberApprovals, task != .unavailable,
            let launcher = launchers.first,
            evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
-            entry.windowScope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
+            var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
                 machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
                 task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
                 awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
-            if let scope = entry.windowScope, windows.allows(scope) {
+            scope.operation = operation
+            scope.gitSSH = gitSSH
+            scope.serviceGeneration = serviceGeneration
+            scope.scriptProcesses = script.processes
+            scope.scriptRevisions = script.revisions
+            if request.classification == .unknown || request.classification == .secretDump || (tool == .ssh && gitSSH == nil) {
+                scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode([evidence.target.path] + evidence.arguments)))
+            }
+            entry.windowScope = scope
+            if windows.allows(scope) {
                 let result = try fulfill(entry)
                 ApprovalCounts.shared.record(.automaticApproval)
                 finish(.success(result), false); return
@@ -292,7 +301,7 @@ import IrnBruUI
         return summary
     }
     func decide(id: UUID, action: String, configuration: Data?) async throws {
-        guard tool != .gpg || ["allow", "allowOnce", "deny"].contains(action) else { throw AuthorizationFailure("Choose Allow Once or Deny for GPG signing.") }
+        guard tool != .gpg || ["allow", "allowOnce", "allowTwoMinutes", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
         guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
@@ -321,10 +330,12 @@ import IrnBruUI
                 }
             }
             let result = try fulfill(entry, replacement: replacement)
-            if action == "allowTwoMinutes", let scope = entry.windowScope {
-                let profile = scope.awsChain?.selected.name ?? summary(entry).credential
+            if action == "allowTwoMinutes", var scope = entry.windowScope {
+                if entry.request.operation != .use { scope.credentialRevision = try credentialRevision(entry.request.key) }
+                let reviewed = summary(entry)
+                let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
-                let access = scope.classification == .mutating ? "Write" : operationClassificationTitle(scope.classification)
+                let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
                 var parts = [launcher, tool.title, profile, access]
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 windows.open(scope, title: parts.joined(separator: " · "))

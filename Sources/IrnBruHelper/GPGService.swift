@@ -244,7 +244,7 @@ private final class GPGPeer: @unchecked Sendable {
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
                                 sshContext: "Signing key: \(configuration.displayName(for: slot))\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: configuration.displayName(for: slot),
-                                automaticSigner: selected.automaticSigner,
+                                automaticSigner: selected.automaticSigner, serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })

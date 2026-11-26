@@ -112,22 +112,24 @@ import Security
             guard AppPreferences.flashAutomaticApprovals, let statusImage else { return }
             self?.flashIcon(statusImage)
         }
-        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud
+        let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, gpg.approvals] + cloud
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
-        for gate in gates {
-            let tool = gate.tool.rawValue
+        let observe: (ToolApprovals) -> Void = { gate in
+            let tool = gate.gateID
             gate.grantsChanged = { [weak self] grants in
                 guard grants != grantsByTool[tool, default: []] else { return }
                 grantsByTool[tool] = grants
-                let active = CredentialTool.allCases.flatMap { grantsByTool[$0.rawValue] ?? [] }
+                let active = grantsByTool.keys.sorted().flatMap { grantsByTool[$0] ?? [] }
                 self?.activeWindows = active
                 self?.statusItem.button?.title = active.isEmpty ? "" : " \(active.count)"
                 self?.statusItem.button?.setAccessibilityLabel(active.isEmpty ? "IrnBru" : "IrnBru, \(active.count) open approval windows")
                 self?.updateWindowItems()
             }
         }
+        ssh.gateCreated = observe
+        (gates + Array(ssh.gates.values)).forEach(observe)
         endWindow = { id in
-            if let gate = gates.first(where: { grantsByTool[$0.tool.rawValue]?.contains(where: { $0.id == id }) == true }) {
+            if let gate = (gates + Array(ssh.gates.values)).first(where: { grantsByTool[$0.gateID]?.contains(where: { $0.id == id }) == true }) {
                 try? gate.controlTemporary(id, action: "end")
             }
         }

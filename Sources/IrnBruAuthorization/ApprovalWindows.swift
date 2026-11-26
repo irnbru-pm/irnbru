@@ -71,10 +71,16 @@ package struct ApprovalWindowScope: Equatable {
     package var awsChain: AWSProfileChain?
     package var destinations: [String?]
 
-    package init?(launcher: VerifiedLauncher, gate: String, policyRevision: UUID, machineRevision: UUID?,
+    package var operation: CredentialOperation = .use
+    package var gitSSH: GitSSHOperation?
+    package var commandDigest: Data?
+    package var scriptProcesses: [ProcessExecution] = []
+    package var scriptRevisions: [UUID] = []
+    package var serviceGeneration: UUID?
+
+    package init(launcher: VerifiedLauncher, gate: String, policyRevision: UUID, machineRevision: UUID?,
                   launcherSettingsRevision: UUID?, task: AgentTaskContext?, classification: SecretGateRequestClassification,
                   credential: String, credentialRevision: UUID?, awsChain: AWSProfileChain?, destinations: [String?]) {
-        guard classification != .unknown, classification != .secretDump else { return nil }
         self.launcher = launcher
         self.gate = gate
         self.policyRevision = policyRevision

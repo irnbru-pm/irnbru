@@ -14,8 +14,8 @@ import Testing
                             launcherSettingsRevision: nil, task: nil, classification: classification,
                             credential: "work", credentialRevision: nil, awsChain: nil, destinations: [])
     }
-    #expect(scope(.unknown) == nil)
-    #expect(scope(.secretDump) == nil)
+    #expect(scope(.unknown) != nil)
+    #expect(scope(.secretDump) != nil)
     let reviewed = try #require(scope(.localWrite))
     let start = ContinuousClock.now
     var windows = ApprovalWindows()
@@ -28,6 +28,11 @@ import Testing
         change(&other)
         return !windows.allows(other, now: start)
     }
+    #expect(rejects { $0.operation = .save })
+    #expect(rejects { $0.serviceGeneration = UUID() })
+    #expect(rejects { $0.scriptRevisions = [UUID()] })
+    #expect(rejects { $0.commandDigest = Data([1]) })
+    #expect(rejects { $0.gitSSH = GitSSHOperation(service: "git-receive-pack", destination: "git@host", repository: "work") })
     #expect(rejects { $0.gate = "aws" })
     #expect(rejects { $0.classification = .mutating })
     #expect(rejects { $0.classification = .readOnly })
