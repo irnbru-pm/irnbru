@@ -2,6 +2,7 @@
 # --- irnbru
 # policies:
 #   gh: write
+#   git-ssh: read-only
 # secrets:
 #   - APPLE_PASSWORD
 # ---
