@@ -72,12 +72,15 @@ public enum SecretGateRequestClassification: String, Codable, CaseIterable, Send
     case unknown
 }
 
-public enum LauncherRuntimeProtection: Equatable, Sendable {
+public enum LauncherRuntimeProtection: Codable, Equatable, Sendable {
     case protectedInstallation
     case hardened
     case hardenedWithLibraryValidationDisabled
     case hardenedRuntimeMissing
     case unsafeEntitlements([String])
+    case missingRuntimeWithEntitlements([String])
+
+    public var requiresException: Bool { self != .hardened && self != .protectedInstallation }
 
     public var secretGateAdmissionRequirement: LauncherRuntimeRequirement? {
         switch self {
@@ -87,7 +90,7 @@ public enum LauncherRuntimeProtection: Equatable, Sendable {
             .hardened
         case .hardenedWithLibraryValidationDisabled:
             .hardenedAllowingLibraryValidationDisabled
-        case .hardenedRuntimeMissing, .unsafeEntitlements:
+        case .hardenedRuntimeMissing, .unsafeEntitlements, .missingRuntimeWithEntitlements:
             nil
         }
     }
@@ -104,6 +107,8 @@ public enum LauncherRuntimeProtection: Equatable, Sendable {
             "Hardened Runtime; library validation disabled; third-party code can run inside the Target"
         case .hardenedRuntimeMissing:
             "Hardened Runtime not enabled; Secret may be exposed to debugging or process-memory inspection"
+        case .missingRuntimeWithEntitlements(let entitlements):
+            "Hardened Runtime not enabled; " + entitlements.joined(separator: ", ")
         case .unsafeEntitlements(let entitlements):
             "Hardened Runtime weakened by \(entitlements.joined(separator: ", ")); Secret may be exposed to injected or debugging code"
         }
@@ -152,7 +157,8 @@ public func launcherRuntimeProtection(
     enabledEntitlements: Set<String>
 ) -> LauncherRuntimeProtection {
     guard signatureFlags & SecCodeSignatureFlags.runtime.rawValue != 0 else {
-        return .hardenedRuntimeMissing
+        let risks = enabledEntitlements.intersection(blockedLauncherRuntimeEntitlements.union([libraryValidationEntitlement]))
+        return risks.isEmpty ? .hardenedRuntimeMissing : .missingRuntimeWithEntitlements(risks.sorted())
     }
     let blocked = enabledEntitlements.intersection(blockedLauncherRuntimeEntitlements)
     if !blocked.isEmpty {

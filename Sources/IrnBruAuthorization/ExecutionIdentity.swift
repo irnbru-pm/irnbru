@@ -170,8 +170,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     }
     let info = live.information
     let runtime = launcherRuntimeProtection(signingInformation: info)
-    guard runtime.allowsSecretGateAccess,
-          let liveHash = info[kSecCodeInfoUnique] as? Data,
+    guard let liveHash = info[kSecCodeInfoUnique] as? Data,
           let identifier = info[kSecCodeInfoIdentifier] as? String,
           let value = info[kSecCodeInfoDesignatedRequirement] else { return [] }
     guard !excludedLauncherIdentifiers.contains(identifier) else { return [] }
@@ -183,6 +182,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
     let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    guard runtime.allowsSecretGateAccess else { return parents }
     let bundlePath = live.bundleURL.flatMap { $0.pathExtension == "app" ? $0.path : nil }
     if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled

@@ -113,7 +113,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
                     let prefs = request.evidence.settings.launchers[parent.requirement]
                     if let prefs, prefs.selectedHelpers?[launcher.requirement] != nil,
                        let bundle = parent.bundlePath, !launcher.execution.path.hasPrefix(bundle + "/"),
-                       prefs.allowOutsideBundle != true {
+                       prefs.selectedHelpers?[launcher.requirement]?.allowOutsideBundle != true {
                         reasons.append("\(launcher.name) is selected under \(parent.name), but runs outside its bundle. Review “Allow helpers outside parent bundle”.")
                     } else {
                         reasons.append("\(parent.name)’s rule applies to its verified helpers. Review its helper list or configure \(launcher.name) separately.")
@@ -164,7 +164,7 @@ extension ExecutionEvidence {
     }
 
     public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
-        launchers.contains(launcher) && launcher.runtime.secretGateAdmissionRequirement != nil &&
+        launchers.contains(launcher) && (launcher.endorsedHelperRequirement != nil || launcher.runtime.secretGateAdmissionRequirement != nil) &&
             launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
     }
 
@@ -175,6 +175,15 @@ extension ExecutionEvidence {
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
+        }
+        if let key = launcher.endorsedHelperRequirement {
+            guard let helper = settings.launchers[launcher.requirement]?.selectedHelpers?[key] else {
+                return "The helper endorsement has been removed."
+            }
+            guard helper.admits(launcher.runtime) else {
+                return "Review the runtime exception for \(helper.name) under \(launcher.name) in Verified Launchers."
+            }
+            return nil
         }
         if launcher.runtime == .protectedInstallation {
             let path = launcher.execution.path
