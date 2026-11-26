@@ -18,8 +18,7 @@ import IrnBruAuthorization
     }()
     private let table = ContextMenuTableView()
     private let importButton = NSButton(title: "Import Selected Profile…", target: nil, action: nil)
-    private let addButton = NSButton(title: "Add / Replace Credentials…", target: nil, action: nil)
-    private let removeButton = NSButton(title: "Delete Credentials…", target: nil, action: nil)
+    private let credentialActions = NSSegmentedControl()
     let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshAWSProfiles"))
     private let compact: Bool
     private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
@@ -49,7 +48,6 @@ import IrnBruAuthorization
         view.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         importButton.target = self; importButton.action = #selector(importProfile)
-        addButton.target = self; addButton.action = #selector(add)
         refreshButton.target = self; refreshButton.action = #selector(refresh)
         if compact {
             importButton.title = "Import Profile…"
@@ -59,17 +57,21 @@ import IrnBruAuthorization
             refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: refreshItem.label)
             refreshItem.target = self; refreshItem.action = #selector(refresh)
             refreshItem.autovalidates = false
-            removeButton.target = self; removeButton.action = #selector(deleteSelectedCredentials)
-            for (button, symbol) in [(addButton, "plus"), (removeButton, "minus")] {
-                button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: button.title)
-                button.imagePosition = .imageOnly
-                button.toolTip = button.title
-                button.setAccessibilityLabel(button.title)
+            credentialActions.segmentCount = 2
+            credentialActions.trackingMode = .momentary
+            credentialActions.segmentStyle = .rounded
+            credentialActions.target = self
+            credentialActions.action = #selector(performCredentialAction(_:))
+            let actions = [("plus", "Add / Replace Credentials…"), ("minus", "Delete Credentials…")]
+            for (index, action) in actions.enumerated() {
+                let (symbol, title) = action
+                credentialActions.setImage(NSImage(systemSymbolName: symbol, accessibilityDescription: title), forSegment: index)
+                credentialActions.setToolTip(title, forSegment: index)
+                credentialActions.setWidth(24, forSegment: index)
             }
             let controls = NSStackView()
             controls.addView(importButton, in: .leading)
-            controls.addView(addButton, in: .trailing)
-            controls.addView(removeButton, in: .trailing)
+            controls.addView(credentialActions, in: .trailing)
             view.addArrangedSubview(controls)
             controls.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
@@ -97,8 +99,10 @@ import IrnBruAuthorization
         importButton.isEnabled = !busy && selected?.importDigest != nil
         importButton.isHidden = !compact && selected?.importDigest == nil
         refreshItem.isEnabled = !busy
-        removeButton.isEnabled = !busy && selected?.hasStoredCredentials == true
-        addButton.isEnabled = !busy
+        if !compact {
+            credentialActions.isEnabled = !busy
+            credentialActions.setEnabled(selected?.hasStoredCredentials == true, forSegment: 1)
+        }
         refreshButton.isEnabled = !busy
     }
     func invalidate() {
@@ -145,7 +149,14 @@ import IrnBruAuthorization
         item.target = self
         item.representedObject = row.name
     }
-    @objc private func deleteSelectedCredentials() {
+    @objc private func performCredentialAction(_ sender: NSSegmentedControl) {
+        switch sender.selectedSegment {
+        case 0: add()
+        case 1: deleteSelectedCredentials()
+        default: break
+        }
+    }
+    private func deleteSelectedCredentials() {
         guard let row = selected, row.hasStoredCredentials == true else { return }
         confirmDeletion(of: row.name)
     }
@@ -188,7 +199,7 @@ import IrnBruAuthorization
         busy = false; updateButtons()
         if let error { status.reportError(error) } else { refresh() }
     }
-    @objc private func add() {
+    private func add() {
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert(); alert.messageText = "Save AWS profile credentials?"
         alert.informativeText = "Stores a long-lived access key pair for the named profile. Existing keys for that profile are replaced; source files and authorization policies stay unchanged. Role profiles use their source profile’s credentials."
