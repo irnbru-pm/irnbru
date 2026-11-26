@@ -197,8 +197,6 @@ import ServiceManagement
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
-        gitSSHView.reloadAgent = { [weak self] in self?.sshView.refresh() }
-        sshView.configurationChanged = { [weak self] in self?.gitSSHView.update($0) }
         sshView.availabilityChanged = { [weak self] available in
             self?.navigation.setGitSSHAvailable(available)
             if !available { self?.gitSSHView.invalidate() }

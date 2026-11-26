@@ -6,7 +6,6 @@ import IrnBruAuthorization
 @MainActor final class SSHView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     private let peer: () -> EngineService?
-    var configurationChanged: ((SSHAgentConfiguration) -> Void)?
     var availabilityChanged: ((Bool) -> Void)?
     private var availabilityRequest = UUID()
     private var state: SSHAgentSnapshot?
@@ -59,8 +58,8 @@ import IrnBruAuthorization
         scroll.borderType = .bezelBorder; scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
         publicKey.isSelectable = true; socket.isSelectable = true; message.isSelectable = true
-        let on = NSTextField(wrappingLabelWithString: "Turning this on adds IrnBru to ~/.ssh/config as the agent for all hosts. IrnBru backs up your existing config before changing it.")
-        let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s entry so SSH uses your usual agent settings again.")
+        let on = NSTextField(wrappingLabelWithString: "Turning this on configures IrnBru as the SSH agent for all hosts and sets the Git SSH transport for existing repositories and new clones. IrnBru backs up ~/.ssh/config before editing it.")
+        let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s SSH and global Git routing entries.")
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
         note.textColor = .secondaryLabelColor
         let columns = NSStackView(views: [on, off, note])
@@ -112,7 +111,6 @@ import IrnBruAuthorization
         } }
     }
     func update(_ state: SSHAgentSnapshot) {
-        configurationChanged?(state.configuration)
         availabilityChanged?(state.configuration.enabled && state.error == nil)
         let previous = row?.path, changed = rows != state.keys
         enabled.isEnabled = !busy

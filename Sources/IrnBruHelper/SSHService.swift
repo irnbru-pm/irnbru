@@ -21,8 +21,7 @@ import IrnBruAuthorization
             if let data = try store.read("configuration") { configuration = try JSONDecoder().decode(SSHAgentConfiguration.self, from: data) }
             rebuildGates()
             if configuration.enabled {
-                try SSHClientConfiguration.update(enabled: true) {}
-                try start()
+                try Self.updateRouting(enabled: true) { try start() }
             }
         } catch { startupFailure = error; failure = error.localizedDescription }
     }
@@ -88,12 +87,7 @@ import IrnBruAuthorization
         var next = configuration
         switch edit.action {
         case "enable": next.enabled = true
-        case "disable":
-            next.enabled = false
-            next.gitSSHEnabled = false
-        case "enableGitSSH", "disableGitSSH":
-            guard gitSSHAvailable else { throw AuthorizationFailure("Enable the SSH Agent first.") }
-            next.gitSSHEnabled = edit.action == "enableGitSSH"
+        case "disable": next.enabled = false
         case "rename":
             guard let index = next.credentials.firstIndex(where: { $0.id == edit.id }) else { throw AuthorizationFailure("SSH key no longer exists.") }
             next.credentials[index].name = edit.name
@@ -126,16 +120,11 @@ import IrnBruAuthorization
         try validateMutation(edit.generation, authenticationRevision)
         next.generation = UUID()
         let encoded = try JSONEncoder().encode(next)
-        func persist() throws {
-            if edit.action == "enable" || edit.action == "disable" {
-                try SSHClientConfiguration.update(enabled: next.enabled) {
-                    try store.write(encoded, account: "configuration")
-                }
-            } else { try store.write(encoded, account: "configuration") }
-        }
-        if next.gitSSHEnabled != configuration.gitSSHEnabled {
-            try GitSSHConfiguration.update(enabled: next.gitSSHEnabled, commit: persist)
-        } else { try persist() }
+        if edit.action == "enable" || edit.action == "disable" {
+            try Self.updateRouting(enabled: next.enabled) {
+                try store.write(encoded, account: "configuration")
+            }
+        } else { try store.write(encoded, account: "configuration") }
         let removed = configuration.credentials.filter { old in !next.credentials.contains { $0.id == old.id } }
         configuration = next; rebuildGates()
         socket?.stop(); socket = nil; failure = nil
@@ -144,6 +133,11 @@ import IrnBruAuthorization
         } // Legacy private-key items are retained as recovery copies when migrating.
         if configuration.enabled {
             do { try start() } catch { failure = error.localizedDescription; throw error }
+        }
+    }
+    static func updateRouting(enabled: Bool, home: String = NSHomeDirectory(), commit: () throws -> Void) throws {
+        try GitSSHConfiguration.update(enabled: enabled, home: home) {
+            try SSHClientConfiguration.update(enabled: enabled, directory: home + "/.ssh", commit: commit)
         }
     }
     private func validateMutation(_ generation: UUID, _ authenticationRevision: UUID) throws {
@@ -161,7 +155,7 @@ import IrnBruAuthorization
         self.socket = socket
     }
     // Display context only. Authorization uses the live signatures and transport checks.
-    static func ordinaryGitNotice(ancestorPaths: [String], integrationEnabled: Bool) -> String? {
+    static func ordinaryGitNotice(ancestorPaths: [String]) -> String? {
         guard let parent = ancestorPaths.first else { return nil }
         let git = URL(fileURLWithPath: parent)
         guard git.lastPathComponent == "git" else { return nil }
@@ -172,9 +166,6 @@ import IrnBruAuthorization
                 let app = URL(fileURLWithPath: appPath).deletingPathExtension().lastPathComponent
                 explanation = "\(app) is using its bundled Git. The SSH key’s policy applies. Select Apple Git (/usr/bin/git) in \(app)’s Git settings to use its git + ssh permissions."
             }
-        }
-        if !integrationEnabled {
-            explanation += " Turn on “Use git + ssh for all repositories” in IrnBru."
         }
         return explanation
     }
@@ -197,8 +188,8 @@ import IrnBruAuthorization
             let execution = try peer.identity()
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
-            let git = try GitSSHOperation.capture(evidence, enabled: configuration.gitSSHEnabled)
-            let gitNotice = git == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path), integrationEnabled: configuration.gitSSHEnabled) : nil
+            let git = try GitSSHOperation.capture(evidence)
+            let gitNotice = git == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path)) : nil
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)

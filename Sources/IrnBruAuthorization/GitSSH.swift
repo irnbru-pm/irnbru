@@ -48,13 +48,7 @@ public struct GitSSHOperation: Equatable, Sendable {
 
     /// Other tools retain the ordinary SSH gate. Apple Git requests must pass
     /// the restricted invocation checks before any enrolled key can be used.
-    public static func capture(_ evidence: ExecutionEvidence, enabled: Bool) throws -> Self? {
-        if !enabled {
-            guard !evidence.arguments.starts(with: transport) else {
-                throw AuthorizationFailure("Git + SSH is turned off for all repositories.")
-            }
-            return nil
-        }
+    public static func capture(_ evidence: ExecutionEvidence) throws -> Self? {
         guard evidence.kind == .sshClient, let parent = evidence.ancestors.first,
               try liveProcessSigningInformation(pid: parent.pid, requirement: requirement("anchor apple and identifier com.apple.git"))?.matchesRequirement == true
         else {

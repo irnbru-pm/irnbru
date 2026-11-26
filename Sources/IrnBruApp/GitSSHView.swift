@@ -5,9 +5,6 @@ import IrnBruUI
 
 @MainActor final class GitSSHView: NSObject {
     let view = NSStackView()
-    private let transportSwitch = NSSwitch()
-    private var configuration: SSHAgentConfiguration?
-    var reloadAgent: (() -> Void)?
     private let list = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
@@ -21,42 +18,12 @@ import IrnBruUI
         view.orientation = .vertical
         list.orientation = .vertical
         for stack in [view, list] { stack.alignment = .leading }
-        let instructions = NSTextField(wrappingLabelWithString: "Use the IrnBru SSH transport for Apple Git across all repositories and new clones. It requires a known host key and opens a fresh connection for each operation.")
-        transportSwitch.setAccessibilityLabel("Use git + ssh for all repositories")
-        transportSwitch.isEnabled = false
-        transportSwitch.target = self
-        transportSwitch.action = #selector(toggleTransport)
         let note = NSTextField(wrappingLabelWithString: "The selected SSH key’s approval policy also applies. Push access includes force-push and deletion where the server permits them.")
-        view.addArrangedSubview(ToolLayout.section("Use git + ssh for all repositories", [instructions], accessory: transportSwitch))
         view.addArrangedSubview(ToolLayout.section("Verified Launchers", [note, list, status]))
-    }
-
-    func update(_ configuration: SSHAgentConfiguration) {
-        self.configuration = configuration
-        transportSwitch.state = configuration.gitSSHEnabled ? .on : .off
-        transportSwitch.isEnabled = configuration.enabled && !changingTransport
-    }
-
-    private var changingTransport = false
-    @objc private func toggleTransport() {
-        guard let configuration, let service = peer(), !changingTransport else { return }
-        let edit = SSHAgentEdit(generation: configuration.generation, action: transportSwitch.state == .on ? "enableGitSSH" : "disableGitSSH")
-        guard let data = try? JSONEncoder().encode(edit) else { return }
-        changingTransport = true
-        transportSwitch.isEnabled = false
-        service.changeSSH(data) { [weak self] error in Task { @MainActor in
-            guard let self else { return }
-            self.changingTransport = false
-            self.status.stringValue = error ?? ""
-            self.reloadAgent?()
-        } }
     }
 
     func invalidate() {
         request = UUID()
-        configuration = nil
-        changingTransport = false
-        transportSwitch.isEnabled = false
         snapshot = nil
         saving = false
         clearRows()

@@ -66,13 +66,11 @@ migration behavior](adr/0049-file-backed-ssh-keys.md).
 
 ## git + ssh
 
-With SSH Agent on, open **Integrations → git + ssh** and turn on **Use git +
-ssh for all repositories**. This sets your global Git SSH command for existing
-repositories and new clones. The integration starts off. Turning it off, or
-turning off SSH Agent, removes the managed global command and preserves other
-configured commands. Launcher permissions are saved for the next time you enable it.
+Turning on **SSH Agent** configures the global Git SSH transport for existing
+repositories and new clones. Turning off the agent removes the managed global
+command. IrnBru keeps your launcher permissions for the next time you enable it.
 
-Set access for each Verified Launcher. **Deny** is the default. **Allow reads**
+Open **Integrations → git + ssh** to set access for each Verified Launcher. **Deny** is the default. **Allow reads**
 covers clone, fetch, pull, listing refs and remote archives. **Allow reads and
 pushes** also permits force pushes and ref deletion where the server allows them.
 Each enrolled key’s SSH approval policy still applies. Prompts show the
@@ -86,6 +84,6 @@ permissions only to the verified transport. General SSH grants and credentials
 available outside IrnBru retain their own authority.
 
 If you configured a repository with an earlier build, its local IrnBru command
-works while the global integration is on. To let it follow your global Git
+works while SSH Agent is on. To let it follow your global Git
 configuration after switching off, remove that old entry with
 `git config --local --unset core.sshCommand` in that repository.

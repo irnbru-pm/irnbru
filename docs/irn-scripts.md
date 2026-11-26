@@ -105,8 +105,7 @@ select it in **SSH Agent → Selected key and connection**.
 
 ### Git over SSH
 
-Turn on **Integrations → git + ssh → Use git + ssh for all repositories** and
-give the invoking Verified Launcher the Git access it needs. A script that
+Turn on **SSH Agent**. In **Integrations → git + ssh**, give the invoking Verified Launcher the Git access it needs. A script that
 fetches from an SSH remote can declare just the Git operation:
 
 ```sh

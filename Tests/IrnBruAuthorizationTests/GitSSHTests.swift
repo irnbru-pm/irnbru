@@ -34,17 +34,25 @@ import Testing
     #expect((prefs.gitSSHAccess ?? .deny) == .deny)
 }
 
-@Test func globalGitSwitchControlsLegacyRepositoryTransports() throws {
+@Test func managedGitTransportRequiresVerifiedParent() throws {
     let process = try ProcessExecution.capture(getpid())
     func evidence(_ args: [String]) -> ExecutionEvidence {
         ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
                           launchers: [], arguments: args, workingDirectory: "/")
     }
     let managed = GitSSHOperation.transport + ["git@example.org", "git-upload-pack 'project.git'"]
-    #expect(throws: AuthorizationFailure.self) { try GitSSHOperation.capture(evidence(managed), enabled: false) }
-    #expect(try GitSSHOperation.capture(evidence(["example.org"]), enabled: false) == nil)
-    let old = Data(#"{"version":3,"generation":"00000000-0000-0000-0000-000000000001","enabled":true,"credentials":[]}"#.utf8)
-    #expect(try !JSONDecoder().decode(SSHAgentConfiguration.self, from: old).gitSSHEnabled)
+    #expect(throws: AuthorizationFailure.self) { try GitSSHOperation.capture(evidence(managed)) }
+    #expect(try GitSSHOperation.capture(evidence(["example.org"])) == nil)
+}
+
+@Test(arguments: [true, false]) func agentEnablementSurvivesRetiredGitSwitch(_ enabled: Bool) throws {
+    let old = Data("""
+        {"version":3,"generation":"00000000-0000-0000-0000-000000000001","enabled":\(enabled),"gitSSHEnabled":\(!enabled),"credentials":[]}
+        """.utf8)
+    let config = try JSONDecoder().decode(SSHAgentConfiguration.self, from: old)
+    #expect(config.enabled == enabled)
+    let encoded = try JSONEncoder().encode(config)
+    #expect(!String(decoding: encoded, as: UTF8.self).contains("gitSSHEnabled"))
 }
 
 @Test func scriptsLimitVerifiedGitServicesAndPreserveKeyPolicy() throws {

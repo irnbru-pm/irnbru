@@ -42,7 +42,6 @@ public func isSSHAgentGateID(_ id: String) -> Bool {
 public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
     public var generation: UUID = UUID()
     public var enabled: Bool
-    public var gitSSHEnabled = false
     public var credentials: [SSHAgentCredential]
     public init(enabled: Bool = false, publicKey: String = "") {
         self.enabled = enabled
@@ -52,12 +51,11 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
         self.enabled = enabled
         self.credentials = credentials
     }
-    private enum CodingKeys: String, CodingKey { case generation, enabled, gitSSHEnabled, credentials, publicKey, version }
+    private enum CodingKeys: String, CodingKey { case generation, enabled, credentials, publicKey, version }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         generation = try values.decode(UUID.self, forKey: .generation)
         enabled = try values.decode(Bool.self, forKey: .enabled)
-        gitSSHEnabled = try values.decodeIfPresent(Bool.self, forKey: .gitSSHEnabled) ?? false
         if values.contains(.version) {
             guard [2, 3].contains(try values.decode(Int.self, forKey: .version)) else { throw SSHAgentError.invalidConfiguration }
             credentials = try values.decode([SSHAgentCredential].self, forKey: .credentials)
@@ -75,7 +73,6 @@ public struct SSHAgentConfiguration: Codable, Equatable, Sendable {
         try values.encode(3, forKey: .version)
         try values.encode(generation, forKey: .generation)
         try values.encode(enabled, forKey: .enabled)
-        try values.encode(gitSSHEnabled, forKey: .gitSSHEnabled)
         try values.encode(credentials, forKey: .credentials)
     }
     public var isValid: Bool {
