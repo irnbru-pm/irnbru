@@ -52,6 +52,7 @@ import IrnBruAuthorization
         if compact {
             importButton.title = "Import Profile…"
             view.addArrangedSubview(NSStackView(views: [importButton, refreshButton]))
+            view.addArrangedSubview(status)
         } else {
             refreshItem.label = "Refresh AWS Profiles"; refreshItem.toolTip = refreshItem.label
             refreshItem.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: refreshItem.label)
@@ -70,12 +71,12 @@ import IrnBruAuthorization
                 credentialActions.setWidth(24, forSegment: index)
             }
             let controls = NSStackView()
-            controls.addView(importButton, in: .leading)
-            controls.addView(credentialActions, in: .trailing)
+            controls.addView(credentialActions, in: .leading)
+            controls.addView(status, in: .leading)
+            controls.addView(importButton, in: .trailing)
             view.addArrangedSubview(controls)
             controls.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
-        view.addArrangedSubview(status)
         updateButtons()
     }
     private var selected: AWSProfileRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
