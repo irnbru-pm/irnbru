@@ -38,7 +38,7 @@ pipeline; existing legacy command links require explicit maintenance.
 
 ## Limits and local prerequisites
 
-The explicit setup script creates `_irnbru_prepare`, a hidden, disabled-login
+Before starting a bottle worker, the privileged helper creates or validates `_irnbru_prepare`, a hidden, disabled-login
 system identity with `/var/empty` as its home and no supplementary groups passed
 to the worker. The worker accepts at most 32 resolved packages and 4 GiB of
 prepared file data per job, with the streaming per-bottle bounds from ADR 0029.

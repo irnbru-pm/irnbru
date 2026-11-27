@@ -1,5 +1,5 @@
 #!/bin/bash
-# Requires install-preparation.sh once; no live installations or credentials touched.
+# The privileged helper provisions the test account during bottle preparation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID != 0 ]] || { echo 'Run as your normal user.' >&2; exit 1; }

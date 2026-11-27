@@ -186,8 +186,9 @@ rather than falling back to the standalone manager.
 
 Run `./Scripts/test-preparation-isolation.sh` to prove the real preparation account
 can write its job but cannot read/write an otherwise-accessible external sentinel
-or execute `/usr/bin/true`. The probe is not shipped. This check requires the
-account setup and sudo; ordinary unit tests cannot establish the OS sandbox.
+or execute `/usr/bin/true`. The privileged helper creates or validates the account before starting a bottle
+worker. Run the probe after preparing a Homebrew bottle through IrnBru. The probe
+requires sudo to run as that account.
 The worker and approval contract is in [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md).
 `python3 Scripts/test-preparation-profile.py --network` checks the shipped profile
 without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
