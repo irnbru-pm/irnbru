@@ -62,7 +62,7 @@ fn request(operation: &str, name: &str) -> Result<Value> {
     Ok(value)
 }
 
-pub fn run() -> Result<()> {
+pub fn require_normal_user() -> Result<()> {
     if unsafe {
         libc::getuid() == 0
             || libc::getuid() != libc::geteuid()
@@ -70,6 +70,11 @@ pub fn run() -> Result<()> {
     } {
         return Err("run bru as your normal user, without sudo or setuid".into());
     }
+    Ok(())
+}
+
+pub fn run() -> Result<()> {
+    require_normal_user()?;
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
     let (_, args) = cli::invocation(&program, argv.collect())?;

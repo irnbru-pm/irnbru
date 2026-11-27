@@ -2,7 +2,7 @@ use bru::{catalog::Catalog, policy};
 use std::{path::PathBuf, sync::Arc};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let _caller = bru::identity::Caller::capture()?; // Refuse root before any preparation writes.
+    bru::integrated::require_normal_user()?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() != 1 {
         return Err("usage: prepare-jq NEW-DIRECTORY".into());

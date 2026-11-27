@@ -25,7 +25,7 @@ See [the publication boundary](../../Docs/adr/0023-irnbru-publication-boundary.m
 ## Build-time preparation
 
 `prepare-jq` is a separate developer binary, not an installed management command.
-`scripts/prepare-jq.py` invokes it with a fresh private staging directory, verifies
+It takes a new staging directory as its argument, verifies
 the resolved plan against `jq-plan.json`, and builds the reviewed runtime. It
 refuses root, hooks and candidate drift. The ordinary `irnbru-plan jq` command
 remains read-only and may show newer candidates that preparation will refuse

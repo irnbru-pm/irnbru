@@ -10,8 +10,7 @@ Commands accept unique prefixes (including `out` for `outdated`); `od` also mean
 the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
 The standalone installer, execution environments, service manager, and their
-legacy documentation have been removed. Build and install using the outer
-repository's [scripts](../../Scripts/build.sh), not a standalone installer.
+legacy documentation have been removed. Build and install using the [app build script](../../Scripts/build.sh), not a standalone installer.
 
 See the authoritative [architecture decisions](../../Docs/adr/),
 [compatibility](../../Docs/package-compatibility.md), and
@@ -23,7 +22,7 @@ cargo test -p bru -p zb_core
 
 Based on [zerobrew](https://github.com/zerobrewhq/zerobrew), using its Apache-2.0
 license option. Original license texts and Homebrew BSD-2-Clause notices remain.
-[UPSTREAM.md](UPSTREAM.md) records the imported revision. [README.upstream.md](README.upstream.md)
+[Provenance](../../Docs/Provenance.md) records the imported revision. [The archived zerobrew README](../../Docs/Archive/Zerobrew/README.upstream.md)
 is historical upstream documentation, not IrnBru's supported command surface.
 
 `bru outdated` checks Homebrew packages and prints aligned columns of names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.

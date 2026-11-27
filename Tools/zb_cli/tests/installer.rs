@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -80,79 +79,5 @@ fn init_preserves_binary_directory_in_shell_config_and_manual_instructions() {
             };
             assert!(instructions.contains(bin_assignment), "{instructions}");
         }
-    }
-}
-
-#[test]
-fn installer_preserves_binary_directory_when_rerun() {
-    let installer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../install.sh");
-    for binary_dir in [
-        None,
-        Some(""),
-        Some(".zerobrew/bin"),
-        Some("custom bin/user's tools"),
-    ] {
-        let home = tempfile::tempdir().unwrap();
-        fs::create_dir(home.path().join("root")).unwrap();
-        fs::create_dir(home.path().join("prefix")).unwrap();
-        let sources = home.path().join("sources");
-        fs::create_dir(&sources).unwrap();
-        // The real installer and init code run unchanged. Only redirect the
-        // CLI's data paths, since the macOS installer selects /opt/zerobrew.
-        let source = sources.join("zb");
-        fs::write(
-            &source,
-            "#!/bin/sh\nexec \"$TEST_ZB\" --root \"$HOME/root\" --prefix \"$HOME/prefix\" \"$@\"\n",
-        )
-        .unwrap();
-        fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
-        fs::write(home.path().join(".bashrc"), "# keep user configuration\n").unwrap();
-        let expected = home.path().join(
-            binary_dir
-                .filter(|value| !value.is_empty())
-                .unwrap_or(".local/bin"),
-        );
-        let mut command = Command::new("/bin/bash");
-        command
-            .env_clear()
-            .env("HOME", home.path())
-            .env("SHELL", "/bin/bash")
-            .env("PATH", "/usr/bin:/bin")
-            .env("TEST_ZB", env!("CARGO_BIN_EXE_zb"))
-            .env("TEST_INSTALLER", &installer)
-            .env("TEST_SOURCE", &source)
-            .env("TEST_EXPECT_BIN", &expected)
-            .arg("-c")
-            .arg(
-                "set -eu
-for attempt in 1 2; do
-    /bin/bash \"$TEST_INSTALLER\" --binary \"$TEST_SOURCE\"
-    . \"$HOME/.bashrc\"
-    test \"$ZEROBREW_BIN\" = \"$TEST_EXPECT_BIN\"
-    test \"$(command -v zb)\" = \"$TEST_EXPECT_BIN/zb\"
-    zb --version
-done",
-            );
-        if let Some(value) = binary_dir {
-            command.env(
-                "ZEROBREW_BIN",
-                if value.is_empty() {
-                    Path::new("")
-                } else {
-                    &expected
-                },
-            );
-        }
-        run(&mut command);
-        assert!(expected.join("zb").is_file());
-        for alternate in [".local/bin", ".zerobrew/bin"] {
-            let alternate = home.path().join(alternate);
-            if alternate != expected {
-                assert!(!alternate.join("zb").exists());
-            }
-        }
-        let config = fs::read_to_string(home.path().join(".bashrc")).unwrap();
-        assert!(config.starts_with("# keep user configuration\n"));
-        assert_eq!(config.matches("# >>> zerobrew >>>").count(), 1);
     }
 }
