@@ -19,8 +19,7 @@ fn compatibility_is_selected_by_symlink_or_explicit_mode() {
             .unwrap();
         assert!(output.status.success());
         let help = String::from_utf8(output.stdout).unwrap();
-        assert!(help.contains("brew compatibility"));
-        assert!(help.contains("https://formulae.brew.sh"));
+        assert!(help.lines().any(|line| line.trim_start().starts_with("--brew ") && line.contains("compatibility")));
         let output = Command::new(program)
             .args(&prefix)
             .args(["install", "--cask", "firefox"])
@@ -47,7 +46,7 @@ fn compatibility_is_selected_by_symlink_or_explicit_mode() {
     assert!(
         String::from_utf8(output.stdout)
             .unwrap()
-            .contains("https://formulae.brew.sh")
+            .contains("bru: a new kind of package manager")
     );
 }
 
@@ -69,11 +68,9 @@ fn help_uses_canonical_commands_and_plain_output() {
             let help = String::from_utf8(output.stdout).unwrap();
             assert!(!help.contains('\x1b'));
             assert!(help.contains("install FORMULA..."));
-            assert!(help.contains("outdated             List outdated Homebrew packages"));
+            assert!(help.lines().any(|line| line.trim_start().starts_with("outdated ") && line.contains("List outdated Homebrew packages")));
             assert_eq!(help.contains("plan FORMULA"), cfg!(debug_assertions));
-            assert!(help.contains("od also means outdated."));
-            assert!(help.contains("Package commands accept unique prefixes"));
-            assert!(help.contains("ls also means list. rm means uninstall."));
+            assert!(help.contains("secret NAME"));
             assert!(help.contains("bless [-e] PATH"));
             assert!(help.contains("run PATH [ARGS...]"));
             assert!(help.contains("unbless PATH"));

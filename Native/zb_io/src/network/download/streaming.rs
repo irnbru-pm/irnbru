@@ -534,7 +534,8 @@ mod tests {
                 parent.path(),
             )
             .await;
-        assert!(result.unwrap_err().to_string().contains("size limit"));
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("bottle entry \"first\" is 16384 bytes; limit is 1 bytes"), "{error}");
         assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
     }
 
