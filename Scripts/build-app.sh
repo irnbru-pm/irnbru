@@ -27,7 +27,7 @@ python3 Scripts/prepare-aws.py
 bash Scripts/internal/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
-MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
 swift build --scratch-path Build/swift-release -c release --arch arm64
 bin=$(swift build --scratch-path Build/swift-release -c release --arch arm64 --show-bin-path)
 output="$PWD/Build"
@@ -41,7 +41,7 @@ ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.b
 cp Resources/ApprovalChime.m4a Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
-cp Vendor/irnbru/target/release/bru "$app/Contents/MacOS/bru"
+cp Build/Cargo/release/bru "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.bru "$app/Contents/MacOS/bru"
 cp "$bin/IrnBruHelper" "$helper/Contents/MacOS/IrnBruHelper"
 cp Native/GPGKey/target/release/irnbru-gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
@@ -52,7 +52,7 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 cp Native/SSHKey/target/release/irnbru-ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
 cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
-cp Vendor/irnbru/target/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
+cp Build/Cargo/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 # Remove payloads left by an earlier build; tools are downloaded on demand.
 rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"

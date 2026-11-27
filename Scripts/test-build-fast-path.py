@@ -39,12 +39,12 @@ class FastPathTests(unittest.TestCase):
                     with patch.dict(os.environ, {name: 'different signer'}):
                         self.assertNotEqual(before, cache.fingerprint())
                 for name in ('Tests/AppTests/OnboardingTests.swift', 'Docs/development.md', 'Scripts/test-build-fast-path.py',
-                             'Vendor/irnbru/site/src/index.njk', 'Vendor/irnbru/bru/tests/fixtures/version.json'):
+                             'Vendor/irnbru/site/src/index.njk', 'Native/bru/tests/fixtures/version.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('test or documentation')
                 self.assertEqual(before, cache.fingerprint())
-                for name in ('Isotopes/gh-release.json', 'Scripts/internal/prepare-gh.py', 'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json'):
+                for name in ('Isotopes/gh-release.json', 'Scripts/internal/prepare-gh.py', 'Native/bru/fixtures/preparation/ca-certificates.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('production input')

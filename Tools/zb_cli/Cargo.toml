@@ -20,8 +20,8 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
-zb_core = { path = "../zb_core" }
-zb_io = { path = "../zb_io" }
+zb_core = { path = "../../Native/zb_core" }
+zb_io = { path = "../../Native/zb_io" }
 chrono = "0.4.43"
 
 [target.'cfg(unix)'.dependencies]

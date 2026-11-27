@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix='irnbru-profile-', dir='/private/tmp') a
     sentinel = stage / 'sentinel'
     sentinel.write_text('sentinel')
     shutil.copyfile('/usr/bin/true', job / 'tool')
-    source = (root / 'Vendor/irnbru/bru/src/preparation_sandbox.rs').read_text()
+    source = (root / 'Native/bru/src/preparation_sandbox.rs').read_text()
     profile = source.split('r#"', 1)[1].split('"#', 1)[0].replace('{path}', str(job))
     profile_path = stage / 'profile'
     profile_path.write_text(profile)

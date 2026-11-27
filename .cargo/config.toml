@@ -1,0 +1,5 @@
+[build]
+target-dir = "Build/Cargo"
+
+[env]
+MACOSX_DEPLOYMENT_TARGET = "27.0"

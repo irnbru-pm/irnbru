@@ -24,7 +24,7 @@ fn main() {
             .compile("bru_packages");
         println!("cargo:rustc-link-lib=framework=Foundation");
         let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-            .join("../../..")
+            .join("../..")
             .canonicalize()
             .unwrap();
         for path in [
