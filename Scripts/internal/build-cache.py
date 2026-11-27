@@ -17,7 +17,7 @@ APP_INPUTS = (
     'Package*.swift', 'Sources', 'Isotopes/cloud', 'Isotopes/gcloud', 'Isotopes/fly', 'Isotopes/gh-release.json', 'Isotopes/cf-release.json',
     'Resources/ApprovalChime.m4a', 'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
-    'Cargo.toml', 'Cargo.lock',
+    'Cargo.toml', 'Cargo.lock', 'Tools/*/Cargo.toml',
     'Native/bru/src', 'Native/zb_io/src', 'Native/zb_core/src',
     'Native/bru/fixtures/preparation/ca-certificates.json',
     'Native/bru/fixtures/script-exemptions/ca-certificates.sh',

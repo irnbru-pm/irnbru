@@ -25,9 +25,9 @@ cloud_tools=(az doctl vercel firebase supabase railway)
 for tool in "${cloud_tools[@]}"; do python3 Isotopes/cloud/prepare.py "$tool"; done
 python3 Scripts/prepare-aws.py
 bash Scripts/internal/prepare-aws-launcher.sh
-cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
-cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
-MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
+cargo build --release --locked --target-dir Build/Cargo \
+    -p bru -p irnbru-ssh-key -p irnbru-gpg-key \
+    --bin bru --bin bru-prepare --bin irnbru-ssh-key --bin irnbru-gpg-key
 swift build --scratch-path Build/swift-release -c release --arch arm64
 bin=$(swift build --scratch-path Build/swift-release -c release --arch arm64 --show-bin-path)
 output="$PWD/Build"
@@ -44,12 +44,12 @@ cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
 cp Build/Cargo/release/bru "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.bru "$app/Contents/MacOS/bru"
 cp "$bin/IrnBruHelper" "$helper/Contents/MacOS/IrnBruHelper"
-cp Native/GPGKey/target/release/irnbru-gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
+cp Build/Cargo/release/irnbru-gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
 rm -f "$helper/Contents/MacOS/IrnBruCLI" "$helper/Contents/MacOS/av" "$helper/Contents/MacOS/av-gpg" "$helper/Contents/MacOS/bru-gpg"
 cp "$bin/IrnBruGPG" "$app/Contents/MacOS/bru-gpg"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg "$app/Contents/MacOS/bru-gpg"
-cp Native/SSHKey/target/release/irnbru-ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
+cp Build/Cargo/release/irnbru-ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
 cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 cp Build/Cargo/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"

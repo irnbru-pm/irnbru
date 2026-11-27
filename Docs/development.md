@@ -133,8 +133,9 @@ Enable or Repair Privileged Helper in IrnBru first. CLI installations require re
 the app and the machine's configured authentication. The CLI runs without sudo.
 Open a new login shell to use `bru` without its full path. Existing PATH ordering
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
-The app embeds the actual Rust `bru` crate from the pinned vendor tree, built with
-`--features integrated`. It retains bru command normalization and broad core
+The root Cargo workspace builds the app’s Rust CLI and preparation worker from
+`Native/bru` with its default `integrated` feature. Cargo outputs go to
+`Build/Cargo`. Run `cargo test --workspace --locked` from the checkout root. It retains bru command normalization and broad core
 resolution (inspectable with `bru plan FORMULA...` in debug builds only), with an explicit gh Isotope override even in
 dependency graphs. `bru list` reads the existing protected publisher's inventory.
 Initial publication supports jq, gh and supported general bottles; unsupported mutations never call

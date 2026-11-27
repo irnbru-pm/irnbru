@@ -7,7 +7,7 @@ cargo run --locked --manifest-path Tools/PackagePlan/Cargo.toml -- jq
 cargo test --locked --manifest-path Tools/PackagePlan/Cargo.toml
 ```
 
-Uses the committed irnbru snapshot and this tool's Cargo lockfile. Requires Rust
+Uses the IrnBru package crates and the root workspace lockfile. Requires Rust
 1.96 and the Apple development toolchain. Run as your ordinary user, without
 sudo. Only `jq` is accepted; a newly introduced dependency outside `jq` and
 `oniguruma` is refused pending review.

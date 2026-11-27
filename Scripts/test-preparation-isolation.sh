@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID != 0 ]] || { echo 'Run as your normal user.' >&2; exit 1; }
-MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --locked --manifest-path Cargo.toml -p bru --features integrated --bin bru-isolation-probe
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --locked --target-dir Build/Cargo -p bru --features integrated --bin bru-isolation-probe
 stage=$(mktemp -d /private/tmp/irnbru-isolation.XXXXXX)
 trap 'sudo rm -rf "$stage"' EXIT
 chmod 755 "$stage"

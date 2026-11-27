@@ -15,7 +15,7 @@ codesign --force --sign "$identity" --options runtime --entitlements Build/helpe
 if [[ ${1:-} == seed ]]; then
     python3 - "$app/Contents/MacOS/Probe" <<'PY'
 import json,subprocess,sys,pathlib
-exe='Native/GPGKey/target/release/irnbru-gpg-key'
+exe='Build/Cargo/release/irnbru-gpg-key'
 def run(request): return subprocess.check_output([exe],input=json.dumps(request).encode()).decode()
 private=run({'operation':'generate','name':'IrnBru disposable integration fixture','email':'irnbru@example.invalid'})
 public=run({'operation':'public','private_key':private})

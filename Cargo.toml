@@ -1,6 +1,6 @@
 [workspace]
-members = ["Native/zb_core", "Native/zb_io", "Tools/zb_cli", "Native/bru"]
-exclude = ["Native/SSHKey", "Native/GPGKey", "Tools/PackagePlan"]
+members = ["Native/zb_core", "Native/zb_io", "Tools/zb_cli", "Native/bru",
+           "Native/GPGKey", "Native/SSHKey", "Tools/PackagePlan"]
 default-members = ["Native/bru"]
 resolver = "3"
 
@@ -57,3 +57,9 @@ panic = "abort"
 # Keep symbols: stripping proc-macro dylibs produces invalid LINKEDIT alignment
 # with this macOS toolchain, preventing clean release builds.
 strip = false
+
+[profile.release.package.irnbru-gpg-key]
+strip = true
+
+[profile.release.package.irnbru-ssh-key]
+strip = true
