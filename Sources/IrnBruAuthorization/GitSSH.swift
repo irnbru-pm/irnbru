@@ -16,7 +16,7 @@ public enum GitSSHAccess: String, Codable, CaseIterable, Sendable {
         switch self {
         case .approvalRequired: .approvalRequired
         case .deny: .deny
-        case .read: operation.classification == .readOnly ? .allow : .deny
+        case .read: operation.classification == .readOnly ? .allow : .approvalRequired
         case .push: .allow
         }
     }
@@ -41,6 +41,9 @@ public struct GitSSHOperation: Equatable, Sendable {
         }
         let access = evidence.settings.launchers[launcher.requirement]?.gitSSHAccess ?? .approvalRequired
         let decision = access.decision(for: self)
+        if access == .read, decision == .approvalRequired {
+            return (decision, "\(launcher.name) has automatic approval for Git reads. This push needs your approval.")
+        }
         if decision == .approvalRequired {
             return (decision, "\(launcher.name) has no git + ssh rule. This \(title) needs your approval.")
         }
@@ -68,7 +71,7 @@ public struct GitSSHOperation: Equatable, Sendable {
     }
 
     /// Other tools retain the ordinary SSH gate. Apple Git requests must pass
-    /// the restricted invocation checks before any enrolled key can be used.
+    /// the restricted invocation checks to receive Git-specific permissions.
     public static func capture(_ evidence: ExecutionEvidence) throws -> Self? {
         guard evidence.kind == .sshClient, let parent = evidence.ancestors.first,
               try liveProcessSigningInformation(pid: parent.pid, requirement: requirement("anchor apple and identifier com.apple.git"))?.matchesRequirement == true

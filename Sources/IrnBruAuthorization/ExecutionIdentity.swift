@@ -78,8 +78,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
         let target = try ProcessExecution.capture(pid)
         let hash: Data
         if kind == .sshClient {
-            // Socket clients never authorize themselves. Authority requires a live
-            // eligible original ancestor, even when the client is unsigned.
+            // Socket clients never authorize themselves. Without a verified launcher,
+            // a valid authentication request requires one-time review.
             guard target.uid == getuid(), target.path == requiredTarget else { throw AuthorizationFailure("Invalid SSH peer.") }
             hash = Data()
         } else {
@@ -101,12 +101,6 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
                           workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
-        if kind == .sshClient, launchers.isEmpty {
-            // A verified Apple Git parent can identify the operation for one-time review.
-            guard try GitSSHOperation.capture(result) != nil else {
-                throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.")
-            }
-        }
         result.settings = settings
         try target.validate()
         return result

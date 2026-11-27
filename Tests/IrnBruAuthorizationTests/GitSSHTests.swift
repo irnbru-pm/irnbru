@@ -11,7 +11,7 @@ import Testing
         #expect(operation.repository == "/team/project.git")
         #expect(GitSSHAccess.approvalRequired.decision(for: operation) == .approvalRequired)
         #expect(GitSSHAccess.deny.decision(for: operation) == .deny)
-        #expect(GitSSHAccess.read.decision(for: operation) == (write ? .deny : .allow))
+        #expect(GitSSHAccess.read.decision(for: operation) == (write ? .approvalRequired : .allow))
         #expect(GitSSHAccess.push.decision(for: operation) == .allow)
     }
 }

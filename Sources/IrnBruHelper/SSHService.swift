@@ -196,8 +196,16 @@ import IrnBruAuthorization
             let execution = try peer.identity()
             let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
             guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
-            let git = try GitSSHOperation.capture(evidence)
-            let gitNotice = git == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path)) : nil
+            let git: GitSSHOperation?
+            let gitReviewReason: String?
+            do {
+                git = try GitSSHOperation.capture(evidence)
+                gitReviewReason = nil
+            } catch {
+                git = nil
+                gitReviewReason = "IrnBru could not verify the Git operation. Approving once permits SSH authentication with this key."
+            }
+            let gitNotice = git == nil && gitReviewReason == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path)) : nil
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)
@@ -215,7 +223,7 @@ import IrnBruAuthorization
             let value: String = try await withCheckedThrowingContinuation { continuation in
                 do {
                     try gate.submit(operation: .use, key: credential.secretName, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                        gitSSH: git, gitSSHNotice: gitNotice, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
+                        gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
                             continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("SSH credential disappeared.")) })
                         })
                 } catch { continuation.resume(throwing: error) }

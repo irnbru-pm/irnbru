@@ -190,7 +190,7 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -204,7 +204,14 @@ import IrnBruUI
         let effectivePolicy = gatePolicy(in: evidence.settings)
         let candidates = launcherCandidates(evidence)
         let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
-        var gitApprovalReason: String?
+        var sshApprovalReason = gitReviewReason
+        if tool == .ssh, launchers.isEmpty {
+            sshApprovalReason = gitReviewReason ?? "IrnBru could not verify the launcher. This SSH authentication needs your one-time approval."
+        }
+        if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
+            ApprovalCounts.shared.record(.automaticDenial)
+            throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
+        }
         if let gitSSH {
             guard tool == .ssh else {
                 ApprovalCounts.shared.record(.automaticDenial)
@@ -215,7 +222,7 @@ import IrnBruUI
                 ApprovalCounts.shared.record(.automaticDenial)
                 throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
             }
-            gitApprovalReason = evaluation.reason
+            sshApprovalReason = evaluation.reason
         }
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
@@ -245,12 +252,12 @@ import IrnBruUI
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
-        if gitApprovalReason == nil, (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
+        if sshApprovalReason == nil, (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
         }
-        if rememberApprovals, task != .unavailable,
+        if rememberApprovals, task != .unavailable, gitReviewReason == nil,
            let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
            evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
             var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
@@ -277,7 +284,7 @@ import IrnBruUI
             }
         }
         entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
-        entry.approvalReason = gitApprovalReason ?? (scriptDecision == .approvalRequired
+        entry.approvalReason = sshApprovalReason ?? (scriptDecision == .approvalRequired
             ? "This operation falls outside the permissions verified for this script execution."
             : evaluation.reason)
         pending[request.id] = entry

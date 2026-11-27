@@ -21,7 +21,9 @@ protocol are rejected. The child has no Keychain access or policy authority.
 
 The helper binds the kernel socket peer's UID, audit session, PID version and
 start time, command, working directory and original live ancestry. The client
-cannot authorize itself: an eligible live ancestor is required. The effective launcher selects the allow and deny
+cannot authorize itself. Applying a launcher grant requires an eligible live ancestor.
+Without a verified launcher, a valid authentication request requires one-time user approval.
+The effective launcher selects the allow and deny
 boundaries as described in ADR 0009. Detached provenance and temporary write grants
 do not authorize SSH signatures. Shared or forwarded sockets retain attribution
 to the local peer; no destination restriction is claimed.

@@ -71,12 +71,15 @@ repositories and new clones. Turning off the agent removes the managed global
 command. IrnBru keeps your launcher permissions for the next time you enable it.
 
 Open **Integrations → git + ssh** to set access for each Verified Launcher. **Approval Required** is the default for a launcher without a rule. You can approve one operation or deny it. An explicit **Deny** blocks the operation without prompting. **Allow reads**
-covers clone, fetch, pull, listing refs and remote archives. **Allow reads and
+covers clone, fetch, pull, listing refs and remote archives. Pushes require approval with this setting. **Allow reads and
 pushes** also permits force pushes and ref deletion where the server allows them.
 Each enrolled key’s SSH approval policy still applies. Prompts show the
 destination, repository and remote service. If IrnBru verifies Apple Git and its
 SSH transport but cannot verify the launching app, each operation requires
-one-time approval. This can happen when an app update moves a running helper.
+one-time approval. This can happen when an app update moves a running helper. Ordinary SSH authentication
+also requires one-time approval when the launcher cannot be verified. A Git request
+whose transport cannot be verified requires one-time SSH approval and still respects
+an applicable explicit denial.
 
 The helper verifies Apple Git and its direct system SSH child. The transport
 opens a fresh connection and requires a known host key. Use the server’s hostname.
