@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
+profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}}
+mkdir -p build
+scratch=$(mktemp -d "$PWD/build/keychain-test.XXXXXX")
+app="$scratch/Helper.app"
+account="validation-$(uuidgen)"
+mkdir -p "$app/Contents/MacOS"
+trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.aws-sso >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.gcloud-oauth >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
+python3 Scripts/internal/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SecretSummary.swift Tests/Integration/KeychainProbe.swift -o "$app/Contents/MacOS/Probe"
+python3 - "$app/Contents/Info.plist" <<'PY'
+import plistlib,sys
+with open(sys.argv[1],'wb') as f:
+    plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
+PY
+cp "$profile" "$app/Contents/embedded.provisionprofile"
+codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
+codesign --verify --strict "$app"
+if [[ ${1:-} == seed-gh || ${1:-} == delete-gh || ${1:-} == seed-aws || ${1:-} == delete-aws ]]; then
+    "$app/Contents/MacOS/Probe" "$1" "$account"
+    exit
+fi
+"$app/Contents/MacOS/Probe" attributes "$account"
+"$app/Contents/MacOS/Probe" google-import "$account" dev.mxcl.irnbru.gcloud-oauth
+for service in dev.mxcl.irnbru.signing-validation dev.mxcl.irnbru.aws-sso dev.mxcl.irnbru.gcloud-oauth; do
+    "$app/Contents/MacOS/Probe" write "$account" "$service"
+    "$app/Contents/MacOS/Probe" read "$account" "$service"
+    for role in dev.mxcl.irnbru dev.mxcl.irnbru.installer dev.mxcl.irnbru.gh dev.mxcl.irnbru.gcloud dev.mxcl.irnbru.aws-launcher dev.mxcl.irnbru.ssh-key dev.mxcl.irnbru.gpg dev.mxcl.irnbru.gpg-key; do
+        cp "$app/Contents/MacOS/Probe" "$scratch/UnentitledProbe"
+        codesign --force --sign "$identity" --options runtime --identifier "$role" "$scratch/UnentitledProbe"
+        "$scratch/UnentitledProbe" reject "$account" "$service"
+    done
+    "$app/Contents/MacOS/Probe" delete "$account" "$service"
+    "$app/Contents/MacOS/Probe" absent "$account" "$service"
+done

@@ -8,7 +8,7 @@ are retained in `LICENSE-MIT.md`, `LICENSE-APACHE.md`, and `LICENSE-HOMEBREW`.
 Use the Apache-2.0 option for zerobrew-derived code; Homebrew-derived portions
 remain subject to their BSD-2-Clause notices. New irnbru code is Apache-2.0.
 
-The outer repository’s [ADRs](../../docs/adr/) record IrnBru’s behavior.
+The outer repository’s [ADRs](../../Docs/adr/) record IrnBru’s behavior.
 The standalone bru entry point and publisher have been removed; the integrated
 client delegates publication to the Swift installer through signed XPC.
 Inherited zerobrew commands are upstream library development tools, not supported

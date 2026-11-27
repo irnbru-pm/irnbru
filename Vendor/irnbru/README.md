@@ -11,11 +11,11 @@ the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
 The standalone installer, execution environments, service manager, and their
 legacy documentation have been removed. Build and install using the outer
-repository's [scripts](../../scripts/build.sh), not a standalone installer.
+repository's [scripts](../../Scripts/build.sh), not a standalone installer.
 
-See the authoritative [architecture decisions](../../docs/adr/),
-[compatibility](../../docs/package-compatibility.md), and
-[integration plan](../../docs/irnbru-integration-plan.md).
+See the authoritative [architecture decisions](../../Docs/adr/),
+[compatibility](../../Docs/package-compatibility.md), and
+[integration plan](../../Docs/irnbru-integration-plan.md).
 
 ```sh
 cargo test -p bru -p zb_core

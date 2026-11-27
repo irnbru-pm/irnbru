@@ -113,7 +113,7 @@ removal. Package installs and upgrades require fresh approval.
 
 Choose either preference during onboarding or in **General → On this Mac**.
 Turning off **Remember matching approvals for 2 minutes** closes open windows.
-[Approval scope and exclusions](docs/adr/0057-two-minute-approval-windows.md)
+[Approval scope and exclusions](Docs/adr/0057-two-minute-approval-windows.md)
 
 ## Irn Scripts
 
@@ -139,11 +139,11 @@ for specific apps or agent harnesses.
 
 ## Documentation
 
-- [Package compatibility and troubleshooting](docs/package-compatibility.md)
-- [Filesystem layout](docs/adr/0033-unified-package-store.md) · [Configuration examples](docs/adr/0034-keg-local-supplied-examples.md)
-- [Irn Scripts](docs/irn-scripts.md)
-- [Isotopes](Isotopes/README.md) · [Release maintenance](docs/isotope-builder.md)
-- [Development](docs/development.md) · [Current plan](docs/irnbru-integration-plan.md) · [Architecture decisions](docs/adr/)
+- [Package compatibility and troubleshooting](Docs/package-compatibility.md)
+- [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
+- [Irn Scripts](Docs/irn-scripts.md)
+- [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/isotope-builder.md)
+- [Development](Docs/development.md) · [Current plan](Docs/irnbru-integration-plan.md) · [Architecture decisions](Docs/adr/)
 
 Shared security model: [domain language][domain], [architecture][architecture]
 and [positioning][positioning].
@@ -171,7 +171,7 @@ with an `opt` link that points to the active version.
 - **What runs during installation?** We translate Homebrew’s install hooks
   into deterministic file operations. Special cases get individually reviewed
   exceptions, which we maintain daily. We install formulae from bottles and
-  exclude casks. See [package compatibility](docs/package-compatibility.md).
+  exclude casks. See [package compatibility](Docs/package-compatibility.md).
 - **What can an agent do?** You choose which apps and agents can install
   packages, including through `npm` and `uv`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read
@@ -183,27 +183,27 @@ with an `opt` link that points to the active version.
 
 ## Tool integrations
 
-- [Vercel](docs/vercel.md), [Firebase](docs/firebase.md), [Supabase](docs/supabase.md), and [Railway](docs/railway.md) \
+- [Vercel](Docs/vercel.md), [Firebase](Docs/firebase.md), [Supabase](Docs/supabase.md), and [Railway](Docs/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
-- [Azure CLI and DigitalOcean CLI](docs/azure-and-digitalocean.md) \
+- [Azure CLI and DigitalOcean CLI](Docs/azure-and-digitalocean.md) \
   Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
-- [AWS CLI](docs/aws.md) \
+- [AWS CLI](Docs/aws.md) \
   Supplies temporary credentials for the selected profile and gates commands
   that need the original access keys.
-- [GitHub CLI](docs/gh.md) \
+- [GitHub CLI](Docs/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
-- [flyctl](docs/fly.md) \
+- [flyctl](Docs/fly.md) \
   Uses Fly’s browser login and command tree. IrnBru stores the session in Keychain and gates access by launcher and command.
-- [Cloudflare CLI](docs/cf.md) \
+- [Cloudflare CLI](Docs/cf.md) \
   Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
-- [Google Cloud CLI](docs/gcloud.md) \
+- [Google Cloud CLI](Docs/gcloud.md) \
   Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
   and review credential requests in the Google Cloud CLI sidebar page. Setup
   can migrate the Homebrew cask and its user accounts.
-- [GPG signing](docs/gpg-signing.md) \
+- [GPG signing](Docs/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.
-- [SSH Agent](docs/ssh-agent.md) \
+- [SSH Agent](Docs/ssh-agent.md) \
   Gates SSH authentication per key while keeping encrypted private keys in
   `~/.ssh`.
