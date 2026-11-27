@@ -10,7 +10,8 @@
   with `swift Scripts/prepare-menu-icon.swift`. The icon follows the menu bar
   foreground color, with a “Write Access” label while a grant is active.
 
-The main application and menu-bar helper deliberately use different artwork.
+The main app and its menu-bar helper share a hardlinked copy of AppIcon.icns.
+The helper uses the NSMenuItem template images for its menu-bar item.
 
 ## Menu bar generation
 

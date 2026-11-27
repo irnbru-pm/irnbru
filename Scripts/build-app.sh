@@ -37,6 +37,7 @@ helper="$app/Contents/Library/LoginItems/IrnBru Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 mkdir -p "$helper/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
+ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
 cp Resources/ApprovalChime.m4a Resources/NSMenuItem.png "$helper/Contents/Resources/"
 cp Resources/NSMenuItem@2x.png "$helper/Contents/Resources/"
@@ -69,10 +70,10 @@ for root, identifier, executable, title, agent in [
 ]:
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
-            CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL',
+            CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL', CFBundleIconFile='AppIcon',
             CFBundleVersion='1', CFBundleShortVersionString=sys.argv[3],
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
-            **({} if agent else {'CFBundleIconFile': 'AppIcon', 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
+            **({} if agent else {'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',
