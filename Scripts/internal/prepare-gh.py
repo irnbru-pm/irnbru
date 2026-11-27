@@ -63,7 +63,7 @@ def verify(path, pin):
 
 def prepare(root=ROOT):
     pin = read_pin(root / "Isotopes/gh-release.json")
-    cache = root / "build/catalog"
+    cache = root / "Build/catalog"
     cache.mkdir(parents=True, exist_ok=True)
     artifact = cache / "gh"
     if not matches(artifact, pin):

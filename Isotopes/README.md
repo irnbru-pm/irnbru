@@ -1,4 +1,4 @@
-# The daily fork release builder runs from the IrnBru checkout. Preview all candidates with `./Scripts/build-isotopes.sh --all --dry-run`. Its maintenance clones and pending review are under `build/isotope-maintenance/`. This directory holds the inputs reviewed for shipping the app. [Daily release workflow](../Docs/isotope-builder.md)
+# The daily fork release builder runs from the IrnBru checkout. Preview all candidates with `./Scripts/build-isotopes.sh --all --dry-run`. Its maintenance clones and pending review are under `Build/isotope-maintenance/`. This directory holds the inputs reviewed for shipping the app. [Daily release workflow](../Docs/isotope-builder.md)
 
 | Fork | App input | What to review at handoff |
 | --- | --- | --- |

@@ -65,5 +65,5 @@ bounded to 1 MiB. Full review must open before any approval action is available;
 compact cards expose Review/Deny, never blind approval. Remote review is deferred.
 
 The CLI is bundled with the helper; local development exposes it through
-`build/bin/av`. Administrator-owned CLI publication is a separate distribution
+`Build/bin/av`. Administrator-owned CLI publication is a separate distribution
 step; this increment does not replace AV4's command or modify the system PATH.

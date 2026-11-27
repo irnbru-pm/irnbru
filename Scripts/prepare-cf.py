@@ -8,7 +8,7 @@ import tempfile
 
 root = Path(__file__).resolve().parent.parent
 pin = json.loads((root / "Isotopes/cf-release.json").read_text())
-target = root / "build/catalog/cf.tgz"
+target = root / "Build/catalog/cf.tgz"
 target.parent.mkdir(parents=True, exist_ok=True)
 
 

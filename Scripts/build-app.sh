@@ -14,8 +14,8 @@ if ! $stage && { launchctl print system/com.automicvault.av5.installer >/dev/nul
 fi
 identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
 profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}}
-mkdir -p build
-entitlements="$PWD/build/helper-entitlements.plist"
+mkdir -p Build
+entitlements="$PWD/Build/helper-entitlements.plist"
 python3 Scripts/internal/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./Scripts/prepare-gh.sh
 python3 Isotopes/gcloud/scripts/build.py
@@ -28,10 +28,10 @@ bash Scripts/internal/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
 MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
-swift build --scratch-path build/swift-release -c release --arch arm64
-bin=$(swift build --scratch-path build/swift-release -c release --arch arm64 --show-bin-path)
-output="$PWD/build"
-if $stage; then output=$(mktemp -d "$PWD/build/staged.XXXXXX"); fi
+swift build --scratch-path Build/swift-release -c release --arch arm64
+bin=$(swift build --scratch-path Build/swift-release -c release --arch arm64 --show-bin-path)
+output="$PWD/Build"
+if $stage; then output=$(mktemp -d "$PWD/Build/staged.XXXXXX"); fi
 app="$output/IrnBru.app"
 helper="$app/Contents/Library/LoginItems/IrnBru Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
@@ -58,9 +58,9 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"
 for tool in "${cloud_tools[@]}"; do cp "Isotopes/$tool/build/$tool.tgz" "$app/Contents/Resources/Isotopes/$tool.tgz"; done
 cp Isotopes/fly/build/fly.tgz "$app/Contents/Resources/Isotopes/fly.tgz"
-cp build/catalog/cf.tgz "$app/Contents/Resources/Isotopes/cf.tgz"
+cp Build/catalog/cf.tgz "$app/Contents/Resources/Isotopes/cf.tgz"
 cp Isotopes/gcloud/build/gcloud.tgz "$app/Contents/Resources/Isotopes/gcloud.tgz"
-cp build/catalog/aws-manifest.json build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
+cp Build/catalog/aws-manifest.json Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-5.0.0}" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [

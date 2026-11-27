@@ -12,7 +12,7 @@ bru bless "$PWD/Scripts/build-isotopes.sh"
 ./Scripts/build-isotopes.sh --all
 ```
 
-The local Codex automation runs `--all` daily. For each tracked fork the builder selects the latest upstream release and the highest matching integration revision from published releases, drafts and the app’s pin. A new upstream version starts at revision one. Exit 0 completes the sweep. Exit 75 hands one pinned checkout to the agent. After review and continuation, rerun `--all` to process the remaining forks. An interrupted handoff is stored at `build/isotope-maintenance/pending-review.json` until the builder verifies its published release.
+The local Codex automation runs `--all` daily. For each tracked fork the builder selects the latest upstream release and the highest matching integration revision from published releases, drafts and the app’s pin. A new upstream version starts at revision one. Exit 0 completes the sweep. Exit 75 hands one pinned checkout to the agent. After review and continuation, rerun `--all` to process the remaining forks. An interrupted handoff is stored at `Build/isotope-maintenance/pending-review.json` until the builder verifies its published release.
 
 The helper verifies the live script blessing and launcher authority. Re-bless a changed builder through IrnBru before running it.
 
@@ -20,7 +20,7 @@ The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
 Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. The app invokes the same builder at the exact commit in [forks.json](../Isotopes/cloud/forks.json). Advance that pin and its integration version together after reviewing a fork update.
 
-The dedicated clones live under `build/isotope-maintenance/<fork-repository-name>`. Use --clone-root for another maintenance directory. Do not point
+The dedicated clones live under `Build/isotope-maintenance/<fork-repository-name>`. Use --clone-root for another maintenance directory. Do not point
 it at the app's detached Isotope submodule.
 
 ## Review and resume
@@ -42,7 +42,7 @@ building and signing. The first release removes the four inherited unused plaint
 full tests and lint pass for reviewed source c78563fc3.
 
 The release vX.Y.Z-irnbru.N contains gh-darwin-arm64 and manifest.json. Local
-outputs remain under build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
+outputs remain under Build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
 and reuses them. It never replaces published bytes. Increase --revision for an
 intentional rebuild of the same upstream version.
 

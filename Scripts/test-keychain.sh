@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Application: Max Howell (ZU76A67LGU)'}}
 profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}}
-mkdir -p build
-scratch=$(mktemp -d "$PWD/build/keychain-test.XXXXXX")
+mkdir -p Build
+scratch=$(mktemp -d "$PWD/Build/keychain-test.XXXXXX")
 app="$scratch/Helper.app"
 account="validation-$(uuidgen)"
 mkdir -p "$app/Contents/MacOS"

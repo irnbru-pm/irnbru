@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
-cli = root / 'build/bin/bru'
+cli = root / 'Build/bin/bru'
 env = os.environ | {'PATH': str(cli.parent) + ':/usr/bin:/bin'}
 body = '''
 # --- irnbru

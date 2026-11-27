@@ -36,13 +36,13 @@ class ReleasePinTests(unittest.TestCase):
     def test_cached_release_and_failed_download_preserve_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for directory in ["Isotopes", "build/catalog", "Sources/IrnBruInstallation"]:
+            for directory in ["Isotopes", "Build/catalog", "Sources/IrnBruInstallation"]:
                 (root / directory).mkdir(parents=True)
             pin = module.read_pin(module.ROOT / "Isotopes/gh-release.json")
             data = b"signed fixture"
             pin.update(size=len(data), sha256=module.hashlib.sha256(data).hexdigest())
             (root / "Isotopes/gh-release.json").write_text(json.dumps(pin))
-            artifact = root / "build/catalog/gh"
+            artifact = root / "Build/catalog/gh"
             artifact.write_bytes(data)
             original = module.command
             calls = []

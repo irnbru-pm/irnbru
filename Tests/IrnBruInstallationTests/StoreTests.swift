@@ -158,7 +158,7 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
 
 @Test func builtCatalogArtifactHasExpectedDigestAndHardenedSignature() throws {
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let artifact = repo.appendingPathComponent("build/catalog/gh")
+    let artifact = repo.appendingPathComponent("Build/catalog/gh")
     let data = try Data(contentsOf: artifact)
     try Catalog.current.validate(data, requestedDigest: Catalog.current.digest)
     try Catalog.verifySignature(at: artifact)
@@ -358,7 +358,7 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
 
 @Test(arguments: [SignedCLIPackage.cf, .fly]) func signedCLIPublishesBothAliasesAndPreservesForeignCommands(_ package: SignedCLIPackage) throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent(package == .cf ? "build/catalog/cf.tgz" : "Isotopes/fly/build/fly.tgz")
+    let url = root.appendingPathComponent(package == .cf ? "Build/catalog/cf.tgz" : "Isotopes/fly/build/fly.tgz")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     let archive = try Data(contentsOf: url)
     try fixture { directory, store in

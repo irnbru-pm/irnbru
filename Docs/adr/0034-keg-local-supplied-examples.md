@@ -22,7 +22,7 @@ v2. Old generations and links are not silently migrated or removed.
 ## Validation
 
 November 10, 2026: 46 integrated Rust tests and 50 installation tests passed.
-Installed signed build `build/staged.mbp1Js/IrnBru.app` and reinstalled tinyproxy
+Installed signed build `Build/staged.mbp1Js/IrnBru.app` and reinstalled tinyproxy
 1.11.3 through normal review. Its v2 generation has a protected
 `etc.example/tinyproxy/tinyproxy.conf` and empty `var.example/log/tinyproxy` and
 `var.example/run/tinyproxy` directories. Neither prefix-level etc/var paths nor

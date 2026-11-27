@@ -24,7 +24,7 @@ private func treeData(path: String = "aws", extra: [[String: Any]] = []) throws 
     }
 }
 @Test func reviewedAWSDistributionHasCompleteNativeAndResourceManifest() throws {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/catalog/aws-manifest.json")
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Build/catalog/aws-manifest.json")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     let manifest = try TreeManifest.decode(Data(contentsOf: url), digest: AWSCatalog.manifestDigest)
     #expect(manifest.files.count > 1000)

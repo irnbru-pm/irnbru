@@ -337,7 +337,7 @@ parser.add_argument("--continue", dest="resume", action="store_true")
 parser.add_argument("--tag")
 parser.add_argument("--commit")
 parser.add_argument("--revision", type=int)
-parser.add_argument("--clone-root", type=Path, default=Path("build/isotope-maintenance"))
+parser.add_argument("--clone-root", type=Path, default=Path("Build/isotope-maintenance"))
 args = parser.parse_args()
 if args.all and (args.resume or args.revision is not None):
     parser.error("--all selects revisions during discovery; resume an individual tool")

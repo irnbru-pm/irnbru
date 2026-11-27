@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHE = ROOT / 'build/build-cache.json'
+CACHE = ROOT / 'Build/build-cache.json'
 
 
 # Inputs consumed by build-app.sh and its preparation scripts. Some Rust fixtures

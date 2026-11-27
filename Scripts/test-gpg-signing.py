@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='irnbru-gpg-test.') as temporary:
                     'commit', '--allow-empty', '-S', '-m', 'IrnBru signing integration test'], check=True, timeout=320)
     home = pathlib.Path(temporary) / 'gnupg'
     home.mkdir(mode=0o700)
-    subprocess.run(['gpg', '--homedir', str(home), '--import', str(root / 'build/gpg-fixture/public.asc')], check=True)
+    subprocess.run(['gpg', '--homedir', str(home), '--import', str(root / 'Build/gpg-fixture/public.asc')], check=True)
     subprocess.run(['git', '-C', str(repo), '-c', 'gpg.program=gpg', 'verify-commit', 'HEAD'],
                    env={**os.environ, 'GNUPGHOME': str(home)}, check=True)
     copied = pathlib.Path(temporary) / 'bru-gpg'

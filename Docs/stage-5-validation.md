@@ -28,7 +28,7 @@ Live results:
 `swift test` covers the ported AWS read allowlist, profile parsing, signing and
 response parsing; invocation selection and elevated classification; temporary
 issuance, MFA/role chaining, and authority revocation across asynchronous issuance.
-The separate `AV5_AWS_PAYLOAD="$PWD/build/catalog/aws" swift test` run exercises
+The separate `AV5_AWS_PAYLOAD="$PWD/Build/catalog/aws" swift test` run exercises
 vendor-signed native publication plus resource substitution and writable-resource
 rejection. Generic installer and authorization regression suites also pass.
 

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 identity='Developer ID Application: Max Howell (ZU76A67LGU)'
 profile="$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"
-app="$PWD/build/ssh-fixture/Helper.app"
+app="$PWD/Build/ssh-fixture/Helper.app"
 mkdir -p "$app/Contents/MacOS"
 xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SSHAgent.swift Tests/Integration/SSHFixture.swift -o "$app/Contents/MacOS/Probe"
 python3 - "$app/Contents/Info.plist" <<'PY'
@@ -11,7 +11,7 @@ import plistlib,sys
 with open(sys.argv[1],'wb') as f: plistlib.dump(dict(CFBundleIdentifier='dev.mxcl.irnbru.helper',CFBundleExecutable='Probe',CFBundlePackageType='APPL',CFBundleVersion='1'),f)
 PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
-codesign --force --sign "$identity" --options runtime --entitlements build/helper-entitlements.plist "$app"
+codesign --force --sign "$identity" --options runtime --entitlements Build/helper-entitlements.plist "$app"
 if [[ ${1:-} == seed ]]; then
     python3 - "$app/Contents/MacOS/Probe" <<'PY'
 import json,subprocess,sys

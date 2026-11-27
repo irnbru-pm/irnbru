@@ -2,7 +2,7 @@
 
 Verified locally November 10, 2026, for [ADR 0033](adr/0033-unified-package-store.md).
 
-- Installed the signed build from `build/staged.gGXe9D/IrnBru.app` into
+- Installed the signed build from `Build/staged.gGXe9D/IrnBru.app` into
   `/Applications/IrnBru.app`; strict deep signature verification passed.
 - Restarted the registered installer and helper. CLI setup copied and verified
   the app's signed client into `pkg/bru`, replacing the old bootstrap link.

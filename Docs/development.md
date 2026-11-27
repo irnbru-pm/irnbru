@@ -79,7 +79,7 @@ Only the nested helper receives the profile and private IrnBru Keychain entitlem
 probe and test value afterward. The profile itself is not committed.
 
 Use `./Scripts/build-app.sh --stage` while the current installer remains enabled.
-It creates a fresh signed bundle under `build/staged.*/` without replacing the
+It creates a fresh signed bundle under `Build/staged.*/` without replacing the
 bundle backing the running service. It does not activate that new build. The
 ordinary build still refuses to overwrite a running or registered installation.
 
