@@ -74,7 +74,9 @@ Open **Integrations → git + ssh** to set access for each Verified Launcher. **
 covers clone, fetch, pull, listing refs and remote archives. **Allow reads and
 pushes** also permits force pushes and ref deletion where the server allows them.
 Each enrolled key’s SSH approval policy still applies. Prompts show the
-destination, repository and remote service.
+destination, repository and remote service. If IrnBru verifies Apple Git and its
+SSH transport but cannot verify the launching app, each operation requires
+one-time approval. This can happen when an app update moves a running helper.
 
 The helper verifies Apple Git and its direct system SSH child. The transport
 opens a fresh connection and requires a known host key. Use the server’s hostname.

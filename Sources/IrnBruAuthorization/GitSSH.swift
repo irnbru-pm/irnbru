@@ -35,6 +35,21 @@ public struct GitSSHOperation: Equatable, Sendable {
     public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
     public var title: String { classification == .mutating ? "Git push" : "Git read" }
 
+    public func launcherDecision(_ launcher: VerifiedLauncher?, evidence: ExecutionEvidence) -> (decision: GateDecision, reason: String?) {
+        guard let launcher else {
+            return (.approvalRequired, "IrnBru verified Apple Git but could not verify its launcher. Approve this \(title) once?")
+        }
+        let access = evidence.settings.launchers[launcher.requirement]?.gitSSHAccess ?? .approvalRequired
+        let decision = access.decision(for: self)
+        if decision == .approvalRequired {
+            return (decision, "\(launcher.name) has no git + ssh rule. This \(title) needs your approval.")
+        }
+        if decision == .allow, let reason = evidence.launcherAdmissionFailure(launcher) {
+            return (.approvalRequired, reason)
+        }
+        return (decision, nil)
+    }
+
     static func parse(_ arguments: [String]) throws -> Self {
         let invalid = AuthorizationFailure("Choose the supported transport in git + ssh settings.")
         guard arguments.starts(with: transport) else { throw invalid }

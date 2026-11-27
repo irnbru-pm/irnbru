@@ -95,13 +95,18 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
         let settings = try LauncherSettings.load()
         let (ancestors, launchers) = try ancestry(of: target, settings: settings)
-        if kind == .sshClient, launchers.isEmpty { throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.") }
         let arguments = try processArguments(pid)
         var cwd = [CChar](repeating: 0, count: 4096)
         guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
                           workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
+        if kind == .sshClient, launchers.isEmpty {
+            // A verified Apple Git parent can identify the operation for one-time review.
+            guard try GitSSHOperation.capture(result) != nil else {
+                throw AuthorizationFailure("SSH authentication requires a live Verified Launcher ancestor.")
+            }
+        }
         result.settings = settings
         try target.validate()
         return result

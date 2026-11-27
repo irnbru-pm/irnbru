@@ -206,19 +206,16 @@ import IrnBruUI
         let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
         var gitApprovalReason: String?
         if let gitSSH {
-            guard tool == .ssh, let launcher = launchers.first, evidence.admitsLauncher(launcher) else {
+            guard tool == .ssh else {
                 ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("Git + SSH requires an eligible Verified Launcher.")
+                throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
             }
-            let access = evidence.settings.launchers[launcher.requirement]?.gitSSHAccess ?? .approvalRequired
-            switch access.decision(for: gitSSH) {
-            case .allow: break
-            case .approvalRequired:
-                gitApprovalReason = "\(launcher.name) has no git + ssh rule. This \(gitSSH.title) needs your approval."
-            case .deny:
+            let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence)
+            if evaluation.decision == .deny {
                 ApprovalCounts.shared.record(.automaticDenial)
                 throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
             }
+            gitApprovalReason = evaluation.reason
         }
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
@@ -254,7 +251,7 @@ import IrnBruUI
             finish(.success(result), false); return
         }
         if rememberApprovals, task != .unavailable,
-           let launcher = launchers.first,
+           let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
            evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
             var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
                 machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
@@ -633,7 +630,7 @@ import IrnBruUI
         let label = NSTextField(wrappingLabelWithString: "\(summary.classification) · \(Host.current().localizedName ?? "This Mac")\n\(launcher)")
         let processes = evidence.ancestors.reversed() + [evidence.target]
         let chainText = processes.map { process in
-            let name = URL(fileURLWithPath: process.path).lastPathComponent
+            let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
             return "\(process.pid)  \(name)"
         }.joined(separator: "\n")
         let body = NSMutableAttributedString()

@@ -42,6 +42,16 @@ import Testing
     #expect(saved.launchers["terminal"]?.gitSSHAccess == .deny)
 }
 
+@Test func verifiedGitPushNeedsReviewWithoutAnIdentifiedLauncher() throws {
+    let target = try ProcessExecution.capture(getpid())
+    let operation = try GitSSHOperation.parse(GitSSHOperation.transport + ["git@example.org", "git-receive-pack 'project.git'"])
+    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [], arguments: [], workingDirectory: "/")
+    let result = operation.launcherDecision(nil, evidence: evidence)
+    #expect(result.decision == .approvalRequired)
+    #expect(result.reason?.contains("could not verify its launcher") == true)
+}
+
 @Test func managedGitTransportRequiresVerifiedParent() throws {
     let process = try ProcessExecution.capture(getpid())
     func evidence(_ args: [String]) -> ExecutionEvidence {
