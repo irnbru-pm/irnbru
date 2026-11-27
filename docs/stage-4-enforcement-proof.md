@@ -15,12 +15,11 @@ scan alone does not establish that no exec is already in flight. Keeping old
 generations makes switching safer but does not satisfy the agreed refusal rule.
 A cooperative launcher was previously declined and is not introduced here.
 
-## Reproducible counterexamples
+## Counterexamples
 
-Run `python3 scripts/probe-execution-barrier.py`. The probe builds separate tiny
-fixtures in a temporary directory and signs them with Developer ID and Hardened
-Runtime. It never writes executable bytes after signing and never touches
-`/opt/av`. `AV5_SIGNING_IDENTITY` overrides the signing identity.
+The [original probe](https://github.com/irnbru-pm/irnbru/blob/3f6bc41/scripts/probe-execution-barrier.py)
+built separate fixtures in a temporary directory and signed them with Developer
+ID and Hardened Runtime. Each experiment used a freshly signed executable.
 
 Observed on this machine: macOS **27.0.1**, Darwin **27.0.0**. The Xcode SDK
 version is not the running OS version.
