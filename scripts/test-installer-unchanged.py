@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-spec = importlib.util.spec_from_file_location('comparison', Path(__file__).with_name('installer-unchanged.py'))
+spec = importlib.util.spec_from_file_location('comparison', Path(__file__).parent / 'internal' / 'installer-unchanged.py')
 comparison = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(comparison)
 

@@ -6,7 +6,7 @@ import tempfile
 import types
 import unittest
 
-spec = importlib.util.spec_from_file_location("prepare_gh", Path(__file__).with_name("prepare-gh.py"))
+spec = importlib.util.spec_from_file_location("prepare_gh", Path(__file__).parent / "internal" / "prepare-gh.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

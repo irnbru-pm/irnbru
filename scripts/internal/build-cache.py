@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'build/build-cache.json'
 
 
@@ -22,9 +22,9 @@ APP_INPUTS = (
     'Vendor/irnbru/bru/src', 'Vendor/irnbru/zb_io/src', 'Vendor/irnbru/zb_core/src',
     'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json',
     'Vendor/irnbru/bru/fixtures/script-exemptions/ca-certificates.sh',
-    'scripts/build.sh', 'scripts/build-cache.py', 'scripts/build-app.sh', 'scripts/installer-unchanged.py',
-    'scripts/prepare-helper-signing.py', 'scripts/prepare-gh.sh', 'scripts/prepare-gh.py',
-    'scripts/prepare-cf.py', 'scripts/prepare-aws.py', 'scripts/prepare-aws-launcher.sh', 'scripts/signed-code-identity.sh',
+    'scripts/build.sh', 'scripts/internal/build-cache.py', 'scripts/build-app.sh', 'scripts/internal/installer-unchanged.py',
+    'scripts/internal/prepare-helper-signing.py', 'scripts/prepare-gh.sh', 'scripts/internal/prepare-gh.py',
+    'scripts/prepare-cf.py', 'scripts/prepare-aws.py', 'scripts/internal/prepare-aws-launcher.sh', 'scripts/internal/signed-code-identity.sh',
 )
 
 
@@ -78,7 +78,7 @@ def main():
             print('Build cache miss; staged app is missing or redirected.', file=sys.stderr)
             return 1
         subprocess.run(['codesign', '--verify', '--strict', '--deep', '-R', '=identifier "dev.mxcl.irnbru" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"', str(app)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        identity = subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode()
+        identity = subprocess.check_output(['bash', str(ROOT / 'scripts/internal/signed-code-identity.sh'), str(app)]).decode()
         if identity != record['identity']: return 1
         print(app)
     else:
@@ -88,7 +88,7 @@ def main():
         if current != sys.argv[3]:
             print('Build inputs changed during compilation; not caching this build.', file=sys.stderr)
             return 0
-        record = dict(app=str(app), fingerprint=current, inputs=details, identity=subprocess.check_output(['bash', str(ROOT / 'scripts/signed-code-identity.sh'), str(app)]).decode())
+        record = dict(app=str(app), fingerprint=current, inputs=details, identity=subprocess.check_output(['bash', str(ROOT / 'scripts/internal/signed-code-identity.sh'), str(app)]).decode())
         temporary = CACHE.with_suffix('.tmp')
         temporary.write_text(json.dumps(record))
         temporary.replace(CACHE)

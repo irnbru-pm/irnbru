@@ -11,7 +11,7 @@ class HelperUpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / 'scripts'
-            scripts.mkdir()
+            (scripts / 'internal').mkdir(parents=True)
             commands = root / 'commands'
             commands.mkdir()
             applications = root / 'Applications'
@@ -38,8 +38,8 @@ class HelperUpdateTests(unittest.TestCase):
                            'echo "$1" >> "$events"')
             installed = old / 'Contents/Library/PrivilegedHelperTools/IrnBruInstaller'
             original = installed.stat().st_ino
-            (scripts / 'build-cache.py').write_text(f'print({str(new)!r})')
-            executable(scripts / 'signed-code-identity.sh', 'cat "$1/identity"')
+            (scripts / 'internal/build-cache.py').write_text(f'print({str(new)!r})')
+            executable(scripts / 'internal/signed-code-identity.sh', 'cat "$1/identity"')
             executable(commands / 'codesign', 'exit 0')
             executable(commands / 'launchctl', 'echo unexpected-service-change >> "$events"; exit 99')
             executable(commands / 'sudo', 'echo unexpected-sudo >> "$events"; exit 99')

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 
-spec = importlib.util.spec_from_file_location('build-cache', Path(__file__).with_name('build-cache.py'))
+spec = importlib.util.spec_from_file_location('build-cache', Path(__file__).parent / 'internal' / 'build-cache.py')
 cache = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cache)
 
@@ -44,7 +44,7 @@ class FastPathTests(unittest.TestCase):
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('test or documentation')
                 self.assertEqual(before, cache.fingerprint())
-                for name in ('Isotopes/gh-release.json', 'scripts/prepare-gh.py', 'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json'):
+                for name in ('Isotopes/gh-release.json', 'scripts/internal/prepare-gh.py', 'Vendor/irnbru/bru/fixtures/preparation/ca-certificates.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('production input')

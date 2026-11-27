@@ -16,14 +16,14 @@ if $run && ! $install_app; then echo '--run requires --install' >&2; exit 64; fi
 # Build away from any bundle backing a running service.
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-if ! $force && app=$(python3 scripts/build-cache.py read); then
+if ! $force && app=$(python3 scripts/internal/build-cache.py read); then
     echo 'Build inputs unchanged; reusing verified signed app.'
     printf '%s\n' "$app"
 else
-    fingerprint=$(python3 scripts/build-cache.py fingerprint)
+    fingerprint=$(python3 scripts/internal/build-cache.py fingerprint)
     bash scripts/build-app.sh --stage | tee "$log"
     app=$(tail -n 1 "$log")
-    python3 scripts/build-cache.py write "$app" "$fingerprint"
+    python3 scripts/internal/build-cache.py write "$app" "$fingerprint"
 fi
 codesign --verify --strict --deep "$app"
 if [[ -L build/bin/av && $(readlink build/bin/av) == bru ]]; then unlink build/bin/av; fi
@@ -35,7 +35,7 @@ if [[ -e "$destination" ]]; then
     codesign --verify --strict -R '=(identifier "dev.mxcl.irnbru" or identifier "com.automicvault.av5") and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$destination"
 fi
 if [[ -d "$destination" ]] &&
-   [[ "$(bash scripts/signed-code-identity.sh "$destination")" == "$(bash scripts/signed-code-identity.sh "$app")" ]] &&
+   [[ "$(bash scripts/internal/signed-code-identity.sh "$destination")" == "$(bash scripts/internal/signed-code-identity.sh "$app")" ]] &&
    codesign --verify --strict --deep "$destination"; then
     echo 'Installed app is current; leaving running services alone.'
     if $run; then open "$destination"; fi

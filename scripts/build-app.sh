@@ -16,7 +16,7 @@ identity=${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-'Developer ID Applic
 profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile"}}
 mkdir -p build
 entitlements="$PWD/build/helper-entitlements.plist"
-python3 scripts/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
+python3 scripts/internal/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 ./scripts/prepare-gh.sh
 python3 Isotopes/gcloud/scripts/build.py
 python3 scripts/prepare-cf.py
@@ -24,7 +24,7 @@ python3 Isotopes/fly/prepare.py
 cloud_tools=(az doctl vercel firebase supabase railway)
 for tool in "${cloud_tools[@]}"; do python3 Isotopes/cloud/prepare.py "$tool"; done
 python3 scripts/prepare-aws.py
-bash scripts/prepare-aws-launcher.sh
+bash scripts/internal/prepare-aws-launcher.sh
 cargo build --release --locked --manifest-path Native/SSHKey/Cargo.toml
 cargo build --release --locked --manifest-path Native/GPGKey/Cargo.toml
 MACOSX_DEPLOYMENT_TARGET=27.0 cargo build --release --locked --manifest-path Vendor/irnbru/Cargo.toml -p bru --bin bru --bin bru-prepare --features integrated
@@ -87,12 +87,12 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru; do
     candidate="$app/Contents/$executable"
     installed="/Applications/IrnBru.app/Contents/$executable"
-    candidate_identity=$(bash scripts/signed-code-identity.sh "$candidate")
-    installed_identity=$(bash scripts/signed-code-identity.sh "$installed") || installed_identity=
+    candidate_identity=$(bash scripts/internal/signed-code-identity.sh "$candidate")
+    installed_identity=$(bash scripts/internal/signed-code-identity.sh "$installed") || installed_identity=
     if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
 done
 # launchd retains this value until registration is replaced, even if the app moves.
-generation=$(python3 scripts/installer-unchanged.py "$app")
+generation=$(python3 scripts/internal/installer-unchanged.py "$app")
 plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$plist"
 /usr/bin/plutil -insert EnvironmentVariables.IRNBRU_INSTALLER_GENERATION -string "$generation" "$plist"
