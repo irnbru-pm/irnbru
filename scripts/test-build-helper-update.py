@@ -40,7 +40,6 @@ class HelperUpdateTests(unittest.TestCase):
             original = installed.stat().st_ino
             (scripts / 'build-cache.py').write_text(f'print({str(new)!r})')
             executable(scripts / 'signed-code-identity.sh', 'cat "$1/identity"')
-            executable(scripts / 'install-cli.sh', 'echo unexpected-cli-setup >> "$events"; exit 99')
             executable(commands / 'codesign', 'exit 0')
             executable(commands / 'launchctl', 'echo unexpected-service-change >> "$events"; exit 99')
             executable(commands / 'sudo', 'echo unexpected-sudo >> "$events"; exit 99')

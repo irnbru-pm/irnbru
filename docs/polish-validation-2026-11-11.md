@@ -30,5 +30,5 @@ display scaling and spoken navigation therefore remain open release checks.
 The current-size layout and collapsed-sidebar layout were inspected successfully.
 
 The signed CLI in the app has the updated help. An existing protected bru payload
-in /opt/bru is not replaced by the app build; install-cli.sh refreshes that client
-when desired. Installed AWS remains unchanged and may show an integration update.
+in /opt/bru is not replaced by the app build; the separate CLI setup script refreshed that client
+at the time of validation. Installed AWS remains unchanged and may show an integration update.

@@ -119,7 +119,7 @@ struct OnboardingDiscovery {
     private let standardClose = NSWindow.standardWindowButton(.closeButton, for: [.titled, .closable])
     private lazy var closeButton = standardClose ?? NSButton(title: "Close", target: nil, action: nil)
     private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
-    private var helperEnabled: Bool { helperRegistrationStatus == .enabled }
+    private var helperEnabled = false
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
@@ -246,7 +246,8 @@ struct OnboardingDiscovery {
         helperBusy = busy
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
     }
-    func updateHelperControls(status: SMAppService.Status) {
+    func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
+        helperEnabled = status == .enabled && setupComplete
         helperRegistrationStatus = status
         helperStatus.isHidden = status != .requiresApproval && !helperBusy
         if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then return to IrnBru." }
@@ -466,7 +467,7 @@ struct OnboardingDiscovery {
     static func helperConfirmation() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Enable the IrnBru helper?"
-        alert.informativeText = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. macOS may ask you to approve it in System Settings."
+        alert.informativeText = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. Setup also installs bru in /opt/bru/bin and adds that directory to PATH for new login shells. macOS may ask you to approve it in System Settings."
         alert.addButton(withTitle: "Enable Helper")
         alert.addButton(withTitle: "Cancel")
         let link = NSTextField(labelWithString: "")

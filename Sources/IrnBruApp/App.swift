@@ -586,7 +586,8 @@ import ServiceManagement
         Task {
             do {
                 try await InstallerUpdate.ensureCurrent()
-                requestedCLIRefresh = InstallerUpdate.service.status == .enabled
+                requestedCLIRefresh = InstallerUpdate.setupComplete
+                onboarding?.updateHelperStatus("")
                 if connection != nil { refreshGH(); packagesView.refresh() }
             } catch { installerRefreshFailed(error.localizedDescription) }
         }

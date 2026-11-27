@@ -117,7 +117,7 @@ import Testing
     var finished = false
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: { finished = true })
-    wizard.updateHelperControls(status: .enabled)
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
     let next = try #require(buttons.first { $0.title == "Continue" })
@@ -174,7 +174,9 @@ import Testing
     wizard.setHelperBusy(false)
     wizard.updateHelperControls(status: .requiresApproval)
     #expect(next.title == "Enable Helper")
-    wizard.updateHelperControls(status: .enabled)
+    wizard.updateHelperControls(status: .enabled, setupComplete: false)
+    #expect(next.title == "Enable Helper")
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     #expect(next.title == "Continue")
     next.performClick(nil)
     #expect(progress.step == .keychain)

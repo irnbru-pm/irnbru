@@ -1,4 +1,4 @@
-# Package CLI and opt-in PATH setup
+# Package CLI and PATH setup
 
 The privileged helper now publishes a verified hardlink or copy of the bundled
 CLI at `/opt/bru/bin/bru`. The app requests a refresh on launch. See
@@ -21,10 +21,7 @@ additional helper-owned review for CLI requests. A matching CLI signature is not
 installation approval. Check the candidate, connection and machine approval
 revision before publication; installation grants no Secret Use.
 
-The opt-in `scripts/install-cli.sh` elevates setup only. Copy the CLI from the
-installed IrnBru app, verify the protected copy's signature, retain root-owned
-SHA-256 generations, and expose a stable command link. No setuid bit, worker,
-credential migration, or package deletion. Refuse foreign command links and
-unsafe ancestors. `/etc/paths.d/bru` affects new login shells without editing
-shell configuration; it does not override commands already earlier on PATH.
-Re-run setup after updating the app to refresh the CLI's compiled catalog.
+Enabling the privileged helper now includes PATH setup. The helper publishes the
+verified CLI and writes `/opt/bru/bin` to `/etc/paths.d/bru`. New login shells
+pick up the entry according to their existing PATH order. The app refreshes both
+on launch after the helper is enabled.

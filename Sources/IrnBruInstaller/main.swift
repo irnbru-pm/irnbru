@@ -417,10 +417,6 @@ guard geteuid() == 0 else {
     fputs("IrnBruInstaller must run as a system LaunchDaemon.\n", stderr)
     exit(1)
 }
-if CommandLine.arguments.dropFirst() == ["--install-cli"] {
-    do { try InstallationStore(catalog: .current).installBundledCLI(); exit(0) }
-    catch { fputs("CLI installation failed: \(error.localizedDescription)\n", stderr); exit(1) }
-}
 let maintenance = CommandLine.arguments.dropFirst() == ["--retire-installer"]
 let lifecycle = NSXPCListener(machServiceName: maintenance ? InstallationIdentity.maintenance : InstallationIdentity.lifecycle)
 let delegate = Delegate()

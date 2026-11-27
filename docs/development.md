@@ -117,11 +117,11 @@ user-writable or cross-volume binaries into private staging. It verifies the
 staged CLI’s signing identity and signature on every architecture before atomically
 replacing the public command. An identical installed CLI keeps its inode.
 
-For shell PATH setup, run `./scripts/install-cli.sh` separately as your normal
-user. It skips sudo when the protected CLI and PATH
-entry are current. Otherwise it invokes the same installer and adds
-`/opt/bru/bin` to `/etc/paths.d/bru`. Setup migrates known CLI symlinks and
-preserves unrelated commands and PATH files.
+Enabling or repairing the privileged helper from onboarding or Packages registers
+the daemon and creates the protected `/opt/bru` prefix. After publishing the
+verified CLI, the helper writes `/opt/bru/bin` to `/etc/paths.d/bru` for new
+login shells. Launching IrnBru with the helper enabled repeats these checks.
+An unrelated PATH entry is preserved and reported as a setup error.
 
 ```sh
 /opt/bru/bin/bru list

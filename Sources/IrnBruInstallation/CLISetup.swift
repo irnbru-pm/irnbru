@@ -6,6 +6,44 @@ extension InstallationStore {
     public func installBundledCLI() throws {
         let source = URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/MacOS/bru")
         try installCLI(source: source, verify: Self.verifyCLI)
+        let system = open("/private", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard system >= 0 else { throw Self.failure() }
+        defer { close(system) }
+        try ensureShellPath(in: system)
+    }
+
+    func ensureShellPath(in system: Int32) throws {
+        try validateDirectory(system)
+        let etc = openat(system, "etc", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard etc >= 0 else { throw Self.failure() }
+        defer { close(etc) }
+        try validateDirectory(etc)
+        let paths = try directory("paths.d", at: etc)
+        defer { close(paths) }
+
+        let contents = Data("/opt/bru/bin\n".utf8)
+        let entry = openat(paths, "bru", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if entry >= 0 {
+            defer { close(entry) }
+            var info = stat()
+            guard fstat(entry, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  info.st_uid == owner, info.st_mode & 0o022 == 0, Self.hasNoACL(entry),
+                  info.st_size == contents.count, try Self.cliBytes(entry, size: info.st_size) == contents else {
+                throw InstallError.message("Existing /etc/paths.d/bru is unsafe or contains another path.")
+            }
+            if info.st_mode & 0o444 != 0o444 {
+                guard info.st_nlink == 1 else { throw InstallError.message("Refusing to change a linked /etc/paths.d/bru.") }
+                guard fchmod(entry, 0o644) == 0 else { throw Self.failure() }
+            }
+            return
+        }
+        guard errno == ENOENT else { throw InstallError.message("Cannot open /etc/paths.d/bru safely.") }
+
+        let temporary = ".bru-" + UUID().uuidString
+        defer { unlinkat(paths, temporary, 0) }
+        try treeWrite(temporary, parent: paths, bytes: contents, mode: 0o644)
+        guard renameatx_np(paths, temporary, paths, "bru", UInt32(RENAME_EXCL)) == 0,
+              fsync(paths) == 0 else { throw Self.failure() }
     }
 
     static func verifyCLI(_ url: URL) throws {

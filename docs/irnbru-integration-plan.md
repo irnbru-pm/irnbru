@@ -94,7 +94,14 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 4. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
-5. Add a doctor step after Homebrew migration. Check that `/opt/bru/bin` comes
+5. Add a doctor step after Homebrew migration. Have `bru doctor` report each
+   helper setup check independently: the bundled privileged helper is registered,
+   enabled and responding; `/etc/paths.d/bru` is a protected, readable file
+   containing exactly `/opt/bru/bin` plus a newline; `/opt/bru` is a protected
+   root-owned directory; and `/opt/bru/bin/bru` is the verified, current bundled
+   CLI. Direct users to enable or repair the helper for missing setup.
+
+   Check that `/opt/bru/bin` comes
    before Homebrew's bin directories and that representative migrated commands
    resolve to IrnBru in a fresh login shell and in newly launched apps that run
    those commands. Show the resolved paths and how to fix their order. Some apps

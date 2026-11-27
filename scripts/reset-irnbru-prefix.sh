@@ -66,5 +66,4 @@ if [[ -d /opt/bru ]]; then
     printf 'Previous prefix preserved at %s/bru\n' "$backup"
 fi
 printf '%s\n' 'Reset complete: /opt/bru is absent.' \
-    'Run sudo bash scripts/install-cli.sh to recreate the prefix and bru command.' \
-    'Then open IrnBru, Enable or Repair Privileged Helper, and install packages with bru.'
+    'Open IrnBru and enable or repair the privileged helper to restore the prefix, bru command, and shell PATH entry.'

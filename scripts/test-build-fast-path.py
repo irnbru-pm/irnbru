@@ -8,52 +8,12 @@ import unittest
 from unittest.mock import patch
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-cache = load('build-cache')
-cli = load('cli-current')
+spec = importlib.util.spec_from_file_location('build-cache', Path(__file__).with_name('build-cache.py'))
+cache = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cache)
 
 
 class FastPathTests(unittest.TestCase):
-    def test_cli_requires_current_protected_binary_signature_and_path_setup(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp).resolve()
-            source = root / 'source'
-            source.write_bytes(b'client')
-            prefix = root / 'prefix'
-            (prefix / 'bin').mkdir(parents=True)
-            link = prefix / 'bin/bru'
-            link.write_bytes(source.read_bytes())
-            link.chmod(0o555)
-            path_file = root / 'paths/bru'
-            path_file.parent.mkdir()
-            path_file.write_bytes(b'/opt/bru/bin\n')
-            with patch.object(cli, 'protected', side_effect=lambda path, **_: not path.is_symlink()), patch.object(cli.subprocess, 'run') as verify:
-                self.assertTrue(cli.current(source, prefix, path_file))
-                self.assertEqual(verify.call_args.args[0][-1], str(link))
-                source.write_bytes(b'update')
-                self.assertFalse(cli.current(source, prefix, path_file))
-                link.unlink()
-                os.link(source, link)
-                source.chmod(0o755)
-                self.assertTrue(cli.current(source, prefix, path_file))
-                verify.side_effect = subprocess.CalledProcessError(1, 'codesign')
-                with self.assertRaises(subprocess.CalledProcessError):
-                    cli.current(source, prefix, path_file)
-                verify.side_effect = None
-                path_file.write_bytes(b'/other/bin\n')
-                self.assertFalse(cli.current(source, prefix, path_file))
-                path_file.write_bytes(b'/opt/bru/bin\n')
-                link.unlink(); link.symlink_to('../pkg/bru/' + 'a' * 64 + '/bru')
-                self.assertFalse(cli.current(source, prefix, path_file))
-            with patch.object(cli, 'protected', return_value=False):
-                self.assertFalse(cli.current(source, prefix, path_file))
-
     def test_source_content_additions_deletions_and_environment_invalidate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

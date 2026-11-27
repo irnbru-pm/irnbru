@@ -73,6 +73,7 @@ private struct LifecycleError: LocalizedError {
 
 @MainActor enum InstallerUpdate {
     static var service: SMAppService { .daemon(plistName: InstallationIdentity.service + ".plist") }
+    private(set) static var setupComplete = false
     private static var inFlight: Task<Void, Error>?
 
     private(set) static var reloadingMenuHelper = false
@@ -100,7 +101,7 @@ private struct LifecycleError: LocalizedError {
     static func ensureCurrent(enable: Bool = false, repair: Bool = false) async throws {
         if let inFlight {
             try await inFlight.value
-            if !enable || service.status == .enabled { return }
+            if !enable || setupComplete && service.status == .enabled { return }
         }
         let task = Task { try await update(enable: enable, repair: repair) }
         inFlight = task
@@ -109,6 +110,7 @@ private struct LifecycleError: LocalizedError {
     }
 
     private static func update(enable: Bool, repair: Bool) async throws {
+        setupComplete = false
         let service = self.service
         let restartMenu = menuHelperNeedsRestart
         let old = try await loaded(InstallationIdentity.predecessor)
@@ -167,6 +169,7 @@ private struct LifecycleError: LocalizedError {
         let publisher = LifecycleConnection(InstallationIdentity.lifecycle)
         defer { publisher.close() }
         _ = try await publisher.request(.refreshCLI(expected))
+        setupComplete = true
     }
 
     private static func generation() async -> String? {

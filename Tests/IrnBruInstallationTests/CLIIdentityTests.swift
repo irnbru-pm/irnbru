@@ -118,3 +118,41 @@ import Darwin
     #expect(throws: (any Error).self) { try store.installCLI(source: fixture, verify: InstallationStore.verifyCLI) }
     try store.validateRunner(at: command)
 }
+
+@Test func shellPathSetupCreatesOnceAndPreservesForeignEntries() throws {
+    let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+    defer { free(resolved) }
+    let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
+    let etc = root.appendingPathComponent("etc")
+    try FileManager.default.createDirectory(at: etc, withIntermediateDirectories: false)
+    let entry = etc.appendingPathComponent("paths.d/bru")
+    try store.ensureShellPath(in: store.root)
+    let expected = Data("/opt/bru/bin\n".utf8)
+    #expect(try Data(contentsOf: entry) == expected)
+    var original = stat(), current = stat()
+    try #require(lstat(entry.path, &original) == 0)
+    #expect(original.st_mode & 0o777 == 0o644)
+    try store.ensureShellPath(in: store.root)
+    try #require(lstat(entry.path, &current) == 0)
+    #expect(current.st_ino == original.st_ino)
+    try #require(chmod(entry.path, 0o600) == 0)
+    try store.ensureShellPath(in: store.root)
+    try #require(lstat(entry.path, &current) == 0)
+    #expect(current.st_mode & 0o777 == 0o644)
+    try #require(chmod(entry.path, 0o666) == 0)
+    #expect(throws: (any Error).self) { try store.ensureShellPath(in: store.root) }
+    try #require(chmod(entry.path, 0o644) == 0)
+    let foreign = Data("/other/bin\n".utf8)
+    try foreign.write(to: entry)
+    #expect(throws: (any Error).self) { try store.ensureShellPath(in: store.root) }
+    #expect(try Data(contentsOf: entry) == foreign)
+    try FileManager.default.removeItem(at: entry)
+    try FileManager.default.createSymbolicLink(at: entry, withDestinationURL: root.appendingPathComponent("missing"))
+    #expect(throws: (any Error).self) { try store.ensureShellPath(in: store.root) }
+    try FileManager.default.removeItem(at: entry.deletingLastPathComponent())
+    try FileManager.default.createSymbolicLink(at: entry.deletingLastPathComponent(), withDestinationURL: root)
+    #expect(throws: (any Error).self) { try store.ensureShellPath(in: store.root) }
+    #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bru").path))
+}
