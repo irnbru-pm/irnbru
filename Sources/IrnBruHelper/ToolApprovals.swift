@@ -17,7 +17,6 @@ import IrnBruUI
         let cancellation: RequestCancellation
         let machineRevision: UUID?
         let policyRevision: UUID
-        let expires: ContinuousClock.Instant
         let performOAuth: (() throws -> String?)?
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
@@ -249,7 +248,7 @@ import IrnBruUI
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
         if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
@@ -416,7 +415,7 @@ import IrnBruUI
         }
     }
     private func validate(_ entry: Pending) throws {
-        guard !stopped, ContinuousClock.now < entry.expires else { throw AuthorizationFailure("Approval expired or service stopped.") }
+        guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
         guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
@@ -558,7 +557,6 @@ import IrnBruUI
         publishWindows()
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
-            if ContinuousClock.now >= entry.expires { cancel(id, message: "Approval expired."); continue }
             do { try entry.cancellation.validate(); try entry.validateContext(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }
         }

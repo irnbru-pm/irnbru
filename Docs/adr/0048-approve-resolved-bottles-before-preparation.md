@@ -13,7 +13,7 @@ one-use job to the approval digest. After the helper's normal review and
 configured authentication, the daemon consumes that approval and sends one byte
 over a private inherited socket to release the same worker. There is no
 worker-writable approval file and no second metadata resolution. The child closes
-the inherited parent endpoint. EOF, cancellation, disconnect or timeout fails
+the inherited parent endpoint. EOF, cancellation or disconnect fails
 closed.
 
 Before publication the daemon compares every prepared package's name, version,

@@ -47,11 +47,10 @@ fn run() -> bru::Result<()> {
                 return Err(std::io::Error::last_os_error().into());
             }
         }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(100));
-                if unsafe { libc::getppid() } != parent || std::time::Instant::now() >= deadline {
+                if unsafe { libc::getppid() } != parent {
                     unsafe {
                         libc::kill(-libc::getpgrp(), libc::SIGKILL);
                         libc::_exit(125);

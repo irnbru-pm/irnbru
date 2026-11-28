@@ -42,16 +42,15 @@ Before starting a bottle worker, the privileged helper creates or validates `_ir
 system identity with `/var/empty` as its home and no supplementary groups passed
 to the worker. The worker accepts at most 32 resolved packages and 4 GiB of
 prepared file data per job, with the streaming per-bottle bounds from ADR 0029.
-The supervisor bounds wall time (10 minutes), output (1 MiB), CPU time (300
+During preparation the supervisor bounds wall time (10 minutes), output (1 MiB), CPU time (300
 seconds), sampled physical footprint (1 GiB), individual file size (384 MiB), file descriptors
-(256) and processes for the preparation UID (32). Package approval has no elapsed-time deadline while awaiting the user. It cannot
+(256) and processes for the preparation UID (32). A pending approval cannot
 be transferred to a fresh connection or reused. Disconnect and cancellation
 still discard the pending request; changed installation state still rejects
 publication. The worker's time and resource limits apply to preparation, not to
 the user's review.
 
-November 11, 2026: removed the original five-minute review/approval expiry.
-Human response time does not determine validity: the exact prepared plan stays
+The exact prepared plan stays
 bound to its live authenticated connection, and publication revalidates the
 installed state and prepared contents. A pending review retains its bounded job
 and occupies the existing single-review slot until resolved or disconnected.

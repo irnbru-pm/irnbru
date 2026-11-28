@@ -123,19 +123,18 @@ public enum ApprovalAction: String, Codable, Sendable { case allow, allowOnce, a
 // All callers use one ledger on the authorization actor. Taking a request consumes
 // the decision slot before authentication or fulfillment can suspend execution.
 public struct RequestLedger: Sendable {
-    private struct Entry: Sendable { let request: CredentialRequest; let deadline: ContinuousClock.Instant }
-    private var entries: [UUID: Entry] = [:]
+    private var entries: [UUID: CredentialRequest] = [:]
     public init() {}
-    public mutating func insert(_ request: CredentialRequest, now: ContinuousClock.Instant = .now) throws {
+    public mutating func insert(_ request: CredentialRequest) throws {
         guard entries.count < 64, entries[request.id] == nil else { throw AuthorizationFailure("Too many pending requests.") }
-        entries[request.id] = Entry(request: request, deadline: now.advanced(by: .seconds(300)))
+        entries[request.id] = request
     }
-    public mutating func take(_ id: UUID, now: ContinuousClock.Instant = .now) throws -> CredentialRequest {
-        guard let entry = entries.removeValue(forKey: id), now < entry.deadline else {
-            throw AuthorizationFailure("The approval request expired or was already resolved.")
+    public mutating func take(_ id: UUID) throws -> CredentialRequest {
+        guard let request = entries.removeValue(forKey: id) else {
+            throw AuthorizationFailure("The approval request is no longer pending.")
         }
-        return entry.request
+        return request
     }
     public mutating func cancel(_ id: UUID) { entries.removeValue(forKey: id) }
-    public var requests: [CredentialRequest] { entries.values.map(\.request) }
+    public var requests: [CredentialRequest] { Array(entries.values) }
 }

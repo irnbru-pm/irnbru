@@ -107,7 +107,7 @@ final class SSHSocket: Sendable {
                         guard length > 0, length <= 256 * 1024, let packet = peer.read(length) else { break }
                         let completion = DispatchSemaphore(value: 0)
                         handler(peer, packet) { completion.signal() }
-                        guard completion.wait(timeout: .now() + 310) == .success else { break }
+                        completion.wait()
                         guard (try? peer.cancellation.validate()) != nil else { break }
                     }
                 }

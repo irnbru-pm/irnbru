@@ -21,7 +21,7 @@ printf 'arg=<%s>\\n' "$@"
 expected = 'BRU_RUN=1 AV_RUN=1\narg=<two words>\narg=<$(false)>\n'
 
 def run(*args, status=0):
-    result = subprocess.run(list(map(str, args)), env=env, text=True, capture_output=True, timeout=300)
+    result = subprocess.run(list(map(str, args)), env=env, text=True, capture_output=True)
     assert result.returncode == status, (args, result.returncode, result.stdout, result.stderr)
     return result
 

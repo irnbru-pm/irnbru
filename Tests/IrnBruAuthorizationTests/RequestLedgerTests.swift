@@ -20,14 +20,6 @@ private func request() throws -> CredentialRequest {
     #expect(throws: (any Error).self) { try ledger.take(canceled.id) }
 }
 
-@Test func expiredApprovalCannotBeTaken() throws {
-    var ledger = RequestLedger()
-    let value = try request()
-    let start = ContinuousClock.now
-    try ledger.insert(value, now: start)
-    #expect(throws: (any Error).self) { try ledger.take(value.id, now: start.advanced(by: .seconds(301))) }
-}
-
 @Test func runtimeExceptionsCannotBroadenStoredAuthority() {
     #expect(!LauncherRuntimeRequirement.hardened.allows(.hardenedWithLibraryValidationDisabled))
     #expect(!LauncherRuntimeRequirement.hardenedAllowingLibraryValidationDisabled.allows(.unsafeEntitlements(["com.apple.security.get-task-allow"])))

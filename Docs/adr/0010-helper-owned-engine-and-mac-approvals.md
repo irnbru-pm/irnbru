@@ -47,8 +47,8 @@ so a new request cannot shift an action the user is about to click.
 Defer dismiss-without-denying behavior. Do not add a separate dismissal or snooze
 control to the initial approval redesign.
 
-Persistence describes presentation while a request remains pending, not an
-extension of its validity. Resolved, expired, or canceled requests cannot remain
+A valid request stays pending until the user decides or the request is canceled.
+Resolved or canceled requests cannot remain
 actionable on either surface. Full details and any settings editor operate on
 the same request and helper-owned policy; opening the app does not grant access.
 Existing timed controls, authentication rules, and request binding still apply.
@@ -84,7 +84,7 @@ the review request, not the resulting Blessing or policy to other machines.
 
 Opening a review on one device does not claim or reserve the request. It remains
 available for review and decision on the other participating devices until the
-originating Mac accepts a valid decision or the request expires or is canceled.
+originating Mac accepts a valid decision or the request is canceled.
 Concurrent reviews do not change the first-valid-response rule; a review left
 open elsewhere cannot submit an effective decision after resolution.
 

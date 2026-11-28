@@ -11,7 +11,7 @@ def take_field(value):
     size = struct.unpack('>I', value[:4])[0]
     assert len(value) >= size + 4
     return value[4:4+size], value[4+size:]
-s = socket.socket(socket.AF_UNIX); s.settimeout(120); s.connect(path)
+s = socket.socket(socket.AF_UNIX); s.connect(path)
 def exact(count):
     result = b''
     while len(result) < count:

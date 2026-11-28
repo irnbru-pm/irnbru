@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='irnbru-gpg-test.') as temporary:
     subprocess.run(['git', 'init', '-q', str(repo)], check=True)
     subprocess.run(['git', '-C', str(repo), '-c', 'user.name=IrnBru Test', '-c', 'user.email=irnbru@example.invalid',
                     '-c', 'gpg.format=openpgp', '-c', 'gpg.program=' + str(adapter), '-c', 'user.signingkey=IrnBru',
-                    'commit', '--allow-empty', '-S', '-m', 'IrnBru signing integration test'], check=True, timeout=320)
+                    'commit', '--allow-empty', '-S', '-m', 'IrnBru signing integration test'], check=True)
     home = pathlib.Path(temporary) / 'gnupg'
     home.mkdir(mode=0o700)
     subprocess.run(['gpg', '--homedir', str(home), '--import', str(root / 'Build/gpg-fixture/public.asc')], check=True)

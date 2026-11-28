@@ -101,11 +101,10 @@ private final class ScriptPeer: @unchecked Sendable {
     func revoke(path: String, revision: UUID, evidence: ExecutionEvidence, validateRequester: @escaping () throws -> Void) async throws {
         guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else { throw AuthorizationFailure("Blessing changed or is unavailable.") }
         let authRevision = authentication.currentRevision
-        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let check = { [self] in
             try evidence.validate()
             try validateRequester()
-            guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
+            guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
         let decision = try await review(title: "Revoke Irn Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Irn Script", revision: revision, validate: check)
         if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try store.delete(account(path))
@@ -118,12 +117,11 @@ private final class ScriptPeer: @unchecked Sendable {
             throw AuthorizationFailure("Blessing changed or is unavailable.")
         }
         let authRevision = authentication.currentRevision
-        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let check = { [self] in
             try evidence.validate()
             try validateRequester()
-            guard authentication.currentRevision == authRevision, ContinuousClock.now < deadline else {
-                throw AuthorizationFailure("Script review expired or authentication settings changed.")
+            guard authentication.currentRevision == authRevision else {
+                throw AuthorizationFailure("Authentication settings changed during script review.")
             }
             try validate(old)
         }
@@ -257,10 +255,9 @@ private final class ScriptPeer: @unchecked Sendable {
               request.path == URL(fileURLWithPath: request.path).standardizedFileURL.resolvingSymlinksInPath().path,
               request.arguments.count < 1024, request.arguments.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script command.") }
         let old = try load(request.path), revision = authentication.currentRevision
-        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         let check = { [self] in
             try evidence.validate(); try peer.cancellation.validate()
-            guard !stopped, ContinuousClock.now < deadline, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
+            guard !stopped, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
         }
         if request.operation == "unbless" {
             guard let old else { throw AuthorizationFailure("No Blessing for this path.") }
@@ -385,13 +382,13 @@ private final class ScriptPeer: @unchecked Sendable {
                 if response == .alertThirdButtonReturn { self?.openConfiguration(blessing.path) }
             }
         }
-        let expiry = Task { @MainActor in
+        let monitor = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)); try validate() }
                 catch { resolve(.denied); return }
             }
         }
-        defer { expiry.cancel(); window?.close(); card.close() }
+        defer { monitor.cancel(); window?.close(); card.close() }
         let decision = await withCheckedContinuation { continuation in
             finish = { continuation.resume(returning: $0) }
             card.present()
