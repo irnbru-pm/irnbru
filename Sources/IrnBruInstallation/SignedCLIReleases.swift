@@ -18,7 +18,7 @@ extension SignedCLIPackage {
             (Catalog(digest: "126ce9270afe8164120b321216c765e28fdf32d8bbcb116cd24acde6c932a7f5", version: "0.5.16-irnbru.2", size: 51098608),
              "https://github.com/irnbru-pm/flyctl/releases/download/v0.5.16-irnbru.2/fly-darwin-arm64.tar.gz", "73676f85ddc2f7c6ef97db38b73a5e245780a56f")
         case .gcloud:
-            (Catalog(digest: "af482949a2320b5975fbd403a44d147a8ab4dbb12a432334037eb5d2faab52df", version: "592.0.0-irnbru.1", size: 58045742),
+            (Catalog(digest: "af482949a2320b5975fbd403a44d147a8ab4dbb12a432334037eb5d2faab52df", version: "592.0.0", size: 58045742),
              "https://github.com/irnbru-pm/gcloud/releases/download/v592.0.0-irnbru.1/gcloud-darwin-arm64.tar.gz", "83158853c95f2360c21f2fd581f580c75edb789b")
         case .railway:
             (Catalog(digest: "54f972b94bcabb759d08f74a7c9a4702094d11860405f2d3e5b904f15f1b8143", version: "5.75.0-irnbru.1", size: 9157707),

@@ -16,6 +16,8 @@ for pin in sorted((root / 'Isotopes').glob('*/release.json')):
         continue
     d = json.loads(pin.read_text())
     version = d['release'].removeprefix('v')
+    if tool == "gcloud":  # Existing receipts use the SDK version for this same archive.
+        version = d["upstream"]["gcloud"]["version"]
     url = f"https://github.com/{d['repository']}/releases/download/{d['release']}/{d['artifact']}"
     lines.extend([
         f'        case .{tool}:',
