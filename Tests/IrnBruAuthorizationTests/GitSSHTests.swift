@@ -47,9 +47,28 @@ import Testing
     let operation = try GitSSHOperation.parse(GitSSHOperation.transport + ["git@example.org", "git-receive-pack 'project.git'"])
     let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
                                      launchers: [], arguments: [], workingDirectory: "/")
-    let result = operation.launcherDecision(nil, evidence: evidence)
+    let result = operation.launcherDecision(nil, evidence: evidence, scriptPermission: .ordinaryPolicy)
     #expect(result.decision == .approvalRequired)
     #expect(result.reason?.contains("could not verify its launcher") == true)
+}
+
+@Test func blessedGitPushUsesScriptPermissionAndRespectsLauncherDenial() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "terminal", requirement: "terminal", runtime: .hardened, name: "Terminal")
+    let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
+    var settings = LauncherSettings()
+    func decide(_ permission: ScriptCapabilityDecision) -> GateDecision {
+        let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [launcher], arguments: [], workingDirectory: "/", settings: settings)
+        return push.launcherDecision(launcher, evidence: evidence, scriptPermission: permission).decision
+    }
+    #expect(decide(.ordinaryPolicy) == .approvalRequired)
+    #expect(decide(.approvalRequired) == .approvalRequired)
+    #expect(decide(.allow) == .allow)
+    var prefs = LauncherPreferences(name: "Terminal", path: "")
+    prefs.gitSSHAccess = .deny
+    settings.launchers[launcher.requirement] = prefs
+    #expect(decide(.allow) == .deny)
 }
 
 @Test func managedGitTransportRequiresVerifiedParent() throws {
@@ -89,6 +108,13 @@ import Testing
     func decide(_ scopes: [ScriptDeclaration], _ git: GitSSHOperation?, keyAllowed: Bool = true) -> ScriptCapabilityDecision {
         .resolve(scopes, gate: gate, classification: .mutating, gitSSH: git, keyPolicyAllows: keyAllowed)
     }
+    func gitPermission(_ scopes: [ScriptDeclaration]) -> ScriptCapabilityDecision {
+        .resolve(scopes, gate: "git-ssh", classification: push.classification, gitSSH: push)
+    }
+    #expect(gitPermission([]) == .ordinaryPolicy)
+    #expect(gitPermission([writer]) == .allow)
+    #expect(gitPermission([writer, reader]) == .approvalRequired)
+    #expect(gitPermission([keyOnly]) == .approvalRequired)
     #expect(decide([reader], read) == .allow)
     #expect(decide([writer], push) == .allow)
     #expect(decide([reader, writer], push) == .approvalRequired)

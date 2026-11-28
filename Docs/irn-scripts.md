@@ -105,7 +105,7 @@ select it in **SSH Agent → Selected key and connection**.
 
 ### Git over SSH
 
-Turn on **SSH Agent**. In **Integrations → git + ssh**, give the invoking Verified Launcher the Git access it needs. A script that
+Turn on **SSH Agent**. A script that
 fetches from an SSH remote can declare just the Git operation:
 
 ```sh
@@ -119,9 +119,9 @@ fetches from an SSH remote can declare just the Git operation:
 
 `read-only` covers clone, fetch, pull, ref listing and remote archives.
 `write` also covers pushes, including force pushes and ref deletion where the
-server permits them. Both levels apply across repositories. The launcher’s
-Git access sets the upper limit, and the selected SSH key’s gate can still
-prompt or deny. A `git-ssh` entry grants no general SSH authentication.
+server permits them. Both levels apply across repositories. A verified running
+script can use its declared Git access without a launcher Git rule. An explicit launcher denial still blocks the operation, and the
+selected SSH key’s gate can still prompt or deny. A `git-ssh` entry grants no general SSH authentication.
 An explicit `ssh-agent/<UUID>: trusted` entry grants use of that particular
 key. When both entries appear, the `git-ssh` level still limits which Git
 operations the script can perform automatically. A push outside the script’s

@@ -212,18 +212,6 @@ import IrnBruUI
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
         }
-        if let gitSSH {
-            guard tool == .ssh else {
-                ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
-            }
-            let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence)
-            if evaluation.decision == .deny {
-                ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
-            }
-            sshApprovalReason = evaluation.reason
-        }
         for launcher in launchers {
             launcherNames[launcher.requirement] = launcher.name
             launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
@@ -245,6 +233,19 @@ import IrnBruUI
         let decision = evaluation.decision
         let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH, keyPolicyAllows: decision == .allow)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
+        if let gitSSH {
+            guard tool == .ssh else {
+                ApprovalCounts.shared.record(.automaticDenial)
+                throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
+            }
+            let gitPermission = operation == .use ? script.decision("git-ssh", gitSSH.classification) : .ordinaryPolicy
+            let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence, scriptPermission: gitPermission)
+            if evaluation.decision == .deny {
+                ApprovalCounts.shared.record(.automaticDenial)
+                throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
+            }
+            sshApprovalReason = evaluation.reason
+        }
         let validateCombined = { try validateContext(); try script.validate() }
         if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
             ApprovalCounts.shared.record(.automaticDenial)

@@ -35,11 +35,14 @@ public struct GitSSHOperation: Equatable, Sendable {
     public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
     public var title: String { classification == .mutating ? "Git push" : "Git read" }
 
-    public func launcherDecision(_ launcher: VerifiedLauncher?, evidence: ExecutionEvidence) -> (decision: GateDecision, reason: String?) {
+    public func launcherDecision(_ launcher: VerifiedLauncher?, evidence: ExecutionEvidence,
+                                 scriptPermission: ScriptCapabilityDecision = .ordinaryPolicy) -> (decision: GateDecision, reason: String?) {
+        let access = launcher.flatMap { evidence.settings.launchers[$0.requirement]?.gitSSHAccess } ?? .approvalRequired
+        if access == .deny { return (.deny, nil) }
+        if scriptPermission == .allow { return (.allow, nil) }
         guard let launcher else {
             return (.approvalRequired, "IrnBru verified Apple Git but could not verify its launcher. Approve this \(title) once?")
         }
-        let access = evidence.settings.launchers[launcher.requirement]?.gitSSHAccess ?? .approvalRequired
         let decision = access.decision(for: self)
         if access == .read, decision == .approvalRequired {
             return (decision, "\(launcher.name) has automatic approval for Git reads. This push needs your approval.")
