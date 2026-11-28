@@ -42,7 +42,7 @@ def run(worker, args, home, allow, records=None):
     # dup the child socket onto fd 3 inside the subprocess, before starting the worker.
     shell = 'exec 3<&' + str(remote.fileno()) + '; exec "$@"'
     child = subprocess.Popen(['/bin/sh', '-c', shell, 'broker-test', *worker, *args],
-                             env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'CI': '1'},
+                             env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'CI': '1', 'NO_UPDATE_NOTIFIER': '1'},
                              cwd=home, pass_fds=(remote.fileno(),), stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     remote.close()
