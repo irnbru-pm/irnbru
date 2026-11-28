@@ -223,6 +223,15 @@ public struct ScriptWireRequest: Codable, Sendable {
 
 public enum ScriptCapabilityDecision: Equatable, Sendable {
     case ordinaryPolicy, allow, approvalRequired
+    public func allowsAutomatically(ordinaryDecision: GateDecision) -> Bool {
+        guard ordinaryDecision != .deny else { return false }
+        switch self {
+        case .allow: return true
+        case .ordinaryPolicy: return ordinaryDecision == .allow
+        case .approvalRequired: return false
+        }
+    }
+
     public static func resolve(_ declarations: [ScriptDeclaration], gate: String, classification: SecretGateRequestClassification,
                                gitSSH: GitSSHOperation? = nil, keyPolicyAllows: Bool = false) -> Self {
         let ceilings = declarations.filter { !$0.inherit }

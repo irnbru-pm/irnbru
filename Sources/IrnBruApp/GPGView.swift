@@ -61,7 +61,7 @@ import IrnBruAuthorization
                     TerminalSnippet(command: "git commit --gpg-sign=<fingerprint>", minHeight: 36)
                 }
             }
-            Text("If Git requests a different key, IrnBru asks before using it. With no assignment or requested key, IrnBru asks before using the first key.")
+            Text("Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
                 .font(.callout).foregroundStyle(.secondary)
         })
         gitKey.sizingOptions = [.minSize, .intrinsicContentSize]

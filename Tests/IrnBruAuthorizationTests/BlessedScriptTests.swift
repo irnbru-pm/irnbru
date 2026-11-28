@@ -55,6 +55,28 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     #expect(ScriptCapabilityDecision.resolve([full], gate: "gh", classification: .unknown) == .approvalRequired)
 }
 
+@Test(arguments: CredentialTool.allCases)
+func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
+    let key = UUID().uuidString
+    let gate = tool == .ssh ? "ssh-agent/AV_SSH_CREDENTIAL_" + key : tool.rawValue
+    let policy: String
+    switch tool {
+    case .gpg: policy = "gpg-signing: local-write"
+    case .ssh: policy = "ssh-agent/" + key + ": trusted"
+    default: policy = tool.rawValue + ": write"
+    }
+    let grant = try ScriptDeclaration(contents: script("# policies:\n#   \(policy)"))
+    let empty = try ScriptDeclaration(contents: script("# policies: {}"))
+    func decision(_ scopes: [ScriptDeclaration]) -> ScriptCapabilityDecision {
+        .resolve(scopes, gate: gate, classification: tool == .gpg ? .localWrite : .mutating)
+    }
+    #expect(decision([grant]).allowsAutomatically(ordinaryDecision: .approvalRequired))
+    #expect(!decision([grant]).allowsAutomatically(ordinaryDecision: .deny))
+    #expect(!decision([grant, empty]).allowsAutomatically(ordinaryDecision: .allow))
+    #expect(!decision([]).allowsAutomatically(ordinaryDecision: .approvalRequired))
+    #expect(decision([]).allowsAutomatically(ordinaryDecision: .allow))
+}
+
 @Test func sshCapabilityIsBoundToOneKey() throws {
     let key = "ssh-agent/" + UUID().uuidString
     let declaration = try ScriptDeclaration(contents: script("# capabilities:\n#   \(key): trusted"))

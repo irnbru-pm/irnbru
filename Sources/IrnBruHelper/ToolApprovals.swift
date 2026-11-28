@@ -205,9 +205,6 @@ import IrnBruUI
         let candidates = launcherCandidates(evidence)
         let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
         var sshApprovalReason = gitReviewReason
-        if tool == .ssh, launchers.isEmpty {
-            sshApprovalReason = gitReviewReason ?? "IrnBru could not verify the launcher. This SSH authentication needs your one-time approval."
-        }
         if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
             ApprovalCounts.shared.record(.automaticDenial)
             throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
@@ -253,7 +250,7 @@ import IrnBruUI
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
             cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
-        if sshApprovalReason == nil, (scriptDecision == .allow && (tool != .gpg || decision == .allow)) || (scriptDecision == .ordinaryPolicy && decision == .allow) {
+        if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return

@@ -92,7 +92,7 @@ The `tools` field is reserved for future private tool installation. The runner c
 | `cf`, `doctl`, `fly` | `read-only`, `write`, `full` | Cloudflare, DigitalOcean and Fly.io CLIs |
 | `firebase`, `railway`, `supabase`, `vercel` | `read-only`, `write`, `full` | The corresponding service’s CLI |
 | `git-ssh` | `read-only`, `write` | Apple Git using IrnBru’s managed SSH transport |
-| `gpg-signing` | `local-write` | GPG signing with the configured signing key and launcher |
+| `gpg-signing` | `local-write` | GPG signing with the selected key, including the default key |
 | `ssh-agent/<UUID>` | `trusted` | SSH authentication with one enrolled key, across destinations |
 | `secret/<NAME>` (legacy `capabilities` only) | `full` | Read one named secret. Use the `secrets` list in new scripts. |
 

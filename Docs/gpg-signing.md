@@ -52,7 +52,11 @@ The selected key becomes its automatic signing key. Change the dropdown to move
 the launcher to another key, or remove the row to require approval again.
 Several launchers can use the same key. Renaming a key preserves its assignments.
 
-When Git supplies its usual committer identity, IrnBru signs with the assigned
+A verified running Irn Script with `gpg-signing: local-write` can sign with the
+selected key without a launcher assignment. The grant covers an explicitly
+requested fingerprint as well as the assigned or default key.
+
+For ordinary invocations, when Git supplies its usual committer identity, IrnBru signs with the assigned
 key for the nearest matching verified launcher. Without an assignment it asks
 before using the default key. When Git requests a fingerprint, IrnBru uses that
 key. If it differs from the assignment, or the launcher has no assignment,
