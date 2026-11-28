@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "package": "vercel",
+  "repository": "irnbru-pm/vercel",
+  "upstream_repository": "vercel/vercel",
+  "upstream_tag": "vercel@58.4.4",
+  "upstream_commit": "6331571e2fe14de31a01d00deead9e7a349e53a6",
+  "source_commit": "17fc64888c908ec53e096b6398ce6fb548784355",
+  "release": "v58.4.4-irnbru.1",
+  "revision": 1,
+  "artifact": "vercel-darwin-arm64.tar.gz",
+  "sha256": "5c89f388274cedef92be6bbdb2366ab8a1d95864b61120b4daf416569b0e3d91",
+  "size": 51204560,
+  "identifier": "dev.mxcl.irnbru.vercel",
+  "team": "ZU76A67LGU",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "approval_service": "dev.mxcl.irnbru.vercel-approval",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "build": {
+    "script": "isotope/build.py"
+  },
+  "cdhash": "75d5bfa17cc06291e1ce045744a9eb684d05a140"
+}

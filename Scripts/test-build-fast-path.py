@@ -44,7 +44,7 @@ class FastPathTests(unittest.TestCase):
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('test or documentation')
                 self.assertEqual(before, cache.fingerprint())
-                for name in ('Cargo.lock', 'Cargo.toml', 'Native/bru/src/main.rs', 'Isotopes/gh-release.json', 'Scripts/internal/prepare-gh.py', 'Native/bru/fixtures/preparation/ca-certificates.json'):
+                for name in ('Cargo.lock', 'Cargo.toml', 'Native/bru/src/main.rs', 'Isotopes/gh/release.json', 'Scripts/internal/isotope-catalog.py', 'Native/bru/fixtures/preparation/ca-certificates.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('production input')

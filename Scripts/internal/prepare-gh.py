@@ -62,7 +62,7 @@ def verify(path, pin):
 
 
 def prepare(root=ROOT):
-    pin = read_pin(root / "Isotopes/gh-release.json")
+    pin = read_pin(root / "Isotopes/gh/release.json")
     cache = root / "Build/catalog"
     cache.mkdir(parents=True, exist_ok=True)
     artifact = cache / "gh"
@@ -82,7 +82,7 @@ def prepare(root=ROOT):
     artifact.chmod(0o755)
     generated = root / "Sources/IrnBruInstallation/GeneratedCatalog.swift"
     content = (
-        "// Generated from the reviewed Isotopes/gh-release.json pin.\n"
+        "// Generated from the reviewed Isotopes/gh/release.json pin.\n"
         "extension Catalog {\n"
         f'    public static let downloadURL = "https://github.com/{pin["repository"]}/releases/download/{pin["release"]}/{pin["artifact"]}"\n'
         f'    public static let current = Catalog(digest: "{pin["sha256"]}", '

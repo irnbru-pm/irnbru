@@ -1,50 +1,10 @@
 import Foundation
 import Security
 
-// The signed app build supplies a pin for the exact locally signed artifact.
-private protocol UnpreparedGcloud {}
-enum GcloudBuild: UnpreparedGcloud {}
-extension UnpreparedGcloud {
-    static var catalog: Catalog { Catalog(digest: "", version: "unprepared", size: 0) }
-    static var codeHash: String { "" }
-}
-
-enum AzBuild: UnpreparedGcloud {}
-enum VercelBuild: UnpreparedGcloud {}
-enum FirebaseBuild: UnpreparedGcloud {}
-enum SupabaseBuild: UnpreparedGcloud {}
-enum RailwayBuild: UnpreparedGcloud {}
-enum DoctlBuild: UnpreparedGcloud {}
-enum FlyBuild: UnpreparedGcloud {}
-
 public enum SignedCLIPackage: String, CaseIterable, Sendable {
     case gcloud, cf, fly, az, doctl, vercel, firebase, supabase, railway
-    public var catalog: Catalog {
-        switch self {
-        case .az: AzBuild.catalog
-        case .doctl: DoctlBuild.catalog
-        case .fly: FlyBuild.catalog
-        case .gcloud: GcloudBuild.catalog
-        case .vercel: VercelBuild.catalog
-        case .firebase: FirebaseBuild.catalog
-        case .supabase: SupabaseBuild.catalog
-        case .railway: RailwayBuild.catalog
-        case .cf: Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447)
-        }
-    }
-    public var codeHash: String {
-        switch self {
-        case .az: AzBuild.codeHash
-        case .doctl: DoctlBuild.codeHash
-        case .fly: FlyBuild.codeHash
-        case .gcloud: GcloudBuild.codeHash
-        case .vercel: VercelBuild.codeHash
-        case .firebase: FirebaseBuild.codeHash
-        case .supabase: SupabaseBuild.codeHash
-        case .railway: RailwayBuild.codeHash
-        case .cf: "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476"
-        }
-    }
+    public var catalog: Catalog { release.catalog }
+    public var codeHash: String { release.codeHash }
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }
     var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : self == .vercel ? "vc" : nil }
     var bundleName: String { rawValue.capitalized + ".app" }

@@ -7,7 +7,7 @@ claims that stage 1 already implements credential handling.
 | Area | Preserve and verify | Existing evidence |
 | --- | --- | --- |
 | Identity | Live execution identity, designated requirement, runtime protections, exact Target and original ancestry; paths/icons never grant authority | `docs/domain-language.md`, `LiveExecutableValidation.swift` |
-| gh | Protected token save/read/delete and refresh paths; full operation metadata; visible denial; no missing-service credential fallback | `Isotopes/gh-cli/internal/keyring`, AV fork credential routing |
+| gh | Protected token save/read/delete and refresh paths; full operation metadata; visible denial; no missing-service credential fallback | [gh keyring](https://github.com/irnbru-pm/gh-cli/tree/irnbru/internal/keyring), AV fork credential routing |
 | AWS | Profile/value selection and reviewed command classification; unknown operations do not inherit read-only authority | `AWSCredentials.swift`, `AWSReadOnlyCommandPolicy.swift` and tests |
 | SSH agent | Exact public-key digest selects credential and independent gate; original live ancestry; authentication-only signing; no arbitrary signing or key mutation | `SSHAgent.swift`, `SSHAgentRuntime.swift`, `SSHAgentTests.swift` |
 | GPG signing | Git-compatible signing, alternate credential rules, no private key/passphrase returned to Git, in-bundle executable resolution | `GPGSigning.swift`, `GPGSigningTests.swift` |

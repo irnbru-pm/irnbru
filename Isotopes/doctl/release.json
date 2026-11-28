@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "package": "doctl",
+  "repository": "irnbru-pm/doctl",
+  "upstream_repository": "digitalocean/doctl",
+  "upstream_tag": "v2.9.0",
+  "upstream_commit": "22e66844461ed820be86fe779e37e4a3f8b36400",
+  "source_commit": "012d9b837cb20242b07e3e4638c4d97258cac45a",
+  "release": "v2.9.0-irnbru.1",
+  "revision": 1,
+  "artifact": "doctl-darwin-arm64.tar.gz",
+  "sha256": "b2a107b54c7e87dd51676807a5a53e9efa3be58edd6965987d008b5fe79f3722",
+  "size": 24221423,
+  "identifier": "dev.mxcl.irnbru.doctl",
+  "team": "ZU76A67LGU",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "approval_service": "dev.mxcl.irnbru.doctl-approval",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "build": {
+    "script": "isotope/build.py"
+  },
+  "cdhash": "9f5b0f43a69e9bb1f8fa6a901c924d40d83d70cf"
+}

@@ -120,4 +120,4 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('archives', type=Path, nargs='+', help='Tool archives built from pinned forks')
     for archive in parser.parse_args().archives:
-        check(archive.stem, archive)
+        check(archive.name.removesuffix('-darwin-arm64.tar.gz').removesuffix('.tgz'), archive)

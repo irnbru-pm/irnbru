@@ -170,11 +170,9 @@ actor Installer {
         try setupStore()
         return try JSONEncoder().encode(store!.bundleState(package))
     }
-    func publishBundle(_ package: SignedCLIPackage, _ digest: String, replacing: String) throws -> String {
-        guard digest == package.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid signed CLI candidate.") }
+    func publishBundle(_ archive: Data, package name: String, digest: String, replacing: String) throws -> String {
+        guard let package = SignedCLIPackage(rawValue: name), digest == package.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid signed CLI candidate.") }
         try setupStore()
-        let contents = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let archive = try resource(contents.appendingPathComponent("Resources/Isotopes/\(package.rawValue).tgz"), limit: package.catalog.size)
         return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing)
     }
     func awsState() throws -> Data {
@@ -293,21 +291,12 @@ final class Session: NSObject, InstallationService, Sendable {
     func gcloudInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.gcloud), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishGcloud(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.gcloud, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
 
     func cfInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.cf), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishCF(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.cf, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
     func azInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.az), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func publishAz(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.az, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func doctlInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.doctl), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -324,29 +313,14 @@ final class Session: NSObject, InstallationService, Sendable {
     func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.railway), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishDoctl(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.doctl, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func publishVercel(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.vercel, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func publishFirebase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.firebase, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func publishSupabase(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.supabase, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func publishRailway(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.railway, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.fly), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishFly(_ digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(.fly, digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
+    func publishBundle(_ archive: Data, package: String, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(archive, package: package, digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func publishAWS(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }

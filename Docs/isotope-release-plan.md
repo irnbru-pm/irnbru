@@ -166,7 +166,7 @@ No daily schedule was created.
 
 ## Pinned artifact consumption
 
-App preparation now reads the checked-in Isotopes/gh-release.json and downloads
+App preparation now reads the checked-in Isotopes/gh/release.json and downloads
 the exact gh-darwin-arm64 release asset over HTTPS. It validates the pinned size
 and SHA-256, expected Developer ID signer/identifier, Hardened Runtime, absence
 of entitlements and arm64 architecture before accepting a download, and checks

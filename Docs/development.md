@@ -26,14 +26,7 @@ signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
 stage-one helper running; it tests management connectivity, not secret access.
 
-The build downloads the exact signed gh release pinned in
-Isotopes/gh-release.json, verifying size, digest, Developer ID identity,
-Hardened Runtime, entitlements and architecture. Cached bytes are reverified.
-It neither rebuilds nor re-signs gh; Go is needed only for Isotope development,
-not an ordinary app build. Tests require that artifact; run prepare-gh.sh first.
-The source submodule remains pinned to the release commit for audit/development.
-See [Isotopes](../Isotopes/README.md). The build itself does not install gh or
-alter PATH.
+App builds compile reviewed release pins. The helper downloads each Isotope when a user installs or updates it. Run `Scripts/prepare-gh.sh` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
 
 Open the app and choose Enable Privileged Helper. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install

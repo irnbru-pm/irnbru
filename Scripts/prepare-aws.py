@@ -64,6 +64,7 @@ if not DEST.exists():
         shutil.move(str(payload), DEST)
 value = manifest(DEST)
 assert hashlib.sha256(value).hexdigest() == '885560d6532d60255783d12a462688e6c7d1628ed8693ef980ca285429f828f3', 'Cached AWS distribution differs from reviewed manifest'
+(ROOT / 'Isotopes/aws/manifest.json').write_bytes(value)
 (ROOT / 'Build/catalog/aws-manifest.json').write_bytes(value)
 digest = hashlib.sha256(value).hexdigest()
 generated = ROOT / 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift'

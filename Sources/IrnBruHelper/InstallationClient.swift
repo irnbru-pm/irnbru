@@ -12,18 +12,18 @@ final class InstallationClient: Sendable {
         Task {
             var window: PackageOperationWindow?
             do {
-                if foreground, ["install", "update", "aws-install", "aws-update"].contains(operation) {
+                let artifact = ToolArtifact(operation: operation)
+                if foreground, let artifact {
                     window = try await MainActor.run {
-                        let window = try PackageOperationWindow(name: operation.hasPrefix("aws-") ? "AWS CLI" : "GitHub CLI", action: "Install", cancel: {})
+                        let window = try PackageOperationWindow(name: artifact.name, action: "Install", cancel: {})
                         window.beginApprovedOperation()
                         return window
                     }
                 }
                 let progressWindow = window
                 let payload: Data?
-                if ["install", "update", "aws-install", "aws-update"].contains(operation) {
-                    let aws = operation.hasPrefix("aws-")
-                    payload = try await ToolDownload.shared.fetch(aws: aws) { message in
+                if let artifact {
+                    payload = try await ToolDownload.shared.fetch(artifact) { message in
                         progress(message)
                         Task { @MainActor in progressWindow?.progress(message) }
                     }
@@ -85,38 +85,25 @@ final class InstallationClient: Sendable {
         guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else {
             finish(nil, "Installer unavailable."); return
         }
-        switch operation {
-        case "az-install", "az-update":
-            proxy.publishAz(SignedCLIPackage.az.catalog.digest, replacing: replacing, reply: finish)
-        case "doctl-install", "doctl-update":
-            proxy.publishDoctl(SignedCLIPackage.doctl.catalog.digest, replacing: replacing, reply: finish)
-        case "vercel-install", "vercel-update":
-            proxy.publishVercel(SignedCLIPackage.vercel.catalog.digest, replacing: replacing, reply: finish)
-        case "firebase-install", "firebase-update":
-            proxy.publishFirebase(SignedCLIPackage.firebase.catalog.digest, replacing: replacing, reply: finish)
-        case "supabase-install", "supabase-update":
-            proxy.publishSupabase(SignedCLIPackage.supabase.catalog.digest, replacing: replacing, reply: finish)
-        case "railway-install", "railway-update":
-            proxy.publishRailway(SignedCLIPackage.railway.catalog.digest, replacing: replacing, reply: finish)
-        case "fly-install", "fly-update":
-            proxy.publishFly(SignedCLIPackage.fly.catalog.digest, replacing: replacing, reply: finish)
-        case "cf-install", "cf-update":
-            proxy.publishCF(SignedCLIPackage.cf.catalog.digest, replacing: replacing, reply: finish)
-        case "gcloud-install", "gcloud-update":
-            proxy.publishGcloud(SignedCLIPackage.gcloud.catalog.digest, replacing: replacing, reply: finish)
-        case "aws-install", "aws-update":
+        if case .bundle(let package) = ToolArtifact(operation: operation) {
             guard let payload else { finish(nil, "Missing package."); return }
-            proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
-        case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
-        case "status": proxy.status(reply: finish)
-        case "install":
-            guard let payload else { finish(nil, "Missing package."); return }
-            proxy.installGH(payload, digest: Catalog.current.digest, reply: finish)
-        case "update":
-            guard let payload else { finish(nil, "Missing package."); return }
-            proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, reply: finish)
-        case "remove": proxy.removeGH(digest: Catalog.current.digest, reply: finish)
-        default: finish(nil, "Unknown operation.")
+            proxy.publishBundle(payload, package: package.rawValue, digest: package.catalog.digest, replacing: replacing, reply: finish)
+        } else {
+            switch operation {
+            case "aws-install", "aws-update":
+                guard let payload else { finish(nil, "Missing package."); return }
+                proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
+            case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
+            case "status": proxy.status(reply: finish)
+            case "install":
+                guard let payload else { finish(nil, "Missing package."); return }
+                proxy.installGH(payload, digest: Catalog.current.digest, reply: finish)
+            case "update":
+                guard let payload else { finish(nil, "Missing package."); return }
+                proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, reply: finish)
+            case "remove": proxy.removeGH(digest: Catalog.current.digest, reply: finish)
+            default: finish(nil, "Unknown operation.")
+            }
         }
         Task {
             try? await Task.sleep(for: .seconds(180))

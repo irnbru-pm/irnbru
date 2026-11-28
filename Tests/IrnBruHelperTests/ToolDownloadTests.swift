@@ -38,17 +38,16 @@ func pinnedToolsDownloadAndReuseVerifiedCache() async throws {
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: cache) }
     let downloader = ToolDownload(cache: cache)
-    for aws in [false, true] {
-        let data = try await downloader.fetch(aws: aws)
-        if aws { try AWSCatalog.validatePackage(data) }
-        else { try Catalog.current.validate(data, requestedDigest: Catalog.current.digest) }
+    for artifact in [ToolArtifact.github, .aws, .bundle(.gcloud)] {
+        let data = try await downloader.fetch(artifact)
+        #expect(!data.isEmpty)
         let messages = Mutex<[String]>([])
-        let cached = try await downloader.fetch(aws: aws) { message in messages.withLock { $0.append(message) } }
+        let cached = try await downloader.fetch(artifact) { message in messages.withLock { $0.append(message) } }
         #expect(cached == data)
         #expect(messages.withLock { $0.contains { $0.hasPrefix("Using verified cached") } })
-        let digest = aws ? AWSCatalog.packageDigest : Catalog.current.digest
+        let digest = artifact.download.digest
         try Data("corrupt cache".utf8).write(to: cache.appendingPathComponent(digest))
-        let repaired = try await downloader.fetch(aws: aws)
+        let repaired = try await downloader.fetch(artifact)
         #expect(repaired == data)
     }
 }

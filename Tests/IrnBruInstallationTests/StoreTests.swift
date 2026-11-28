@@ -337,9 +337,9 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
     }
 }
 
-@Test(arguments: [SignedCLIPackage.gcloud, .az, .doctl]) func cloudArtifactPublicationAndRemoval(_ package: SignedCLIPackage) throws {
+@Test(arguments: SignedCLIPackage.allCases) func cloudArtifactPublicationAndRemoval(_ package: SignedCLIPackage) throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let archiveURL = root.appendingPathComponent("Isotopes/\(package.rawValue)/build/\(package.rawValue).tgz")
+    let archiveURL = root.appendingPathComponent("Build/release-verification/\(package.rawValue)/\(package.rawValue)-darwin-arm64.tar.gz")
     // Signing and the live SDK are optional on ordinary Swift-only CI.
     guard FileManager.default.fileExists(atPath: archiveURL.path) else { return }
     let archive = try Data(contentsOf: archiveURL)
@@ -358,7 +358,7 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
 
 @Test(arguments: [SignedCLIPackage.cf, .fly]) func signedCLIPublishesBothAliasesAndPreservesForeignCommands(_ package: SignedCLIPackage) throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent(package == .cf ? "Build/catalog/cf.tgz" : "Isotopes/fly/build/fly.tgz")
+    let url = root.appendingPathComponent("Build/release-verification/\(package.rawValue)/\(package.rawValue)-darwin-arm64.tar.gz")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     let archive = try Data(contentsOf: url)
     try fixture { directory, store in

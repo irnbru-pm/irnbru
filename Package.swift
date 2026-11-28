@@ -1,5 +1,12 @@
 // swift-tools-version: 6.2
 import PackageDescription
+import Foundation
+
+// Older app builds left local signing pins in the installation target.
+let retiredPins = ["Az", "Doctl", "Firebase", "Fly", "Gcloud", "Railway", "Supabase", "Vercel"]
+    .map { "Generated" + $0 + "Pin.swift" }
+    .filter { FileManager.default.fileExists(atPath: URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().appendingPathComponent("Sources/IrnBruInstallation/" + $0).path) }
 
 let package = Package(
     name: "IrnBru",
@@ -23,7 +30,7 @@ let package = Package(
         .executableTarget(name: "IrnBruGPG", dependencies: ["IrnBruAuthorization"]),
         .executableTarget(name: "IrnBruAWS", dependencies: ["IrnBruAuthorization"]),
         .target(name: "IrnBruUI", dependencies: ["IrnBruAuthorization"]),
-        .target(name: "IrnBruInstallation", dependencies: ["CProcessInfo"]),
+        .target(name: "IrnBruInstallation", dependencies: ["CProcessInfo"], exclude: retiredPins),
         .executableTarget(name: "IrnBruInstaller", dependencies: ["IrnBruCore", "IrnBruInstallation", "CProcessInfo"]),
         .testTarget(name: "IrnBruInstallationTests", dependencies: ["IrnBruInstallation"]),
         .executableTarget(name: "IrnBruApp", dependencies: ["IrnBruCore", "IrnBruAuthorization", "IrnBruUI", "IrnBruInstallation"], resources: [.copy("Resources/SidebarMarks"), .copy("Resources/AWSPreview.jpg"), .copy("Resources/AzurePreview.jpg"), .copy("Resources/FlyPreview.jpg"), .copy("Resources/CloudflarePreview.jpg"), .copy("Resources/VercelPreview.jpg"), .copy("Resources/FirebasePreview.jpg"), .copy("Resources/RailwayPreview.jpg"), .copy("Resources/SupabasePreview.jpg"), .copy("Resources/DigitalOceanPreview.jpg"), .copy("Resources/Onboarding.png"), .copy("Resources/OnboardingMural.png"), .copy("Resources/PackageCatalog.json")]),

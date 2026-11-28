@@ -18,10 +18,9 @@ The helper verifies the live script blessing and launcher authority. Re-bless a 
 
 The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool flyctl` to discover releases from
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
-Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. The app invokes the same builder at the exact commit in [forks.json](../Isotopes/cloud/forks.json). Advance that pin and its integration version together after reviewing a fork update.
+Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. After reviewing a published update, advance the app’s [release pin](../Isotopes/README.md).
 
-The dedicated clones live under `Build/isotope-maintenance/<fork-repository-name>`. Use --clone-root for another maintenance directory. Do not point
-it at the app's detached Isotope submodule.
+The dedicated clones live under `Build/isotope-maintenance/<fork-repository-name>`. Use `--clone-root` for another maintenance directory.
 
 ## Review and resume
 
@@ -55,7 +54,7 @@ and runs the fork’s signed bundle build. The assets are `fly-darwin-arm64.tar.
 and `manifest.json`. Verification checks the bundle seal, both Developer ID
 identifiers, Hardened Runtime, entitlements, architecture and reported version
 before publication and again on download. Fly artifacts use the separate
-`flyctl-releases` directory. App packaging still uses its pinned source and patch.
+`flyctl-releases` directory. The app pins the published archive.
 
 For Cloudflare, run `Scripts/build-isotopes.sh --tool cf --dry-run`. An upstream
 tag such as `cf@1.0.0-rc.4` maps to `v1.0.0-rc.4-irnbru.1` in `irnbru-pm/cf`.
@@ -65,7 +64,7 @@ its package and credential-flow tests. The release contains
 `cf-darwin-arm64.tar.gz` and `cf-release.json`. Verification checks the launcher
 code hash against the manifest and permits the JIT entitlement only on the
 signed Node executable. Shipping new bytes requires updating the app’s reviewed
-pin in `Isotopes/cf-release.json`.
+pin in `Isotopes/cf/release.json`.
 
 An interrupted upload can resume the same draft and fill missing assets.
 Different existing bytes, an unexpected asset, changed source, moved upstream
@@ -74,10 +73,7 @@ Inspect the failure; do not force-push or clobber the release to bypass it.
 
 ## Distribution boundary
 
-Publishing is separate from shipping through IrnBru. The app still uses its
-reviewed catalog and local source build until the pinned-artifact consumer is
-implemented and the exact release passes installation and live integration tests.
-A GitHub manifest is provenance metadata, not new installation authority.
+Release publication makes an artifact available. Installation uses the release selected by the app’s checked-in pin. Review the manifest and verify the signed archive before advancing that pin.
 
 Third-party taps are a separate planned compatibility increment. See
 [ADR 0037](adr/0037-reentrant-isotope-release-maintenance.md).
@@ -115,7 +111,6 @@ passed. Results are recorded in the release plan.
 The published-download check restores execute permission on its temporary gh
 file because GitHub assets do not preserve POSIX mode bits. It then verifies
 the signature, runtime, architecture and version. This case is covered by the
-ninth offline regression test. v2.103.3-irnbru.1 is published and verified; the
-app's pinned-artifact consumer remains the next increment.
+ninth offline regression test. v2.103.3-irnbru.1 was the first published and verified release.
 
 The builder also accepts `--tool vercel`, `firebase`, `supabase` and `railway` and includes all four in `--all`. Vercel discovery selects the highest stable CLI tag in its monorepo. [Cloud CLI builds and verification](cloud-deployment-isotopes.md)

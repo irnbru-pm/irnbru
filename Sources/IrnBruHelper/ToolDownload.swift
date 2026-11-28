@@ -1,24 +1,50 @@
 import Foundation
 import IrnBruInstallation
 
+enum ToolArtifact {
+    case github, aws, bundle(SignedCLIPackage)
+
+    init?(operation: String) {
+        if operation == "install" || operation == "update" { self = .github; return }
+        let parts = operation.split(separator: "-")
+        guard parts.count == 2, ["install", "update"].contains(parts[1]) else { return nil }
+        if parts[0] == "aws" { self = .aws }
+        else if let package = SignedCLIPackage(rawValue: String(parts[0])) { self = .bundle(package) }
+        else { return nil }
+    }
+
+    var name: String {
+        switch self { case .github: "GitHub CLI"; case .aws: "AWS CLI"; case .bundle(let package): package.rawValue }
+    }
+
+    var download: (url: String, digest: String, limit: Int) {
+        switch self {
+        case .github: (Catalog.downloadURL, Catalog.current.digest, Catalog.current.size)
+        case .aws: ("https://awscli.amazonaws.com/AWSCLIV2-\(AWSCatalog.version).pkg", AWSCatalog.packageDigest, 128 * 1024 * 1024)
+        case .bundle(let package): (package.release.url, package.catalog.digest, package.catalog.size)
+        }
+    }
+}
+
 actor ToolDownload {
     static let shared = ToolDownload()
     private let cache: URL
     init(cache: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("dev.mxcl.irnbru/downloads")) { self.cache = cache }
 
-    func fetch(aws: Bool, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
-        let name = aws ? "AWS CLI" : "GitHub CLI"
-        let digest = aws ? AWSCatalog.packageDigest : Catalog.current.digest
-        let limit = aws ? 128 * 1024 * 1024 : Catalog.current.size
+    func fetch(_ artifact: ToolArtifact, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
+        let name = artifact.name
+        let (address, digest, limit) = artifact.download
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let destination = cache.appendingPathComponent(digest)
         func verified(_ url: URL) throws -> Data {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size > 0, size <= limit else { throw InstallError.message("Tool download exceeds its reviewed size.") }
             let data = try Data(contentsOf: url)
-            if aws { try AWSCatalog.validatePackage(data) }
-            else {
+            switch artifact {
+            case .aws: try AWSCatalog.validatePackage(data)
+            case .bundle(let package): try package.catalog.validate(data, requestedDigest: digest)
+            case .github:
                 try Catalog.current.validate(data, requestedDigest: digest)
                 try Catalog.verifySignature(at: url)
             }
@@ -28,7 +54,7 @@ actor ToolDownload {
             progress("Using verified cached \(name)…")
             return cached
         }
-        let url = URL(string: aws ? "https://awscli.amazonaws.com/AWSCLIV2-\(AWSCatalog.version).pkg" : Catalog.downloadURL)!
+        let url = URL(string: address)!
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 600

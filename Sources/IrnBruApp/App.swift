@@ -127,7 +127,7 @@ import ServiceManagement
             credentials: [awsCredentialView.view], execution: awsView.view,
             additionalToolbarItems: [awsCredentialView.refreshItem])
         let gcloudPage = CredentialToolPage(
-            homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/irnbru/tree/main/Isotopes/gcloud",
+            homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [gcloudView.oauthAccounts], loginCommand: "gcloud auth login", execution: gcloudView.view)
         let azPage = CredentialToolPage(

@@ -66,15 +66,8 @@ def select_tool(tool):
 select_tool("gh")
 
 def daily_revision(version_tag):
-    # Respect an app's same-version integration revision, even before its first
-    # fork release (flyctl). A new upstream version starts at revision one.
-    pins = Path("Isotopes")
-    if PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway"):
-        version = "v" + json.loads((pins / "cloud/forks.json").read_text())[PACKAGE]["version"]
-    elif PACKAGE == "flyctl":
-        version = "v" + json.loads((pins / "fly/upstream.json").read_text())["version"]
-    else:
-        version = json.loads((pins / (PACKAGE + "-release.json")).read_text())["release"]
+    tool = "fly" if PACKAGE == "flyctl" else PACKAGE
+    version = json.loads((Path("Isotopes") / tool / "release.json").read_text())["release"]
     pattern = re.compile(re.escape(version_tag) + r"-irnbru\.([1-9][0-9]*)")
     pinned = pattern.fullmatch(version)
     revision = int(pinned[1]) if pinned else 1

@@ -13,7 +13,7 @@ spec.loader.exec_module(module)
 
 class ReleasePinTests(unittest.TestCase):
     def test_pin_rejects_wrong_identity_and_unsafe_version(self):
-        pin = module.read_pin(module.ROOT / "Isotopes/gh-release.json")
+        pin = module.read_pin(module.ROOT / "Isotopes/gh/release.json")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "pin.json"
             for key, value in [("repository", "other/repo"), ("release", "../other"),
@@ -36,12 +36,12 @@ class ReleasePinTests(unittest.TestCase):
     def test_cached_release_and_failed_download_preserve_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for directory in ["Isotopes", "Build/catalog", "Sources/IrnBruInstallation"]:
+            for directory in ["Isotopes/gh", "Build/catalog", "Sources/IrnBruInstallation"]:
                 (root / directory).mkdir(parents=True)
-            pin = module.read_pin(module.ROOT / "Isotopes/gh-release.json")
+            pin = module.read_pin(module.ROOT / "Isotopes/gh/release.json")
             data = b"signed fixture"
             pin.update(size=len(data), sha256=module.hashlib.sha256(data).hexdigest())
-            (root / "Isotopes/gh-release.json").write_text(json.dumps(pin))
+            (root / "Isotopes/gh/release.json").write_text(json.dumps(pin))
             artifact = root / "Build/catalog/gh"
             artifact.write_bytes(data)
             original = module.command

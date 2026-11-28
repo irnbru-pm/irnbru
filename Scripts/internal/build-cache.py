@@ -14,7 +14,7 @@ CACHE = ROOT / 'Build/build-cache.json'
 # Inputs consumed by build-app.sh and its preparation scripts. Some Rust fixtures
 # are embedded in the shipped executable via include_str!, so keep them here.
 APP_INPUTS = (
-    'Package*.swift', 'Sources', 'Isotopes/cloud', 'Isotopes/gcloud', 'Isotopes/fly', 'Isotopes/gh-release.json', 'Isotopes/cf-release.json',
+    'Package*.swift', 'Sources', 'Isotopes/*/release.json', 'Isotopes/aws/manifest.json',
     'Resources/ApprovalChime.m4a', 'Resources/AppIcon.icns', 'Resources/NSMenuItem.png', 'Resources/NSMenuItem@2x.png',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Cargo.toml', 'Cargo.lock', 'Tools/*/Cargo.toml',
@@ -22,8 +22,8 @@ APP_INPUTS = (
     'Native/bru/fixtures/preparation/ca-certificates.json',
     'Native/bru/fixtures/script-exemptions/ca-certificates.sh',
     'Scripts/build.sh', 'Scripts/internal/build-cache.py', 'Scripts/build-app.sh', 'Scripts/internal/installer-unchanged.py',
-    'Scripts/internal/prepare-helper-signing.py', 'Scripts/prepare-gh.sh', 'Scripts/internal/prepare-gh.py',
-    'Scripts/prepare-cf.py', 'Scripts/prepare-aws.py', 'Scripts/internal/prepare-aws-launcher.sh', 'Scripts/internal/signed-code-identity.sh',
+    'Scripts/internal/prepare-helper-signing.py', 'Scripts/internal/isotope-catalog.py',
+    'Scripts/internal/prepare-aws-launcher.sh', 'Scripts/internal/signed-code-identity.sh',
 )
 
 
@@ -35,7 +35,6 @@ def fingerprint(details=None):
     paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *APP_INPUTS], cwd=ROOT).split(b'\0')
     for raw in sorted(set(paths)):
         if not raw: continue
-        if os.fsdecode(raw) in ('Sources/IrnBruInstallation/GeneratedCatalog.swift', 'Sources/IrnBruInstallation/GeneratedAWSCatalog.swift'): continue
         path = ROOT / os.fsdecode(raw)
         if path.exists() or path.is_symlink():
             add(str(path) + ":mode", str(path.lstat().st_mode).encode())

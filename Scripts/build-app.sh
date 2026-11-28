@@ -17,13 +17,7 @@ profile=${IRNBRU_HELPER_PROFILE:-${AV5_HELPER_PROFILE:-"$HOME/Library/MobileDevi
 mkdir -p Build
 entitlements="$PWD/Build/helper-entitlements.plist"
 python3 Scripts/internal/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
-./Scripts/prepare-gh.sh
-python3 Isotopes/gcloud/scripts/build.py
-python3 Scripts/prepare-cf.py
-python3 Isotopes/fly/prepare.py
-cloud_tools=(az doctl vercel firebase supabase railway)
-for tool in "${cloud_tools[@]}"; do python3 Isotopes/cloud/prepare.py "$tool"; done
-python3 Scripts/prepare-aws.py
+python3 Scripts/internal/isotope-catalog.py --check
 bash Scripts/internal/prepare-aws-launcher.sh
 cargo build --release --locked --target-dir Build/Cargo \
     -p bru -p irnbru-ssh-key -p irnbru-gpg-key \
@@ -55,13 +49,10 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 cp Build/Cargo/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
-# Remove payloads left by an earlier build; tools are downloaded on demand.
-rm -rf "$app/Contents/Resources/Isotopes/gh" "$app/Contents/Resources/Isotopes/aws"
-for tool in "${cloud_tools[@]}"; do cp "Isotopes/$tool/build/$tool.tgz" "$app/Contents/Resources/Isotopes/$tool.tgz"; done
-cp Isotopes/fly/build/fly.tgz "$app/Contents/Resources/Isotopes/fly.tgz"
-cp Build/catalog/cf.tgz "$app/Contents/Resources/Isotopes/cf.tgz"
-cp Isotopes/gcloud/build/gcloud.tgz "$app/Contents/Resources/Isotopes/gcloud.tgz"
-cp Build/catalog/aws-manifest.json Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
+rm -rf "$app/Contents/Resources/Isotopes"
+mkdir -p "$app/Contents/Resources/Isotopes"
+cp Isotopes/aws/manifest.json "$app/Contents/Resources/Isotopes/aws-manifest.json"
+cp Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-5.0.0}" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [

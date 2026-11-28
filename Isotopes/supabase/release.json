@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "package": "supabase",
+  "repository": "irnbru-pm/supabase-cli",
+  "upstream_repository": "supabase/cli",
+  "upstream_tag": "v3.4.0",
+  "upstream_commit": "ac6b3b6b68d76e1a70d5f9b0073fea7524b80374",
+  "source_commit": "36b4db40e4fb0afd858d184a06f0912f4f150d66",
+  "release": "v3.4.0-irnbru.1",
+  "revision": 1,
+  "artifact": "supabase-darwin-arm64.tar.gz",
+  "sha256": "39d4454dc96d061aab0e8922d464c9187ea0af1a95081c0d187cd0b999775120",
+  "size": 47779976,
+  "identifier": "dev.mxcl.irnbru.supabase",
+  "team": "ZU76A67LGU",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "approval_service": "dev.mxcl.irnbru.supabase-approval",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "build": {
+    "script": "isotope/build.py"
+  },
+  "cdhash": "07b556352734ec929b568072c9330507bfc5e3e4"
+}
