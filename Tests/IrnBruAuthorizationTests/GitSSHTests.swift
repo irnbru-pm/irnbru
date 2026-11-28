@@ -92,7 +92,7 @@ import Testing
     #expect(!String(decoding: encoded, as: UTF8.self).contains("gitSSHEnabled"))
 }
 
-@Test func scriptsLimitVerifiedGitServicesAndPreserveKeyPolicy() throws {
+@Test func scriptGitGrantsAuthorizeKeyUseOnlyForMatchingVerifiedServices() throws {
     func declaration(_ policies: String) throws -> ScriptDeclaration {
         try ScriptDeclaration(contents: Data("#!/bin/sh\n# --- irnbru\n# policies:\n\(policies)\n# ---\n".utf8))
     }
@@ -105,8 +105,8 @@ import Testing
     let both = try declaration(exact + "\n#   git-ssh: read-only")
     let read = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-upload-pack 'repo'"])
     let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
-    func decide(_ scopes: [ScriptDeclaration], _ git: GitSSHOperation?, keyAllowed: Bool = true) -> ScriptCapabilityDecision {
-        .resolve(scopes, gate: gate, classification: .mutating, gitSSH: git, keyPolicyAllows: keyAllowed)
+    func decide(_ scopes: [ScriptDeclaration], _ git: GitSSHOperation?) -> ScriptCapabilityDecision {
+        .resolve(scopes, gate: gate, classification: .mutating, gitSSH: git)
     }
     func gitPermission(_ scopes: [ScriptDeclaration]) -> ScriptCapabilityDecision {
         .resolve(scopes, gate: "git-ssh", classification: push.classification, gitSSH: push)
@@ -119,10 +119,16 @@ import Testing
     #expect(decide([writer], push) == .allow)
     #expect(decide([reader, writer], push) == .approvalRequired)
     #expect(decide([reader], nil) == .approvalRequired)
-    #expect(decide([reader], read, keyAllowed: false) == .approvalRequired)
-    #expect(decide([both], read, keyAllowed: false) == .allow)
+    #expect(decide([reader], read).allowsAutomatically(ordinaryDecision: .approvalRequired))
+    #expect(decide([writer], read).allowsAutomatically(ordinaryDecision: .approvalRequired))
+    #expect(decide([writer], push).allowsAutomatically(ordinaryDecision: .approvalRequired))
+    #expect(!decide([reader], read).allowsAutomatically(ordinaryDecision: .deny))
+    #expect(!decide([writer], push).allowsAutomatically(ordinaryDecision: .deny))
+    #expect(decide([writer], nil) == .approvalRequired)
+    #expect(ScriptCapabilityDecision.resolve([writer], gate: "gh", classification: .mutating, gitSSH: push) == .approvalRequired)
+    #expect(decide([both], read) == .allow)
     #expect(decide([both], push) == .approvalRequired)
-    #expect(decide([keyOnly], push, keyAllowed: false) == .allow)
+    #expect(decide([keyOnly], push) == .allow)
     for level in ["local-write", "full"] {
         #expect(throws: AuthorizationFailure.self) { try declaration("#   git-ssh: " + level) }
     }

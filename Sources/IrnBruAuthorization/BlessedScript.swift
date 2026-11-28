@@ -233,17 +233,14 @@ public enum ScriptCapabilityDecision: Equatable, Sendable {
     }
 
     public static func resolve(_ declarations: [ScriptDeclaration], gate: String, classification: SecretGateRequestClassification,
-                               gitSSH: GitSSHOperation? = nil, keyPolicyAllows: Bool = false) -> Self {
+                               gitSSH: GitSSHOperation? = nil) -> Self {
         let ceilings = declarations.filter { !$0.inherit }
         guard !ceilings.isEmpty else { return .ordinaryPolicy }
         let allowed = ceilings.allSatisfy { declaration in
-            let grantsKey = declaration.allows(gate: gate, classification: classification)
-            if let gitSSH, let level = declaration.capabilities["git-ssh"] {
-                // A Git declaration limits the service. Only an explicit per-key
-                // grant can replace approval for an otherwise prompt-only key.
-                return level.allows(gitSSH.classification) && (keyPolicyAllows || grantsKey)
+            if gate.hasPrefix("ssh-agent/"), let gitSSH, let level = declaration.capabilities["git-ssh"] {
+                return level.allows(gitSSH.classification)
             }
-            return grantsKey
+            return declaration.allows(gate: gate, classification: classification)
         }
         return allowed ? .allow : .approvalRequired
     }

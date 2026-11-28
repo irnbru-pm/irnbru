@@ -119,9 +119,10 @@ fetches from an SSH remote can declare just the Git operation:
 
 `read-only` covers clone, fetch, pull, ref listing and remote archives.
 `write` also covers pushes, including force pushes and ref deletion where the
-server permits them. Both levels apply across repositories. A verified running
-script can use its declared Git access without a launcher Git rule. An explicit launcher denial still blocks the operation, and the
-selected SSH key’s gate can still prompt or deny. A `git-ssh` entry grants no general SSH authentication.
+server permits them. Both levels apply across repositories. For a verified Git operation, the running
+script’s grant covers authentication with the selected SSH key. An explicit
+Git or key denial still blocks the operation. Other SSH connections follow
+the ordinary SSH key policy.
 An explicit `ssh-agent/<UUID>: trusted` entry grants use of that particular
 key. When both entries appear, the `git-ssh` level still limits which Git
 operations the script can perform automatically. A push outside the script’s

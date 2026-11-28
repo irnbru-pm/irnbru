@@ -18,7 +18,7 @@ import IrnBruUI
         view.orientation = .vertical
         list.orientation = .vertical
         for stack in [view, list] { stack.alignment = .leading }
-        let note = NSTextField(wrappingLabelWithString: "The selected SSH key’s approval policy also applies. Push access includes force-push and deletion where the server permits them.")
+        let note = NSTextField(wrappingLabelWithString: "A matching blessed script grant authorizes the selected SSH key for that Git operation. Explicit denials still apply. Push access includes force-push and deletion where the server permits them.")
         view.addArrangedSubview(ToolLayout.section("Verified Launchers", [note, list, status]))
     }
 

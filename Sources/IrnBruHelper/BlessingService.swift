@@ -147,7 +147,7 @@ private final class ScriptPeer: @unchecked Sendable {
         try value.validateFile()
     }
     // Captured at request submission, then rechecked before credential/signature release.
-    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil, keyPolicyAllows: Bool = false) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool, processes: [ProcessExecution], revisions: [UUID]) {
+    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool, processes: [ProcessExecution], revisions: [UUID]) {
         let chain = ancestorsOnly ? evidence.ancestors : [evidence.target] + evidence.ancestors
         var requirement: SecRequirement?
         // Retired runners still require approval; they cannot regain ordinary policy after an update.
@@ -173,7 +173,7 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         return ({ gate, classification in
             if unknownRunner || missingChild { return .approvalRequired }
-            return ScriptCapabilityDecision.resolve(active.map { $0.blessing.declaration }, gate: gate, classification: classification, gitSSH: gitSSH, keyPolicyAllows: keyPolicyAllows)
+            return ScriptCapabilityDecision.resolve(active.map { $0.blessing.declaration }, gate: gate, classification: classification, gitSSH: gitSSH)
         }, check, !runners.isEmpty || !active.isEmpty, runners + active.map(\.interpreter).sorted { $0.pid < $1.pid }, active.map { $0.blessing.revision }.sorted { $0.uuidString < $1.uuidString })
     }
     private func accept(_ event: xpc_object_t) {

@@ -227,7 +227,7 @@ import IrnBruUI
             evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
         }
         let decision = evaluation.decision
-        let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH, keyPolicyAllows: decision == .allow)
+        let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
         let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         if let gitSSH {
             guard tool == .ssh else {
