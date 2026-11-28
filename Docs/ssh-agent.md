@@ -79,7 +79,8 @@ SSH transport but cannot verify the launching app, each operation requires
 one-time approval. This can happen when an app update moves a running helper. Ordinary SSH authentication
 also requires one-time approval when the launcher cannot be verified. A Git request
 whose transport cannot be verified requires one-time SSH approval and still respects
-an applicable explicit denial.
+an applicable explicit denial. A pending SSH approval follows you across macOS
+Spaces and stays open while the client is connected and the request remains valid.
 
 The helper verifies Apple Git and its direct system SSH child. The transport
 opens a fresh connection and requires a known host key. Use the server’s hostname.

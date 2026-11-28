@@ -17,6 +17,7 @@ import Testing
     let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: "Allow Once",
                             canConfigure: true, details: {}, decide: { _ in })
     defer { card.close() }
+    #expect(card.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
     card.configure = { _ in configured = true }
 
     let layout = try #require(card.contentView?.subviews.first as? NSStackView)
@@ -101,4 +102,10 @@ import Testing
         #expect(summary.offersWindowChoice == enabled)
         #expect(!summary.opensWindowByDefault)
     }
+}
+
+@Test @MainActor func connectedSSHApprovalsHaveNoReviewDeadline() {
+    let start = ContinuousClock.now
+    #expect(ToolApprovals.approvalDeadline(for: .ssh, from: start) == nil)
+    #expect(ToolApprovals.approvalDeadline(for: .gh, from: start) == start.advanced(by: .seconds(300)))
 }

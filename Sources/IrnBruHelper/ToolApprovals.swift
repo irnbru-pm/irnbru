@@ -17,7 +17,8 @@ import IrnBruUI
         let cancellation: RequestCancellation
         let machineRevision: UUID?
         let policyRevision: UUID
-        let expires: ContinuousClock.Instant
+        let expires: ContinuousClock.Instant?
+        var hasExpired: Bool { expires.map { .now >= $0 } ?? false }
         let performOAuth: (() throws -> String?)?
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
@@ -190,6 +191,10 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
+    // SSH keeps the socket open during review and checks for disconnects on every timer tick.
+    static func approvalDeadline(for tool: CredentialTool, from now: ContinuousClock.Instant = .now) -> ContinuousClock.Instant? {
+        tool == .ssh ? nil : now.advanced(by: .seconds(300))
+    }
     func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
@@ -249,7 +254,7 @@ import IrnBruUI
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: .now.advanced(by: .seconds(300)), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, expires: Self.approvalDeadline(for: tool), performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
         if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
             let result = try fulfill(entry)
             ApprovalCounts.shared.record(.automaticApproval)
@@ -416,7 +421,7 @@ import IrnBruUI
         }
     }
     private func validate(_ entry: Pending) throws {
-        guard !stopped, ContinuousClock.now < entry.expires else { throw AuthorizationFailure("Approval expired or service stopped.") }
+        guard !stopped, !entry.hasExpired else { throw AuthorizationFailure("Approval expired or service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
         guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
@@ -558,7 +563,7 @@ import IrnBruUI
         publishWindows()
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
-            if ContinuousClock.now >= entry.expires { cancel(id, message: "Approval expired."); continue }
+            if entry.hasExpired { cancel(id, message: "Approval expired."); continue }
             do { try entry.cancellation.validate(); try entry.validateContext(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }
         }
@@ -628,6 +633,7 @@ import IrnBruUI
         let slotHeight = min(350, screen.height / 3)
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 180), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "IrnBru"; level = .floating; isReleasedWhenClosed = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         hidesOnDeactivate = false
         let title = NSTextField(wrappingLabelWithString: summary.title)
         title.font = .boldSystemFont(ofSize: 14)
