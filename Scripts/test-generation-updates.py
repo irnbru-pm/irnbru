@@ -11,5 +11,5 @@ with tempfile.TemporaryDirectory(prefix="irnbru-generation-fixtures-") as direct
         path = str(Path(directory) / name)
         subprocess.run(["xcrun", "clang", '-DVERSION="' + name + '"', str(repo / "Tests/ExecutionBarrier/generation.c"), "-o", path], check=True)
         subprocess.run(["codesign", "--force", "--sign", identity, "--options", "runtime", "--identifier", "dev.mxcl.irnbru.gh", path], check=True)
-    subprocess.run(["swift", "test", "--filter", "signedRunningGenerationSurvivesRacingActivation"], cwd=repo,
+    subprocess.run(["swift", "test", "--scratch-path", "Build/swift-debug", "--filter", "signedRunningGenerationSurvivesRacingActivation"], cwd=repo,
                    env=dict(os.environ, IRNBRU_UPDATE_FIXTURES=directory), check=True, timeout=180)

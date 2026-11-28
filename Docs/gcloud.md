@@ -73,7 +73,7 @@ Maintainers can build and check the integration from the repository root:
 
 ```sh
 python3 Isotopes/gcloud/scripts/build.py
-swift test
+swift test --scratch-path Build/swift-debug
 bash Scripts/test-keychain.sh
 bash Scripts/build-app.sh --stage
 ```

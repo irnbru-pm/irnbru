@@ -11,10 +11,13 @@ Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI 
 
 ```sh
 ./Scripts/prepare-gh.sh
-swift test
+swift test --scratch-path Build/swift-debug
 ./Scripts/build.sh --install --run
 ./Scripts/test-ipc.sh
 ```
+
+Use `--scratch-path Build/swift-debug` for manual SwiftPM builds and tests.
+Without it, SwiftPM creates its default `.build/` directory.
 
 The build produces a locally signed, not notarized, application. Signing defaults
 to `Developer ID Application: Max Howell (ZU76A67LGU)`; `IRNBRU_SIGNING_IDENTITY` may
@@ -206,7 +209,7 @@ be removed when the new package no longer provides it. gh/AWS use their existing
 tool-specific update controls. `bru upgrade` without names and automatic Homebrew
 updates are not implemented.
 
-Run `swift test --filter IrnBruInstallationTests` for upgrade activation, interruption,
+Run `swift test --scratch-path Build/swift-debug --filter IrnBruInstallationTests` for upgrade activation, interruption,
 conflict, running-process and lazy dependency-load regression coverage.
 
 ## IrnBru name migration
@@ -241,7 +244,7 @@ Script commands run inside `bru` from PATH. Its Cargo build statically links the
 existing Swift snapshot runner through `IrnBruScriptRunner`; no runner executable
 is shipped.
 Integrated Cargo builds therefore require Xcode/Swift and this repository’s Swift
-sources; their separate cache lives in `.build/script-runner`.
+sources; their separate cache lives in `Build/script-runner`.
 Rebuild and install the app before using the updated release builder, then bless
 its changed contents again. Git configurations pointing inside the IrnBru helper bundle
 should set `gpg.program` to `/Applications/IrnBru.app/Contents/MacOS/bru-gpg`.

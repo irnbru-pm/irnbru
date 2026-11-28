@@ -48,7 +48,7 @@ fn main() {
             .arg("--package-path")
             .arg(&root)
             .arg("--scratch-path")
-            .arg(root.join(".build/script-runner"))
+            .arg(root.join("Build/script-runner"))
             .args([
                 "-c",
                 "release",
