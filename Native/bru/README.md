@@ -13,8 +13,8 @@ The standalone installer, execution environments, service manager, and their
 legacy documentation have been removed. Build and install using the [app build script](../../Scripts/build.sh), not a standalone installer.
 
 See the authoritative [architecture decisions](../../Docs/adr/),
-[compatibility](../../Docs/package-compatibility.md), and
-[integration plan](../../Docs/irnbru-integration-plan.md).
+[compatibility](../../Docs/Packages/package-compatibility.md), and
+[integration plan](../../Docs/Planning/irnbru-integration-plan.md).
 
 ```sh
 cargo test -p bru -p zb_core

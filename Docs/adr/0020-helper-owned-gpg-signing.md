@@ -6,4 +6,4 @@ Bind each signature to the exact payload, selected key, configuration revision a
 
 The helper verifies the key processor before passing private material over its pipe and rechecks authority before releasing the signature. A signature attests to the bytes Git supplied. The user still decides which repository and changes to trust.
 
-[GPG service](../../Sources/IrnBruHelper/GPGService.swift) · [Git setup and key selection](../gpg-signing.md)
+[GPG service](../../Sources/IrnBruHelper/GPGService.swift) · [Git setup and key selection](../Integrations/gpg-signing.md)

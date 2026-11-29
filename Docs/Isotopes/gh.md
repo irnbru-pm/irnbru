@@ -1,0 +1,49 @@
+# GitHub CLI
+
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | An IrnBru-signed build of the patched GitHub CLI. |
+| Upstream signature | GitHub signs the 2.103.3 macOS executable with Developer ID Application (team `VEKTX9H2N7`). Both the arm64 ZIP and the universal installer contain a signed executable. The outer `.pkg` has no installer signature. [Upstream artifacts](https://github.com/cli/cli/releases/tag/v2.103.3) |
+| Why this integration | Upstream gh uses its own credential store. The patch routes token lookup, replacement and deletion through IrnBru so the helper can distinguish an API request from an explicit `gh auth token` disclosure. |
+
+IrnBru ships a signed, patched GitHub CLI called an Isotope. Install it and
+sign in with the managed binary:
+
+```sh
+/opt/bru/bin/bru install gh
+/opt/bru/bin/gh auth login
+/opt/bru/bin/gh auth status
+```
+
+Choose your GitHub host and follow the login prompts. Keep the IrnBru menu bar
+app running. The patched CLI sends credential storage and retrieval requests
+to its helper, which holds the token in a private Keychain access group.
+For subsequent commands, check that `command -v gh` points to
+`/opt/bru/bin/gh`. For a Keychain-backed login, clear any token override for
+your host, such as `GH_TOKEN` or `GITHUB_TOKEN`.
+
+## What approval covers
+
+IrnBru identifies the Verified Launcher that started the command and applies
+its policy to the requested use of the credential. For example, in a GitHub
+repository, `gh pr list` reads pull requests and `gh pr create` writes one.
+You can allow routine reads while requiring approval for writes.
+`gh auth token` requests **Secret Exfiltration**. Approving that request
+prints a reusable bearer token. Use `gh auth status` to check a login.
+
+With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
+repeat that access level for the same credential for two minutes. A token
+disclosure cannot use this window. [Approval windows](../adr/0057-two-minute-approval-windows.md)
+
+The GitHub Credentials table shows each account, when its credential was first
+saved, and how often a token was returned to `gh auth token` on this Mac.
+To remove a local login, run `gh auth logout` and select the account. To
+invalidate a token already disclosed, revoke it on GitHub.
+
+## Installation and updates
+
+First installation requires internet access. IrnBru verifies the pinned
+artifact’s digest and signing identity. Installing or updating the binary
+does not grant it standing permission to use a credential. Maintainers review
+and adopt each new pin separately. See the [Isotope source and verification
+details](../../Isotopes/README.md) and [release automation plan](../Archive/Plans/isotope-release-plan.md).

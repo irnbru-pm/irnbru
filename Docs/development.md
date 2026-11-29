@@ -32,7 +32,7 @@ Open the app and choose Enable Privileged Helper. macOS requires administrator a
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
 GitHub CLI. The command is `/opt/bru/bin/gh`; invoke it explicitly. Its existing
 credential gates and retained-generation updates remain available. Homebrew bottles support initial installation and reviewed upgrades. Removal and cleanup remain disabled.
-See [irnbru integration](irnbru-integration-plan.md) for current delivery status.
+See [irnbru integration](Planning/irnbru-integration-plan.md) for current delivery status.
 The build script keeps an unchanged registered installer running. If privileged
 inputs change, it requests administrator authentication before replacing it.
 
@@ -62,7 +62,7 @@ RSS/CPU, and management round-trip latency on the same machine before comparing
 later stages. Approval presentation and authorization latency cannot be measured
 until those features exist; do not substitute snapshot latency for them.
 
-See [stage-one validation](stage-1-validation.md) for checks, measurements, and
+See [stage-one validation](Archive/Validation/stage-1-validation.md) for checks, measurements, and
 explicit test limits. The helper handles SIGTERM through the same shutdown action
 as its menu item, allowing lifecycle testing without driving a windowless menu.
 
@@ -151,7 +151,7 @@ sealing tests in temporary prefixes. It does not install those packages.
 
 The app embeds a signed `bru-prepare` worker used only through daemon-owned,
 isolated jobs. Developer-mode output is not authorization to publish.
-[ADR 0029](adr/history/0029-full-bottle-preparation-and-generation-sealing.md) records the
+[ADR 0029](Archive/ADRs/0029-full-bottle-preparation-and-generation-sealing.md) records the
 format and per-bottle limits; ADR 0030 adds job isolation and approved activation.
 
 ## Isolated general bottle installation

@@ -1,0 +1,87 @@
+# AWS CLI
+
+| macOS packaging | Details |
+| --- | --- |
+| What IrnBru runs | Amazon’s AWS CLI v2 behind an IrnBru-signed launcher. The installed CLI retains Amazon’s signature. |
+| Upstream signature | For 2.39.3, IrnBru verifies the notarized Developer ID Installer package from AMZN Mobile LLC (team `94KV3E626L`) and the vendor signatures on its native payload. [Package verifier](../../Scripts/prepare-aws.py) |
+| Why this integration | AWS supports an external credential process. IrnBru can approve the calling command and supply credentials through that interface while using the original AWS executable. |
+
+Install AWS CLI through IrnBru and run `command -v aws` to check that your
+shell selects `/opt/bru/bin/aws`. This is IrnBru’s signed launcher for the
+Amazon-signed CLI. First installation downloads and verifies the pinned vendor
+package. Keep the IrnBru menu bar app running to handle credential requests.
+
+## Access keys and role profiles
+
+Open the AWS Credentials table. Select a profile and import its access keys,
+or enter a key pair manually under the desired profile name. The table reads
+`~/.aws/config` and `~/.aws/credentials`. A complete pair in the credentials
+file takes precedence. Import copies the pair into the helper’s protected
+Keychain. Any plaintext copies in the original files still need separate care.
+
+Select the profile explicitly or set `AWS_PROFILE` in your shell. For example,
+with a protected profile named `work`, this prints the account and ARN in use:
+
+```sh
+aws sts get-caller-identity --profile work
+```
+
+To assume a role, add a profile like this to `~/.aws/config`, using your role ARN:
+
+```ini
+[profile deploy]
+source_profile = work
+role_arn = arn:aws:iam::123456789012:role/Deploy
+region = us-east-1
+```
+
+Run the same command with `--profile deploy`. IrnBru resolves the source chain,
+handles configured MFA and obtains temporary STS credentials. A missing source,
+unknown profile, or circular chain stops issuance. Check spelling and custody
+of the source profile if resolution fails. The table discovers the standard
+files even when execution uses a custom AWS config path.
+
+## IAM Identity Center
+
+For a company portal, configure a modern `sso_session` profile. The first
+approved command can start browser sign-in, or you can run
+`aws sso login --profile work` explicitly. The helper stores the session in
+its device-local Keychain and supplies temporary role credentials through
+`credential_process`. Run `aws sso logout --profile work` to clear the local
+session for every profile sharing it. See the [SSO setup, example profile,
+supported partitions and refresh behavior](aws-sso.md).
+
+## Console login
+
+For an AWS console identity, choose a profile and region:
+
+```sh
+aws login --profile personal --region us-east-1
+aws sts get-caller-identity --profile personal
+aws logout --profile personal
+```
+
+Complete browser sign-in and paste the AWS verification code into IrnBru.
+The helper keeps the refresh token and signing key in its Keychain and refreshes
+temporary credentials after command approval. If AWS rejects the refresh token, IrnBru opens browser sign-in again.
+Sign in as the same identity and paste the verification code to continue the
+waiting command. Logout clears the local session. Credentials already issued by
+either login method remain valid until they expire.
+
+## What approval covers
+
+The AWS gate applies to the Verified Launcher and command across profiles.
+A two-minute approval window also binds the selected profile and resolved role
+chain, including when two profiles share the same source access keys.
+[Approval windows](../adr/0057-two-minute-approval-windows.md)
+
+Reads, writes and explicit disclosure (such as `aws configure export-credentials`)
+have separate classifications. Commands that can require the original access
+keys use **Elevated Secret Application**. Keep a separate access-key profile
+for those operations. Signing in establishes an identity for later commands,
+each of which still goes through the gate.
+
+The vendor CLI receives a helper-generated configuration. External credential
+processes, web identity and legacy inline SSO profiles are unsupported.
+See the [named-profile design](../adr/0052-aws-named-profiles.md) for import
+precedence and the checks made before credential release.

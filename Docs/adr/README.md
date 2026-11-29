@@ -32,10 +32,10 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0020 · GPG signing](0020-helper-owned-gpg-signing.md) | Git receives a signature over its submitted bytes. Key custody stays with the helper. |
 | [0052 · Named AWS profiles](0052-aws-named-profiles.md) and [0056 · IAM Identity Center](0056-aws-identity-center.md) | The helper resolves the profile chain and authorizes the credentials delivered to Amazon’s CLI. |
 
-For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes/README.md) identifies the exact reviewed distribution. The [package compatibility guide](../package-compatibility.md) describes what the bottle installer supports.
+For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes/README.md) identifies the exact reviewed distribution. The [package compatibility guide](../Packages/package-compatibility.md) describes what the bottle installer supports.
 
 ## Boundaries to settle for 1.0
 
 The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The current installer handles supported Homebrew core bottles and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Uninstall retains old kegs. Disk reclamation would need a rule for files that running programs can still use. Whether any of these belongs in 1.0 remains open.
 
-Record numbers stay stable for citations. The [historical index](history/README.md) preserves proposals, earlier identities and prefixes, and staged implementation decisions.
+Record numbers stay stable for citations. The [historical index](../Archive/ADRs/README.md) preserves proposals, earlier identities and prefixes, and staged implementation decisions.

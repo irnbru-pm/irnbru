@@ -8,4 +8,4 @@ Google Cloud’s release combines the pinned SDK, Python runtime and credential 
 
 Fork maintenance uses independent checkouts. The release builder hands off upstream changes for review, resumes at the reviewed commit, signs and verifies artifacts, and checks uploaded bytes. Retries preserve published tags and assets. Keep the release pins under one directory per command so reviewing an app update does not require a source submodule.
 
-[Reviewed distributions](../../Isotopes/README.md) · [Downloader](../../Sources/IrnBruHelper/ToolDownload.swift) · [Maintainer workflow](../isotope-builder.md)
+[Reviewed distributions](../../Isotopes/README.md) · [Downloader](../../Sources/IrnBruHelper/ToolDownload.swift) · [Maintainer workflow](../Isotopes/isotope-builder.md)

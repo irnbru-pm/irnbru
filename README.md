@@ -25,6 +25,8 @@ IrnBru is Homebrew rebuilt for agents.
 
 > From the creator of Homebrew.
 
+> docs: [./docs/adr/README.md](./Docs/adr/README.md)
+
 &nbsp;
 
 
@@ -37,6 +39,8 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > [!NOTE]
 > Requires Apple Silicon and macOS 27+.
 
+> docs: [./docs/development.md](./Docs/development.md)
+
 &nbsp;
 
 
@@ -46,6 +50,8 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 - Configure automatic approval per app or agent harness
 - Allow or denial approvals for specific apps for short durations
 - Approve across Macs or from your iPhone
+
+> docs: [./docs/adr/0010-helper-owned-engine-and-mac-approvals.md](./Docs/adr/0010-helper-owned-engine-and-mac-approvals.md)
 
 ## Secret Storage & Exfiltration
 
@@ -72,6 +78,8 @@ usage.
 > `gh auth token`. This is *secret exfiltration* and IrnBru patches `gh` (and
 > other tools like it) so secrets cannot be released without human approval.
 
+> docs: [./docs/Isotopes/gh.md](./Docs/Isotopes/gh.md)
+
 ## Applied Secret Usage
 
 > The secrets manager should know *what the secrets do*.
@@ -88,6 +96,8 @@ configuration. IrnBru brings just-works to approval policy for *all* tools.
 > STS credentials, supports MFA and chained roles, and separately gates commands
 > that may need your original access keys as **Elevated Secret Application**.
 
+> docs: [./docs/Isotopes/aws.md](./Docs/Isotopes/aws.md)
+
 ### Verified Launchers
 
 IrnBru normally identifies a launcher by its code signature. In **Verified
@@ -99,6 +109,8 @@ package upgrade points the command at a new versioned path, select it again.
 A process running as root can replace the executable at an enrolled path.
 For stronger publisher identity, enable **Prefer codesigned vendor’d binaries
 over Homebrew core when applicable** in General settings.
+
+> docs: [./docs/Integrations/ssh-agent.md](./Docs/Integrations/ssh-agent.md)
 
 ### Repeat approvals
 
@@ -113,7 +125,8 @@ removal. Package installs and upgrades require fresh approval.
 
 Choose either preference during onboarding or in **General → On this Mac**.
 Turning off **Remember matching approvals for 2 minutes** closes open windows.
-[Approval scope and exclusions](Docs/adr/0057-two-minute-approval-windows.md)
+
+> docs: [./docs/adr/0057-two-minute-approval-windows.md](./Docs/adr/0057-two-minute-approval-windows.md)
 
 ## Irn Scripts
 
@@ -134,16 +147,18 @@ for specific apps or agent harnesses.
 > ### Irn Scripts Should **NOT**
 > - Propagate sensitive policies to other Verified Launchers; *instead define authorization gates*.
 
+> docs: [./docs/Integrations/irn-scripts.md](./Docs/Integrations/irn-scripts.md)
+
 &nbsp;
 
 
 ## Documentation
 
-- [Package compatibility and troubleshooting](Docs/package-compatibility.md)
+- [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
 - [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
-- [Irn Scripts](Docs/irn-scripts.md)
-- [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/isotope-builder.md)
-- [Development](Docs/development.md) · [Current plan](Docs/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
+- [Irn Scripts](Docs/Integrations/irn-scripts.md)
+- [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
+- [Development](Docs/development.md) · [Current plan](Docs/Planning/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
 
 Shared security model: [domain language][domain], [architecture][architecture]
 and [positioning][positioning].
@@ -151,6 +166,8 @@ and [positioning][positioning].
 [domain]: https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md
 [architecture]: https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md
 [positioning]: https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md
+
+> docs: [./docs/README.md](./Docs/README.md)
 
 ## FAQ
 
@@ -162,6 +179,8 @@ Dependencies come with it, `bru list` shows what’s installed, and
 `bru upgrade jq` updates it. Packages live in versioned directories (kegs),
 with an `opt` link that points to the active version.
 
+> docs: [./docs/adr/0055-versioned-homebrew-kegs.md](./Docs/adr/0055-versioned-homebrew-kegs.md)
+
 ### How is IrnBru unlike Homebrew?
 
 - **Who owns the install?** You run `bru` as your normal user. A dedicated
@@ -171,39 +190,43 @@ with an `opt` link that points to the active version.
 - **What runs during installation?** We translate Homebrew’s install hooks
   into deterministic file operations. Special cases get individually reviewed
   exceptions, which we maintain daily. We install formulae from bottles and
-  exclude casks. See [package compatibility](Docs/package-compatibility.md).
+  exclude casks. See [package compatibility](Docs/Packages/package-compatibility.md).
 - **What can an agent do?** You choose which apps and agents can install
   packages, including through `npm` and `uv`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read
   pull requests with `gh` and require your fingerprint before it can reveal
   the token. You can also approve requests from another Mac or your iPhone.
 
+> docs: [./docs/Packages/package-compatibility.md](./Docs/Packages/package-compatibility.md)
+
 &nbsp;
 
 
 ## Tool integrations
 
-- [Vercel](Docs/vercel.md), [Firebase](Docs/firebase.md), [Supabase](Docs/supabase.md), and [Railway](Docs/railway.md) \
+- [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
-- [Azure CLI and DigitalOcean CLI](Docs/azure-and-digitalocean.md) \
+- [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \
   Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
-- [AWS CLI](Docs/aws.md) \
+- [AWS CLI](Docs/Isotopes/aws.md) \
   Supplies temporary credentials for the selected profile and gates commands
   that need the original access keys.
-- [GitHub CLI](Docs/gh.md) \
+- [GitHub CLI](Docs/Isotopes/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
-- [flyctl](Docs/fly.md) \
+- [flyctl](Docs/Isotopes/fly.md) \
   Uses Fly’s browser login and command tree. IrnBru stores the session in Keychain and gates access by launcher and command.
-- [Cloudflare CLI](Docs/cf.md) \
+- [Cloudflare CLI](Docs/Isotopes/cf.md) \
   Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
-- [Google Cloud CLI](Docs/gcloud.md) \
+- [Google Cloud CLI](Docs/Isotopes/gcloud.md) \
   Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
   and review credential requests in the Google Cloud CLI sidebar page. Setup
   can migrate the Homebrew cask and its user accounts.
-- [GPG signing](Docs/gpg-signing.md) \
+- [GPG signing](Docs/Integrations/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.
-- [SSH Agent](Docs/ssh-agent.md) \
+- [SSH Agent](Docs/Integrations/ssh-agent.md) \
   Gates SSH authentication per key while keeping encrypted private keys in
   `~/.ssh`.
+
+> docs: [./docs/Isotopes/README.md](./Docs/Isotopes/README.md)

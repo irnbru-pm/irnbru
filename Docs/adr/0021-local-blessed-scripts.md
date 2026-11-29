@@ -8,4 +8,4 @@ Permissions describe the operation. A verified Git-over-SSH grant can authorize 
 
 Review also identifies the interpreter. Other supported absolute interpreter paths receive a prominent warning because their startup behavior can affect what runs. A Blessing covers IrnBru-mediated operations. The script still runs with its ordinary user privileges.
 
-[Runner](../../Sources/IrnBruScriptRunner) · [Blessing service](../../Sources/IrnBruHelper/BlessingService.swift) · [Manifest syntax and permission scopes](../irn-scripts.md)
+[Runner](../../Sources/IrnBruScriptRunner) · [Blessing service](../../Sources/IrnBruHelper/BlessingService.swift) · [Manifest syntax and permission scopes](../Integrations/irn-scripts.md)
