@@ -1,7 +1,7 @@
 # First Rust CLI reconciliation increment
 
 Verified locally November 10, 2026. Decision and remaining sequence:
-[ADR 0028](adr/0028-rust-bru-reconciliation-and-filesystem-layout.md).
+[ADR 0028](adr/history/0028-rust-bru-reconciliation-and-filesystem-layout.md).
 
 - The app embeds the vendored Rust bru binary with its integrated feature;
   the temporary Swift package CLI and SwiftPM executable target are removed.

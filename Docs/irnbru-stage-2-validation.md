@@ -1,6 +1,6 @@
 # irnbru stage two: protected jq installation
 
-Completed locally November 10, 2026. [ADR 0024](adr/0024-reviewed-jq-bottle-generation.md)
+Completed locally November 10, 2026. [ADR 0024](adr/history/0024-reviewed-jq-bottle-generation.md)
 records the sealed-catalog and publication boundary.
 
 ## Delivered

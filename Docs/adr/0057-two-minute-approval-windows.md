@@ -1,11 +1,6 @@
 # 0057. Remember matching approvals for two minutes
 
-A user often approves several commands from one task against the same credential.
-The previous ten-minute action granted a broad write level and required a
-separate choice on every new window. Replace it with **Remember matching
-approvals for 2 minutes**, enabled by default on this Mac. Offer it during
-onboarding and in General settings. The helper authenticates changes to this
-preference and stores it with its device-local defaults.
+Several commands in one task may need the same credential. **Remember matching approvals for 2 minutes** lets a user approve a bounded sequence. It defaults to enabled on this Mac. The helper authenticates changes made during onboarding or in General settings and stores the preference locally.
 
 An eligible request from a signed, hardened Verified Launcher with library
 validation enabled presents **Allow** and **Deny**. Choosing **Allow** opens
@@ -69,5 +64,3 @@ The existing two-minute denial action remains available.
 in onboarding and General settings. Successful automatic approvals briefly dim
 alternating halves of the icon for 0.4 seconds, including approvals from
 standing policy and script rules. This follows Automic Vault's feedback pattern.
-
-This decision supersedes the timed allow action in [ADR 0010](0010-helper-owned-engine-and-mac-approvals.md).

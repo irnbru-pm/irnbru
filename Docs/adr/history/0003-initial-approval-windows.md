@@ -1,7 +1,7 @@
 # Start with ordinary Mac approval windows
 
 Status: the authentication choice below is revised by
-[ADR 0010](0010-helper-owned-engine-and-mac-approvals.md): preserve configurable
+[ADR 0010](../0010-helper-owned-engine-and-mac-approvals.md): preserve configurable
 Touch ID per Mac for all approval windows, including requests from other Macs.
 ADR 0009 adds richer request information and major-vendor logos. The npm
 installation-prompt policy below is deferred with npm protections to v6; it is

@@ -1,7 +1,7 @@
 # Reviewed dependency transitions during installation
 
 Homebrew layout and runtime-pinning requirements are superseded by
-[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+[ADR 0055](../0055-versioned-homebrew-kegs.md). Credential-integrated distributions
 retain their existing generation rules.
 
 

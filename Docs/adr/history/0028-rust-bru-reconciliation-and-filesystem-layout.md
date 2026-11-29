@@ -1,7 +1,7 @@
 # Reconcile Rust bru with IrnBru's protected installer
 
 Homebrew layout and runtime-pinning requirements are superseded by
-[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
+[ADR 0055](../0055-versioned-homebrew-kegs.md). Credential-integrated distributions
 retain their existing generation rules.
 
 
@@ -13,7 +13,7 @@ package compatibility and migration are not requirements.
 
 Original target layout; payload and supplied-default details are superseded by
 ADRs 0033/0034 below. Current delivery status is in the
-[integration plan](../irnbru-integration-plan.md):
+[integration plan](../../irnbru-integration-plan.md):
 
 ```
 /opt/bru/bin/                         public command links
@@ -34,7 +34,7 @@ exact dependency generations. Public links may select a current generation;
 installed runtime dependencies must not follow mutable active-generation links.
 Keep published generations until safe reclamation is separately implemented.
 All newly published payloads now use `pkg/`, including gh, AWS CLI and bru; see
-[ADR 0033](0033-unified-package-store.md). Old directories are retained until an
+[ADR 0033](../0033-unified-package-store.md). Old directories are retained until an
 explicit safe cleanup is implemented. Source-specific receipt validation remains.
 
 Relocate Homebrew prefix `etc` and `var` paths to system `/etc` and `/var`, before
@@ -49,7 +49,7 @@ block the general relocation policy. Do not silently add writable compatibility
 links or relax sandbox boundaries to mask these exceptions.
 
 Relocation does not authorize writes to system directories. Under
-[ADR 0034](0034-keg-local-supplied-examples.md), supplied etc/var payloads
+[ADR 0034](../0034-keg-local-supplied-examples.md), supplied etc/var payloads
 stay in each protected generation as `etc.example/` and `var.example/`, with no
 prefix-level links. Users may copy them into runtime locations themselves. IrnBru
 never installs those payloads into system `/etc` or `/var`, runs setup hooks, or

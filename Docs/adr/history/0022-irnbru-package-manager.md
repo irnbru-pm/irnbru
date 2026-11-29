@@ -89,7 +89,7 @@ operational and separate during development; never adopt their state silently.
 
 ## Delivery
 
-Follow the [irnbru integration plan](../irnbru-integration-plan.md). Each increment
+Follow the [irnbru integration plan](../../irnbru-integration-plan.md). Each increment
 ends with focused checks, a runnable demonstration where applicable, and a
 commit. Reconcile shared architecture and version-scoped claims before changing
 implementation boundaries. This ADR records future direction, not shipped

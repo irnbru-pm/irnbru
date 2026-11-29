@@ -1,57 +1,9 @@
-# One package payload store
+# 0033. Publish packages through a shared, root-owned prefix
 
-Homebrew layout and runtime-pinning requirements are superseded by
-[ADR 0055](0055-versioned-homebrew-kegs.md). Credential-integrated distributions
-retain their existing generation rules.
+Enabling the elevated helper registers the installer, establishes the protected `/opt/bru` prefix, ensures `/etc/paths.d/bru` names `/opt/bru/bin`, and installs the verified bundled Rust CLI at `/opt/bru/bin/bru`. Onboarding and later setup use the same installation path. Root-owned commands must stay trustworthy even when the caller can write its home directory.
 
+The main app and `bru` request package operations through the menu bar helper. The privileged installer owns protected receipts and public links. Ordinary Homebrew core formulas, including `jq`, use versioned kegs and active `opt` links. Credential-integrated packages use their reviewed artifact identities. Sharing a prefix gives users one command path while preserving the verification each distribution needs.
 
-The privileged helper now publishes a verified hardlink or copy of the bundled
-CLI at `/opt/bru/bin/bru`. The app requests a refresh on launch. See
-[Command-line installation](../development.md#command-line-installation).
+Refresh discovers candidates without granting approval. Bare `bru upgrade` checks installed packages, including implicit dependencies. It discovers the target set before starting, reviews upgrades in sequence and stops on cancellation or failure. An upgrade reviews the transition from the installed state, including affected dependencies. A later request cannot spend that approval on different bytes or changed installed state. Keep old payloads when switching links. On Homebrew, retained executables may resolve newer active dependencies. Retention alone cannot reproduce the old runtime environment.
 
-
-Accepted: all newly published package payloads live under
-`/opt/bru/pkg/<name>/<generation>/`, including the gh Isotope, AWS CLI and
-app-supplied bru client. Full generation hashes remain unchanged in meaning;
-this decision does not introduce version-based paths or generation cleanup.
-
-```
-pkg/jq/<generation>/bin/jq
-pkg/gh/<artifact-sha256>/gh
-pkg/awscli/<combined-sha256>/bin/aws
-pkg/awscli/<combined-sha256>/vendor/aws
-pkg/awscli/<combined-sha256>/vendor/…
-pkg/bru/<artifact-sha256>/bru
-```
-
-Public commands remain links in `/opt/bru/bin`. Homebrew packages retain their
-`opt`, library, include, share and supplied etc/var links. App components remain
-inside `/Applications/IrnBru.app`. Runtime state is not package payload.
-
-Preparation and receipt formats remain source-specific: Homebrew provenance and
-pinned dependencies, the compiled gh catalog, AWS vendor manifests and the signed
-app's CLI bootstrap have different verification requirements. Sharing a store
-must not erase those checks or make one source eligible for another's authority.
-The common publication invariants are protected staging, validation before
-activation, immutable generations, conflict checking and retained old files.
-General bottle plans reserve `bru`, `gh`, and `awscli`.
-
-AWS now publishes vendor files and its credential launcher as one generation.
-The generation identity binds the vendor manifest hash and launcher hash. A
-protected receipt records both; validation checks every vendor file, the expected
-vendor signer/runtime protections, and the launcher hash and expected IrnBru
-signer/runtime protections. Only one command link changes on activation.
-The launcher selects the vendor executable beside its own kernel-reported path,
-not through a separately mutable `aws-vendor` link. The helper requires that
-same-generation relationship before registering a credential-use request.
-
-All package path components are opened separately with no-follow checks and
-protected ownership/modes/ACLs. Old gh/AWS store paths are no longer credential
-Targets. Installation approval still grants no Secret Use or arbitrary execution
-authority. Running-tool deferral and retained-generation rules remain in force.
-
-Existing development installations need explicit transition: retire the old
-command links into a protected backup and reinstall through the current approved
-publisher. Keep old payload directories intact; do not move or delete files that
-could still be executing. CLI setup can replace its exact old bootstrap link,
-after copying and verifying the signed client from the installed app anew.
+[CLI setup](../../Sources/IrnBruInstallation/CLISetup.swift) · [Bottle approval](0048-approve-resolved-bottles-before-preparation.md) · [Keg identity and recovery](0055-versioned-homebrew-kegs.md) · [Isotope distribution](0037-reentrant-isotope-release-maintenance.md)

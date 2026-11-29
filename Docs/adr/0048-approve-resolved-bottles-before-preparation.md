@@ -30,8 +30,6 @@ isolated, and generated public paths remain subject to the existing allowlist an
 collision checks. Scripts remain exact-content reviewed exemptions. Uninstall
 continues to review its existing protected receipts and concrete public links.
 
-No download cache, generation reuse or parallel download work is included here.
-
 ## Preflight and operation presentation (2026-11-17)
 
 The helper opens one operation window before contacting the installer. It shows

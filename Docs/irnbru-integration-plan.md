@@ -37,9 +37,9 @@ remains deferred.
 - Development builds preserve an unchanged registered installer and request
   administrator access only when its inputs require replacement.
 
-Evidence: [isolated publication](adr/0030-isolated-bottle-installation-jobs.md),
+Evidence: [isolated publication](adr/history/0030-isolated-bottle-installation-jobs.md),
 [package layout](pkg-layout-validation.md), [keg examples](adr/0034-keg-local-supplied-examples.md),
-[update discovery](adr/0035-read-only-homebrew-update-checks.md).
+[update discovery](adr/history/0035-read-only-homebrew-update-checks.md).
 
 ## Delivered increment: Homebrew upgrades
 
@@ -55,7 +55,7 @@ Only links owned by verified active receipts may be replaced. Recheck the exact
 state before committing, defer observed running tools, durably record the
 approved transition, and recover interrupted activation by rolling that exact
 transition forward. Retain every old payload and dependency generation.
-See [ADR 0036](adr/0036-homebrew-generation-upgrades.md) and the
+See [ADR 0036](adr/history/0036-homebrew-generation-upgrades.md) and the
 [current validation record](homebrew-upgrade-validation.md).
 
 Verified evidence (automated boundary tests plus signed live tinyproxy activation):
@@ -336,7 +336,7 @@ These checks establish origin and integrity, not that upstream code is harmless.
 
 ## Node compatibility increment
 
-Implement the reviewed preparations in [ADR 0038](adr/0038-reviewed-node-preparation.md):
+Implement the reviewed preparations in [ADR 0038](adr/history/0038-reviewed-node-preparation.md):
 CA trust snapshots, immutable Node/npm runtime assets, and exact dependency paths.
 The CLI requests installation over authenticated XPC; Rust prepares in the
 isolated worker, and Swift retains approval and privileged publication authority.

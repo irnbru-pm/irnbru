@@ -1,6 +1,6 @@
 # Homebrew upgrade validation
 
-November 11, 2026. Implements [ADR 0036](adr/0036-homebrew-generation-upgrades.md).
+November 11, 2026. Implements [ADR 0036](adr/history/0036-homebrew-generation-upgrades.md).
 
 ## Verified
 

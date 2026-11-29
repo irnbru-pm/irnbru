@@ -71,7 +71,7 @@ or the tool default. Observing a process creates no policy row.
 
 Ship separate main-app and menu-bar-helper processes, with the helper
 owning most machinery, and support Mac-to-Mac approvals through the relay under
-[ADR 0010](0010-helper-owned-engine-and-mac-approvals.md). Improve approval windows with more
+[ADR 0010](../0010-helper-owned-engine-and-mac-approvals.md). Improve approval windows with more
 useful information and recognizable logos for major vendors. Logos are visual
 identification aids, not evidence of software identity or authority.
 

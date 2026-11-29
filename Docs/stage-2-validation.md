@@ -1,7 +1,7 @@
 # Stage two validation
 
 Stage two implements initial installation of the gh Isotope through an isolated
-root installer. Removal and updates are unavailable, per [ADR 0014](adr/0014-stage-two-install-only-authority.md).
+root installer. Removal and updates are unavailable, per [ADR 0014](adr/history/0014-stage-two-install-only-authority.md).
 Credential operations are not implemented.
 
 ## Automated checks

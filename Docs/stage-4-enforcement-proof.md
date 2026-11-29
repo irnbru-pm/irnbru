@@ -1,6 +1,6 @@
 # Stage four: running-tool enforcement proof
 
-Historical investigation, superseded by [immutable-generation updates](adr/0016-immutable-generation-updates.md). Endpoint Security is not being pursued for updates; no entitlement request is needed.
+Historical investigation, superseded by [immutable-generation updates](adr/history/0016-immutable-generation-updates.md). Endpoint Security is not being pursued for updates; no entitlement request is needed.
 
 Status: investigation, not an enabled update implementation. November 5, 2026.
 ADR 0014 remains in force: no updates or removal, even when a process scan is

@@ -20,7 +20,7 @@ credential service is contacted. Cargo writes its normal build cache.
 
 The proposed prefix is diagnostic. This does not prove hook, relocation, runtime,
 or immutable-dependency compatibility, and the output cannot authorize an install.
-See [the publication boundary](../../Docs/adr/0023-irnbru-publication-boundary.md).
+See [the publication boundary](../../Docs/adr/0033-unified-package-store.md).
 
 ## Build-time preparation
 

@@ -71,7 +71,7 @@ gh is the only source fork in this increment. AWS remains a verified vendor
 distribution plus our signed launcher. SSH Agent and GPG Signing are built-in
 integrations. A package's installation does not grant credential authority.
 
-Follow [minimal patches](adr/0005-minimal-isotope-patches.md), the
+Follow [minimal patches](adr/history/0005-minimal-isotope-patches.md), the
 [current product plan](irnbru-integration-plan.md), and the authoritative shared
 [domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md),
 [architecture](https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md)

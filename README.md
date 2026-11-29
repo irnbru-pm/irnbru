@@ -143,7 +143,7 @@ for specific apps or agent harnesses.
 - [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
 - [Irn Scripts](Docs/irn-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/isotope-builder.md)
-- [Development](Docs/development.md) · [Current plan](Docs/irnbru-integration-plan.md) · [Architecture decisions](Docs/adr/)
+- [Development](Docs/development.md) · [Current plan](Docs/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
 
 Shared security model: [domain language][domain], [architecture][architecture]
 and [positioning][positioning].

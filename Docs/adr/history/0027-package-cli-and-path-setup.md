@@ -2,7 +2,7 @@
 
 The privileged helper now publishes a verified hardlink or copy of the bundled
 CLI at `/opt/bru/bin/bru`. The app requests a refresh on launch. See
-[Command-line installation](../development.md#command-line-installation).
+[Command-line installation](../../development.md#command-line-installation).
 
 
 Update: [ADR 0028](0028-rust-bru-reconciliation-and-filesystem-layout.md)

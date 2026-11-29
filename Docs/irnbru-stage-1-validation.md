@@ -20,7 +20,7 @@ made to the sibling irnbru checkout or its imported source.
 | AV5 `Catalog.swift`, `UpdateState.swift` | Existing artifact/signature verification and receipts remain unchanged. The new candidate JSON is not a replacement receipt. |
 | AV5 credential gates and UI | Unchanged; installation planning never requests Secrets or approval. |
 
-[ADR 0023](adr/0023-irnbru-publication-boundary.md) selects publication authority,
+[ADR 0023](adr/history/0023-irnbru-publication-boundary.md) selects publication authority,
 coexistence, future operation binding, and the logical package record. Shared AV
 ADR 0081 and its authoritative document headers now scope this integration
 without altering shipped AV4 enforcement.

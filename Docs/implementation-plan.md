@@ -2,14 +2,14 @@
 
 Historical delivery plan. The active next steps are the
 [irnbru integration plan](irnbru-integration-plan.md), under
-[ADR 0022](adr/0022-irnbru-package-manager.md). Remote approvals remain deferred
+[ADR 0022](adr/history/0022-irnbru-package-manager.md). Remote approvals remain deferred
 until the single-Mac product is complete; local Irn Script review is already
 implemented. Homebrew publication, Packages UI, and update discovery are delivered;
 manual Homebrew upgrades are implemented and live-verified in the active plan. The stages below preserve their original scope and validation notes.
 
 Build for Apple Silicon and macOS 27 using AppKit and the applicable Axiom skills.
 Start with GitHub CLI end to end. Add AWS CLI, SSH Agent Gate, and GPG Signing
-Gate in separate increments. The launch scope is [ADR 0009](adr/0009-av5-launch-scope.md);
+Gate in separate increments. The launch scope is [ADR 0009](adr/history/0009-av5-launch-scope.md);
 this plan orders delivery without expanding it.
 
 Each increment ends with a runnable demonstration, focused automated checks,
@@ -41,7 +41,7 @@ engine state cannot authorize an operation. Validate lifecycle on a signed build
 
 ## 2. Install managed gh
 
-- Implement the narrow privileged installer from [ADR 0012](adr/0012-protected-catalog-installation-ownership.md).
+- Implement the narrow privileged installer from [ADR 0012](adr/history/0012-protected-catalog-installation-ownership.md).
   Keep acquisition and preparation unprivileged. Use verified inputs, root-owned
   versioned prefixes, protected command exposure, and receipts sufficient to
   identify the installed generation.
@@ -55,7 +55,7 @@ engine state cannot authorize an operation. Validate lifecycle on a signed build
   point, not permission to introduce machine-wide execution control.
 
 **Stage-two boundary:** initial installation only. Removal and updates stay
-disabled pending stronger running-tool enforcement, per [ADR 0014](adr/0014-stage-two-install-only-authority.md).
+disabled pending stronger running-tool enforcement, per [ADR 0014](adr/history/0014-stage-two-install-only-authority.md).
 
 **Demonstration:** install gh and invoke it normally. Removal must be refused.
 **Checks:** wrong signer/digest, substituted staging inputs, symlinks, command
@@ -91,7 +91,7 @@ complete path with a signed build; test keyboard and VoiceOver interaction.
 
 ## 4. Complete managed update behavior
 
-Updates use [immutable generations](adr/0016-immutable-generation-updates.md).
+Updates use [immutable generations](adr/history/0016-immutable-generation-updates.md).
 Publish complete verified generations, atomically switch the command link, and
 retain all old generations. Removal and cleanup remain disabled. No kernel or
 system extension is required. Candidates initially come from the signed app's

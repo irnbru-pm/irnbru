@@ -1,6 +1,6 @@
 # Development
 
-Product identities now use `dev.mxcl.irnbru`; see [ADR 0040](adr/0040-irnbru-product-identities.md).
+Product identities now use `dev.mxcl.irnbru`; see [process ownership and signing identities](adr/0010-helper-owned-engine-and-mac-approvals.md).
 The renamed helper needs its own Developer ID provisioning profile and starts
 with a separate Keychain namespace. Existing AV4/IrnBru data is preserved, not imported.
 
@@ -151,7 +151,7 @@ sealing tests in temporary prefixes. It does not install those packages.
 
 The app embeds a signed `bru-prepare` worker used only through daemon-owned,
 isolated jobs. Developer-mode output is not authorization to publish.
-[ADR 0029](adr/0029-full-bottle-preparation-and-generation-sealing.md) records the
+[ADR 0029](adr/history/0029-full-bottle-preparation-and-generation-sealing.md) records the
 format and per-bottle limits; ADR 0030 adds job isolation and approved activation.
 
 ## Isolated general bottle installation
@@ -186,7 +186,7 @@ can write its job but cannot read/write an otherwise-accessible external sentine
 or execute `/usr/bin/true`. The privileged helper creates or validates the account before starting a bottle
 worker. Run the probe after preparing a Homebrew bottle through IrnBru. The probe
 requires sudo to run as that account.
-The worker and approval contract is in [ADR 0030](adr/0030-isolated-bottle-installation-jobs.md).
+The current worker and approval contract is in [ADR 0048](adr/0048-approve-resolved-bottles-before-preparation.md).
 `python3 Scripts/test-preparation-profile.py --network` checks the shipped profile
 without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
 signing, and denied external file access/execution. Omit `--network` when offline.
