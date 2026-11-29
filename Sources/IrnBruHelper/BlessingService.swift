@@ -242,10 +242,12 @@ private final class ScriptPeer: @unchecked Sendable {
             guard av_process_identity(pid, &raw), av_original_parent_identity(&raw, &parent),
                   parent.pid == peer.execution.pid, parent.pidversion == peer.execution.version,
                   child.uid == peer.execution.uid, child.session == peer.execution.session, child.path == (try blessing.declaration.executable) else { throw AuthorizationFailure("Interpreter is not this runner's original child.") }
-            var requirement: SecRequirement?
-            guard SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement) == errSecSuccess, let requirement,
-                  liveProcessSigningInformation(pid: pid, requirement: requirement)?.matchesRequirement == true,
-                  try processArguments(pid) == blessing.declaration.interpreterArguments(arguments) else { throw AuthorizationFailure("Interpreter identity or invocation changed.") }
+            if blessing.declaration.usesShellSnapshot && blessing.declaration.interpreter.hasPrefix("/bin/") {
+                var requirement: SecRequirement?
+                guard SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement) == errSecSuccess, let requirement,
+                  liveProcessSigningInformation(pid: pid, requirement: requirement)?.matchesRequirement == true else { throw AuthorizationFailure("Cannot verify Apple shell.") }
+            }
+            guard try processArguments(pid) == blessing.declaration.interpreterArguments(arguments, scriptPath: blessing.path) else { throw AuthorizationFailure("Interpreter identity or invocation changed.") }
             try child.validate(); try peer.cancellation.validate()
             executions[peer.execution] = Execution(blessing: blessing, evidence: controller, interpreter: child, cancellation: peer.cancellation)
             peer.registered = true; peer.prepared = nil
@@ -335,13 +337,15 @@ private final class ScriptPeer: @unchecked Sendable {
         try validate()
         guard let slot = ApprovalCard.availableSlot else { throw AuthorizationFailure("No approval window is available.") }
         let requester = evidence.launchers.first
-        var summary = ApprovalSummary(id: id, title: title, credential: blessing.path,
+        let warning = blessing.declaration.interpreterWarning
+        let needsReview = invocation == nil || warning != nil
+        var summary = ApprovalSummary(id: id, title: warning == nil ? title : "⚠︎ Interpreter warning · " + title, credential: blessing.path,
             launcher: requester?.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
             classification: invocation == nil ? "Script Blessing" : "Script execution",
-            details: details, remembersApproval: invocation != nil && ticket != nil, canDenyTwoMinutes: false)
+            details: details, remembersApproval: !needsReview && ticket != nil, canDenyTwoMinutes: false)
         summary.launcherRuntime = requester?.runtime.secretGateAdmissionRequirement
         summary.launcherRequirement = requester?.requirement
-        summary.approvalReason = "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
+        summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?
         let showReview = {
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
@@ -354,12 +358,12 @@ private final class ScriptPeer: @unchecked Sendable {
             }
             window?.present()
         }
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: invocation == nil ? "Review…" : nil,
-                                canConfigure: true, showsDetails: invocation != nil, details: showReview) { action in
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: needsReview ? "Review…" : nil,
+                                canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
             switch action {
-            case "allow": if invocation == nil { showReview() } else { resolve(.allowed) }
-            case "allowTwoMinutes": if invocation != nil, let ticket { resolve(.timed(ticket)) }
-            case "allowOnce": if invocation != nil { resolve(.allowed) }
+            case "allow": if needsReview { showReview() } else { resolve(.allowed) }
+            case "allowTwoMinutes": if !needsReview, let ticket { resolve(.timed(ticket)) }
+            case "allowOnce": if !needsReview { resolve(.allowed) }
             case "deny": resolve(.denied)
             default: break
             }
@@ -371,8 +375,9 @@ private final class ScriptPeer: @unchecked Sendable {
                 return
             }
             let alert = NSAlert()
+            if warning != nil { alert.alertStyle = .warning }
             alert.messageText = "Endorse \(requester.name) for this script?"
-            alert.informativeText = "Endorsing lets this Verified Launcher run the exact reviewed contents without approval.\n\n\(blessing.path)\n\(requester.requirement)\n\(runtime.title)"
+            alert.informativeText = (warning.map { $0 + "\n\n" } ?? "") + "Endorsing lets this Verified Launcher run this script without approval.\n\n\(blessing.path)\n\(requester.requirement)\n\(runtime.title)"
             alert.addButton(withTitle: "Endorse and Run")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Open Irn Scripts")

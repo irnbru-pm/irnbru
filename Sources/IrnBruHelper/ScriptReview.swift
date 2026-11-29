@@ -73,8 +73,15 @@ import IrnBruAuthorization
             footer.addArrangedSubview(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
         }
         let divider = NSBox(); divider.boxType = .separator
-        install([scroll, divider, footer])
-        for view in [scroll, divider, footer] { view.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true }
+        var views: [NSView] = [scroll, divider, footer]
+        if let warning = blessing.declaration.interpreterWarning {
+            let title = NSTextField(labelWithString: "⚠︎  Interpreter can run unreviewed code")
+            title.font = .boldSystemFont(ofSize: 18)
+            title.textColor = .systemOrange
+            views.insert(vertical([title, NSTextField(wrappingLabelWithString: warning)], spacing: 4), at: 0)
+        }
+        install(views)
+        for view in views { view.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true }
     }
     private func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = NSStackView(views: views)

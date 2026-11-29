@@ -78,11 +78,12 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         let lines = text.components(separatedBy: "\n")
         guard let first = lines.first, first.hasPrefix("#!") else { throw AuthorizationFailure("An absolute interpreter shebang is required.") }
         let words = first.dropFirst(2).split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-        let target: String
-        if words.count == 1 { target = words[0] }
-        else if words.count == 4, words[0].hasPrefix("/"), words[1] == "run", words[2] == "--" { target = words[3] }
-        else { throw AuthorizationFailure("Use #!/bin/sh or #!/absolute/path/bru run -- /bin/sh. Interpreter arguments are not supported.") }
-        guard ["/bin/sh", "/bin/bash", "/bin/zsh"].contains(target) else { throw AuthorizationFailure("This release supports snapshot execution with /bin/sh, /bin/bash, and /bin/zsh.") }
+        let command = words.count >= 3 && words[0].hasPrefix("/") && words[1...2].elementsEqual(["run", "--"])
+            ? words.dropFirst(3) : words[...]
+        guard let target = command.first, target.hasPrefix("/"),
+              !target.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+              command.count == 1 || (URL(fileURLWithPath: target).lastPathComponent == "uv" && command.dropFirst().elementsEqual(["run", "--script"]))
+        else { throw AuthorizationFailure("Declare an absolute interpreter path. For uv, use an absolute uv path with run --script.") }
         interpreter = target
         var index = 1
         while index < lines.count && lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
@@ -146,9 +147,28 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
               !inherit || !sections.contains("# secrets") else { throw AuthorizationFailure("Incomplete or incompatible script manifest.") }
         self.capabilities = capabilities; self.inherit = inherit
     }
+    public var usesShellSnapshot: Bool {
+        ["/bin/sh", "/bin/bash", "/bin/zsh", "/opt/bru/bin/sh", "/opt/bru/bin/bash", "/opt/bru/bin/zsh"].contains(interpreter)
+    }
+
+    public var interpreterWarning: String? {
+        guard !usesShellSnapshot else { return nil }
+        return "This interpreter opens the script by path. The file can change between review and execution. Python, uv, and other runtimes can load packages or plugins that change even after the script starts. That code can use the script’s approved permissions."
+    }
+
     public var executable: String {
         get throws {
-            guard interpreter == "/bin/sh" else { return interpreter }
+            guard interpreter == "/bin/sh" else {
+                let url = URL(fileURLWithPath: interpreter).resolvingSymlinksInPath()
+                if usesShellSnapshot && interpreter.hasPrefix("/opt/bru/") {
+                    let parts = url.pathComponents
+                    guard parts.count == 8, parts[1...3].elementsEqual(["opt", "bru", "pkg"]),
+                          ["bash", "zsh", "dash"].contains(parts[4]), parts[6] == "bin", parts[7] == parts[4],
+                          (interpreter.hasSuffix("/sh") || interpreter.hasSuffix("/" + parts[7])),
+                          ProtectedLauncher.accepts(url) else { throw AuthorizationFailure("Cannot verify the IrnBru shell installation.") }
+                }
+                return url.path
+            }
             // macOS sh is a selector that execs a system shell, changing pidversion.
             let selection = "/private/var/select/sh"
             let target: String
@@ -158,8 +178,12 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
             return target
         }
     }
-    public func interpreterArguments(_ arguments: [String]) throws -> [String] {
-        (try executable == "/bin/zsh" ? ["-f"] : []) + ["/dev/fd/3"] + arguments
+    public func interpreterArguments(_ arguments: [String], scriptPath: String) throws -> [String] {
+        if usesShellSnapshot {
+            return (URL(fileURLWithPath: try executable).lastPathComponent == "zsh" ? ["-f"] : []) + ["/dev/fd/3"] + arguments
+        }
+        let prefix = URL(fileURLWithPath: interpreter).lastPathComponent == "uv" ? ["run", "--script"] : []
+        return prefix + [scriptPath] + arguments
     }
     public func allows(gate: String, classification: SecretGateRequestClassification) -> Bool {
         if isSSHAgentGateID(gate), let level = capabilities["ssh-agent"] {

@@ -42,6 +42,21 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
     #expect(throws: (any Error).self) { try ScriptDeclaration(contents: Data(repeating: 65, count: blessedScriptMaximumBytes + 1)) }
 }
 
+@Test(arguments: ["/bin/sh", "/bin/bash", "/bin/zsh", "/opt/bru/bin/bash", "/opt/bru/bin/zsh"])
+func supportedShellsUseSnapshots(_ shell: String) throws {
+    let declaration = try ScriptDeclaration(contents: script("# policies: {}", shebang: "#!" + shell))
+    #expect(declaration.usesShellSnapshot)
+    #expect(declaration.interpreterWarning == nil)
+}
+
+@Test(arguments: ["/opt/bru/bin/python3", "/usr/bin/ruby", "/tmp/bash", "/opt/bru/bin/uv run --script", "/opt/bru/bin/bru run -- /opt/bru/bin/uv"])
+func otherInterpretersWarnAndReceiveTheScriptPath(_ shebang: String) throws {
+    let declaration = try ScriptDeclaration(contents: script("# policies: {}", shebang: "#!" + shebang))
+    #expect(declaration.interpreterWarning != nil)
+    let prefix = declaration.interpreter.hasSuffix("/uv") ? ["run", "--script"] : []
+    #expect(try declaration.interpreterArguments(["two words"], scriptPath: "/my script") == prefix + ["/my script", "two words"])
+}
+
 @Test func nestedCeilingsDoNotLeakLauncherAuthority() throws {
     let read = try ScriptDeclaration(contents: script("# capabilities:\n#   gh: read-only"))
     let write = try ScriptDeclaration(contents: script("# capabilities:\n#   gh: write"))

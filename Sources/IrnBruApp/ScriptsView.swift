@@ -225,6 +225,12 @@ private struct ScriptLauncherChoice: Identifiable {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent("File") { Text(record.path).textSelection(.enabled) }
                     LabeledContent("Interpreter") { Text(record.declaration.interpreter).monospaced().textSelection(.enabled) }
+                    if let warning = record.declaration.interpreterWarning {
+                        Label("Interpreter can run unreviewed code", systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                        Text(warning)
+                    }
                     if record.fileStatus == .changed || record.fileStatus == .unavailable {
                         Text(record.fileStatus == .changed ? "The file changed. Run bru bless again to review the update." : "The reviewed file cannot currently be opened.")
                             .foregroundStyle(.secondary)
@@ -256,7 +262,7 @@ private struct ScriptLauncherChoice: Identifiable {
             }
             GroupBox("Verified Launchers") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Endorsed launchers can run this exact reviewed script without asking each time.")
+                    Text("Endorsed launchers can run this script without asking each time.")
                         .foregroundStyle(.secondary)
                     ForEach(record.endorsedLaunchers.sorted { $0.key < $1.key }, id: \.key) { requirement, runtime in
                         LabeledContent(state.launcherNames[requirement] ?? requirement, value: runtime.title)

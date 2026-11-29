@@ -1,5 +1,7 @@
 #include "CProcessInfo.h"
 #include <spawn.h>
+#include <signal.h>
+#include <pthread.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -10,8 +12,19 @@ int av_spawn_script(const char *interpreter, char *const argv[], char *const env
     if (error) return error;
     error = posix_spawn_file_actions_init(&actions);
     if (error) { posix_spawnattr_destroy(&attr); return error; }
-    error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_START_SUSPENDED | POSIX_SPAWN_CLOEXEC_DEFAULT);
-    if (!error) error = posix_spawn_file_actions_adddup2(&actions, script_fd, 3);
+    short flags = POSIX_SPAWN_START_SUSPENDED | POSIX_SPAWN_CLOEXEC_DEFAULT;
+    if (script_fd < 0) {
+        // Runtime supervisors such as uv must receive SIGCHLD to reap their interpreter.
+        sigset_t mask;
+        error = pthread_sigmask(SIG_SETMASK, NULL, &mask);
+        if (!error) {
+            sigdelset(&mask, SIGCHLD);
+            error = posix_spawnattr_setsigmask(&attr, &mask);
+            flags |= POSIX_SPAWN_SETSIGMASK;
+        }
+    }
+    if (!error) error = posix_spawnattr_setflags(&attr, flags);
+    if (!error && script_fd >= 0) error = posix_spawn_file_actions_adddup2(&actions, script_fd, 3);
     for (int fd = 0; fd < 3 && !error; ++fd) {
         if (fcntl(fd, F_GETFD) != -1) error = posix_spawn_file_actions_addinherit_np(&actions, fd);
     }

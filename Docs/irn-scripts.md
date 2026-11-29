@@ -69,10 +69,22 @@ For a script that requires IrnBru, use an absolute, space-free CLI path:
 # ---
 ```
 
-The first implementation supports `/bin/sh`, `/bin/bash`, and `/bin/zsh`. It runs
-verified bytes through an anonymous pipe. `$0` is `/dev/fd/3`; use
+Apple’s `/bin/sh`, `/bin/bash`, and `/bin/zsh`, and their IrnBru-installed
+counterparts in `/opt/bru/bin`, run the reviewed bytes through an anonymous pipe. `$0` is `/dev/fd/3`; use
 `${AV_SCRIPT_PATH:-$0}` when code needs its original location, or `AV_SCRIPT_DIR`
-inside IrnBru. The declared interpreter cannot have additional shebang arguments.
+inside IrnBru.
+
+For other interpreters, declare the absolute path to the executable, such as
+`#!/opt/bru/bin/python3` or `#!/opt/bru/bin/uv run --script`. Run the file
+with `bru run`, or use the runner shebang, for example
+`#!/opt/bru/bin/bru run -- /opt/bru/bin/uv`. IrnBru invokes uv with
+`run --script`. Other interpreter flags and PATH lookup via `env` are unsupported.
+
+Review and approval show a warning for these interpreters, including IrnBru’s
+Python and uv. They receive the original script path. The file can change
+after verification, and imported packages or plugins can change after startup.
+All such code can exercise the script’s permissions.
+
 `/bin/sh` uses the system-selected Apple shell. Replacing the interpreter with
 `exec` (including a shell’s tail-call optimization) ends automatic script authority;
 subsequent gated operations require Approval.
