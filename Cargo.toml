@@ -1,6 +1,7 @@
 [workspace]
 members = ["Native/zb_core", "Native/zb_io", "Tools/zb_cli", "Native/bru",
            "Native/GPGKey", "Native/SSHKey", "Tools/PackagePlan"]
+exclude = ["Build"]
 default-members = ["Native/bru"]
 resolver = "3"
 
