@@ -1,27 +1,12 @@
-.build/
+# Build outputs
 /Build/
-build/
-.swiftpm/
-.DS_Store
-
-*.provisionprofile
-*.mobileprovision
-
-__pycache__/
-/Sources/IrnBruInstallation/GeneratedGcloudPin.swift
-
-/Native/SSHKey/target/
-
-/Native/GPGKey/target/
-
-/Tools/PackagePlan/target/
-
+/.build/
+/.swiftpm/
+/Isotopes/gcloud/build/
 /Sources/IrnBruInstallation/GeneratedAWSLauncher.swift
 
-/Sources/IrnBruInstallation/GeneratedAzPin.swift
-/Sources/IrnBruInstallation/GeneratedDoctlPin.swift
-/Sources/IrnBruInstallation/GeneratedFlyPin.swift
-/Sources/IrnBruInstallation/GeneratedVercelPin.swift
-/Sources/IrnBruInstallation/GeneratedFirebasePin.swift
-/Sources/IrnBruInstallation/GeneratedSupabasePin.swift
-/Sources/IrnBruInstallation/GeneratedRailwayPin.swift
+# Local signing profiles and caches
+*.provisionprofile
+*.mobileprovision
+.DS_Store
+__pycache__/
