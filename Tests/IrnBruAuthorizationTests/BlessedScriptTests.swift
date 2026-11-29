@@ -20,7 +20,8 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
 @Test(arguments: [
     "# capabilities:\n#   gh: write\n#   gh: full",
     "# capabilities:\n#   brew: write",
-    "# capabilities:\n#   ssh-agent: trusted",
+    "# capabilities:\n#   ssh-agent: read-only",
+    "# capabilities:\n#   ssh-agent/invalid: trusted",
     "# capabilities:\n#   aws: local-write",
     "# capabilities:\n#   gpg-signing: write",
     "# capabilities:\n#   gh: whatever",
@@ -62,7 +63,7 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     let policy: String
     switch tool {
     case .gpg: policy = "gpg-signing: local-write"
-    case .ssh: policy = "ssh-agent/" + key + ": trusted"
+    case .ssh: policy = "ssh-agent: trusted"
     default: policy = tool.rawValue + ": write"
     }
     let grant = try ScriptDeclaration(contents: script("# policies:\n#   \(policy)"))
@@ -77,7 +78,13 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(decision([]).allowsAutomatically(ordinaryDecision: .allow))
 }
 
-@Test func sshCapabilityIsBoundToOneKey() throws {
+@Test func sshCapabilityCoversLegacyKey() throws {
+    let declaration = try ScriptDeclaration(contents: script("# policies:\n#   ssh-agent: trusted"))
+    #expect(declaration.allows(gate: "ssh-agent/AV_SSH_CREDENTIAL", classification: .mutating))
+    #expect(!declaration.allows(gate: "gpg", classification: .localWrite))
+}
+
+@Test func keySpecificSSHCapabilityIsBoundToOneKey() throws {
     let key = "ssh-agent/" + UUID().uuidString
     let declaration = try ScriptDeclaration(contents: script("# capabilities:\n#   \(key): trusted"))
     #expect(declaration.allows(gate: key, classification: .mutating))

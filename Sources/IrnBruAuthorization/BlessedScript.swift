@@ -132,10 +132,10 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                     case "full": level = .fullIncludingSecretDumps
                     default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
                     }
-                    let ssh = gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
+                    let ssh = gate == "ssh-agent" || gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
                     let secret = legacy && gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
                     let gitSSH = gate == "git-ssh" && (level == .readOnly || level == .fullExceptSecretDumps)
-                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate). SSH requires a specific key gate ID.") }
+                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate).") }
                     capabilities[gate] = level; index += 1
                 }
                 guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }
@@ -162,6 +162,9 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         (try executable == "/bin/zsh" ? ["-f"] : []) + ["/dev/fd/3"] + arguments
     }
     public func allows(gate: String, classification: SecretGateRequestClassification) -> Bool {
+        if isSSHAgentGateID(gate), let level = capabilities["ssh-agent"] {
+            return level.allows(classification)
+        }
         // SSH policy storage retains its credential-name key; declarations use the public per-key gate ID.
         let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : ((gate == "gpg" || gate.hasPrefix("gpg/")) ? "gpg-signing" : gate)
         return capabilities[declaredGate]?.allows(classification) == true

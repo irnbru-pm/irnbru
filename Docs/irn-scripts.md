@@ -93,6 +93,7 @@ The `tools` field is reserved for future private tool installation. The runner c
 | `firebase`, `railway`, `supabase`, `vercel` | `read-only`, `write`, `full` | The corresponding service’s CLI |
 | `git-ssh` | `read-only`, `write` | Apple Git using IrnBru’s managed SSH transport |
 | `gpg-signing` | `local-write` | GPG signing with the selected key, including the default key |
+| `ssh-agent` | `trusted` | SSH authentication with any enrolled key, across destinations |
 | `ssh-agent/<UUID>` | `trusted` | SSH authentication with one enrolled key, across destinations |
 | `secret/<NAME>` (legacy `capabilities` only) | `full` | Read one named secret. Use the `secrets` list in new scripts. |
 
@@ -100,8 +101,8 @@ The `tools` field is reserved for future private tool installation. The runner c
 policies, `read-only` grants recognized reads, `local-write` adds local changes,
 and `write` adds remote changes. `full` also grants recognized secret disclosure
 and elevated AWS credential use. Unknown operations require approval at every level.
-Explicit gate denials still apply. To find a key’s exact `ssh-agent/<UUID>`,
-select it in **SSH Agent → Selected key and connection**.
+Explicit gate denials still apply. To restrict a script to one key, find its `ssh-agent/<UUID>`
+by selecting it in **SSH Agent → Selected key and connection**.
 
 ### Git over SSH
 
@@ -123,8 +124,7 @@ server permits them. Both levels apply across repositories. For a verified Git o
 script’s grant covers authentication with the selected SSH key. An explicit
 Git or key denial still blocks the operation. Other SSH connections follow
 the ordinary SSH key policy.
-An explicit `ssh-agent/<UUID>: trusted` entry grants use of that particular
-key. When both entries appear, the `git-ssh` level still limits which Git
+When a script declares both `git-ssh` and SSH agent access, the `git-ssh` level still limits which Git
 operations the script can perform automatically. A push outside the script’s
 level prompts if the launcher and key permit it.
 
