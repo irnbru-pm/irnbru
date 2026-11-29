@@ -3,7 +3,7 @@
 # capabilities:
 #   gh: write
 #   gpg-signing: local-write
-#   ssh-agent/9842B416-8E73-46A4-A5E5-5F33B2F3DA42: trusted
+#   git-ssh: write
 # ---
 # Adapted from av.tap/scripts/build-isotopes.sh: discover, hand off, resume.
 set -euo pipefail
