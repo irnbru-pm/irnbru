@@ -1,16 +1,16 @@
 # Application artwork
 
 - `AppIcon.png`: supplied IRNBRU artwork, preserved as received.
-- `AppIcon.icns`: macOS icon sizes generated from the square artwork, filling
+- `Build/Icons/AppIcon.icns`: macOS icon sizes generated from the square artwork, filling
   each icon slot edge to edge without added padding.
   Regenerate with `swift Scripts/prepare-app-icon.swift` from the checkout root.
 - `MenuBarSource.png`: imagegen's transparent, monochrome adaptation of the
   app icon's layered cube emblem.
-- `NSMenuItem.png` and `NSMenuItem@2x.png`: 18-point template images generated
+- `Build/Icons/NSMenuItem.png` and `Build/Icons/NSMenuItem@2x.png`: 18-point template images generated
   with `swift Scripts/prepare-menu-icon.swift`. The icon follows the menu bar
   foreground color, with a “Write Access” label while a grant is active.
 
-The main app and its menu-bar helper share a hardlinked copy of AppIcon.icns.
+The app build generates all three icons before signing. The main app and its menu-bar helper share a hardlinked copy of AppIcon.icns.
 The helper uses the NSMenuItem template images for its menu-bar item.
 
 ## Menu bar generation

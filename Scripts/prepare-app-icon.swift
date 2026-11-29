@@ -2,7 +2,9 @@
 import AppKit
 
 // Preserve the supplied artwork's proportions and transparency in square icon slots.
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let root = URL(fileURLWithPath: #filePath).standardizedFileURL.deletingLastPathComponent().deletingLastPathComponent()
+let output = root.appendingPathComponent("Build/Icons")
+try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 let image = NSImage(contentsOf: root.appendingPathComponent("Resources/AppIcon.png"))!
 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 let iconset = temporary.appendingPathComponent("AppIcon.iconset")
@@ -29,6 +31,8 @@ for points in [16, 32, 128, 256, 512] {
 }
 let task = Process()
 task.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-task.arguments = ["-c", "icns", iconset.path, "-o", root.appendingPathComponent("Resources/AppIcon.icns").path]
+task.arguments = ["-c", "icns", iconset.path, "-o", temporary.appendingPathComponent("AppIcon.icns").path]
 try task.run(); task.waitUntilExit()
-exit(task.terminationStatus)
+guard task.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+try Data(contentsOf: temporary.appendingPathComponent("AppIcon.icns")).write(
+    to: output.appendingPathComponent("AppIcon.icns"), options: .atomic)

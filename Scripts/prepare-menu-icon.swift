@@ -2,7 +2,9 @@
 import AppKit
 
 // Leave breathing room around the 16-point mark in the 18-point template slot.
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let root = URL(fileURLWithPath: #filePath).standardizedFileURL.deletingLastPathComponent().deletingLastPathComponent()
+let output = root.appendingPathComponent("Build/Icons")
+try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 let source = NSBitmapImageRep(data: try Data(contentsOf: root.appendingPathComponent("Resources/MenuBarSource.png")))!
 var left = source.pixelsWide, top = source.pixelsHigh, right = 0, bottom = 0
 for y in 0..<source.pixelsHigh {
@@ -28,5 +30,5 @@ for scale in [1, 2] {
     NSGraphicsContext.restoreGraphicsState()
     let suffix = scale == 2 ? "@2x" : ""
     try bitmap.representation(using: .png, properties: [:])!.write(to:
-        root.appendingPathComponent("Resources/NSMenuItem\(suffix).png"))
+        output.appendingPathComponent("NSMenuItem\(suffix).png"), options: .atomic)
 }
