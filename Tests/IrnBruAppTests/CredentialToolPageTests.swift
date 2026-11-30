@@ -238,6 +238,24 @@ import Testing
     }
 }
 
+@Test @MainActor func sshKeyActionsAlignWithTableEdge() throws {
+    _ = NSApplication.shared
+    let ssh = SSHView { nil }
+    let scroll = try #require(ssh.table.enclosingScrollView)
+    let footer = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
+        $0.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Copy Public Key" }
+    })
+    let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
+    #expect(buttons.map(\.title) == ["Import Passphrase…", "Remove…", "Copy Public Key"])
+    let lastButton = try #require(buttons.last)
+    for width in [800, 1200] {
+        ssh.view.setFrameSize(NSSize(width: width, height: 800))
+        ssh.view.layoutSubtreeIfNeeded()
+        let buttonFrame = lastButton.convert(lastButton.bounds, to: ssh.view)
+        #expect(abs(buttonFrame.maxX - scroll.frame.maxX) <= 1)
+    }
+}
+
 @Test @MainActor func sshExecutionControlsFollowKeySelection() throws {
     _ = NSApplication.shared
     let ssh = SSHView { nil }

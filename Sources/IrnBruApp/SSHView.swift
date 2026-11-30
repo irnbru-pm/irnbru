@@ -17,8 +17,6 @@ import IrnBruAuthorization
     private let importButton = NSButton(title: "Import Passphrase…", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove…", target: nil, action: nil)
     private let copyButton = NSButton(title: "Copy Public Key", target: nil, action: nil)
-    private let publicKey = NSTextField(wrappingLabelWithString: "")
-    private let socket = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
     private let gateHeading: NSTextField
     private let gateContainer = NSStackView()
@@ -58,7 +56,7 @@ import IrnBruAuthorization
         let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder; scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
-        publicKey.isSelectable = true; socket.isSelectable = true; message.isSelectable = true
+        message.isSelectable = true
         let on = NSTextField(wrappingLabelWithString: "Turning this on configures IrnBru as the SSH agent for all hosts and sets the Git SSH transport for existing repositories and new clones. IrnBru backs up ~/.ssh/config before editing it.")
         let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s SSH and global Git routing entries.")
         let note = NSTextField(wrappingLabelWithString: "Keys stay in ~/.ssh. IrnBru stores their passphrases and approves authentication. Clients receive signatures, never passphrases or private keys.")
@@ -76,13 +74,10 @@ import IrnBruAuthorization
 
         let heading = NSTextField(labelWithString: "Keys")
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        let details = ToolLayout.disclosure("Selected key and connection", [publicKey, socket])
-        let actions = NSStackView(views: [importButton, removeButton, copyButton])
-        let footer = NSStackView(views: [details, actions])
-        details.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        actions.setContentHuggingPriority(.required, for: .horizontal)
-        footer.alignment = .top
-        actions.trailingAnchor.constraint(equalTo: footer.trailingAnchor).isActive = true
+        let footer = NSStackView()
+        footer.orientation = .horizontal
+        footer.distribution = .gravityAreas
+        footer.setViews([importButton, removeButton, copyButton], in: .trailing)
         for item in [setup, heading, scroll, footer, gateContainer, message] {
             view.addArrangedSubview(item)
             item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -117,7 +112,6 @@ import IrnBruAuthorization
         enabled.isEnabled = !busy
         let selectFirst = rows.isEmpty
         self.state = state; enabled.state = state.configuration.enabled ? .on : .off
-        socket.stringValue = "Socket: \(state.socketPath)"
         if changed {
             table.reloadData()
             if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
@@ -154,10 +148,6 @@ import IrnBruAuthorization
         importButton.isEnabled = row?.supported == true && !busy
         removeButton.isEnabled = selected != nil && !busy
         copyButton.isEnabled = row?.publicKey.isEmpty == false
-        publicKey.stringValue = row.map { row in
-            let fingerprint = row.publicKey.isEmpty ? row.status : SSHAgentCredential(name: "key", publicKey: row.publicKey).fingerprint
-            return "\(row.path)\n\(fingerprint)" + (selected.map { "\nScript capability gate: \($0.gateID)" } ?? "")
-        } ?? "Select a key. Encrypted Ed25519 and ECDSA OpenSSH keys are supported."
         let id = selected?.gateID
         gateContainer.isHidden = row == nil
         if let row {
