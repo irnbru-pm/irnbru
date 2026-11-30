@@ -61,4 +61,4 @@ details](../../Isotopes/README.md) and [release automation plan](../Archive/Plan
 | Write Access | Change repository state, such as opening a pull request or updating an issue. |
 | Secret Disclosure | Print the login token or request a runner registration token via the API. |
 
-Unclassified requests use **Unknown** and require review unless denied. File-backed API input and unrecognized REST routes require review. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/GitHubPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. File-backed API input and unrecognized REST routes require review. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/GitHubPolicy.swift)

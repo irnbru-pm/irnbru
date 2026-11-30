@@ -29,4 +29,4 @@ The packaged Node runtime starts the fixed Firebase entry point. Emulators and f
 | Write Access | Deploy functions or Hosting, manage sites and channels, or change a function secret. |
 | Secret Disclosure | Read a secret version, export the authentication database, or issue a CI token. |
 
-Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)

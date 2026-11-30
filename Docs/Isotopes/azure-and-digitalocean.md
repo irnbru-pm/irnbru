@@ -21,7 +21,7 @@ The Azure CLI and doctl sidebar pages use the same launcher policies and approva
 | Write Access | Create or delete a resource group, or start or stop a VM. | Create or delete a droplet or cluster, or upgrade a cluster. |
 | Secret Disclosure | Obtain an access token, Key Vault secret, storage account key, or cluster credentials. | Return a token, database connection details, registry credentials, or kubeconfig. |
 
-Unclassified requests use **Unknown**. For exact arguments and flags, ask your agent to check the [Azure and DigitalOcean classifiers](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown**. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)
 
 Help and local operations that do not touch protected credentials can run without the helper. Explicit DigitalOcean tokens supplied by the caller remain under that caller’s control.
 

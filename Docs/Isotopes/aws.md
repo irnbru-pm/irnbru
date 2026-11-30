@@ -94,4 +94,4 @@ precedence and the checks made before credential release.
 | Write Access | Reviewed operations such as stopping an instance, updating a stack, or deleting an S3 object. |
 | Elevated Secret Application | Apply original keys where required, export credentials, obtain a role session, or read stored secret material. |
 
-Unclassified requests use **Unknown** and require review unless denied. The helper checks the service, operation, and options. Overrides such as a custom endpoint or file-backed payload go to Unknown. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/AWSInvocation.swift).
+Unclassified requests use **Unknown** and require review unless denied. The helper checks the service, operation, and options. Overrides such as a custom endpoint or file-backed payload go to Unknown. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/AWSInvocation.swift)

@@ -36,4 +36,4 @@ The app pins the published archive and checks the signer's team, identifier and 
 | Write Access | Create or delete a zone, delete a DNS record, or revoke an account token. |
 | Secret Disclosure | Create or rotate an account token. |
 
-Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)

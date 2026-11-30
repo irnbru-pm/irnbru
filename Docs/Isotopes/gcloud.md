@@ -90,4 +90,4 @@ Before releasing a new SDK or adapter, review the credential hooks and changes t
 | Write Access | Enable services, start or stop an instance, delete a project, or revoke a login. |
 | Secret Disclosure | Access a Secret Manager version or obtain cluster credentials. The packaged CLI separately blocks OAuth token export. |
 
-Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)

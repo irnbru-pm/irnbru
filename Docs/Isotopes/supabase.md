@@ -28,4 +28,4 @@ The signed launcher starts a bundled Bun executable. Saving or deleting a creden
 | Write Access | Push migrations, deploy or delete a function, or update secrets. |
 | Secret Disclosure | Retrieve project API keys or request local status containing connection details. |
 
-Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)

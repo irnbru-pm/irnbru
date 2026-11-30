@@ -28,4 +28,4 @@ Project processes launched by Railway do not inherit its credential channel. [Fo
 | Write Access | Deploy or restart a service, link a project, or set or delete a variable. |
 | Secret Disclosure | List variable values or open a shell with the project environment. |
 
-Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)
