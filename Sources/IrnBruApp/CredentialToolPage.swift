@@ -11,7 +11,7 @@ import SwiftUI
         toolbarItem("ToolSource", title: "Source on GitHub", symbol: "chevron.left.forwardslash.chevron.right", action: #selector(openSource)),
     ]
 
-    init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], signInOptions: NSView? = nil, credentials: [NSView], loginCommand: String? = nil, execution: NSView, additionalToolbarItems: [NSToolbarItem] = []) {
+    init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], signInOptions: NSView? = nil, credentials: [NSView], loginCommand: String? = nil, execution: GitHubView, additionalToolbarItems: [NSToolbarItem] = []) {
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
@@ -41,7 +41,8 @@ import SwiftUI
             protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: accessory, alignment: signInOptions == nil ? .centerY : .top))
         let credentialAccessory = loginCommand.map { NSHostingView(rootView: TerminalSnippet(command: $0).fixedSize()) }
         ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
-        executionHeading = ToolLayout.addGroup("Execution Control", [execution], to: self)
+        executionHeading = ToolLayout.addGroup("Execution Control", [execution.view], to: self)
+        ToolLayout.addGroup("Authorization History", [execution.history], to: self)
         toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)
     }
 

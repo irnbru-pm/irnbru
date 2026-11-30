@@ -16,7 +16,6 @@ import IrnBruAuthorization
     private var expected: GateConfiguration?
     private var busy = false
     private var editor: GateEditor?
-    private var message = ""
     private var focusBoundary: (String?, Bool)?
     private var actions: [() -> Void] = []
 
@@ -35,8 +34,8 @@ import IrnBruAuthorization
                expected.requireTouchID == value.policy.requireTouchID {
                 drafts.removeAll(); self.expected = nil; busy = false
             } else {
+                if busy || !drafts.isEmpty { showFailure("The gate changed. Review its current policy before making further changes.") }
                 drafts.removeAll(); expected = nil; busy = false
-                message = "The gate changed. Review its current policy before making further changes."
             }
             editor?.dismiss(); editor = nil
         }
@@ -103,7 +102,6 @@ import IrnBruAuthorization
         }
         for item in draftToolbarItems { item.isEnabled = !busy }
         notifyToolbar()
-        if !message.isEmpty { let error = label(message); error.textColor = .systemRed; addFull(error, to: self) }
         window?.recalculateKeyViewLoop()
         focusBoundary = nil
     }
@@ -167,7 +165,7 @@ import IrnBruAuthorization
         let draft = Draft(launcher: launcher, change: change)
         drafts.removeAll { $0.id == draft.id }
         if change.applying(to: baseRule(launcher)) != baseRule(launcher) { drafts.append(draft) }
-        message = ""; render()
+        render()
     }
     private func removeReference(_ launcher: String) {
         guard let snapshot, let window else { return }
@@ -197,19 +195,26 @@ import IrnBruAuthorization
         }
         submit(edits)
     }
+    private func showFailure(_ message: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.beginSheetModal(for: window)
+    }
+
     private func submit(_ edits: [GateEdit]) {
         guard !busy, let snapshot else { return }
         do {
             let replacement = try edits.applying(to: snapshot.policy)
-            busy = true; expected = replacement; message = ""; render()
+            busy = true; expected = replacement; render()
             save(edits) { [weak self] failure in
                 guard let self, self.expected?.revision == replacement.revision else { return }
-                if let failure { self.busy = false; self.expected = nil; self.message = failure }
+                if let failure { self.busy = false; self.expected = nil; self.showFailure(failure) }
                 else { self.drafts.removeAll() }
                 self.render()
             }
         } catch {
-            message = error.localizedDescription
+            showFailure(error.localizedDescription)
             render()
         }
     }

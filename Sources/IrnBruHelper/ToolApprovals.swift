@@ -4,6 +4,19 @@ import LocalAuthentication
 import IrnBruAuthorization
 import IrnBruUI
 
+struct GateHistory {
+    private var events: [GateEvent] = []
+
+    mutating func record(_ event: GateEvent) {
+        events.insert(event, at: 0)
+        if events.count > 50 { events.removeLast() }
+    }
+
+    func events(for gate: String) -> [GateEvent] {
+        events.filter { $0.gate == gate }
+    }
+}
+
 @MainActor final class ToolApprovals {
     private struct Pending {
         let gitSSHNotice: String?
@@ -22,15 +35,14 @@ import IrnBruUI
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
     }
-    private static var history: [GateEvent] = []
+    private static var history = GateHistory()
 
     private func record(_ outcome: GateEvent.Outcome, operation: String, evidence: ExecutionEvidence,
                         launcher: VerifiedLauncher?, message: String) {
         let details = message + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
         let event = GateEvent(gate: gateID, outcome: outcome, operation: operation,
             launcher: launcher?.name ?? "Unverified Launcher", details: details)
-        Self.history.insert(event, at: 0)
-        if Self.history.count > 50 { Self.history.removeLast() }
+        Self.history.record(event)
     }
 
     private func failureOutcome(_ error: Error, cancellation: RequestCancellation) -> GateEvent.Outcome {
@@ -290,7 +302,7 @@ import IrnBruUI
             if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, sshValidation: sshValidation)
                 ApprovalCounts.shared.record(.automaticApproval)
-                record(.allowed, operation: operationTitle, evidence: evidence, launcher: launchers.first, message: "Allowed automatically.")
+                record(.allowed, entry: entry, message: "Allowed automatically.")
                 finish(.success(result), false); return
             }
             if rememberApprovals, task != .unavailable, gitReviewReason == nil,
@@ -316,7 +328,7 @@ import IrnBruUI
                         catch { closeApprovalWindows() }
                     }
                     ApprovalCounts.shared.record(.automaticApproval)
-                    record(.allowed, operation: operationTitle, evidence: evidence, launcher: launchers.first, message: "Allowed by a temporary approval.")
+                    record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                     finish(.success(result), false); return
                 }
             }
@@ -367,7 +379,7 @@ import IrnBruUI
         var presented = gatePolicy(in: settings)
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
-        snapshot.history = Self.history.filter { $0.gate == gateID }
+        snapshot.history = Self.history.events(for: gateID)
         snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
             if githubInventory?.credentials != github || githubInventory?.expires ?? .distantPast <= Date() {

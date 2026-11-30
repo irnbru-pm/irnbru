@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import IrnBruUI
 import IrnBruCore
@@ -21,6 +22,7 @@ import IrnBruAuthorization
     private let message = NSTextField(wrappingLabelWithString: "")
     private let gateHeading: NSTextField
     private let gateContainer = NSStackView()
+    private let history = NSHostingView(rootView: GateHistoryView(events: []))
     private let gateContent = NSStackView()
     private let emptyPolicy = GatePolicyTable(tool: .ssh) { _, completion in completion("Key is not enrolled.") }
     private let gateMessage = NSTextField(wrappingLabelWithString: "")
@@ -33,6 +35,7 @@ import IrnBruAuthorization
     init(peer: @escaping () -> EngineService?) {
         gateHeading = ToolLayout.addGroup("Execution Control", [gateContent], to: gateContainer)
         self.peer = peer; super.init()
+        ToolLayout.addGroup("Authorization History", [history], to: gateContainer)
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
         gateContent.orientation = .vertical; gateContent.alignment = .leading
@@ -159,9 +162,10 @@ import IrnBruAuthorization
         guard gateID != id else { return }
         gate?.stopRefreshing()
         gate?.view.removeFromSuperview()
+        gate?.invalidate()
         gate = nil; gateID = id
         if let id {
-            let gate = GitHubView(tool: id, peer: peer); self.gate = gate
+            let gate = GitHubView(tool: id, history: history, peer: peer); self.gate = gate
             gateContent.addArrangedSubview(gate.view)
             gate.view.widthAnchor.constraint(equalTo: gateContent.widthAnchor).isActive = true
             gate.refresh()

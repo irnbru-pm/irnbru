@@ -8,12 +8,12 @@ import Testing
 @Test @MainActor func credentialToolSettingsAreVisibleInSeparateGroups() throws {
     _ = NSApplication.shared
     let credentials = NSView()
-    let execution = NSView()
+    let execution = GitHubView { nil }
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
         protections: [], credentials: [credentials], execution: execution)
 
-    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control"])
-    for controls in [credentials, execution] {
+    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control", "Authorization History"])
+    for controls in [credentials, execution.view, execution.history] {
         let group = try #require(controls.superview as? NSStackView)
         #expect(page.arrangedSubviews.contains(group))
         #expect(group.arrangedSubviews == [controls])
@@ -29,15 +29,15 @@ import Testing
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.set("GitHub CLI", forKey: key)
     let github = CredentialToolPage(homepage: "https://example.invalid/github", source: "https://example.invalid/github/source",
-        protections: [], credentials: [], execution: NSView())
+        protections: [], credentials: [], execution: GitHubView { nil })
     let gcloudGate = GitHubView(tool: "gcloud") { nil }
     let gcloud = CredentialToolPage(homepage: "https://example.invalid/gcloud", source: "https://example.invalid/gcloud/source",
-        protections: [], credentials: [gcloudGate.oauthAccounts], execution: gcloudGate.view)
+        protections: [], credentials: [gcloudGate.oauthAccounts], execution: gcloudGate)
     let awsCredentials = AWSCredentialView { nil }
     let awsGate = GitHubView(tool: "aws") { nil }
     let login = NSHostingView(rootView: AWSSignInOptions())
     let aws = CredentialToolPage(homepage: "https://example.invalid/aws", source: "https://example.invalid/aws/source",
-        protections: ["Stores AWS access keys in protected Keychain custody."], signInOptions: login, credentials: [awsCredentials.view], execution: awsGate.view, additionalToolbarItems: [awsCredentials.refreshItem])
+        protections: ["Stores AWS access keys in protected Keychain custody."], signInOptions: login, credentials: [awsCredentials.view], execution: awsGate, additionalToolbarItems: [awsCredentials.refreshItem])
     let ssh = SSHView { nil }
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
@@ -105,7 +105,7 @@ import Testing
     let columns = try #require(content.arrangedSubviews.last as? NSStackView)
     let table = try #require(ssh.table.enclosingScrollView)
     let footer = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
-        $0.arrangedSubviews.last is NSStackView && $0.arrangedSubviews.count == 2
+        $0.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Copy Public Key" }
     })
     let actions = try #require(footer.arrangedSubviews.last)
     for width in [920, 1316] {
@@ -138,7 +138,7 @@ import Testing
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.set("Packages", forKey: key)
     let github = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
-        protections: [], credentials: [], execution: NSView())
+        protections: [], credentials: [], execution: GitHubView { nil })
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
         ("GitHub CLI", "terminal", [github]),
@@ -279,7 +279,7 @@ import Testing
         ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control (personal)"
     })
     let heading = try #require(section.arrangedSubviews.first as? NSTextField)
-    let card = try #require(section.arrangedSubviews.last as? NSStackView)
+    let card = try #require(section.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
     let content = try #require(card.arrangedSubviews.first as? NSStackView)
     let emptyTable = try #require(content.arrangedSubviews.first as? GatePolicyTable)
     #expect(ssh.table.selectedRow == 0)
@@ -350,9 +350,9 @@ import Testing
     let gate = GitHubView(tool: "gcloud") { nil }
     let accounts = gate.accountTable
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
-        protections: [], credentials: [accounts, gate.oauthAccounts], loginCommand: "gcloud auth login", execution: gate.view)
+        protections: [], credentials: [accounts, gate.oauthAccounts], loginCommand: "gcloud auth login", execution: gate)
     accounts.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
-    let heading = try #require(page.arrangedSubviews.compactMap { $0 as? NSTextField }.last)
+    let heading = try #require(page.arrangedSubviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "Execution Control" })
     func refresh(_ names: [String]) {
         gate.render(ApprovalSnapshot(requests: [], credentials: names, policy: GateConfiguration(), error: nil))
     }

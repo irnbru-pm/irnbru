@@ -80,6 +80,7 @@ import IrnBruAuthorization
         gateContainer.alignment = .leading
         assignments.orientation = .vertical; assignments.alignment = .leading
         ToolLayout.addGroup("Automatic Signing", [assignments, gate.view], to: gateContainer)
+        ToolLayout.addGroup("Authorization History", [gate.history], to: gateContainer)
         view.addArrangedSubview(gateContainer)
         gateContainer.isHidden = true
         view.addArrangedSubview(message)
