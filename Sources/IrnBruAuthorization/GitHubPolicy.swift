@@ -127,11 +127,22 @@ private func ghSubcommandIsList(_ subcommand: String) -> Bool {
     subcommand == "list" || subcommand == "ls"
 }
 
-private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestClassification {
+func ghAPIReviewExplanation(_ arguments: [String]) -> String? {
+    let words = ghCommandWords(arguments)
+    guard words.first == "api" else { return nil }
+    var indirectInput = false
+    _ = ghApiRequestClassification(Array(words.dropFirst())) { indirectInput = true }
+    return indirectInput
+        ? "GitHub CLI reads part of this request from a file or standard input. IrnBru can review a non-sensitive query supplied inline. Keep sensitive values out of the command line."
+        : nil
+}
+
+private func ghApiRequestClassification(_ args: [String], onIndirectInput: () -> Void = {}) -> SecretGateRequestClassification {
     var index = 0
     var endpoints: [String] = []
     var method: String?
     var hasFields = false
+    var cachesResponse = false
     var graphQLArguments = GhGraphQLArguments()
     while index < args.count {
         let arg = args[index]
@@ -150,7 +161,15 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
         case "-H", "--header":
             guard index + 1 < args.count, ghStandardAPIHeader(args[index + 1]) else { return .unknown }
             index += 2
+        case "--hostname":
+            guard index + 1 < args.count, args[index + 1].lowercased() == "github.com" else { return .unknown }
+            index += 2
+        case "--cache":
+            guard index + 1 < args.count, ghCacheDuration(args[index + 1]) else { return .unknown }
+            cachesResponse = true
+            index += 2
         case "--input":
+            onIndirectInput()
             return .unknown
         case "-p", "--preview", "-q", "--jq", "-t", "--template":
             guard index + 1 < args.count else { return .unknown }
@@ -167,7 +186,15 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
             } else if let field = arg.value(afterOption: "--raw-field=") {
                 hasFields = true
                 graphQLArguments.add(field: field, readsFile: false)
+            } else if let host = arg.value(afterOption: "--hostname=") {
+                guard host.lowercased() == "github.com" else { return .unknown }
+            } else if let duration = arg.value(afterOption: "--cache=") {
+                guard ghCacheDuration(duration) else { return .unknown }
+                cachesResponse = true
+            } else if let header = arg.value(afterOption: "--header=") ?? arg.value(afterOption: "-H") {
+                guard ghStandardAPIHeader(header) else { return .unknown }
             } else if arg.hasPrefix("--input=") {
+                onIndirectInput()
                 return .unknown
             } else if arg.hasPrefix("--preview=")
                 || arg.hasPrefix("--jq=")
@@ -190,7 +217,11 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
             index += 1
         }
     }
-    guard endpoints.count == 1, graphQLArguments.validFields, !graphQLArguments.usesIndirectFieldInput else { return .unknown }
+    guard endpoints.count == 1, graphQLArguments.validFields else { return .unknown }
+    if graphQLArguments.usesIndirectFieldInput {
+        onIndirectInput()
+        return .unknown
+    }
     let verb = method ?? (hasFields ? "POST" : "GET")
     let parts = endpoints[0].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     guard let pathPart = parts.first else { return .unknown }
@@ -202,7 +233,7 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
     let endpoint = String(pathPart)
     if endpoint == "graphql" {
         guard method == nil || method == "POST" else { return .unknown }
-        return graphQLArguments.classification
+        return ghAPILevel(graphQLArguments.classification, cachesResponse: cachesResponse)
     }
     // Only relative GitHub API paths go through this method classifier.
     guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}./-]*/#) != nil,
@@ -211,7 +242,16 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
         // gh expands these placeholders from repository context.
         ["{owner}", "{repo}", "{branch}"].contains(part) ? "placeholder" : String(part)
     }
-    return githubREST.classify([verb == "HEAD" ? "GET" : verb] + path)
+    let level = githubREST.classify([verb == "HEAD" ? "GET" : verb] + path)
+    return ghAPILevel(level, cachesResponse: cachesResponse)
+}
+
+private func ghAPILevel(_ level: SecretGateRequestClassification, cachesResponse: Bool) -> SecretGateRequestClassification {
+    cachesResponse && level == .readOnly ? .localWrite : level
+}
+
+private func ghCacheDuration(_ value: String) -> Bool {
+    value == "0" || value.wholeMatch(of: /(?:[0-9]+(?:\.[0-9]+)?(?:ns|us|µs|μs|ms|s|m|h))+/) != nil
 }
 
 private func ghStandardAPIHeader(_ header: String) -> Bool {
@@ -221,7 +261,7 @@ private func ghStandardAPIHeader(_ header: String) -> Bool {
 
 // Resource and method both matter: some successful POSTs return a new credential.
 private let githubREST = CloudCommandPolicy(read: """
-    GET user, GET user repos, GET user orgs, GET notifications, GET issues, GET rate_limit
+    GET user, GET user repos, GET user orgs, GET notifications, GET issues, GET rate_limit, GET search issues
     GET users <id>, GET users <id> repos, GET orgs <id>, GET orgs <id> repos, GET orgs <id> members
     GET repos <id> <id>, GET repos <id> <id> branches, GET repos <id> <id> commits
     GET repos <id> <id> branches <id>, GET repos <id> <id> commits <id>
@@ -231,7 +271,7 @@ private let githubREST = CloudCommandPolicy(read: """
     GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
     GET repos <id> <id> actions runs, GET repos <id> <id> actions workflows
     """, write: """
-    POST repos <id> <id> issues, PATCH repos <id> <id> issues <number>, POST repos <id> <id> issues <number> comments
+    POST repos <id> <id> dispatches, POST repos <id> <id> issues, PATCH repos <id> <id> issues <number>, POST repos <id> <id> issues <number> comments
     POST repos <id> <id> pulls, PATCH repos <id> <id> pulls <number>, PUT repos <id> <id> pulls <number> merge
     POST repos <id> <id> labels, PATCH repos <id> <id> labels <id>, DELETE repos <id> <id> labels <id>
     POST repos <id> <id> milestones, PATCH repos <id> <id> milestones <number>, DELETE repos <id> <id> milestones <number>
@@ -281,6 +321,7 @@ private struct GhGraphQLArguments {
 }
 
 private func ghCommandWords(_ args: [String]) -> [String] {
+    var customHost = false
     var index = 0
     while index < args.count {
         let arg = args[index]
@@ -288,16 +329,24 @@ private func ghCommandWords(_ args: [String]) -> [String] {
             return []
         }
         if ["-R", "--repo", "--hostname"].contains(arg) {
+            guard index + 1 < args.count, !args[index + 1].isEmpty, !args[index + 1].hasPrefix("-") else { return [] }
+            if arg == "--hostname", args[index + 1].lowercased() != "github.com" { customHost = true }
             index += 2
             continue
         }
-        if arg.hasPrefix("--repo=") || arg.hasPrefix("--hostname=") {
+        if let host = arg.value(afterOption: "--hostname=") {
+            if host.lowercased() != "github.com" { customHost = true }
+            index += 1
+            continue
+        }
+        if arg.hasPrefix("--repo=") {
             index += 1
             continue
         }
         if arg.hasPrefix("-") {
             return []
         }
+        if customHost && arg == "api" { return [] }
         return Array(args[index...])
     }
     return []

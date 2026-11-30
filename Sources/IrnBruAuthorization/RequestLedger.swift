@@ -82,6 +82,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         if operation != .use { return "The request would " + operation.rawValue + " a credential." }
         switch classification {
         case .unknown:
+            if tool == .gh, let explanation = ghAPIReviewExplanation(evidence.arguments) { return explanation }
             if tool == .aws, let issue = AWSInvocation.optionReviewIssue(evidence.arguments, command: AWSInvocation.words(evidence.arguments)) {
                 return "IrnBru could not classify " + subject + ". " + issue
             }

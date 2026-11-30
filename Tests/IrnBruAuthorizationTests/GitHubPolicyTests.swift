@@ -55,3 +55,27 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
         #expect(ghRequestClassification(args) == .unknown)
     }
 }
+
+@Test func directAPICompatibilityPreservesCredentialBoundaries() {
+    let repo = "repos/acme/project"
+    let query = ["graphql", "-f", "query={ viewer { login } }"]
+    #expect(ghAPIReviewExplanation(["api", "graphql", "-F", "query=@-"])?.contains("standard input") == true)
+    #expect(ghAPIReviewExplanation(["api"] + query) == nil)
+    for host in [["--hostname", "github.com"], ["--hostname=github.com"]] {
+        #expect(ghRequestClassification(["api"] + query + host) == .readOnly)
+    }
+    #expect(ghRequestClassification(["api", "--method=GET", "-f", "per_page=1", "search/issues"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-XPOST", repo + "/dispatches"]) == .mutating)
+    #expect(ghRequestClassification(["api", "--header=Accept: application/vnd.github+json", repo]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-HX-GitHub-Api-Version: 2026-03-10", repo]) == .readOnly)
+    #expect(ghRequestClassification(["api", "--cache", "1h30m", repo]) == .localWrite)
+    #expect(ghRequestClassification(["api", "--cache=60s"] + query) == .localWrite)
+    #expect(ghRequestClassification(["api", "--cache=60s", "-XPOST", repo + "/actions/runners/registration-token"]) == .secretDump)
+    for args in [
+        ["api", "--cache", "--verbose", repo], ["api", "--cache=1h", "future/route"],
+        ["api", "--header=Authorization: other", repo], ["api", "--hostname=other.example", repo],
+        ["--hostname", "other.example", "api", repo],
+    ] {
+        #expect(ghRequestClassification(args) == .unknown)
+    }
+}
