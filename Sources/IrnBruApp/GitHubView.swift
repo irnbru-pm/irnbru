@@ -198,7 +198,7 @@ import IrnBruAuthorization
         if tool == "fly" {
             var labels = snapshot.credentials
             if let index = labels.firstIndex(of: FlyContext.loginLabel) {
-                labels[index] = "Signed in"
+                labels[index] = "Authenticated ✓"
             } else if labels.isEmpty {
                 labels.append("No saved Fly.io login.")
             }
@@ -208,10 +208,10 @@ import IrnBruAuthorization
             if snapshot.credentials.isEmpty {
                 oauthAccounts.stringValue = "No saved login."
             } else if ["az", "firebase", "railway", "vercel"].contains(tool) {
-                oauthAccounts.stringValue = "Signed in"
+                oauthAccounts.stringValue = "Authenticated ✓"
             } else {
                 oauthAccounts.stringValue = snapshot.credentials.map { profile in
-                    profile == "default" ? "Signed in" : "Signed in (\(profile))"
+                    profile == "default" ? "Authenticated ✓" : "Authenticated ✓ (\(profile))"
                 }.joined(separator: "\n")
             }
         }

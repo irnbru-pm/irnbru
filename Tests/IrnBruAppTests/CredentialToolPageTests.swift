@@ -317,13 +317,13 @@ import Testing
 @Test @MainActor func cloudCredentialCardsShowSavedLoginStatus() {
     _ = NSApplication.shared
     for (tool, profiles, expected) in [
-        ("az", ["AzureCloud"], "Signed in"),
-        ("vercel", ["config-abc", "config-def"], "Signed in"),
-        ("firebase", ["default"], "Signed in"),
-        ("railway", ["default"], "Signed in"),
-        ("cf", ["default"], "Signed in"),
-        ("doctl", ["default", "work"], "Signed in\nSigned in (work)"),
-        ("supabase", ["staging"], "Signed in (staging)"),
+        ("az", ["AzureCloud"], "Authenticated ✓"),
+        ("vercel", ["config-abc", "config-def"], "Authenticated ✓"),
+        ("firebase", ["default"], "Authenticated ✓"),
+        ("railway", ["default"], "Authenticated ✓"),
+        ("cf", ["default"], "Authenticated ✓"),
+        ("doctl", ["default", "work"], "Authenticated ✓\nAuthenticated ✓ (work)"),
+        ("supabase", ["staging"], "Authenticated ✓ (staging)"),
         ("gcloud", ["alex@example.org"], "alex@example.org"),
     ] {
         let page = GitHubView(tool: tool) { nil }
@@ -339,7 +339,7 @@ import Testing
     let fly = GitHubView(tool: "fly") { nil }
     for (keys, expected) in [
         (["FLY_APP_DEMO"], "demo"),
-        (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nSigned in"),
+        (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nAuthenticated ✓"),
         ([], "No saved Fly.io login."),
     ] {
         fly.render(ApprovalSnapshot(requests: [], credentials: keys.compactMap(FlyContext.app(forKey:)),
