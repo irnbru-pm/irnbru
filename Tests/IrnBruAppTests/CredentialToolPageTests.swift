@@ -244,13 +244,14 @@ import Testing
     let credential = SSHAgentCredential(name: "Work", publicKey: "ssh-ed25519 AQID")
     let snapshot = SSHAgentSnapshot(configuration: .init(enabled: false, credentials: [credential]),
         socketPath: "/tmp/agent.sock", error: nil, keys: [
-            SSHKeyRow(path: "personal", status: "Supported", supported: true),
+            SSHKeyRow(path: "/keys/personal", status: "Supported", supported: true),
             SSHKeyRow(path: "work", status: "Enrolled", credentialID: credential.id),
         ])
     ssh.update(snapshot)
     let section = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
-        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control (Default Profile)"
+        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control (personal)"
     })
+    let heading = try #require(section.arrangedSubviews.first as? NSTextField)
     let card = try #require(section.arrangedSubviews.last as? NSStackView)
     let content = try #require(card.arrangedSubviews.first as? NSStackView)
     let emptyTable = try #require(content.arrangedSubviews.first as? GatePolicyTable)
@@ -258,10 +259,13 @@ import Testing
     #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
     ssh.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
     #expect(!section.isHidden)
+    #expect(heading.stringValue == "Execution Control (work)")
+    #expect(heading.accessibilityLabel() == heading.stringValue)
     #expect(emptyTable.isHidden)
     let enrolledControls = try #require(content.arrangedSubviews.last as? NSStackView)
     #expect(enrolledControls.arrangedSubviews.contains { $0 is GatePolicyTable })
     ssh.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(heading.stringValue == "Execution Control (personal)")
     #expect(enrolledControls.superview == nil)
     #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
     ssh.table.deselectAll(nil)

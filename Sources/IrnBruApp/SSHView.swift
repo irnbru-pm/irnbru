@@ -20,6 +20,7 @@ import IrnBruAuthorization
     private let publicKey = NSTextField(wrappingLabelWithString: "")
     private let socket = NSTextField(wrappingLabelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "")
+    private let gateHeading: NSTextField
     private let gateContainer = NSStackView()
     private let gateContent = NSStackView()
     private let emptyPolicy = GatePolicyTable(tool: .ssh) { _, completion in completion("Key is not enrolled.") }
@@ -31,13 +32,13 @@ import IrnBruAuthorization
     private var selected: SSHAgentCredential? { state?.configuration.credentials.first { $0.id == row?.credentialID } }
 
     init(peer: @escaping () -> EngineService?) {
+        gateHeading = ToolLayout.addGroup("Execution Control", [gateContent], to: gateContainer)
         self.peer = peer; super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         gateContainer.orientation = .vertical; gateContainer.alignment = .leading
         gateContent.orientation = .vertical; gateContent.alignment = .leading
         gateContent.addArrangedSubview(emptyPolicy)
         gateContent.addArrangedSubview(gateMessage)
-        ToolLayout.addExecutionControl(gateContent, to: gateContainer)
         enabled.setAccessibilityLabel("Use IrnBru as your SSH agent")
         enabled.isEnabled = false
         enabled.controlSize = .regular
@@ -134,7 +135,7 @@ import IrnBruAuthorization
         let key = rows[index]
         let text: String
         switch column.identifier.rawValue {
-        case "key": text = URL(fileURLWithPath: key.path).lastPathComponent
+        case "key": text = key.displayName
         case "support": text = key.status
         default: text = key.passphraseStatus
         }
@@ -159,6 +160,11 @@ import IrnBruAuthorization
         } ?? "Select a key. Encrypted Ed25519 and ECDSA OpenSSH keys are supported."
         let id = selected?.gateID
         gateContainer.isHidden = row == nil
+        if let row {
+            let title = "Execution Control (\(row.displayName))"
+            gateHeading.stringValue = title
+            gateHeading.setAccessibilityLabel(title)
+        }
         emptyPolicy.isHidden = id != nil
         gateMessage.isHidden = id != nil
         if let row, id == nil {
@@ -213,4 +219,8 @@ import IrnBruAuthorization
             self.message.stringValue = error ?? "SSH Agent updated."; self.selectKey(); self.refresh()
         } }
     }
+}
+
+private extension SSHKeyRow {
+    var displayName: String { URL(fileURLWithPath: path).lastPathComponent }
 }

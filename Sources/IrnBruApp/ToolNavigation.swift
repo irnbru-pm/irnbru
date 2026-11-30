@@ -315,7 +315,8 @@ import IrnBruAuthorization
     static func addExecutionControl(_ controls: NSView, to stack: NSStackView) {
         addGroup("Execution Control (Default Profile)", [controls], to: stack)
     }
-    static func addGroup(_ title: String, _ controls: [NSView], to stack: NSStackView, accessory: NSView? = nil) {
+    @discardableResult
+    static func addGroup(_ title: String, _ controls: [NSView], to stack: NSStackView, accessory: NSView? = nil) -> NSTextField {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         heading.setAccessibilityRole(.init(rawValue: "AXHeading"))
@@ -331,6 +332,7 @@ import IrnBruAuthorization
         }
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        return heading
     }
     static func section(_ title: String, _ views: [NSView], accessory: NSView? = nil, alignment: NSLayoutConstraint.Attribute = .centerY, bordered: Bool = false) -> NSStackView {
         let heading = NSTextField(labelWithString: title)
