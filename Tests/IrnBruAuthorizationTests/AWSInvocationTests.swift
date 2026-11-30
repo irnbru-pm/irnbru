@@ -31,7 +31,8 @@ import Testing
 @Test func awsUnknownOperationsAndSensitiveReadsHaveSeparateLevels() throws {
     let chain = try AWSProfileChain.parse("", selectedProfile: "default")
     for args in [["s3", "future"], ["iam", "future"], ["sts", "future"], ["future", "list"],
-                 ["ec2", "describe-instances", "--debug"]] {
+                 ["ec2", "describe-instances", "--debug"], ["s3", "rm", "--future-flag"],
+                 ["ec2", "describe-instances", "--region"], ["--profile", "--debug", "s3", "ls"]] {
         #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
     }
     #expect(AWSInvocation.classification(["secretsmanager", "get-secret-value"], chain: chain) == .secretDump)

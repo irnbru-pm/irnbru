@@ -196,16 +196,34 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
     // Only relative GitHub API paths go through this method classifier.
     guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}./-]*/#) != nil,
           !endpoint.split(separator: "/").contains("..") else { return .unknown }
-    let parts = endpoint.split(separator: "/")
     let verb = method ?? (hasFields ? "POST" : "GET")
-    if verb == "GET" || verb == "HEAD" { return .readOnly }
-    // These resource families have reviewed REST mutations. Token-producing
-    // endpoints and arbitrary API extensions require their own decision.
-    guard parts.count >= 4, parts[0] == "repos",
-          ["issues", "pulls", "labels", "milestones", "releases"].contains(parts[3]),
-          ["POST", "PUT", "PATCH", "DELETE"].contains(verb) else { return .unknown }
-    return .mutating
+    let path = endpoint.split(separator: "/").map { part in
+        // gh expands these placeholders from repository context.
+        ["{owner}", "{repo}", "{branch}"].contains(part) ? "placeholder" : String(part)
+    }
+    return githubREST.classify([verb == "HEAD" ? "GET" : verb] + path)
 }
+
+// Resource and method both matter: some successful POSTs return a new credential.
+private let githubREST = CloudCommandPolicy(read: """
+    GET user, GET user repos, GET user orgs, GET notifications, GET issues, GET rate_limit
+    GET users <id>, GET users <id> repos, GET orgs <id>, GET orgs <id> repos, GET orgs <id> members
+    GET repos <id> <id>, GET repos <id> <id> branches, GET repos <id> <id> commits
+    GET repos <id> <id> issues, GET repos <id> <id> issues <number>, GET repos <id> <id> issues <number> comments
+    GET repos <id> <id> pulls, GET repos <id> <id> pulls <number>, GET repos <id> <id> pulls <number> files
+    GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
+    GET repos <id> <id> actions runs, GET repos <id> <id> actions workflows
+    """, write: """
+    POST repos <id> <id> issues, PATCH repos <id> <id> issues <number>, POST repos <id> <id> issues <number> comments
+    POST repos <id> <id> pulls, PATCH repos <id> <id> pulls <number>, PUT repos <id> <id> pulls <number> merge
+    POST repos <id> <id> labels, PATCH repos <id> <id> labels <id>, DELETE repos <id> <id> labels <id>
+    POST repos <id> <id> milestones, PATCH repos <id> <id> milestones <number>, DELETE repos <id> <id> milestones <number>
+    POST repos <id> <id> releases, PATCH repos <id> <id> releases <number>, DELETE repos <id> <id> releases <number>
+    """, disclosure: """
+    POST app installations <number> access_tokens, POST repos <id> <id> actions runners registration-token
+    POST orgs <id> actions runners registration-token, POST repos <id> <id> actions runners remove-token
+    POST orgs <id> actions runners remove-token
+    """)
 
 private struct GhGraphQLArguments {
     private var queries: [String] = []

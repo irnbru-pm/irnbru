@@ -34,7 +34,7 @@ public struct FlyContext: Decodable, Sendable {
 
     public func classify(_ args: [String]) -> SecretGateRequestClassification {
         var words = args
-        if words.count >= 3, ["-a", "--app"].contains(words[words.count - 2]), Self.valid(words.last!) {
+        if words.count >= 3, ["-a", "--app"].contains(words[words.count - 2]), let app = words.last, Self.valid(app) {
             words.removeLast(2)
         }
         let level = CloudCommandPolicy.fly.classify(words)

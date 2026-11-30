@@ -58,19 +58,16 @@ public enum AWSInvocation {
         return []
     }
     public static func longLived(_ arguments: [String], chain: AWSProfileChain) -> Bool {
-        let words = words(arguments).map { $0.lowercased() }
+        let words = words(arguments)
         guard !chain.consoleLogin, chain.sso == nil, chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
-        return elevatedOperations[words[0]]?.contains(words[1]) == true && !(words[0] == "sts" && ["assume-role", "get-caller-identity"].contains(words[1]))
+        return classification(arguments, chain: chain) == .secretDump &&
+            elevatedOperations[words[0]]?.contains(words[1]) == true &&
+            !(words[0] == "sts" && ["assume-role", "get-caller-identity"].contains(words[1]))
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {
-        // Destination, diagnostics, and externally supplied requests change
-        // what the vendor process can do with a released session.
-        guard !arguments.contains(where: { arg in
-            let option = arg.split(separator: "=", maxSplits: 1).first
-            return ["--endpoint-url", "--debug", "--no-verify-ssl", "--ca-bundle", "--cli-input-json", "--cli-input-yaml"].contains(option)
-        }) else { return .unknown }
+        guard reviewedOptions(arguments) else { return .unknown }
         let command = words(arguments)
-        if command == ["login"] || command == ["logout"] { return .mutating }
+        if (try? consoleAction(arguments)) != nil { return .mutating }
         guard command.count >= 2 else { return .unknown }
         let service = command[0], operation = command[1]
         guard service == service.lowercased(), operation == operation.lowercased() else { return .unknown }
@@ -81,6 +78,43 @@ public enum AWSInvocation {
         if awsCommandIsReadOnly(service: service, operation: operation) { return .readOnly }
         return writeOperations[service]?.contains(operation) == true ? .mutating : .unknown
     }
+    // Classify service operations only with reviewed CLI options. Alternate
+    // endpoints, file-backed payloads, tracing and new options require review.
+    private static let valueOptions: Set<String> = [
+        "--profile", "--region", "--output", "--query", "--color", "--page-size", "--max-items",
+        "--starting-token", "--max-results", "--filters", "--instance-ids", "--instance-id",
+        "--resources", "--tags", "--bucket", "--key", "--prefix", "--delimiter", "--copy-source",
+        "--stack-name", "--change-set-name", "--cluster", "--service", "--services", "--task",
+        "--function-name", "--table-name", "--queue-name", "--queue-url", "--message-body",
+        "--role-arn", "--role-session-name", "--duration-seconds", "--user-name", "--role-name",
+        "--policy-arn", "--group-name", "--secret-id", "--name", "--names", "--path",
+        "--domain", "--domain-owner", "--repository-names", "--registry-ids", "--key-id",
+        "--cluster-name", "--hostname", "--port", "--username", "--expires-in",
+        "--image-id", "--instance-type", "--count", "--subnet-id", "--security-group-ids",
+        "--desired-count", "--task-definition", "--template-file", "--template-body",
+        "--parameters", "--parameter-overrides", "--item", "--update-expression", "--version-id"
+    ]
+    private static let booleanOptions: Set<String> = [
+        "--no-cli-auto-prompt", "--no-cli-pager", "--no-paginate", "--only-show-errors",
+        "--recursive", "--dryrun", "--force", "--with-decryption", "--no-with-decryption"
+    ]
+    private static func reviewedOptions(_ arguments: [String]) -> Bool {
+        var args = arguments.makeIterator()
+        while let arg = args.next() {
+            if !arg.hasPrefix("-") {
+                if arg.hasPrefix("file://") || arg.hasPrefix("fileb://") { return false }
+                continue
+            }
+            if booleanOptions.contains(arg) { continue }
+            let parts = arg.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let option = parts.first, valueOptions.contains(String(option)) else { return false }
+            let value = parts.count == 2 ? String(parts[1]) : args.next()
+            guard let value, !value.isEmpty, !value.hasPrefix("-"),
+                  !value.hasPrefix("file://"), !value.hasPrefix("fileb://") else { return false }
+        }
+        return true
+    }
+
     // Reviewed service/operation pairs. Unlisted vendor operations require review.
     private static let disclosureOperations: [String: Set<String>] = [
         "configure": ["export-credentials"],

@@ -25,9 +25,11 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
 @Test func incompleteAndUnsupportedAPIRequestsRequireReview() {
     for args in [["api"], ["api", "--unknown", "repos/o/r"], ["api", "repos/o/r", "--input", "body"],
                  ["api", "repos/o/r/issues", "-X", "INVALID"], ["api", "graphql", "-f", "query=broken"],
-                 ["api", "graphql", "-F", "query=@body"], ["api", "repos/o/r/issues", "-XPOST", "-XGET"]] {
+                 ["api", "graphql", "-F", "query=@body"], ["api", "repos/o/r/issues", "-XPOST", "-XGET"], ["api", "future/unreviewed"],
+                 ["api", "graphql", "-f", "query=mutation { createUnknown(input:{}) { id } }"]] {
         #expect(ghRequestClassification(args) == .unknown)
     }
+    #expect(ghRequestClassification(["api", "repos/o/r/actions/runners/registration-token", "-XPOST"]) == .secretDump)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-f", "title=demo"]) == .mutating)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-XGET"]) == .readOnly)
     #expect(ghRequestClassification(["api", "graphql", "-f", "query=mutation { deleteIssue(input:{id:\"x\"}) { clientMutationId } }"]) == .mutating)

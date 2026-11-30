@@ -26,7 +26,19 @@ func graphQLClassification(query: String, operationName: String?) -> SecretGateR
 
     switch operation.operation {
     case .query: return .readOnly
-    case .mutation: return .mutating
+    case .mutation:
+        let reviewed: Set<String> = [
+            "createIssue", "updateIssue", "closeIssue", "reopenIssue", "deleteIssue",
+            "addComment", "updateIssueComment", "deleteIssueComment", "addReaction", "removeReaction",
+            "createPullRequest", "updatePullRequest", "closePullRequest", "reopenPullRequest",
+            "mergePullRequest", "addLabelsToLabelable", "removeLabelsFromLabelable"
+        ]
+        // Aliases do not change a field's effect. Unresolved root fragments and
+        // mixed operations stay unknown unless every root mutation is reviewed.
+        return operation.selectionSet.selections.allSatisfy { selection in
+            guard let field = selection as? Field else { return false }
+            return reviewed.contains(field.name.value)
+        } ? .mutating : .unknown
     default: return .unknown
     }
 }

@@ -60,7 +60,7 @@ struct CloudCommandPolicy: Sendable {
         kubernetes cluster create <id>, kubernetes cluster delete <id>, kubernetes cluster upgrade <id>
         """, disclosure: """
         auth token, auth t, kubernetes cluster kubeconfig show <id>, kubernetes cluster kubeconfig save <id>
-        databases connection <id>, registry docker-config
+        databases connection <id>, registry docker-config, registry docker-config <id>, registries docker-config <id>
         """)
 
     static let vercel = Self(read: """
@@ -86,7 +86,7 @@ struct CloudCommandPolicy: Sendable {
         """)
 
     static let railway = Self(read: """
-        whoami, list, status, status --json, usage, metrics, service list, service ls, service status, service status --json, list --json
+        whoami, list, status, status --json, usage, metrics, service list, service ls, service status, service status --json, list --json, logs, logs --json
         deployment list, volume list
         """, write: """
         up, down, redeploy, restart, init, link, unlink, service restart, service redeploy
@@ -99,9 +99,9 @@ struct CloudCommandPolicy: Sendable {
 
     static let supabase = Self(read: """
         projects list, orgs list, functions list, functions list --project-ref <id>, functions list --remote=<id>
-        secrets list, secrets list --project-ref <id>, branches list, migration list
+        secrets list, secrets list --project-ref <id>, branches list, migration list, inspect db table-sizes, inspect db index-usage, inspect db db-stats
         """, write: """
-        link --project-ref <id>, unlink, db push, migration up, functions deploy, functions deploy <id>
+        link --project-ref <id>, unlink, db push, db reset, migration up, functions deploy, functions deploy <id>
         functions delete <id>, functions deploy <id> --project-ref <id>, secrets set <assignment>, secrets unset <id>, projects delete <id>
         """, disclosure: """
         projects api-keys, projects api-keys --project-ref <id>, projects api-keys --reveal, projects api-keys --reveal --output json
@@ -113,6 +113,7 @@ struct CloudCommandPolicy: Sendable {
         dns records list, dns records list --zone <id>, dns records get <id>, dns records get <id> --zone <id>, accounts members list
         """, write: """
         zones delete, zones delete --zone <id>, dns records delete <id>, dns records delete <id> --zone <id>
+        zones create --name <id> --account-id <id>, zones create --account-id <id> --name <id>
         accounts tokens delete <id>, accounts tokens delete <id> --account <id>
         """, disclosure: "accounts tokens create, accounts tokens roll <id>")
 
