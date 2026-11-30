@@ -341,7 +341,7 @@ struct GateHistory {
             entry.approvalReason = sshApprovalReason ?? evaluation.reason
             if sshApprovalReason == nil, scriptDecision == .approvalRequired {
                 entry.approvalReason = operation == .use && request.classification == .unknown
-                    ? "An Irn Script needs approval when IrnBru cannot classify the command with these arguments."
+                    ? "Irn Scripts require approval for unknown operations."
                     : "This operation falls outside the permissions verified for this script execution."
             }
             pending[request.id] = entry
@@ -434,7 +434,11 @@ struct GateHistory {
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         if tool != .cf { summary.command = tool.rawValue + " " + command }
         summary.gitSSHDetails = gitDetails
-        summary.approvalReason = entry.approvalReason
+        if r.operation == .use && r.classification == .unknown {
+            summary.approvalReason = [r.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: " ")
+        } else {
+            summary.approvalReason = entry.approvalReason
+        }
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents

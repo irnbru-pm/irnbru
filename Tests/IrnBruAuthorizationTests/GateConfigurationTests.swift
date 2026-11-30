@@ -186,3 +186,27 @@ import Testing
     #expect(ghDiagnosticCommand(["private-command", "private-value"]) == nil)
     #expect(AWSInvocation.diagnosticCommand(["--profile", "private-profile", "s3", "private-operation"]) == nil)
 }
+
+@Test func unknownAWSHistoryExplainsTheFirstUnreviewedArgumentWithoutItsValue() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let upload = ["s3", "cp", "private-file", "s3://private-destination"]
+    for (args, reason) in [
+        (upload + ["--endpoint-url=https://private-endpoint"], "--endpoint-url overrides the service endpoint"),
+        (upload + ["--debug"], "--debug enables detailed AWS request logging"),
+        (upload + ["--content-type", "file://private-file"], "reads an argument from a file"),
+        (upload + ["--cache-control"], "Supply a value for --cache-control"),
+        (upload + ["--private-flag=private-value"], "An option in this invocation has no reviewed rule"),
+        (["s3", "private-operation"], "could not identify a reviewed command"),
+    ] {
+        let evidence = ExecutionEvidence(kind: .aws, target: process, targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: args, workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: AWSProfiles.key("default"), credentialRevision: UUID(),
+            evidence: evidence, tool: .aws, awsChain: chain)
+        let blocked = GateConfiguration(defaultDenial: .unknownOnly).evaluation(for: request)
+        #expect(blocked.decision == .deny)
+        let message = try #require(blocked.reason)
+        #expect(message.contains(reason))
+        #expect(!message.contains("private-"))
+    }
+}

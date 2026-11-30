@@ -77,10 +77,18 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     }
 
     package var classificationExplanation: String {
-        let subject = diagnosticCommand.map { "“" + $0 + "”" } ?? "this " + tool.title + " request"
+        let command = diagnosticCommand
+        let subject = command.map { "“" + $0 + "”" } ?? "this " + tool.title + " request"
         if operation != .use { return "The request would " + operation.rawValue + " a credential." }
         switch classification {
-        case .unknown: return "IrnBru could not classify " + subject + " with these arguments."
+        case .unknown:
+            if tool == .aws, let issue = AWSInvocation.optionReviewIssue(evidence.arguments, command: AWSInvocation.words(evidence.arguments)) {
+                return "IrnBru could not classify " + subject + ". " + issue
+            }
+            if command != nil {
+                return "IrnBru recognizes " + subject + ", but this invocation does not match a reviewed argument pattern."
+            }
+            return "IrnBru could not identify a reviewed command in this " + tool.title + " invocation."
         case .readOnly: return "IrnBru classified " + subject + " as read-only."
         case .localWrite: return "IrnBru classified " + subject + " as a local write."
         case .mutating: return "IrnBru classified " + subject + " as a write."
