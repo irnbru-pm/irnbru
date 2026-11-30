@@ -22,6 +22,23 @@ import IrnBruUI
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
     }
+    private static var history: [GateEvent] = []
+
+    private func record(_ outcome: GateEvent.Outcome, operation: String, evidence: ExecutionEvidence,
+                        launcher: VerifiedLauncher?, message: String) {
+        let details = message + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
+        let event = GateEvent(gate: gateID, outcome: outcome, operation: operation,
+            launcher: launcher?.name ?? "Unverified Launcher", details: details)
+        Self.history.insert(event, at: 0)
+        if Self.history.count > 50 { Self.history.removeLast() }
+    }
+
+    private func failureOutcome(_ error: Error, cancellation: RequestCancellation) -> GateEvent.Outcome {
+        if (try? cancellation.validate()) == nil || error is CancellationError { return .cancelled }
+        if let error = error as? LAError, [.userCancel, .systemCancel, .appCancel].contains(error.code) { return .cancelled }
+        return .error
+    }
+
     let tool: CredentialTool
     let gateID: String
     let credentialKey: String?
@@ -203,104 +220,118 @@ import IrnBruUI
     }
     func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.SSHValidation? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
-        if let startupError { throw startupError }
-        guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
-        guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
-        guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
-        let revision = try credentialRevision(key)
-        let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext)
-        try cancellation.validate()
-        if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
-        guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
-        let effectivePolicy = gatePolicy(in: evidence.settings)
-        let candidates = launcherCandidates(evidence)
-        let launchers = tool == .gpg ? candidates : effectivePolicy.orderedLaunchers(candidates)
-        var sshApprovalReason = gitReviewReason
-        if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
-            ApprovalCounts.shared.record(.automaticDenial)
-            throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
-        }
-        for launcher in launchers {
-            launcherNames[launcher.requirement] = launcher.name
-            launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
-        }
-        let task = try agentTaskContext(for: evidence.target)
-        let evaluation: (decision: GateDecision, reason: String?)
-        if tool == .gpg {
-            let signers = launchers.filter { $0.requirement == automaticSigner }
-            if signers.contains(where: { evidence.admitsLauncher($0) }) {
-                evaluation = (.allow, nil)
-            } else if let signer = signers.first {
-                evaluation = (.approvalRequired, evidence.launcherAdmissionFailure(signer))
-            } else {
-                evaluation = (.approvalRequired, "No verified launcher in this request is assigned to sign automatically with this key.")
-            }
-        } else {
-            evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
-        }
-        let decision = evaluation.decision
-        let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
-        let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
-        if let gitSSH {
-            guard tool == .ssh else {
+        let launchers = resolvedLaunchers(evidence)
+        var operationTitle = "Credential " + operation.rawValue
+        var failure: GateEvent.Outcome?
+        do {
+            if let startupError { throw startupError }
+            guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
+            guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
+            guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
+            let revision = try credentialRevision(key)
+            let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext)
+            operationTitle = Self.operationTitle(request)
+            try cancellation.validate()
+            if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
+            guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
+            let effectivePolicy = gatePolicy(in: evidence.settings)
+            var sshApprovalReason = gitReviewReason
+            if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
+                failure = .denied
                 ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
+                throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
             }
-            let gitPermission = operation == .use ? script.decision("git-ssh", gitSSH.classification) : .ordinaryPolicy
-            let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence, scriptPermission: gitPermission)
-            if evaluation.decision == .deny {
-                ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
+            for launcher in launchers {
+                launcherNames[launcher.requirement] = launcher.name
+                launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
             }
-            sshApprovalReason = evaluation.reason
-        }
-        let validateCombined = { try validateContext(); try script.validate() }
-        if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
-            ApprovalCounts.shared.record(.automaticDenial)
-            throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
-        }
-        var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
-            validatePending: tool == .ssh ? { try validateContext(); try evidence.validateSSHProcess() } : validateCombined,
-            validateContext: validateCombined, finish: finish)
-        if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
-            let result = try fulfill(entry, sshValidation: sshValidation)
-            ApprovalCounts.shared.record(.automaticApproval)
-            finish(.success(result), false); return
-        }
-        if rememberApprovals, task != .unavailable, gitReviewReason == nil,
-           let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
-           evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
-            var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
-                machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
-                task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
-                awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
-            scope.operation = operation
-            scope.gitSSH = gitSSH
-            scope.serviceGeneration = serviceGeneration
-            scope.scriptProcesses = script.processes
-            scope.scriptRevisions = script.revisions
-            if request.classification == .unknown || request.classification == .secretDump || (tool == .ssh && gitSSH == nil) {
-                scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode([evidence.target.path] + evidence.arguments)))
-            }
-            entry.windowScope = scope
-            if windows.allows(scope) {
-                let result = try fulfill(entry, sshValidation: sshValidation)
-                if operation != .use {
-                    do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
-                    catch { closeApprovalWindows() }
+            let task = try agentTaskContext(for: evidence.target)
+            let evaluation: (decision: GateDecision, reason: String?)
+            if tool == .gpg {
+                let signers = launchers.filter { $0.requirement == automaticSigner }
+                if signers.contains(where: { evidence.admitsLauncher($0) }) {
+                    evaluation = (.allow, nil)
+                } else if let signer = signers.first {
+                    evaluation = (.approvalRequired, evidence.launcherAdmissionFailure(signer))
+                } else {
+                    evaluation = (.approvalRequired, "No verified launcher in this request is assigned to sign automatically with this key.")
                 }
+            } else {
+                evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
+            }
+            let decision = evaluation.decision
+            let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
+            let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
+            if let gitSSH {
+                guard tool == .ssh else {
+                    failure = .denied
+                    ApprovalCounts.shared.record(.automaticDenial)
+                    throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
+                }
+                let gitPermission = operation == .use ? script.decision("git-ssh", gitSSH.classification) : .ordinaryPolicy
+                let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence, scriptPermission: gitPermission)
+                if evaluation.decision == .deny {
+                    failure = .denied
+                    ApprovalCounts.shared.record(.automaticDenial)
+                    throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
+                }
+                sshApprovalReason = evaluation.reason
+            }
+            let validateCombined = { try validateContext(); try script.validate() }
+            if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
+                failure = .denied
+                ApprovalCounts.shared.record(.automaticDenial)
+                throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
+            }
+            var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
+                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
+                validatePending: tool == .ssh ? { try validateContext(); try evidence.validateSSHProcess() } : validateCombined,
+                validateContext: validateCombined, finish: finish)
+            if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
+                let result = try fulfill(entry, sshValidation: sshValidation)
                 ApprovalCounts.shared.record(.automaticApproval)
+                record(.allowed, operation: operationTitle, evidence: evidence, launcher: launchers.first, message: "Allowed automatically.")
                 finish(.success(result), false); return
             }
+            if rememberApprovals, task != .unavailable, gitReviewReason == nil,
+               let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
+               evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
+                var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
+                    machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
+                    task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
+                    awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
+                scope.operation = operation
+                scope.gitSSH = gitSSH
+                scope.serviceGeneration = serviceGeneration
+                scope.scriptProcesses = script.processes
+                scope.scriptRevisions = script.revisions
+                if request.classification == .unknown || request.classification == .secretDump || (tool == .ssh && gitSSH == nil) {
+                    scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode([evidence.target.path] + evidence.arguments)))
+                }
+                entry.windowScope = scope
+                if windows.allows(scope) {
+                    let result = try fulfill(entry, sshValidation: sshValidation)
+                    if operation != .use {
+                        do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
+                        catch { closeApprovalWindows() }
+                    }
+                    ApprovalCounts.shared.record(.automaticApproval)
+                    record(.allowed, operation: operationTitle, evidence: evidence, launcher: launchers.first, message: "Allowed by a temporary approval.")
+                    finish(.success(result), false); return
+                }
+            }
+            entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
+            entry.approvalReason = sshApprovalReason ?? (scriptDecision == .approvalRequired
+                ? "This operation falls outside the permissions verified for this script execution."
+                : evaluation.reason)
+            pending[request.id] = entry
+            order.append(request.id)
+            notify(); refreshCards()
+        } catch {
+            record(failure ?? failureOutcome(error, cancellation: cancellation), operation: operationTitle,
+                evidence: evidence, launcher: launchers.first, message: error.localizedDescription)
+            throw error
         }
-        entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
-        entry.approvalReason = sshApprovalReason ?? (scriptDecision == .approvalRequired
-            ? "This operation falls outside the permissions verified for this script execution."
-            : evaluation.reason)
-        pending[request.id] = entry
-        order.append(request.id)
-        notify(); refreshCards()
     }
     private var githubInventory: (credentials: [SecretSummary], rows: [GitHubAccountRow], expires: Date)?
     private lazy var githubTrackingSince: Date = {
@@ -336,6 +367,7 @@ import IrnBruUI
         var presented = gatePolicy(in: settings)
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
+        snapshot.history = Self.history.filter { $0.gate == gateID }
         snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
             if githubInventory?.credentials != github || githubInventory?.expires ?? .distantPast <= Date() {
@@ -355,6 +387,15 @@ import IrnBruUI
         snapshot.launcherNames.merge(listed.mapValues(\.name)) { _, name in name }
         return try JSONEncoder().encode(snapshot)
     }
+    private static func operationTitle(_ r: CredentialRequest) -> String {
+        r.tool == .ssh ? (r.gitSSH?.title ?? "SSH Authentication") : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)"
+    }
+
+    private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
+        record(outcome, operation: Self.operationTitle(entry.request), evidence: entry.request.evidence,
+            launcher: entry.launchers.first, message: message)
+    }
+
     private func summary(_ entry: Pending) -> ApprovalSummary {
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
@@ -365,7 +406,7 @@ import IrnBruUI
         let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
-            classification: tool == .ssh ? (r.gitSSH?.title ?? "SSH Authentication") : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)",
+            classification: Self.operationTitle(r),
             details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         summary.gitSSHDetails = gitDetails
@@ -381,15 +422,17 @@ import IrnBruUI
         guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
+        var failure: GateEvent.Outcome?
         do {
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
-            if action == "deny" { throw AuthorizationFailure("Denied by user.") }
+            if action == "deny" { failure = .denied; throw AuthorizationFailure("Denied by user.") }
             if action == "denyTwoMinutes" {
                 let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
                 try validate(entry, sshValidation: sshValidation)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
+                failure = .denied
                 throw AuthorizationFailure("Denied for two minutes.")
             }
             let reviewedGeneration = windowGeneration
@@ -418,8 +461,10 @@ import IrnBruUI
                 publishWindows()
             }
             ApprovalCounts.shared.record(.manualApproval)
+            record(.allowed, entry: entry, message: "Approved by user.")
             entry.finish(.success(result), true)
         } catch {
+            record(failure ?? failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
             entry.finish(.failure(error), true)
             throw error
         }
@@ -573,10 +618,11 @@ import IrnBruUI
         for (id, entry) in pending where entry.request.evidence.target == execution { cancel(id, message: "Requester disconnected.") }
     }
     func cancelAll() { stopped = true; closeApprovalWindows(); for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }; timer?.invalidate() }
-    private func cancel(_ id: UUID, message: String) {
+    private func cancel(_ id: UUID, outcome: GateEvent.Outcome = .cancelled, message: String) {
         guard let entry = pending.removeValue(forKey: id) else { return }
         editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close()
+        record(outcome, entry: entry, message: message)
         entry.finish(.failure(AuthorizationFailure(message)), false)
         refreshCards()
     }
@@ -584,7 +630,7 @@ import IrnBruUI
         refreshCards()
         publishWindows()
         for (id, entry) in pending {
-            if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
+            if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, outcome: .denied, message: "Denied by temporary Launcher policy."); continue }
             do { try entry.cancellation.validate(); try entry.validatePending(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }
         }

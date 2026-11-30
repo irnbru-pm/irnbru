@@ -54,7 +54,32 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
         self.remembersApproval = remembersApproval; self.canDenyTwoMinutes = canDenyTwoMinutes
     }
 }
+public struct GateEvent: Codable, Equatable, Identifiable, Sendable {
+    public enum Outcome: String, Codable, Sendable {
+        case allowed = "Allowed", denied = "Denied", cancelled = "Cancelled", error = "Error"
+    }
+
+    public let id: UUID
+    public let date: Date
+    public let gate: String
+    public let outcome: Outcome
+    public let operation: String
+    public let launcher: String
+    public let details: String
+
+    public init(gate: String, outcome: Outcome, operation: String, launcher: String, details: String) {
+        id = UUID()
+        date = Date()
+        self.gate = gate
+        self.outcome = outcome
+        self.operation = operation
+        self.launcher = launcher
+        self.details = details
+    }
+}
+
 public struct ApprovalSnapshot: Codable, Sendable {
+    public var history: [GateEvent]?
     public var grants: [GrantSummary] = []
     public var denials: [TemporaryDenial] = []
     public var listedLaunchers: Set<String>?
