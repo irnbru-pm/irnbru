@@ -48,6 +48,10 @@ struct SignedLauncherIdentity {
 
     var key: String {
         guard let bundleID, let executable else { return designated }
+        return Self.bundleKey(designated: designated, bundleID: bundleID, executable: executable)
+    }
+
+    static func bundleKey(designated: String, bundleID: String, executable: String) -> String {
         // Length prefixes keep arbitrary signed strings unambiguous.
         return "bundle[\(bundleID.utf8.count):\(bundleID)\(executable.utf8.count):\(executable)] \(designated)"
     }
@@ -108,6 +112,20 @@ public struct SelectedLauncherHelper: Codable, Equatable, Sendable {
     }
 
     public init(name: String, signer: HelperSigner?) { self.name = name; self.signer = signer }
+}
+
+// The desktop download is a separately signed app, including when invoked from a shell.
+package enum ClaudeCodeHelper {
+    private static let identifier = "com.anthropic.claude-code"
+    private static let team = "Q6L2SF6YDW"
+    private static let designated = #"identifier "\#(identifier)" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \#(team)"#
+    package static let key = SignedLauncherIdentity.bundleKey(designated: designated, bundleID: identifier, executable: "claude")
+    package static let selection: SelectedLauncherHelper = {
+        var helper = SelectedLauncherHelper(name: "Claude Code", signer: HelperSigner(identifier: identifier, team: team, executableName: "claude"))
+        helper.allowOutsideBundle = true
+        helper.approvedException = .hardenedWithLibraryValidationDisabled
+        return helper
+    }()
 }
 
 public struct LauncherPreferences: Codable, Equatable, Sendable {

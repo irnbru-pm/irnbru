@@ -238,7 +238,7 @@ import IrnBruUI
         case "ChatGPT":
             guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
         case "Claude":
-            guard result.preferences.parentSigner?.identifier == "com.anthropic.claudefordesktop", result.preferences.parentSigner?.team == "Q6L2SF6YDW" else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
+            guard isClaudeDesktop(result.preferences) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
         case "Claude Code":
             guard isClaudeCode(result.preferences.parentSigner) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude Code application.") }
         case "herdr":
@@ -246,6 +246,12 @@ import IrnBruUI
         default: break
         }
         return result
+    }
+
+    static func isClaudeDesktop(_ preferences: LauncherPreferences) -> Bool {
+        preferences.bundleIdentifier == "com.anthropic.claudefordesktop"
+            && preferences.parentSigner?.identifier == preferences.bundleIdentifier
+            && preferences.parentSigner?.team == "Q6L2SF6YDW"
     }
 
     static func isClaudeCode(_ signer: HelperSigner?) -> Bool {
@@ -257,6 +263,9 @@ import IrnBruUI
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
         defaults.parentSigner = scanned.parentSigner
         defaults.bundleIdentifier = scanned.bundleIdentifier
+        if preset == "Claude" && isClaudeDesktop(scanned) {
+            defaults.selectedHelpers = [ClaudeCodeHelper.key: ClaudeCodeHelper.selection]
+        }
         if preset == "Claude Code" && isClaudeCode(scanned.parentSigner) {
             defaults.name = "Claude Code"
             defaults.allowLibraryValidationDisabled = true
@@ -297,7 +306,7 @@ import IrnBruUI
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 let key = result.requirement
                 let preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
-                let newPreset = snapshot?.settings.launchers[key] == nil && !pickHelper ? preset : nil
+                let newPreset = rows[key] == nil && snapshot?.settings.launchers[key] == nil && !pickHelper ? preset : nil
                 let defaults = Self.presetDefaults(newPreset, from: result.preferences)
                 if defaults.allowLibraryValidationDisabled == true {
                     guard let window = view.window,
@@ -368,6 +377,7 @@ import IrnBruUI
     private let details = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
+    private let includeClaudeCode = NSButton(checkboxWithTitle: "Include Claude Code", target: nil, action: nil)
     private let detached = NSButton(checkboxWithTitle: "Allow detached processes", target: nil, action: nil)
     var inspect: ((URL?) -> Void)?
     var didEdit: (() -> Void)?
@@ -377,7 +387,7 @@ import IrnBruUI
     var isEditable = true {
         didSet {
             guard oldValue != isEditable else { return }
-            for control in [disclosure, detached, add, initialGate] { control.isEnabled = isEditable }
+            for control in [disclosure, detached, add, initialGate, includeClaudeCode] { control.isEnabled = isEditable }
             renderHelpers()
         }
     }
@@ -412,6 +422,9 @@ import IrnBruUI
         detached.allowsMixedState = legacy && draft.detached == nil
         detached.state = detached.allowsMixedState ? .mixed : draft.detached == true ? .on : .off
         detached.toolTip = "Requires a previously verified launch chain. SSH always requires a live launcher."
+        includeClaudeCode.target = self
+        includeClaudeCode.action = #selector(toggleClaudeCode)
+        includeClaudeCode.toolTip = "Apply Claude’s policies to the signed Claude Code download, including when launched from Terminal. " + LauncherRuntimeProtection.hardenedWithLibraryValidationDisabled.exposureDescription
         detached.target = self; detached.action = #selector(editDetached)
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
@@ -428,7 +441,7 @@ import IrnBruUI
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
         usage.isHidden = references.isEmpty
-        for item in [header, identity, usage, gateRow, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, gateRow, includeClaudeCode, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -479,6 +492,9 @@ import IrnBruUI
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
         if defaults.allowLibraryValidationDisabled == true {
             draft.allowLibraryValidationDisabled = true
+        }
+        if let helpers = defaults.selectedHelpers {
+            draft.selectedHelpers?.merge(helpers) { existing, _ in existing }
         }
         for (path, key) in scanned.helpers where draft.selectedHelpers?[key] == nil {
             let signer = scanned.helperSigners?[path]
@@ -606,6 +622,8 @@ import IrnBruUI
     }
 
     private func updateControls() {
+        includeClaudeCode.isHidden = !VerifiedLaunchersView.isClaudeDesktop(draft)
+        includeClaudeCode.state = draft.selectedHelpers?[ClaudeCodeHelper.key]?.allowOutsideBundle == true ? .on : .off
         disclosure.title = "Nested helpers (\(draft.helpers.count + (draft.selectedHelpers?.count ?? 0)))"
         disclosure.image = NSImage(systemSymbolName: helperList.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
@@ -614,6 +632,15 @@ import IrnBruUI
         if pathOnly { helperList.isHidden = true }
         add.isHidden = appURL != nil && appURL?.pathExtension != "app"
         didEdit?()
+    }
+
+    @objc private func toggleClaudeCode() {
+        let key = ClaudeCodeHelper.key
+        if draft.selectedHelpers == nil { draft.selectedHelpers = [:] }
+        draft.helpers = draft.helpers.filter { $0.value != key }
+        draft.helperSigners = draft.helperSigners?.filter { draft.helpers[$0.key] != nil }
+        draft.selectedHelpers?[key] = includeClaudeCode.state == .on ? ClaudeCodeHelper.selection : nil
+        renderHelpers(); updateControls()
     }
 
     @objc private func editDetached() {

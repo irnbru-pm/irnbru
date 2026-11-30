@@ -1,4 +1,5 @@
 import AppKit
+import CProcessInfo
 import Testing
 @testable import IrnBruApp
 @testable import IrnBruAuthorization
@@ -145,6 +146,35 @@ import Testing
     #expect(preset.allowLibraryValidationDisabled != true)
 }
 
+@Test @MainActor func claudePresetIncludesExternalCodeUntilUnchecked() throws {
+    _ = NSApplication.shared
+    var scan = LauncherPreferences(name: "Claude", path: "/Applications/Claude.app")
+    scan.bundleIdentifier = "com.anthropic.claudefordesktop"
+    scan.parentSigner = HelperSigner(identifier: "com.anthropic.claudefordesktop", team: "Q6L2SF6YDW")
+    let fresh = LauncherPreferences(name: "Claude", path: "")
+    let row = LauncherSettingsRow(id: "desktop", preferences: fresh, references: ["gh"], legacy: false, observedPath: nil)
+    row.show(scan, preset: "Claude")
+    func checkbox(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.title == "Include Claude Code" { return button }
+        return view.subviews.lazy.compactMap { checkbox(in: $0) }.first
+    }
+    let toggle = try #require(checkbox(in: row))
+    #expect(!toggle.isHidden && toggle.state == .on)
+    let gatePreset = VerifiedLaunchersView.presetDefaults("Claude", from: scan).forStorage()
+    #expect(row.storageDraft.selectedHelpers == gatePreset.selectedHelpers)
+    #expect(gatePreset.selectedHelpers?[ClaudeCodeHelper.key]?.allowOutsideBundle == true)
+    #expect(gatePreset.selectedHelpers?[ClaudeCodeHelper.key]?.approvedException == .hardenedWithLibraryValidationDisabled)
+    toggle.performClick(nil)
+    let saved = row.storageDraft
+    #expect(saved.selectedHelpers?.isEmpty == true)
+    let reopened = LauncherSettingsRow(id: "desktop", preferences: saved, references: ["gh"], legacy: false, observedPath: nil)
+    reopened.show(scan)
+    let restored = try #require(checkbox(in: reopened))
+    #expect(restored.state == .off && !reopened.hasEdits)
+    restored.performClick(nil)
+    #expect(reopened.storageDraft.selectedHelpers == gatePreset.selectedHelpers)
+}
+
 @Test @MainActor func claudeCodeDownloadFindsNewestCompleteVersion() throws {
     let files = FileManager.default
     let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -186,6 +216,23 @@ import Testing
         #expect(url.standardizedFileURL.path == path)
         let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: "Claude Code")
         #expect(VerifiedLaunchersView.isClaudeCode(scan.preferences.parentSigner))
+        #expect(scan.requirement == ClaudeCodeHelper.key)
+
+        // Spawn directly, suspended before main, so no Claude Desktop ancestor or session is involved.
+        let desktopURL = try #require(try VerifiedLaunchersView.presetURL("Claude"))
+        let desktop = try await VerifiedLaunchersView.scanLauncher(desktopURL, preset: "Claude")
+        var settings = LauncherSettings()
+        settings.launchers[desktop.requirement] = VerifiedLaunchersView.presetDefaults("Claude", from: desktop.preferences).forStorage()
+        let exe = url.appendingPathComponent("Contents/MacOS/claude").path
+        let argv = [strdup(exe), nil], envp: [UnsafeMutablePointer<CChar>?] = [nil]
+        defer { free(argv[0]) }
+        var child: pid_t = 0
+        try #require(av_spawn_script(exe, argv, envp, -1, &child) == 0)
+        defer { kill(child, SIGKILL); waitpid(child, nil, 0) }
+        let execution = try ProcessExecution.capture(child)
+        #expect(try verifiedLaunchers(execution, settings: settings).first?.requirement == desktop.requirement)
+        settings.launchers[desktop.requirement]?.selectedHelpers = [:]
+        #expect(try verifiedLaunchers(execution, settings: settings).first?.requirement == scan.requirement)
     }
 }
 
