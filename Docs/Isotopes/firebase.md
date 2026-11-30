@@ -19,4 +19,14 @@ Use `firebase login --no-localhost` for a remote terminal. The upstream CLI also
 
 Firebase keeps the default account, tokens and additional accounts together. The helper owns the complete record, so the Credentials section shows “Authenticated ✓” when a login is saved. Run `firebase login:list` to see account names. Refresh and account changes compare the previous record before writing. Firebase preferences and per-directory account selection live separately in the managed CLI’s config store.
 
-The packaged Node runtime starts the fixed Firebase entry point. Emulators and framework builds that need Application Default Credentials must obtain their own ADC. The managed CLI skips Firebase’s convenience export of a refresh token to an ADC file. Firebase sessions and gcloud sessions have separate policies and Keychain records. The legacy `firebase login:ci` command issues a portable credential and is classified as Secret Disclosure when it requests a saved session. [Fork](https://github.com/irnbru-pm/firebase-tools/tree/irnbru) · [Firebase CLI](https://firebase.google.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
+The packaged Node runtime starts the fixed Firebase entry point. Emulators and framework builds that need Application Default Credentials must obtain their own ADC. The managed CLI skips Firebase’s convenience export of a refresh token to an ADC file. Firebase sessions and gcloud sessions have separate policies and Keychain records. [Fork](https://github.com/irnbru-pm/firebase-tools/tree/irnbru) · [Firebase CLI](https://firebase.google.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | List signed-in accounts, projects, apps, functions, or Hosting sites. |
+| Write Access | Deploy functions or Hosting, manage sites and channels, or change a function secret. |
+| Secret Disclosure | Read a secret version, export the authentication database, or issue a CI token. |
+
+Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).

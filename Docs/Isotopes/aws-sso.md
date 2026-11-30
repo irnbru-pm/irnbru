@@ -71,3 +71,5 @@ For console identities, see the [managed AWS login instructions](aws.md#console-
 `sso login/logout` accepts `--profile`; vendor login flags do not apply.
 
 Reference: [AWS IAM Identity Center configuration](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html).
+
+SSO profiles use the same [AWS credential access levels](aws.md#credential-access-levels).

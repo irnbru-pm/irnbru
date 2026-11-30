@@ -11,6 +11,7 @@ Each guide describes how to sign in, which credential operations IrnBru mediates
 | Fly CLI | [Fly authentication](fly.md) |
 | GitHub CLI | [GitHub tokens and disclosure](gh.md) |
 | Google Cloud CLI | [Accounts, projects and migration](gcloud.md) |
+| Keyring | [Entry retrieval and changes](keyring.md) |
 | Railway CLI | [Railway login](railway.md) |
 | Supabase CLI | [Supabase login](supabase.md) |
 | Vercel CLI | [Vercel login](vercel.md) |

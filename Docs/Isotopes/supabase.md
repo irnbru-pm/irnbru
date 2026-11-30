@@ -18,4 +18,14 @@ The CLI opens Supabase in the browser and prompts for the verification code. For
 
 The fork patches the CLI’s credential service, including the profile lookup used by SSO commands. The helper keeps one personal access token per profile. Stored sessions are restricted to the production Management API. The profile name can remain in the normal local config. Project database passwords continue to use upstream storage. They have a different lifecycle from Management API login tokens.
 
-The signed launcher starts a bundled Bun executable. The exact `supabase projects list` invocation is classified Read Only. Extra flags and other unclassified commands go through Unknown. Saving or deleting a credential has its own approval. [Fork](https://github.com/irnbru-pm/supabase-cli/tree/irnbru) · [Supabase CLI](https://supabase.com/docs/reference/cli) · [Build and verification](cloud-deployment-isotopes.md)
+The signed launcher starts a bundled Bun executable. Saving or deleting a credential has its own approval. [Fork](https://github.com/irnbru-pm/supabase-cli/tree/irnbru) · [Supabase CLI](https://supabase.com/docs/reference/cli) · [Build and verification](cloud-deployment-isotopes.md)
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | List projects, organizations, or functions. The secrets list shows names and digests. |
+| Write Access | Push migrations, deploy or delete a function, or update secrets. |
+| Secret Disclosure | Retrieve project API keys or request local status containing connection details. |
+
+Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).

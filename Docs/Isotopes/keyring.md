@@ -27,3 +27,12 @@ A grant permits disclosure of that entry. Saving or deleting requires its own au
 The package supports the upstream get/set/del forms shown above. The fixed backend and isolated worker exclude alternate backend paths, plugin loading and interpreter overrides. Existing pre-Keyring named values remain accessible to their previously authorized `bru secret NAME` scripts. Installation performs no credential migration.
 
 [Upstream](https://github.com/jaraco/keyring) · [IrnBru fork](https://github.com/irnbru-pm/keyring/tree/irnbru) · [Release pin](../../Isotopes/keyring/release.json) · [Helper protocol](secret-store-protocol.md)
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Secret Disclosure | `get SERVICE ACCOUNT` returns that entry to stdout. |
+| Separate approval | `set` and `del` change the stored entry. A grant to read an entry does not authorize either change. |
+
+The helper verifies the service and account against the live command. [Keyring protocol](secret-store-protocol.md)

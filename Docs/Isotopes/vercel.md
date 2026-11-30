@@ -20,4 +20,14 @@ The fork patches the shared `@vercel/cli-auth` store. Login, token refresh and l
 
 The signed launcher runs the bundled Node interpreter with a fixed copy of the CLI entry point. IrnBru handles package updates. The release builder follows stable `vercel@X.Y.Z` tags in the upstream monorepo. Other packages in the monorepo have independent release numbers. The current pin is 58.4.4, behind the npm distribution.
 
-Commands requesting a saved session, including `whoami`, use the Unknown column unless explicitly classified. Review the launcher and operation on the sidebar. [Fork](https://github.com/irnbru-pm/vercel/tree/irnbru) · [Vercel CLI](https://vercel.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
+Review the launcher and operation on the sidebar. [Fork](https://github.com/irnbru-pm/vercel/tree/irnbru) · [Vercel CLI](https://vercel.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | Identity, projects and deployment metadata, such as `vercel whoami`. |
+| Write Access | Deploy, promote, roll back, or remove a deployment. |
+| Secret Disclosure | List or pull environment values, create a personal token, or retrieve a project token. |
+
+Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).

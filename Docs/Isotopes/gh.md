@@ -28,7 +28,7 @@ IrnBru identifies the Verified Launcher that started the command and applies
 its policy to the requested use of the credential. For example, in a GitHub
 repository, `gh pr list` reads pull requests and `gh pr create` writes one.
 You can allow routine reads while requiring approval for writes.
-`gh auth token` requests **Secret Exfiltration**. Approving that request
+`gh auth token` requests **Secret Disclosure**. Approving that request
 prints a reusable bearer token. Use `gh auth status` to check a login.
 
 With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
@@ -47,3 +47,14 @@ artifact’s digest and signing identity. Installing or updating the binary
 does not grant it standing permission to use a credential. Maintainers review
 and adopt each new pin separately. See the [Isotope source and verification
 details](../../Isotopes/README.md) and [release automation plan](../Archive/Plans/isotope-release-plan.md).
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | View issues and pull requests, or issue a recognized read through `gh api`. |
+| Local Write | Clone a repository, check out a pull request, or download release assets. |
+| Write Access | Change repository state, such as opening a pull request or updating an issue. |
+| Secret Disclosure | Print the login token or request a runner registration token via the API. |
+
+Unclassified requests use **Unknown** and require review unless denied. File-backed API input and unrecognized REST routes require review. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/GitHubPolicy.swift).

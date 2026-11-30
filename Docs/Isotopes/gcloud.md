@@ -28,7 +28,7 @@ Service commands and their flags use Google's normal dispatcher. For example, us
 
 Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or end open approval windows. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. An eligible approval can be reused for two minutes by the same launcher process and task for the same account, project, billing project and access level. [Approval windows](../adr/0057-two-minute-approval-windows.md)
 
-The initial policy allows read-only use by an admitted launcher. The classifier recognizes the exact commands `projects list`, `compute instances list` and `storage buckets list` as reads and `auth revoke` as a mutation. Other invocations, including additional flags, use the Unknown policy. For example, a read-only rule can authorize `gcloud projects list` automatically, while `gcloud projects list --limit=5` requires review under the initial policy. The signed bootstrap rejects `--flags-file` before dispatch.
+The initial policy allows read-only use by an admitted launcher. The signed bootstrap rejects `--flags-file` before dispatch.
 
 The approval shows the operation, account, project, billing project, command, working directory and observed launcher. **Deny** ends the credential request. An approval and any configured biometric check must complete while the original process, credential, policy revision and installed generation are still current. Help and account listing can run without releasing an OAuth credential.
 
@@ -81,3 +81,13 @@ bash Scripts/build-app.sh --stage
 The Isotope builder runs the real SDK dispatcher and fixture-based credential-store tests on a fresh build. Dispatcher tests load Compute Engine, Cloud Storage, Cloud Run and Cloud Functions commands and verify that a denied Compute Engine request stops at the credential gate. It writes the signed archive to `Build/Isotopes/gcloud/gcloud.tgz` and reuses it when the source inputs match. To exercise a fresh signing run, move `Build/Isotopes/gcloud/inputs.json` aside before running the builder. The signed-archive Swift integration test exercises publication, stale installation, uninstall and reinstallation in a temporary package store. The Keychain probe uses a unique synthetic account to check helper access and rejection of unentitled executable identities.
 
 Before releasing a new SDK or adapter, review the credential hooks and changes to the upstream command surface, build the signed app and exercise a disposable Google account on a Mac with the protected installation. Verify two-account selection, a successful and denied API read, refresh, revoke, helper absence and an upgrade. Check the isolated config directory for credential databases and legacy token files. Fixture tests cover refresh-token rotation deterministically. Browser login and Google's actual token service require a live acceptance run.
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | Inspect projects, instances, buckets, or services. A numeric limit is supported on `projects list`. |
+| Write Access | Enable services, start or stop an instance, delete a project, or revoke a login. |
+| Secret Disclosure | Access a Secret Manager version or obtain cluster credentials. The packaged CLI separately blocks OAuth token export. |
+
+Unclassified requests use **Unknown** and require review unless denied. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).

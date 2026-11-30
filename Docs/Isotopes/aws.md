@@ -85,3 +85,13 @@ The vendor CLI receives a helper-generated configuration. External credential
 processes, web identity and legacy inline SSO profiles are unsupported.
 See the [named-profile design](../adr/0052-aws-named-profiles.md) for import
 precedence and the checks made before credential release.
+
+## Credential access levels
+
+| Level | Examples |
+| --- | --- |
+| Read Only | Listed service operations such as EC2 instance discovery. |
+| Write Access | Reviewed operations such as stopping an instance, updating a stack, or deleting an S3 object. |
+| Elevated Secret Application | Apply original keys where required, export credentials, obtain a role session, or read stored secret material. |
+
+Unclassified requests use **Unknown** and require review unless denied. The helper checks the service, operation, and options. Overrides such as a custom endpoint or file-backed payload go to Unknown. For an exact invocation, ask your agent to check the [command classifier](../../Sources/IrnBruAuthorization/AWSInvocation.swift).

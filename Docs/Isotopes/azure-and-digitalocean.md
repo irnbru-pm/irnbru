@@ -15,7 +15,15 @@ Install either tool from Packages or with `bru install azure-cli` and `bru insta
 
 The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 
-The helper classifies the exact read commands above, `az account show` and `doctl compute droplet list` as read-only. It classifies the exact `az account get-access-token` and `doctl auth token` invocations as disclosures. Other argument combinations go through the unknown-command policy. Help and local operations that do not touch protected credentials can run without the helper. Explicit DigitalOcean tokens supplied by the caller remain under that caller’s control.
+| Level | Azure CLI | doctl |
+| --- | --- | --- |
+| Read Only | List subscriptions, resource groups, VMs, or clusters. | List droplets and clusters, or inspect a selected resource. |
+| Write Access | Create or delete a resource group, or start or stop a VM. | Create or delete a droplet or cluster, or upgrade a cluster. |
+| Secret Disclosure | Obtain an access token, Key Vault secret, storage account key, or cluster credentials. | Return a token, database connection details, registry credentials, or kubeconfig. |
+
+Unclassified requests use **Unknown**. For exact arguments and flags, ask your agent to check the [Azure and DigitalOcean classifiers](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift).
+
+Help and local operations that do not touch protected credentials can run without the helper. Explicit DigitalOcean tokens supplied by the caller remain under that caller’s control.
 
 ## Package and storage boundaries
 
