@@ -265,7 +265,7 @@ public enum ScriptCapabilityDecision: Equatable, Sendable {
         let ceilings = declarations.filter { !$0.inherit }
         guard !ceilings.isEmpty else { return .ordinaryPolicy }
         let allowed = ceilings.allSatisfy { declaration in
-            if gate.hasPrefix("ssh-agent/"), let gitSSH, let level = declaration.capabilities["git-ssh"] {
+            if isSSHAgentGateID(gate), let gitSSH, let level = declaration.capabilities["git-ssh"] {
                 return level.allows(gitSSH.classification)
             }
             return declaration.allows(gate: gate, classification: classification)

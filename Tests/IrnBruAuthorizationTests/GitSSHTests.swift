@@ -97,7 +97,7 @@ import Testing
         try ScriptDeclaration(contents: Data("#!/bin/sh\n# --- irnbru\n# policies:\n\(policies)\n# ---\n".utf8))
     }
     let key = UUID().uuidString
-    let gate = "ssh-agent/AV_SSH_CREDENTIAL_" + key
+    let gate = SSHAgentCredential(id: key, name: "work", publicKey: "").gateID
     let exact = "#   ssh-agent/" + key + ": trusted"
     let reader = try declaration("#   git-ssh: read-only")
     let writer = try declaration("#   git-ssh: write")
@@ -115,6 +115,8 @@ import Testing
     #expect(gitPermission([writer]) == .allow)
     #expect(gitPermission([writer, reader]) == .approvalRequired)
     #expect(gitPermission([keyOnly]) == .approvalRequired)
+    let legacyGate = SSHAgentCredential(id: "legacy", name: "legacy", publicKey: "").gateID
+    #expect(ScriptCapabilityDecision.resolve([reader], gate: legacyGate, classification: .mutating, gitSSH: read) == .allow)
     #expect(decide([reader], read) == .allow)
     #expect(decide([writer], push) == .allow)
     #expect(decide([reader, writer], push) == .approvalRequired)

@@ -126,6 +126,7 @@ struct GateHistory {
         guard !stopped, authenticationRevision == machineRevision?(), try credentialRevision(key) == revision else { throw AuthorizationFailure("AWS credential or authentication settings changed.") }
         try credentials.write(JSONEncoder().encode(CredentialValue(value: value)), account: key)
     }
+    private let policyAccount: String
     private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
     private func gatePolicy(in settings: LauncherSettings) -> GateConfiguration {
         policy.includingEnrollments(in: settings, gate: gateID)
@@ -206,19 +207,20 @@ struct GateHistory {
 
     init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
         self.tool = tool; self.credentialKey = sshCredential?.secretName
-        // Policies and launcher references use a persistent ID independent of the secret account.
-        gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
+        gateID = sshCredential?.gateID ?? tool.rawValue
+        // Existing SSH policies are stored under the original Keychain account names.
+        policyAccount = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
         if tool == .ssh || tool == .gpg || tool == .keyring { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             let settings = try LauncherSettings.loadUpgradingSelections()
-            if tool != .gpg, let data = try policyStore.read(gateID) {
+            if tool != .gpg, let data = try policyStore.read(policyAccount) {
                 policy = try JSONDecoder().decode(GateConfiguration.self, from: data)
                 let old = policy
                 policy.upgradeLauncherKeys(in: settings)
                 if policy != old {
                     try policy.validate()
                     if tool == .ssh { try policy.validateSSH() }
-                    try policyStore.write(JSONEncoder().encode(policy), account: gateID)
+                    try policyStore.write(JSONEncoder().encode(policy), account: policyAccount)
                 }
             }
             try policy.validate()
@@ -593,7 +595,7 @@ struct GateHistory {
         if tool == .ssh {
             try replacement.validateSSH()
         }
-        try policyStore.write(JSONEncoder().encode(replacement), account: gateID)
+        try policyStore.write(JSONEncoder().encode(replacement), account: policyAccount)
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
         closeApprovalWindows()
