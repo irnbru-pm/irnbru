@@ -32,7 +32,7 @@ mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/L
 mkdir -p "$helper/Contents/Resources"
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
-cp Build/Icons/AppIcon.icns "$app/Contents/Resources/"
+cp LICENSE Build/Icons/AppIcon.icns "$app/Contents/Resources/"
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
 cp Resources/ApprovalChime.m4a Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"

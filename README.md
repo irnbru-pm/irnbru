@@ -226,3 +226,9 @@ with an `opt` link that points to the active version.
   `~/.ssh`.
 
 > [docs/isotopes.md](./Docs/Isotopes/README.md)
+
+## License
+
+Original IrnBru source code is licensed under Apache-2.0. The [LICENSE](./LICENSE) includes the applicable third-party terms and attributions.
+
+> [docs/provenance.md](./Docs/Provenance.md)

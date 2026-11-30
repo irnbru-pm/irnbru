@@ -1,7 +1,7 @@
 //! Derived from Homebrew's `Library/Homebrew/install_steps.rb` and
 //! `install_steps/formula_actions.rb` (https://github.com/Homebrew/brew).
 //! Copyright (c) 2009-present, Homebrew contributors. BSD 2-Clause License,
-//! see LICENSE-HOMEBREW.
+//! see the Homebrew notice in the root LICENSE.
 //!
 //! What each step does. The behaviour follows Homebrew's
 //! `InstallSteps::Runner`, including its defaults and its quirks, so that a

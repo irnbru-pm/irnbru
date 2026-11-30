@@ -1,5 +1,5 @@
 //! Adapted from pkgx's crates/cli/src/spinner.rs (Apache-2.0).
-//! Copyright 2022–23 pkgx inc. See LICENSE-PKGX and UPSTREAM.md.
+//! Copyright 2022–23 pkgx inc. See the root LICENSE and Docs/Provenance.md.
 //! Changes: honest totals, retry resets, non-TTY output, and automatic cleanup.
 use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget, ProgressState, ProgressStyle};
 use std::{

@@ -2,7 +2,7 @@
 
 # This file contains code derived from Homebrew (https://github.com/Homebrew/brew)
 # Copyright (c) 2009-present, Homebrew contributors
-# Licensed under BSD 2-Clause License (see LICENSE-HOMEBREW)
+# Licensed under BSD 2-Clause License (see the Homebrew notice in the root LICENSE)
 #
 # Portions of this code implement a compatibility shim that mimics Homebrew's
 # Formula DSL and helper methods to allow Homebrew formulas to run in ZeroBrew.

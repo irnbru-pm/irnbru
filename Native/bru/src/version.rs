@@ -1,5 +1,5 @@
 // Adapted from Homebrew's Version and PkgVersion comparisons (BSD-2-Clause).
-// Copyright (c) 2009-present, Homebrew contributors. See LICENSE-HOMEBREW.
+// Copyright (c) 2009-present, Homebrew contributors. See the Homebrew notice in the root LICENSE.
 use std::{cmp::Ordering, sync::LazyLock};
 
 pub(crate) fn compare_packages(left: &str, right: &str) -> Ordering {

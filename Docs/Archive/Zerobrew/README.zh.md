@@ -11,8 +11,8 @@
 [![Test](https://github.com/zerobrewhq/zerobrew/actions/workflows/test.yml/badge.svg)](https://github.com/zerobrewhq/zerobrew/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/zerobrewhq/zerobrew?display_name=tag)](https://github.com/zerobrewhq/zerobrew/releases)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/ZaPYwm9zaw)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE-MIT.md)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE-APACHE.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../../../LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](../../../LICENSE)
 
 <img alt="zerobrew demo" src="./assets/zb-demo.gif" />
 
@@ -291,4 +291,4 @@ zerobrew 处于实验阶段。我们建议将其与 Homebrew 并行运行，而�
 
 - **状态：** 处于实验阶段，但相当好用。我（[@cachebag](https://github.com/cachebag)）每天都在用它。
 - **反馈：** 如果遇到不兼容问题，请提出 issue 或 PR。
-- **许可证：** 根据您的选择，在 [Apache 2.0](./LICENSE-APACHE.md) 或 [MIT](./LICENSE-MIT.md) 下获得双重许可。源码编译 shim 和 post-install 运行器派生自 Homebrew，适用其 [BSD 2-Clause 许可证](./LICENSE-HOMEBREW)。
+- **许可证：** 根据您的选择，在 [Apache 2.0](../../../LICENSE) 或 [MIT](../../../LICENSE) 下获得双重许可。源码编译 shim 和 post-install 运行器派生自 Homebrew，适用其 [BSD 2-Clause 许可证](../../../LICENSE)。
