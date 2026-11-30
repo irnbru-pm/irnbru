@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import IrnBruUI
 import IrnBruCore
 import IrnBruAuthorization
@@ -14,9 +13,19 @@ import IrnBruAuthorization
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     private let requests = NSPopUpButton()
-    lazy var googleAccounts = GoogleAccountsTable()
+    private var listsCredentials: Bool { ["gh", "gcloud", "cf", "doctl", "supabase", "vercel"].contains(tool) }
+    lazy var accountTable: CredentialAccountsTable = {
+        let columns: [String]
+        switch tool {
+        case "gh": columns = ["Account", "First saved", "Secret Exfiltrations"]
+        case "gcloud": columns = ["Account"]
+        case "doctl": columns = ["Context", "Status"]
+        case "vercel": columns = ["Configuration", "Status"]
+        default: columns = ["Profile", "Status"]
+        }
+        return CredentialAccountsTable(label: "\(CredentialTool(rawValue: tool)?.title ?? tool) credentials", columns: columns)
+    }()
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
-    lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
     private let approvalReason = NSTextField(wrappingLabelWithString: "")
     private let approvalScroll = NSScrollView()
@@ -71,8 +80,8 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
-        if tool == "gcloud" {
-            let scope = NSTextField(wrappingLabelWithString: "These controls apply to all Google Cloud accounts.")
+        if listsCredentials || tool == "aws" {
+            let scope = NSTextField(wrappingLabelWithString: "These controls apply to all credentials for this tool.")
             scope.textColor = .secondaryLabelColor
             view.addArrangedSubview(scope)
         }
@@ -161,9 +170,8 @@ import IrnBruAuthorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
         fetch = nil; state = nil
-        if tool == "gcloud" { googleAccounts.update([]); oauthAccounts.isHidden = false }
+        if listsCredentials { accountTable.update([]); oauthAccounts.isHidden = false }
         oauthAccounts.stringValue = "Connect to the helper to view accounts."
-        if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
         timed.isEnabled = false; allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
@@ -191,6 +199,31 @@ import IrnBruAuthorization
             self.error.stringValue = "Approval service did not respond."
         }
     }
+    private func credentialRows(_ snapshot: ApprovalSnapshot) -> [CredentialAccountsTable.Row] {
+        if tool == "gh" {
+            let entries = snapshot.githubCredentials ?? []
+            let since = snapshot.githubTrackingSince.map { " since " + $0.formatted(date: .abbreviated, time: .omitted) } ?? ""
+            accountTable.table.tableColumns.last?.headerToolTip = "Tokens returned to gh auth token on this Mac" + since + "."
+            return snapshot.credentials.map { id in
+                let matches = githubAccountLabels[id] ?? []
+                let created = entries.first { $0.name == id }?.created
+                let saved = created.map { $0.formatted(date: .abbreviated, time: .omitted) + " (" + $0.formatted(.relative(presentation: .numeric)) + ")" } ?? "Unknown"
+                let count = snapshot.githubTokenReturns.map { $0[id, default: 0].formatted() } ?? "—"
+                return .init(id: id, title: matches.count == 1 ? matches.first! : id, details: [saved, count])
+            }
+        }
+        return snapshot.credentials.sorted().enumerated().map { index, id in
+            let title: String
+            switch (tool, id) {
+            case ("supabase", "supabase"), ("cf", "default"): title = "Default Profile"
+            case ("doctl", "default"): title = "Default Context"
+            case ("vercel", _): title = "Configuration \(index + 1)"
+            default: title = id
+            }
+            return .init(id: id, title: title, details: tool == "gcloud" ? [] : ["Authenticated ✓"])
+        }
+    }
+
     func render(_ snapshot: ApprovalSnapshot) {
         if let revision = editingRevision, revision != snapshot.policy.revision || editingRequest.map({ id in !snapshot.requests.contains { $0.id == id } }) == true {
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
@@ -211,37 +244,15 @@ import IrnBruAuthorization
             }
             oauthAccounts.stringValue = labels.joined(separator: "\n")
         }
-        if CredentialTool(rawValue: tool)?.usesCloudSession == true || tool == "cf" {
-            if snapshot.credentials.isEmpty {
-                oauthAccounts.stringValue = "No saved login."
-            } else if ["az", "firebase", "railway", "vercel"].contains(tool) {
-                oauthAccounts.stringValue = "Authenticated ✓"
-            } else {
-                oauthAccounts.stringValue = snapshot.credentials.map { profile in
-                    profile == "default" ? "Authenticated ✓" : "Authenticated ✓ (\(profile))"
-                }.joined(separator: "\n")
-            }
-        }
-        if tool == "gcloud" {
-            googleAccounts.update(snapshot.credentials)
-            oauthAccounts.isHidden = !snapshot.credentials.isEmpty
-            oauthAccounts.stringValue = "No Google accounts."
+        if listsCredentials {
+            let rows = credentialRows(snapshot)
+            accountTable.update(rows)
+            oauthAccounts.isHidden = !rows.isEmpty
+            oauthAccounts.stringValue = tool == "gcloud" ? "No Google accounts." : "No saved login."
+        } else if CredentialTool(rawValue: tool)?.usesCloudSession == true {
+            oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved login." : "Authenticated ✓"
         }
         state = snapshot
-        if tool == "gh" {
-            let entries = (snapshot.githubCredentials ?? []).map { entry in
-                let matches = githubAccountLabels[entry.name] ?? []
-                return GitHubCredentialsView.Entry(
-                    account: matches.count == 1 ? matches.first! : entry.name,
-                    saved: entry.created?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown",
-                    age: entry.created?.formatted(.relative(presentation: .numeric)),
-                    returns: snapshot.githubTokenReturns.map { $0[entry.name, default: 0] }
-                )
-            }
-            let content = GitHubCredentialsView(entries: entries, trackingSince: snapshot.githubTrackingSince,
-                status: snapshot.credentials.isEmpty ? "No GitHub credentials." : "Credentials stored in IrnBru.")
-            if credentials.rootView != content { credentials.rootView = content }
-        }
         requests.removeAllItems()
         for request in snapshot.requests {
             requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")

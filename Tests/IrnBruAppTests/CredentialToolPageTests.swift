@@ -316,8 +316,8 @@ import Testing
 
 @Test @MainActor func googleAccountRowCentersItsEmail() throws {
     _ = NSApplication.shared
-    let accounts = GoogleAccountsTable()
-    accounts.update(["work@example.org"])
+    let accounts = CredentialAccountsTable(label: "Google Cloud accounts", columns: ["Account"])
+    accounts.update([.init(id: "work@example.org", title: "work@example.org")])
     let table = accounts.table
     let cell = try #require(accounts.tableView(table, viewFor: table.tableColumns.first, row: 0) as? NSTableCellView)
     let label = try #require(cell.textField)
@@ -332,7 +332,7 @@ import Testing
 @Test @MainActor func googleAccountSelectionUpdatesExecutionHeading() throws {
     _ = NSApplication.shared
     let gate = GitHubView(tool: "gcloud") { nil }
-    let accounts = gate.googleAccounts
+    let accounts = gate.accountTable
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
         protections: [], credentials: [accounts, gate.oauthAccounts], loginCommand: "gcloud auth login", execution: gate.view)
     accounts.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
@@ -356,18 +356,35 @@ import Testing
     _ = NSApplication.shared
     for (tool, profiles, expected) in [
         ("az", ["AzureCloud"], "Authenticated ✓"),
-        ("vercel", ["config-abc", "config-def"], "Authenticated ✓"),
         ("firebase", ["default"], "Authenticated ✓"),
         ("railway", ["default"], "Authenticated ✓"),
-        ("cf", ["default"], "Authenticated ✓"),
-        ("doctl", ["default", "work"], "Authenticated ✓\nAuthenticated ✓ (work)"),
-        ("supabase", ["staging"], "Authenticated ✓ (staging)"),
     ] {
         let page = GitHubView(tool: tool) { nil }
         page.render(ApprovalSnapshot(requests: [], credentials: profiles, policy: GateConfiguration(), error: nil))
         #expect(page.oauthAccounts.stringValue == expected)
         page.render(ApprovalSnapshot(requests: [], credentials: [], policy: GateConfiguration(), error: nil))
         #expect(page.oauthAccounts.stringValue == "No saved login.")
+    }
+}
+
+@Test @MainActor func multiProfileCredentialsUseSelectableLabels() {
+    _ = NSApplication.shared
+    for (tool, ids, expected) in [
+        ("supabase", ["supabase", "work"], ["Default Profile", "work"]),
+        ("doctl", ["default", "prod"], ["Default Context", "prod"]),
+        ("cf", ["default", "staging"], ["Default Profile", "staging"]),
+        ("vercel", ["config-a", "config-b"], ["Configuration 1", "Configuration 2"]),
+    ] {
+        let gate = GitHubView(tool: tool) { nil }
+        var selected: String?
+        gate.accountTable.selectionChanged = { selected = $0 }
+        gate.render(.init(requests: [], credentials: ids, policy: GateConfiguration(), error: nil))
+        #expect(gate.accountTable.table.numberOfRows == 2)
+        #expect(selected == expected[0])
+        gate.accountTable.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        #expect(selected == expected[1])
+        gate.invalidate()
+        #expect(selected == nil && gate.accountTable.isHidden)
     }
 }
 

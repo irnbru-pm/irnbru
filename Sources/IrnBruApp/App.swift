@@ -118,19 +118,18 @@ import ServiceManagement
             homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             previewPage: URL(string: "https://github.com/"),
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
-            credentials: [githubView.credentials], execution: githubView.view, profile: "Default Profile")
+            credentials: [githubView.accountTable, githubView.oauthAccounts], loginCommand: "gh auth login", execution: githubView.view)
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/", source: "https://github.com/aws/aws-cli",
             previewImage: Bundle.module.url(forResource: "AWSPreview", withExtension: "jpg"),
             protections: ["Stores AWS access keys in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Supplies short-lived STS credentials, with MFA and role support."],
             signInOptions: NSHostingView(rootView: AWSSignInOptions()),
-            credentials: [awsCredentialView.view], execution: awsView.view, profile: "Default Profile",
+            credentials: [awsCredentialView.view], execution: awsView.view,
             additionalToolbarItems: [awsCredentialView.refreshItem])
         let gcloudPage = CredentialToolPage(
             homepage: "https://cloud.google.com/sdk/gcloud", source: "https://github.com/irnbru-pm/gcloud",
             protections: ["Stores Google user OAuth credentials in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [gcloudView.googleAccounts, gcloudView.oauthAccounts], loginCommand: "gcloud auth login", execution: gcloudView.view)
-        gcloudView.googleAccounts.selectionChanged = { [weak gcloudPage] in gcloudPage?.setExecutionProfile($0) }
+            credentials: [gcloudView.accountTable, gcloudView.oauthAccounts], loginCommand: "gcloud auth login", execution: gcloudView.view)
         let azPage = CredentialToolPage(
             homepage: "https://azure.microsoft.com/", source: "https://github.com/irnbru-pm/azure-cli/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "AzurePreview", withExtension: "jpg"),
@@ -140,7 +139,7 @@ import ServiceManagement
             homepage: "https://vercel.com", source: "https://github.com/irnbru-pm/vercel/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "VercelPreview", withExtension: "jpg"),
             protections: ["Stores Vercel access and refresh tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
-            credentials: [vercelView.oauthAccounts], loginCommand: "vercel login", execution: vercelView.view, profile: "Default Profile")
+            credentials: [vercelView.accountTable, vercelView.oauthAccounts], loginCommand: "vercel login", execution: vercelView.view)
         let firebasePage = CredentialToolPage(
             homepage: "https://firebase.google.com/docs/cli", source: "https://github.com/irnbru-pm/firebase-tools/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "FirebasePreview", withExtension: "jpg"),
@@ -150,7 +149,7 @@ import ServiceManagement
             homepage: "https://supabase.com/docs/reference/cli", source: "https://github.com/irnbru-pm/supabase-cli/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "SupabasePreview", withExtension: "jpg"),
             protections: ["Stores Supabase profile access tokens in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
-            credentials: [supabaseView.oauthAccounts], loginCommand: "supabase login", execution: supabaseView.view, profile: "Default Profile")
+            credentials: [supabaseView.accountTable, supabaseView.oauthAccounts], loginCommand: "supabase login", execution: supabaseView.view)
         let railwayPage = CredentialToolPage(
             homepage: "https://docs.railway.com/cli", source: "https://github.com/irnbru-pm/railway-cli/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "RailwayPreview", withExtension: "jpg"),
@@ -160,7 +159,7 @@ import ServiceManagement
             homepage: "https://docs.digitalocean.com/reference/doctl/", source: "https://github.com/irnbru-pm/doctl/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "DigitalOceanPreview", withExtension: "jpg"),
             protections: ["Stores the DigitalOcean context in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [doctlView.oauthAccounts], loginCommand: "doctl auth login", execution: doctlView.view, profile: "Default Profile")
+            credentials: [doctlView.accountTable, doctlView.oauthAccounts], loginCommand: "doctl auth login", execution: doctlView.view)
         let flyPage = CredentialToolPage(
             homepage: "https://fly.io/", source: "https://github.com/irnbru-pm/flyctl/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "FlyPreview", withExtension: "jpg"),
@@ -170,7 +169,13 @@ import ServiceManagement
             homepage: "https://www.cloudflare.com/", source: "https://github.com/irnbru-pm/cf/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "CloudflarePreview", withExtension: "jpg"),
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
-            credentials: [cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view, profile: "Default Profile")
+            credentials: [cfView.accountTable, cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView.view)
+        for (gate, page) in [(githubView!, githubPage), (gcloudView!, gcloudPage), (cfView!, cfPage),
+                             (vercelView!, vercelPage), (doctlView!, doctlPage), (supabaseView!, supabasePage)] {
+            gate.accountTable.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
+        }
+        awsCredentialView.selectionChanged = { [weak awsPage] in awsPage?.setExecutionProfile($0) }
+
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),

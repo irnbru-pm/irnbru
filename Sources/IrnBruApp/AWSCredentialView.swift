@@ -79,6 +79,7 @@ import IrnBruAuthorization
         }
         updateButtons()
     }
+    var selectionChanged: ((String?) -> Void)?
     private var selected: AWSProfileRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -97,6 +98,7 @@ import IrnBruAuthorization
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
     private func updateButtons() {
+        selectionChanged?(selected?.name)
         importButton.isEnabled = !busy && selected?.importDigest != nil
         importButton.isHidden = !compact && selected?.importDigest == nil
         refreshItem.isEnabled = !busy
