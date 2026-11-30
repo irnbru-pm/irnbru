@@ -26,12 +26,13 @@ public struct CloudSessionContext: Decodable, Sendable {
     }
 
     public static func classify(_ args: [String], tool: CredentialTool) -> SecretGateRequestClassification {
-        switch (tool, args) {
-        case (.az, ["group", "list"]), (.az, ["account", "show"]), (.doctl, ["account", "get"]),
-             (.doctl, ["compute", "droplet", "list"]): .readOnly
-        case (.railway, ["whoami"]), (.supabase, ["projects", "list"]): .readOnly
-        case (.firebase, ["login:ci"]), (.railway, ["variables"]): .secretDump
-        case (.az, ["account", "get-access-token"]), (.doctl, ["auth", "token"]): .secretDump
+        switch tool {
+        case .az: CloudCommandPolicy.azure.classify(args)
+        case .doctl: CloudCommandPolicy.digitalOcean.classify(args)
+        case .firebase: CloudCommandPolicy.firebase.classify(args)
+        case .railway: CloudCommandPolicy.railway.classify(args)
+        case .supabase: CloudCommandPolicy.supabase.classify(args)
+        case .vercel: CloudCommandPolicy.vercel.classify(args)
         default: .unknown
         }
     }

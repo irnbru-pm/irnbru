@@ -18,9 +18,6 @@ private func ghRequestIsReadOnly(_ args: [String]) -> Bool {
     guard let firstWord = words.first else { return false }
     let command = ghCanonicalCommand(firstWord)
     if words.contains("--show-token") { return false }
-    if command == "api" {
-        return ghApiRequestClassification(Array(words.dropFirst())) == .readOnly
-    }
     if ["alias", "extension", "config", "skill"].contains(command) { return false }
     if ["status", "browse"].contains(command) { return true }
     guard words.count >= 2 else { return false }
@@ -61,7 +58,7 @@ public func ghRequestClassification(_ args: [String]) -> SecretGateRequestClassi
     if ghRequestIsLocalWrite(args) { return .localWrite }
     let words = ghCommandWords(args)
     guard let command = words.first.map(ghCanonicalCommand) else { return .unknown }
-    if command == "api" { return .mutating }
+    if command == "api" { return ghApiRequestClassification(Array(words.dropFirst())) }
     guard words.count >= 2,
           ghWriteCommands[command]?.contains(words[1]) == true
     else { return .unknown }
@@ -130,13 +127,7 @@ private func ghSubcommandIsList(_ subcommand: String) -> Bool {
     subcommand == "list" || subcommand == "ls"
 }
 
-private enum GhApiRequestClassification {
-    case readOnly
-    case indirectGraphQLInput
-    case other
-}
-
-private func ghApiRequestClassification(_ args: [String]) -> GhApiRequestClassification {
+private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestClassification {
     var index = 0
     var endpoints: [String] = []
     var method: String?
@@ -146,25 +137,26 @@ private func ghApiRequestClassification(_ args: [String]) -> GhApiRequestClassif
         let arg = args[index]
         switch arg {
         case "--":
-            return .other
+            return .unknown
         case "-X", "--method":
-            guard index + 1 < args.count else { return .other }
+            guard method == nil, index + 1 < args.count else { return .unknown }
             method = args[index + 1].uppercased()
             index += 2
         case "-f", "--raw-field", "-F", "--field":
-            guard index + 1 < args.count else { return .other }
+            guard index + 1 < args.count else { return .unknown }
             hasFields = true
             graphQLArguments.add(field: args[index + 1], readsFile: arg == "-F" || arg == "--field")
             index += 2
         case "--input":
-            return .other
-        case "-H", "--header", "-p", "--preview", "--cache", "-q", "--jq", "-t", "--template", "--hostname":
-            guard index + 1 < args.count else { return .other }
+            return .unknown
+        case "-p", "--preview", "-q", "--jq", "-t", "--template":
+            guard index + 1 < args.count else { return .unknown }
             index += 2
-        case "-i", "--include", "--paginate", "--slurp", "--silent", "--verbose":
+        case "-i", "--include", "--paginate", "--slurp", "--silent":
             index += 1
         default:
             if let value = arg.value(afterOption: "--method=") {
+                guard method == nil else { return .unknown }
                 method = value.uppercased()
             } else if let field = arg.value(afterOption: "--field=") {
                 hasFields = true
@@ -173,15 +165,13 @@ private func ghApiRequestClassification(_ args: [String]) -> GhApiRequestClassif
                 hasFields = true
                 graphQLArguments.add(field: field, readsFile: false)
             } else if arg.hasPrefix("--input=") {
-                return .other
-            } else if arg.hasPrefix("--header=")
-                || arg.hasPrefix("--preview=")
-                || arg.hasPrefix("--cache=")
+                return .unknown
+            } else if arg.hasPrefix("--preview=")
                 || arg.hasPrefix("--jq=")
-                || arg.hasPrefix("--template=")
-                || arg.hasPrefix("--hostname=") {
+                || arg.hasPrefix("--template=") {
                 // read-only option with inline value
             } else if arg.hasPrefix("-X"), arg.count > 2 {
+                guard method == nil else { return .unknown }
                 method = String(arg.dropFirst(2)).uppercased()
             } else if arg.hasPrefix("-f"), arg.count > 2 {
                 hasFields = true
@@ -190,19 +180,31 @@ private func ghApiRequestClassification(_ args: [String]) -> GhApiRequestClassif
                 hasFields = true
                 graphQLArguments.add(field: String(arg.dropFirst(2)), readsFile: true)
             } else if arg.hasPrefix("-") {
-                return .other
+                return .unknown
             } else {
                 endpoints.append(arg)
             }
             index += 1
         }
     }
-    guard endpoints.count == 1 else { return .other }
-    if endpoints[0] == "graphql" {
-        if graphQLArguments.usesIndirectFieldInput { return .indirectGraphQLInput }
-        return graphQLArguments.isReadOnly ? .readOnly : .other
+    guard endpoints.count == 1, graphQLArguments.validFields, !graphQLArguments.usesIndirectFieldInput else { return .unknown }
+    let endpoint = endpoints[0]
+    if endpoint == "graphql" {
+        guard method == nil || method == "POST" else { return .unknown }
+        return graphQLArguments.classification
     }
-    return (method ?? (hasFields ? "POST" : "GET")) == "GET" ? .readOnly : .other
+    // Only relative GitHub API paths go through this method classifier.
+    guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}./-]*/#) != nil,
+          !endpoint.split(separator: "/").contains("..") else { return .unknown }
+    let parts = endpoint.split(separator: "/")
+    let verb = method ?? (hasFields ? "POST" : "GET")
+    if verb == "GET" || verb == "HEAD" { return .readOnly }
+    // These resource families have reviewed REST mutations. Token-producing
+    // endpoints and arbitrary API extensions require their own decision.
+    guard parts.count >= 4, parts[0] == "repos",
+          ["issues", "pulls", "labels", "milestones", "releases"].contains(parts[3]),
+          ["POST", "PUT", "PATCH", "DELETE"].contains(verb) else { return .unknown }
+    return .mutating
 }
 
 private struct GhGraphQLArguments {
@@ -210,11 +212,12 @@ private struct GhGraphQLArguments {
     private var operationNames: [String] = []
     private var hasIndirectFieldInput = false
 
+    private(set) var validFields = true
     var usesIndirectFieldInput: Bool { hasIndirectFieldInput }
 
     mutating func add(field: String, readsFile: Bool) {
         let parts = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-        guard parts.count == 2 else { return }
+        guard parts.count == 2, !parts[0].isEmpty else { validFields = false; return }
 
         let name = String(parts[0])
         let value = String(parts[1])
@@ -230,15 +233,15 @@ private struct GhGraphQLArguments {
         }
     }
 
-    var isReadOnly: Bool {
+    var classification: SecretGateRequestClassification {
         guard !hasIndirectFieldInput,
               queries.count == 1,
               operationNames.count <= 1,
               let query = queries.first
         else {
-            return false
+            return .unknown
         }
-        return graphQLRequestIsReadOnly(query: query, operationName: operationNames.first)
+        return graphQLClassification(query: query, operationName: operationNames.first)
     }
 }
 

@@ -34,14 +34,7 @@ public struct GcloudContext: Decodable {
     }
 
     public static func classification(_ arguments: [String]) -> SecretGateRequestClassification {
-        switch arguments {
-        case ["projects", "list"], ["compute", "instances", "list"], ["storage", "buckets", "list"]:
-            .readOnly
-        case ["auth", "revoke"]:
-            .mutating
-        default:
-            .unknown
-        }
+        CloudCommandPolicy.google.classify(arguments)
     }
 
     public static func validateCredential(_ value: String) throws {

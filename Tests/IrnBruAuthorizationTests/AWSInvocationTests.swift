@@ -27,3 +27,16 @@ import Testing
     #expect(!AWSInvocation.isCredentialRequest([]))
     #expect(!AWSInvocation.isCredentialRequest(["sts", "get-caller-identity"]))
 }
+
+@Test func awsUnknownOperationsAndSensitiveReadsHaveSeparateLevels() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for args in [["s3", "future"], ["iam", "future"], ["sts", "future"], ["future", "list"],
+                 ["ec2", "describe-instances", "--debug"]] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
+    }
+    #expect(AWSInvocation.classification(["secretsmanager", "get-secret-value"], chain: chain) == .secretDump)
+    #expect(AWSInvocation.classification(["sts", "assume-role"], chain: chain) == .secretDump)
+    #expect(!AWSInvocation.longLived(["sts", "assume-role"], chain: chain))
+    #expect(!AWSInvocation.longLived(["iam", "future"], chain: chain))
+    #expect(AWSInvocation.classification(["ec2", "stop-instances"], chain: chain) == .mutating)
+}

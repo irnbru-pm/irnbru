@@ -33,15 +33,17 @@ public struct FlyContext: Decodable, Sendable {
     }
 
     public func classify(_ args: [String]) -> SecretGateRequestClassification {
-        if let command {
-            if command == "flyctl auth token" || command.hasPrefix("flyctl tokens ") && command != "flyctl tokens list" {
-                return .secretDump
-            }
-            if args == ["deploy"], command == "flyctl deploy" { return .mutating }
+        var words = args
+        if words.count >= 3, ["-a", "--app"].contains(words[words.count - 2]), Self.valid(words.last!) {
+            words.removeLast(2)
         }
-        if args == ["auth", "whoami"] || args == ["apps", "list"] || args == ["orgs", "list"] { return .readOnly }
-        if args.count == 3, args[0] == "status", ["-a", "--app"].contains(args[1]), Self.valid(args[2]) { return .readOnly }
-        return .unknown
+        let level = CloudCommandPolicy.fly.classify(words)
+        if level == .mutating || level == .secretDump {
+            guard let command, command.hasPrefix("flyctl "),
+                  words.starts(with: command.dropFirst("flyctl ".count).split(separator: " ").map(String.init)),
+                  command.count > "flyctl ".count else { return .unknown }
+        }
+        return level
     }
 
     public static func validateToken(_ value: String) throws {

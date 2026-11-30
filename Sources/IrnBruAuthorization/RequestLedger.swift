@@ -109,10 +109,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         else if tool == .keyring { classification = .secretDump }
         else if tool.usesCloudSession { classification = CloudSessionContext.classify(evidence.arguments, tool: tool) }
         else if tool == .fly { classification = flyContext?.classify(evidence.arguments) ?? .unknown }
-        else if tool == .cf {
-            let arguments = evidence.arguments
-            classification = arguments == ["zones", "list"] || arguments == ["accounts", "list"] ? .readOnly : .unknown
-        }
+        else if tool == .cf { classification = CloudCommandPolicy.cloudflare.classify(evidence.arguments) }
         else if tool == .gcloud { classification = GcloudContext.classification(evidence.arguments) }
         else if tool == .gpg { classification = .localWrite }
         else if tool == .ssh { classification = .mutating }

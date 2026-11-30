@@ -60,16 +60,52 @@ public enum AWSInvocation {
     public static func longLived(_ arguments: [String], chain: AWSProfileChain) -> Bool {
         let words = words(arguments).map { $0.lowercased() }
         guard !chain.consoleLogin, chain.sso == nil, chain.selected.roleARN == nil, chain.selected.mfaSerial == nil, words.count >= 2, words[1] != "help" else { return false }
-        return words[0] == "iam" || (words[0] == "sts" && !["assume-role", "get-caller-identity"].contains(words[1]))
+        return elevatedOperations[words[0]]?.contains(words[1]) == true && !(words[0] == "sts" && ["assume-role", "get-caller-identity"].contains(words[1]))
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {
-        if words(arguments).prefix(2).elementsEqual(["configure", "export-credentials"]) { return .secretDump }
-        let command = words(arguments).map { $0.lowercased() }
-        if command.count >= 2, command[1] != "help", command[0] == "iam" || (command[0] == "sts" && !["assume-role", "get-caller-identity"].contains(command[1])) { return .secretDump }
-        let words = words(arguments)
-        guard words.count >= 2 else { return .unknown }
-        return awsCommandIsReadOnly(service: words[0], operation: words[1]) ? .readOnly : .mutating
+        // Destination, diagnostics, and externally supplied requests change
+        // what the vendor process can do with a released session.
+        guard !arguments.contains(where: { arg in
+            let option = arg.split(separator: "=", maxSplits: 1).first
+            return ["--endpoint-url", "--debug", "--no-verify-ssl", "--ca-bundle", "--cli-input-json", "--cli-input-yaml"].contains(option)
+        }) else { return .unknown }
+        let command = words(arguments)
+        if command == ["login"] || command == ["logout"] { return .mutating }
+        guard command.count >= 2 else { return .unknown }
+        let service = command[0], operation = command[1]
+        guard service == service.lowercased(), operation == operation.lowercased() else { return .unknown }
+        if service == "iam" || service == "sts" && operation != "get-caller-identity" {
+            return elevatedOperations[service]?.contains(operation) == true ? .secretDump : .unknown
+        }
+        if disclosureOperations[service]?.contains(operation) == true { return .secretDump }
+        if awsCommandIsReadOnly(service: service, operation: operation) { return .readOnly }
+        return writeOperations[service]?.contains(operation) == true ? .mutating : .unknown
     }
+    // Reviewed service/operation pairs. Unlisted vendor operations require review.
+    private static let disclosureOperations: [String: Set<String>] = [
+        "configure": ["export-credentials"],
+        "secretsmanager": ["get-secret-value", "batch-get-secret-value"],
+        "ssm": ["get-parameter", "get-parameters", "get-parameters-by-path", "get-parameter-history"],
+        "ecr": ["get-login-password", "get-authorization-token"],
+        "ecr-public": ["get-login-password", "get-authorization-token"],
+        "s3": ["presign"],
+        "codeartifact": ["get-authorization-token"],
+        "rds": ["generate-db-auth-token"],
+        "eks": ["get-token"],
+        "kms": ["decrypt", "generate-data-key"],
+    ]
+    private static let writeOperations: [String: Set<String>] = [
+        "s3": ["cp", "mv", "rm", "mb", "rb", "sync"],
+        "s3api": ["create-bucket", "delete-bucket", "put-object", "delete-object", "delete-objects", "copy-object"],
+        "ec2": ["run-instances", "terminate-instances", "start-instances", "stop-instances", "reboot-instances", "create-tags", "delete-tags"],
+        "ecs": ["update-service", "create-service", "delete-service", "stop-task"],
+        "lambda": ["update-function-code", "delete-function", "publish-version"],
+        "cloudformation": ["create-stack", "update-stack", "delete-stack", "deploy", "execute-change-set"],
+        "dynamodb": ["put-item", "delete-item", "update-item", "create-table", "delete-table"],
+        "sqs": ["send-message", "delete-message", "create-queue", "delete-queue"],
+        "sso": ["login", "logout"],
+    ]
+
     public static func profile(_ arguments: [String], environment: [String: String]) throws -> String {
         var profile = environment["AWS_PROFILE"] ?? environment["AWS_DEFAULT_PROFILE"] ?? "default"
         var index = 0
