@@ -74,7 +74,7 @@ import Testing
         #expect(AWSInvocation.classification(args, chain: chain) == .readOnly)
         #expect(AWSInvocation.classification(args + ["--debug"], chain: chain) == .unknown)
     }
-    let sync = ["s3", "sync", "dist", "s3://bucket", "--exclude", "*.map", "--no-progress"]
+    let sync = ["s3", "sync", "dist", "s3://bucket", "--exclude", "*.map", "--no-progress", "--delete"]
     #expect(AWSInvocation.classification(sync, chain: chain) == .mutating)
     #expect(AWSInvocation.classification(["cloudfront", "get-distribution", "--id", "file://id"], chain: chain) == .unknown)
 }

@@ -105,6 +105,7 @@ public enum AWSInvocation {
         case ["s3", "cp"], ["s3", "sync"]:
             allowedValues.formUnion(["--content-type", "--cache-control", "--include", "--exclude"])
             allowedFlags.insert("--no-progress")
+            if command[1] == "sync" { allowedFlags.formUnion(["--delete", "--size-only", "--exact-timestamps"]) }
         case ["s3", "ls"]:
             allowedFlags.formUnion(["--human-readable", "--summarize"])
         case ["s3api", "list-objects-v2"]:

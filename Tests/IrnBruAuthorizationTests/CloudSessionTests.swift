@@ -67,3 +67,52 @@ func cloudCredentialUseRecognizesReviewedArgumentShapes(tool: CredentialTool, re
     #expect(CloudCommandPolicy.cloudflare.classify(["accounts", "tokens", "roll", "demo"]) == .secretDump)
     #expect(CloudCommandPolicy.cloudflare.classify(["accounts", "tokens", "future", "demo"]) == .unknown)
 }
+
+@Test func ordinaryCloudOptionsKeepTheUnderlyingAccessLevel() {
+    let cases: [(CloudCommandPolicy, [String], SecretGateRequestClassification)] = [
+        (.azure, ["group", "exists", "-g", "production", "-o", "tsv"], .readOnly),
+        (.digitalOcean, ["compute", "domain", "records", "ls", "example.com", "-o", "json"], .readOnly),
+        (.railway, ["deployment", "list", "--environment", "prod", "-s", "web", "--limit", "5"], .readOnly),
+        (.firebase, ["hosting:channel:list", "--site", "demo", "-P", "preview"], .readOnly),
+        (.google, ["iam", "service-accounts", "list", "--project", "demo", "--limit", "5"], .readOnly),
+        (.azure, ["group", "show", "-n", "production", "--only-show-errors", "-o", "table"], .readOnly),
+        (.azure, ["group", "show", "--output=json", "-n", "production", "--query", "id"], .readOnly),
+        (.azure, ["account", "get-access-token", "--output=json"], .secretDump),
+        (.digitalOcean, ["account", "get", "--context", "work", "--format", "Email", "--no-header"], .readOnly),
+        (.digitalOcean, ["databases", "connection", "db1", "--show"], .secretDump),
+        (.firebase, ["deploy", "--project", "staging", "--only", "hosting", "--non-interactive"], .mutating),
+        (.firebase, ["functions:secrets:access", "KEY", "-P", "prod", "--json"], .secretDump),
+        (.railway, ["deployment", "list", "--limit=10", "--json"], .readOnly),
+        (.railway, ["vars", "list", "--json"], .secretDump),
+        (.supabase, ["branches", "list", "--output-format", "json", "--project-ref", "demo"], .readOnly),
+        (.supabase, ["projects", "api-keys", "--output", "json", "--reveal"], .secretDump),
+        (.vercel, ["list", "website", "--scope=team"], .readOnly),
+        (.vercel, ["deploy", "--prod", "-S", "team"], .mutating),
+        (.vercel, ["env", "pull", "--scope", "team"], .secretDump),
+        (.cloudflare, ["dns", "records", "list", "-z", String(repeating: "a", count: 32), "--page", "2", "--profile", "Work"], .readOnly),
+        (.cloudflare, ["accounts", "tokens", "roll", "abc", "--profile", "Work"], .secretDump),
+        (.google, ["compute", "instances", "list", "--project=my-project", "--limit=5"], .readOnly),
+        (.google, ["projects", "list", "--limit", "5", "--format", "value(projectId)"], .readOnly),
+        (.fly, ["machines", "list", "-a", "demo", "--json"], .readOnly),
+    ]
+    for (policy, args, expected) in cases {
+        #expect(policy.classify(args) == expected, "Unexpected classification for \(args)")
+        #expect(policy.classify(args + ["--unreviewed"]) == .unknown)
+    }
+}
+
+@Test func cloudModifiersRequireAReviewedCommandAndLiteralValues() {
+    for (policy, args): (CloudCommandPolicy, [String]) in [
+        (.azure, ["group", "show", "--name", "--only-show-errors", "production"]),
+        (.digitalOcean, ["account", "get", "--api-url", "https://other.example", "--output", "json"]),
+        (.firebase, ["deploy", "--config", "other.json", "--json"]),
+        (.railway, ["deployment", "future", "--json"]),
+        (.supabase, ["projects", "list", "--output-format="]),
+        (.vercel, ["project", "remove-unknown", "--scope", "team"]),
+        (.cloudflare, ["zones", "list", "--profile", "../Work"]),
+        (.google, ["projects", "list", "--flags-file=settings", "--format=json"]),
+        (.fly, ["status", "-a", "--json"]),
+    ] {
+        #expect(policy.classify(args) == .unknown, "Unexpected classification for \(args)")
+    }
+}

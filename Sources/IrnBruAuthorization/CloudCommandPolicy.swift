@@ -5,7 +5,36 @@ import Foundation
 struct CloudCommandPolicy: Sendable {
     private let patterns: [([Substring], SecretGateRequestClassification)]
 
-    init(read: String, write: String, disclosure: String) {
+    // Some formatters expose extra fields. Review modifiers for the commands that use them.
+    struct Modifiers: Sendable {
+        let commands: [[Substring]]
+        let options: [[Substring]]
+
+        init(_ commands: String, _ options: String) {
+            self.commands = commands.split(separator: ",").map { $0.split(separator: " ") }
+            self.options = options.split(separator: ",").map { $0.split(separator: " ") }
+        }
+
+        func prefixLength(in args: ArraySlice<String>) -> Int? {
+            guard let first = args.first else { return nil }
+            for option in options {
+                if args.count >= option.count, zip(option, args).allSatisfy(CloudCommandPolicy.matches) {
+                    return option.count
+                }
+                if option.count == 2, first.hasPrefix("--"), let equal = first.firstIndex(of: "="),
+                   CloudCommandPolicy.matches(option[0], String(first[..<equal])),
+                   CloudCommandPolicy.matches(option[1], String(first[first.index(after: equal)...])) {
+                    return 1
+                }
+            }
+            return nil
+        }
+    }
+
+    private let modifiers: [Modifiers]
+
+    init(read: String, write: String, disclosure: String, modifiers: [Modifiers] = []) {
+        self.modifiers = modifiers
         let groups: [(String, SecretGateRequestClassification)] = [
             (disclosure, .secretDump), (write, .mutating), (read, .readOnly)
         ]
@@ -15,8 +44,32 @@ struct CloudCommandPolicy: Sendable {
     }
 
     func classify(_ args: [String]) -> SecretGateRequestClassification {
-        for (pattern, level) in patterns where pattern.count == args.count {
-            if zip(pattern, args).allSatisfy(Self.matches) { return level }
+        let applicable = modifiers.filter { group in
+            group.commands.contains { args.starts(with: $0, by: { $0 == $1 }) }
+        }
+        for (pattern, level) in patterns {
+            var expected = pattern[...]
+            var input = args[...]
+            while let argument = input.first {
+                if let token = expected.first {
+                    // A required option and its operand must match together. A modifier
+                    // between them must never turn a missing operand into a valid one.
+                    let takesValue = token.hasPrefix("-") && !token.contains("=")
+                        && expected.dropFirst().first.map { !$0.hasPrefix("-") } == true
+                    let unit = expected.prefix(takesValue ? 2 : 1)
+                    if input.starts(with: unit, by: { Self.matches($1, $0) }) {
+                        input = input.dropFirst(unit.count)
+                        expected = expected.dropFirst(unit.count)
+                        continue
+                    }
+                }
+                // Keep the literal subcommand path intact before consuming its modifiers.
+                guard expected.first.map({ $0.hasPrefix("-") || $0.hasPrefix("<") }) ?? true,
+                      argument.hasPrefix("-"),
+                      let count = applicable.lazy.compactMap({ $0.prefixLength(in: input) }).first else { break }
+                input = input.dropFirst(count)
+            }
+            if expected.isEmpty && input.isEmpty { return level }
         }
         return .unknown
     }
@@ -27,7 +80,14 @@ struct CloudCommandPolicy: Sendable {
             let prefix = token[...split]
             return arg.hasPrefix(prefix) && matches(token[token.index(after: split)...], String(arg.dropFirst(prefix.count)))
         }
+        if token.contains("|") { return token.split(separator: "|").contains(Substring(arg)) }
         switch token {
+        case "<zone>":
+            return arg.wholeMatch(of: /[a-fA-F0-9]{32}/) != nil
+        case "<profile>":
+            return arg.wholeMatch(of: /[a-zA-Z0-9_-]{1,64}/) != nil && !arg.hasPrefix("-")
+        case "<app>":
+            return arg.wholeMatch(of: /[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/) != nil
         case "<id>":
             return arg.utf8.count <= 255 && arg.wholeMatch(of: /[a-zA-Z0-9_][a-zA-Z0-9._-]*/) != nil
         case "<number>":
@@ -40,41 +100,53 @@ struct CloudCommandPolicy: Sendable {
     }
 
     static let azure = Self(read: """
-        account show, account list, account list-locations, group list, group show --name <id>
+        account show, account list, account list-locations, group list, group show --name|-n <id>, group exists --name|-n|--resource-group|-g <id>
         group list --subscription <id>, resource list, resource list --resource-group <id>, vm list, vm list --resource-group <id>
         aks list, keyvault list, storage account list, network vnet list
         """, write: """
-        group create --name <id> --location <id>, group delete --name <id>, account set --subscription <id>
+        group create --name|-n <id> --location|-l <id>, group delete --name|-n <id>, account set --subscription <id>
         vm start --resource-group <id> --name <id>, vm stop --resource-group <id> --name <id>
         """, disclosure: """
         account get-access-token, account get-access-token --subscription <id>
         keyvault secret show --vault-name <id> --name <id>, storage account keys list --account-name <id>
         aks get-credentials --resource-group <id> --name <id>
-        """)
+        """, modifiers: [
+        Modifiers("account show, account list, group list, group show, group exists, resource list, vm list, account get-access-token", "--output|-o json|jsonc|yaml|yamlc|table|tsv|none, --only-show-errors, --subscription <id>"),
+        Modifiers("account show, account list, group show, group list, resource list, vm list", "--query id|name|location|[].id|[].name|[].location"),
+    ])
 
     static let digitalOcean = Self(read: """
-        account get, compute droplet list, compute droplet get <id>, compute region list, compute size list
-        kubernetes cluster list, kubernetes cluster get <id>, projects list, databases list, compute droplet list --output json
+        account get, compute droplet list, compute droplet ls, compute droplet get <id>, compute region list, compute size list
+        compute domain list, compute domain ls, compute domain records list <id>, compute domain records ls <id>
+        kubernetes cluster list, kubernetes cluster get <id>, projects get <id>, projects list, databases list, compute droplet list --output json
         """, write: """
         compute droplet delete <id>, compute droplet create <id> --region <id> --size <id> --image <id>
         kubernetes cluster create <id>, kubernetes cluster delete <id>, kubernetes cluster upgrade <id>
         """, disclosure: """
         auth token, auth t, kubernetes cluster kubeconfig show <id>, kubernetes cluster kubeconfig save <id>
         databases connection <id>, registry docker-config, registry docker-config <id>, registries docker-config <id>
-        """)
+        """, modifiers: [
+        Modifiers("account get, projects list, compute droplet list, compute droplet ls, compute domain, compute region list, compute size list, auth token, registry docker-config", "--output|-o json|text, --context <id>"),
+        Modifiers("account get, projects list, compute droplet list", "--no-header"),
+        Modifiers("projects list, compute droplet list", "--format ID|Name"),
+        Modifiers("account get", "--format Email|UUID|Status"),
+        Modifiers("databases connection, kubernetes cluster kubeconfig show", "--show, --context <id>"),
+    ])
 
     static let vercel = Self(read: """
-        whoami, list, ls, project list, project ls, teams list, teams ls, domains list, domains ls
+        whoami, list, ls, list <id>, ls <id>, project list, project ls, teams list, teams ls, domains list, domains ls
         domains inspect <id>, inspect <id>, tokens list, tokens ls, tokens ls --json, project list --scope <id>
         """, write: """
         deploy, deploy --prod, redeploy <id>, promote <id>, rollback <id>, remove <id>, project add <id>
         project rm <id>, domains add <id>, domains rm <id>, env add <id>, env rm <id>, tokens rm <id>
         """, disclosure: """
         env list, env ls, env ls production, env pull, env pull <id>, pull, pull --environment production, tokens add <id>, tokens create <id>, project token, project token <id>
-        """)
+        """, modifiers: [
+        Modifiers("list, ls, inspect, project, teams, domains, deploy, env, tokens, pull", "--scope|-S <id>"),
+    ])
 
     static let firebase = Self(read: """
-        login:list, projects:list, apps:list, functions:list, functions:list --project <id>, hosting:sites:list, hosting:sites:get <id>
+        login:list, projects:list, apps:list, functions:list, functions:list --project <id>, hosting:sites:list, hosting:sites:get <id>, apps:list IOS|ANDROID|WEB
         hosting:channel:list, firestore:databases:list, firestore:indexes, database:instances:list
         apphosting:backends:list, ext:list
         """, write: """
@@ -83,7 +155,11 @@ struct CloudCommandPolicy: Sendable {
         functions:secrets:set <id>, functions:secrets:destroy <id>
         """, disclosure: """
         login:ci, functions:secrets:access <id>, apphosting:secrets:access <id>, auth:export <id>
-        """)
+        """, modifiers: [
+        Modifiers("projects:list, apps:list, hosting:sites:list, deploy, functions:secrets:access", "--project|-P <id>, --json|-j, --non-interactive"),
+        Modifiers("hosting:channel:list", "--site <id>, --project|-P <id>, --json|-j"),
+        Modifiers("deploy", "--only hosting|functions"),
+    ])
 
     static let railway = Self(read: """
         whoami, list, status, status --json, usage, metrics, service list, service ls, service status, service status --json, list --json, logs, logs --json
@@ -95,7 +171,11 @@ struct CloudCommandPolicy: Sendable {
         variables, variable, vars, var, variables list, variable list, vars list, var list
         variables ls, variable ls, variables --json, variables --kv, variables list --json
         variable list --json, variables list --kv, variable list --kv, variable edit, variables edit, shell, run <id>
-        """)
+        """, modifiers: [
+        Modifiers("whoami, list, status, service list, service status, deployment list, variables, variable, vars, var", "--json"),
+        Modifiers("deployment list", "--limit <number>"),
+        Modifiers("deployment list, service status", "--project|-p <id>, --service|-s <id>, --environment|-e <id>"),
+    ])
 
     static let supabase = Self(read: """
         projects list, orgs list, functions list, functions list --project-ref <id>, functions list --remote=<id>
@@ -106,7 +186,11 @@ struct CloudCommandPolicy: Sendable {
         """, disclosure: """
         projects api-keys, projects api-keys --project-ref <id>, projects api-keys --reveal, projects api-keys --reveal --output json
         projects api-keys --remote=<id>, projects api-keys --remote=<id> --reveal, status, status -o env
-        """)
+        """, modifiers: [
+        Modifiers("projects list, orgs list, functions list, branches list, projects api-keys", "--output-format json|text|stream-json, --output|-o pretty|json|yaml|table|csv"),
+        Modifiers("functions list, branches list, projects api-keys", "--project-ref <id>"),
+        Modifiers("projects api-keys", "--reveal"),
+    ])
 
     static let cloudflare = Self(read: """
         zones list, zones get, zones get --zone <id>, accounts list, accounts get
@@ -115,18 +199,26 @@ struct CloudCommandPolicy: Sendable {
         zones delete, zones delete --zone <id>, dns records delete <id>, dns records delete <id> --zone <id>
         zones create --name <id> --account-id <id>, zones create --account-id <id> --name <id>
         accounts tokens delete <id>, accounts tokens delete <id> --account <id>
-        """, disclosure: "accounts tokens create, accounts tokens roll <id>")
+        """, disclosure: "accounts tokens create, accounts tokens roll <id>", modifiers: [
+        Modifiers("zones, accounts, dns records", "--profile <profile>, --quiet"),
+        Modifiers("zones list, dns records list, accounts members list", "--page <number>, --per-page <number>"),
+        Modifiers("zones list, dns records list", "--name <id>"),
+        Modifiers("dns records list", "--zone|-z <zone>, --type A|AAAA|CNAME|MX|NS|TXT|SRV|CAA"),
+    ])
 
     static let fly = Self(read: """
-        status, auth whoami, apps list, orgs list, machine list, machine status <id>, secrets list
+        status, auth whoami, apps list, orgs list, machine list, machines list, machine ls, machines ls, machine status <id>, machines status <id>, secrets list
         releases, volumes list, regions list
         """, write: """
         deploy, apps create <id>, apps destroy <id>, machine destroy <id>, machine start <id>
         machine stop <id>, scale count <number>, secrets set <assignment>, secrets unset <id>, auth logout
-        """, disclosure: "auth token, tokens create org, tokens create deploy, tokens create readonly, tokens create ssh, tokens create wireguard")
+        """, disclosure: "auth token, tokens create org, tokens create deploy, tokens create readonly, tokens create ssh, tokens create wireguard", modifiers: [
+        Modifiers("status, apps list, machine list, machines list, machine ls, machines ls, volumes list, releases", "--json|-j, --app|-a <app>"),
+    ])
 
     static let google = Self(read: """
         projects list, projects describe <id>, compute instances list, compute zones list, compute regions list
+        compute networks list, compute networks subnets list, iam service-accounts list
         storage buckets list, run services list, functions list, container clusters list, services list
         projects list --limit=<number>, compute instances list --project=<id>, run services list --region=<id>
         secrets list, secrets versions list <id>
@@ -137,7 +229,12 @@ struct CloudCommandPolicy: Sendable {
         """, disclosure: """
         secrets versions access latest --secret <id>, secrets versions access <number> --secret <id>
         container clusters get-credentials <id> --region <id>, container clusters get-credentials <id> --zone <id>
-        """)
+        """, modifiers: [
+        Modifiers("projects list, compute instances list, compute zones list, compute regions list, compute networks list, compute networks subnets list, iam service-accounts list, run services list, services list", "--limit <number>, --page-size <number>, --project <id>"),
+        Modifiers("projects list, compute zones list, compute regions list, services list", "--format json|yaml|table|text"),
+        Modifiers("projects list", "--format value(projectId)|value(name)"),
+        Modifiers("run services list", "--region <id>"),
+    ])
 }
 
 extension CloudCommandPolicy {
