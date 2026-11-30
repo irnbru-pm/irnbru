@@ -1,4 +1,0 @@
-Tool: built-in image_gen (transparent_background: true)
-Asset: Sources/IrnBruApp/Resources/Onboarding.png
-
-Use case: illustration-story. Asset type: compact macOS developer-tool onboarding illustration. Draw an exquisite, friendly editorial line drawing of an open cardboard parcel with a little leafy sprig growing out of it, suggesting tools finding a new home. Thin confident flowing ink contours, gently irregular hand-drawn curves, elegant botanical leaves and believable folded box flaps. A few delicate short hatch marks for craft, no dense shading. Single muted medium blue ink, readable on both white and dark app backgrounds. Landscape composition, subject centered and closely framed, about 2:1 width to height. Transparent background, transparent interiors between strokes. No text, no lettering, no gradients, no filled backdrop, no border, no watermark, no extra objects. Sophisticated and warm, not a geometric wireframe or clip-art icon.
