@@ -308,10 +308,9 @@ import IrnBruUI
         let summaries = order.compactMap { pending[$0].map(summary) }
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
         let names: [String]
-        if tool.usesCloudSession {
-            let store = VaultStore.cloud(tool.rawValue)
-            names = try store.names().compactMap(CloudSessionContext.profile(forKey:))
-        } else { names = tool == .fly ? try VaultStore.flyTokens.names().compactMap(FlyContext.app(forKey:)) : tool == .cf ? try VaultStore.cfOAuth.names().compactMap(CloudflareContext.profile(forKey:)) : tool == .gcloud ? try VaultStore.gcloudOAuth.names().compactMap(GcloudContext.account(forKey:)) : try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey } }
+        if let service = tool.oauthService {
+            names = try service.store.names().compactMap(service.profileName)
+        } else { names = try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey } }
         let settings = try LauncherSettings.load()
         var presented = gatePolicy(in: settings)
         if let machineTouchID { presented.requireTouchID = machineTouchID() }

@@ -51,7 +51,7 @@ private final class AWSPeer: @unchecked Sendable {
     private var registrations: [ProcessExecution: Registration] = [:]
     private var verified: Set<String> = []
     private let sso: AWSSSOProvider = {
-        let store = VaultStore(service: "dev.mxcl.irnbru.aws-sso")
+        let store = VaultStore.CredentialService.awsSSO.store
         return AWSSSOProvider(read: { try store.read($0) }, write: { key, data in
             if let data { try store.write(data, account: key) } else { try store.delete(key) }
         }, openBrowser: { url, code in

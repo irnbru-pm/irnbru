@@ -18,8 +18,7 @@ client registration and any replacement refresh token. Network/storage failures
 surface as errors rather than falling back to another credential source.
 
 Store sessions under `dev.mxcl.irnbru.aws-sso` in the helper-only Keychain access
-group. Entries are device-local and available after first unlock, following the
-existing VaultStore policy for non-synchronizing services. Hash the session name,
+group. New entries inherit the user’s sync and lock settings. Hash the session name,
 portal, region, and supported scope into the account key. Do not expose SSO tokens
 to the app, launcher, vendor executable, logs, or ordinary credential replies.
 
@@ -37,5 +36,5 @@ the same command approval path and accept only the profile selection option.
 Tests use an in-memory store, fake clock, and scripted AWS responses to cover
 configuration binding, polling, refresh, concurrency, cancellation, logout,
 revocation, storage failure, and role chaining. The signed Keychain probe verifies
-device-local storage and rejects unentitled readers. A live organization login remains a release
+credential creation attributes and rejects unentitled readers. A live organization login remains a release
 validation step.

@@ -10,6 +10,7 @@ import IrnBruAuthorization
     private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
     private lazy var collapsedStatusHeight = status.heightAnchor.constraint(equalToConstant: 0)
     private let peer: () -> EngineService?
+    private var githubLabels: [String: Set<String>] = [:]
     private var records: [SecretSummary] = []
     private var request = UUID()
     private var loading = false
@@ -26,7 +27,7 @@ import IrnBruAuthorization
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("Saved secrets")
-        for (id, title, width) in [("name", "Secret", 250.0), ("sync", "iCloud Sync", 100.0),
+        for (id, title, width) in [("name", "Secret", 250.0), ("owner", "Owner", 140.0), ("sync", "iCloud Sync", 100.0),
                                    ("locked", "Available When Locked", 180.0), ("created", "Created", 110.0), ("modified", "Modified", 110.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 80
@@ -97,6 +98,7 @@ import IrnBruAuthorization
                 self.loading = false
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
+                    self.githubLabels = records.contains { $0.owner == CredentialTool.gh.title } ? HomebrewCredentialMigration.githubAccountLabels() : [:]
                     self.records = records
                     self.setStatus(records.isEmpty ? "No saved secrets." : nil)
                 } else {
@@ -113,7 +115,11 @@ import IrnBruAuthorization
         let record = records[row]
         let value: String
         switch tableColumn?.identifier.rawValue {
-        case "name": value = record.name
+        case "name":
+            if record.owner == CredentialTool.gh.title, let labels = githubLabels[record.name], labels.count == 1, let label = labels.first {
+                value = label
+            } else { value = record.displayName ?? record.name }
+        case "owner": value = record.owner ?? "—"
         case "sync": value = record.syncEnabled.map { $0 ? "Yes" : "No" } ?? "Unknown"
         case "locked": value = record.availableWhenLocked
         case "created": value = record.created?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"

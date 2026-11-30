@@ -58,7 +58,7 @@ At startup the native executable checks its installed path, protected ownership 
 
 | Operation | What happens |
 | --- | --- |
-| Login | Google's normal browser flow obtains the user credential. The adapter checks the OAuth client, universe, token endpoints and serialized fields. The helper stores the approved refresh credential under an account-specific key in its private, non-synchronizing Keychain service. |
+| Login | Google's normal browser flow obtains the user credential. The adapter checks the OAuth client, universe, token endpoints and serialized fields. The helper stores the approved refresh credential under an account-specific key in its private Keychain service using the configured sync and lock settings for new credentials. |
 | Use | The helper compares the signed client's request with its live invocation and displays the resolved account and project. After approval, the credential goes to that gcloud process. Access tokens stay in memory. |
 | Refresh | A rotated refresh credential requires a new approved write. The helper compares the previously loaded value before replacement. A failed rotation clears the new in-memory access token and aborts the operation. |
 | Revoke | The execution gate controls use of the credential to contact Google's revoke endpoint. Local deletion requires approval and a match with the previously loaded credential. If Google has already revoked the session and local removal is denied, the local record may still be listed. |

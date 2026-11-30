@@ -126,7 +126,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         catch { reply(error.localizedDescription) }
     }
     func secretSummaries(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        do { reply(try JSONEncoder().encode(VaultStore().secretSummaries()), nil) }
+        do { reply(try JSONEncoder().encode(VaultStore.allCredentialSummaries()), nil) }
         catch { reply(nil, error.localizedDescription) }
     }
     @MainActor private func launcherSnapshot() throws -> LauncherSettingsSnapshot {

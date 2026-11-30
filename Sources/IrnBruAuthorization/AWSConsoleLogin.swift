@@ -18,7 +18,7 @@ import Foundation
     private let transport: AWSSSOProvider.Transport
 
     public convenience init() {
-        let store = VaultStore(service: "dev.mxcl.irnbru.aws-login")
+        let store = VaultStore.CredentialService.awsLogin.store
         self.init(read: store.read, write: { name, data in
             if let data { try store.write(data, account: name) } else { try store.delete(name) }
         }, names: store.names, transport: AWSSSOProvider.send)

@@ -4,7 +4,7 @@ import SQLite3
 extension HomebrewCredentialMigration {
     public static func moveGcloud() throws {
         try moveGcloud(directory: URL(fileURLWithPath: NSHomeDirectory() + "/.config/gcloud"),
-                       save: VaultStore.gcloudOAuth.insertGoogleCredential)
+                       save: VaultStore.CredentialService.gcloud.store.insertGoogleCredential)
     }
 
     static func moveGcloud(directory: URL, save: (Data, String) throws -> Void) throws {

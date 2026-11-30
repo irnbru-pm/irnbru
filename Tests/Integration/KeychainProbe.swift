@@ -25,6 +25,18 @@ import Security
                           (attrs[kSecAttrSynchronizable as String] as? Bool ?? false) == defaults.syncEnabled,
                           attrs[kSecAttrAccessible as String] as? String == defaults.creationAttributes[kSecAttrAccessible as String] as? String else { throw AuthorizationFailure("Existing storage attributes changed.") }
                 }
+                let defaults = try KeychainDefaults.load()
+                for service in VaultStore.CredentialService.allCases {
+                    let name = account + "-creation"
+                    let credentials = service.store
+                    try credentials.write(Data("synthetic".utf8), account: name)
+                    defer { try? credentials.delete(name) }
+                    let item = try credentials.secretSummaries().first { $0.name == name }
+                    guard let item, (item.syncEnabled ?? false) == defaults.syncEnabled,
+                          item.accessibility == defaults.creationAttributes[kSecAttrAccessible as String] as? String else {
+                        throw AuthorizationFailure("Incorrect creation policy for " + service.rawValue)
+                    }
+                }
                 let userName = "TEST_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
                 try store.addSecret(userName, value: "synthetic user secret")
                 defer { try? store.delete("secret/" + userName) }
@@ -90,18 +102,6 @@ import Security
             case "write": try store.write(sentinel, account: account)
             case "read":
                 guard try store.read(account) == sentinel else { exit(2) }
-                if service != "dev.mxcl.irnbru.signing-validation" {
-                    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                        kSecAttrAccount as String: account, kSecAttrAccessGroup as String: VaultStore.accessGroup,
-                        kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true]
-                    var result: CFTypeRef?
-                    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-                          let attributes = result as? [String: Any],
-                          (attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == false,
-                          attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String else {
-                        throw AuthorizationFailure("SSO session must stay on this device.")
-                    }
-                }
             case "delete": try store.delete(account)
             case "absent": guard try store.read(account) == nil else { exit(3) }
             case "reject":

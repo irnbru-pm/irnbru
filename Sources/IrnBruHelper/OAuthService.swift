@@ -14,7 +14,8 @@ import IrnBruInstallation
     init(_ approvals: ToolApprovals, package: SignedCLIPackage) {
         self.approvals = approvals
         self.package = package
-        store = approvals.tool.usesCloudSession ? .cloud(package.rawValue) : package == .fly ? .flyTokens : package == .cf ? .cfOAuth : .gcloudOAuth
+        guard let service = approvals.tool.oauthService else { preconditionFailure("Missing OAuth credential service") }
+        store = service.store
     }
 
     func start() throws {

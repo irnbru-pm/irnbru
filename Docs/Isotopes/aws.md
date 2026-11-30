@@ -46,7 +46,7 @@ files even when execution uses a custom AWS config path.
 For a company portal, configure a modern `sso_session` profile. The first
 approved command can start browser sign-in, or you can run
 `aws sso login --profile work` explicitly. The helper stores the session in
-its device-local Keychain and supplies temporary role credentials through
+its helper-owned Keychain and supplies temporary role credentials through
 `credential_process`. Run `aws sso logout --profile work` to clear the local
 session for every profile sharing it. See the [SSO setup, example profile,
 supported partitions and refresh behavior](aws-sso.md).

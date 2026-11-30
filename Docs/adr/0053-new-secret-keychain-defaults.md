@@ -2,7 +2,7 @@
 
 General settings expose iCloud Keychain synchronization and access after the
 first unlock (including while subsequently locked). Both default to enabled.
-These are creation defaults for the credentials service only. Policies,
+These are creation defaults for every credential service in the helper’s inventory. Policies,
 blessings, configuration, and the defaults themselves remain device-local.
 Defaults are stored in the helper's protected Keychain group, changed through
 the authenticated management connection with machine authentication and revision

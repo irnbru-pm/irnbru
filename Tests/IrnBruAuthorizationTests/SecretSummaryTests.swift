@@ -36,3 +36,20 @@ import Testing
     #expect(unknown.availableWhenLocked == "Unknown")
     #expect(throws: (any Error).self) { try SecretSummary(attributes: [:]) }
 }
+
+@Test func inventoryCoversEveryOAuthStoreAndDisplaysItsProfile() throws {
+    typealias Service = VaultStore.CredentialService
+    let tools = CredentialTool.allCases.filter { $0.usesCloudSession || [.cf, .fly, .gcloud].contains($0) }
+    #expect(Set(tools.compactMap(\.oauthService)) == Set(Service.allCases).subtracting([.general, .awsSSO, .awsLogin]))
+    for tool in tools {
+        let service = try #require(tool.oauthService)
+        let key = tool.usesCloudSession ? try CloudSessionContext(profile: tool == .az ? "AzureCloud" : "default").key(for: tool) : "fixture"
+        let summary = try service.summary([kSecAttrAccount as String: key])
+        #expect(summary.owner == tool.title)
+        if tool.usesCloudSession { #expect(summary.displayName == (tool == .az ? "AzureCloud" : "default")) }
+    }
+    let named = try Service.general.summary([kSecAttrAccount as String: "secret/GH_TOKEN_EXAMPLE"])
+    #expect(named.owner == "Named secret")
+    #expect(named.name == "GH_TOKEN_EXAMPLE")
+    #expect(Service(rawValue: "dev.mxcl.irnbru.gate-policy") == nil)
+}

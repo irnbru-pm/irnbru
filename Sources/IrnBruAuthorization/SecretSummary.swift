@@ -3,6 +3,8 @@ import Security
 
 public struct SecretSummary: Codable, Sendable {
     public let name: String
+    public internal(set) var owner: String?
+    public internal(set) var displayName: String?
     public let syncEnabled: Bool?
     public let accessibility: String?
     public let created: Date?

@@ -4,18 +4,26 @@ import Security
 // Only the menu helper receives this access-group entitlement. The app, installer,
 // and gh have none; a service/account string by itself cannot access these items.
 public struct VaultStore: Sendable {
-    public static let azure = VaultStore(service: "dev.mxcl.irnbru.azure-msal")
-    public static func cloud(_ name: String) -> VaultStore {
-        name == "az" ? .azure : VaultStore(service: "dev.mxcl.irnbru.\(name)-sessions")
+    public enum CredentialService: String, CaseIterable, Sendable {
+        case general = "dev.mxcl.irnbru.credentials"
+        case awsLogin = "dev.mxcl.irnbru.aws-login"
+        case awsSSO = "dev.mxcl.irnbru.aws-sso"
+        case az = "dev.mxcl.irnbru.azure-msal"
+        case cf = "dev.mxcl.irnbru.cf-oauth"
+        case doctl = "dev.mxcl.irnbru.doctl-sessions"
+        case firebase = "dev.mxcl.irnbru.firebase-sessions"
+        case fly = "dev.mxcl.irnbru.fly-tokens"
+        case gcloud = "dev.mxcl.irnbru.gcloud-oauth"
+        case railway = "dev.mxcl.irnbru.railway-sessions"
+        case supabase = "dev.mxcl.irnbru.supabase-sessions"
+        case vercel = "dev.mxcl.irnbru.vercel-sessions"
+
+        public var store: VaultStore { VaultStore(service: rawValue) }
     }
-    public static let digitalOcean = VaultStore(service: "dev.mxcl.irnbru.doctl-sessions")
-    public static let flyTokens = VaultStore(service: "dev.mxcl.irnbru.fly-tokens")
-    public static let cfOAuth = VaultStore(service: "dev.mxcl.irnbru.cf-oauth")
-    public static let gcloudOAuth = VaultStore(service: "dev.mxcl.irnbru.gcloud-oauth")
     public static let accessGroup = "ZU76A67LGU.dev.mxcl.irnbru.helper"
-    private var isSecret: Bool { service == "dev.mxcl.irnbru.credentials" }
+    private var isSecret: Bool { CredentialService(rawValue: service) != nil }
     private let service: String
-    public init(service: String = "dev.mxcl.irnbru.credentials") { self.service = service }
+    public init(service: String = CredentialService.general.rawValue) { self.service = service }
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -53,28 +61,28 @@ public struct VaultStore: Sendable {
     }
     func insertCredential(_ value: String, account: String) throws {
         let encoded = try JSONEncoder().encode(CredentialValue(value: value))
-        var attributes = query(account)
-        attributes.merge(try KeychainDefaults.load().creationAttributes) { _, new in new }
-        attributes[kSecValueData as String] = encoded
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        if status != errSecDuplicateItem { try check(status) }
+        try insertIfAbsent(encoded, account: account)
         guard let data = try read(account),
               try JSONDecoder().decode(CredentialValue.self, from: data).value == value else {
             throw AuthorizationFailure("IrnBru already has different credentials for this account. The original was kept.")
         }
     }
     func insertGoogleCredential(_ data: Data, account: String) throws {
-        var attributes = query(account)
-        attributes.merge(KeychainDefaults(syncEnabled: false).creationAttributes) { _, new in new }
-        attributes[kSecValueData as String] = data
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        if status != errSecDuplicateItem { try check(status); return }
+        try insertIfAbsent(data, account: account)
         guard let existing = try read(account),
               let stored = try JSONSerialization.jsonObject(with: existing) as? NSDictionary,
               let imported = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
               stored == imported else {
             throw AuthorizationFailure("IrnBru already has a different Google credential for this account. The source record was kept.")
         }
+    }
+    private func insertIfAbsent(_ data: Data, account: String) throws {
+        guard try existingQuery(account) == nil else { return }
+        var attributes = query(account)
+        attributes.merge(try KeychainDefaults.load().creationAttributes) { _, new in new }
+        attributes[kSecValueData as String] = data
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecDuplicateItem { try check(status) }
     }
     // Updating a value must never change the item's original sync or lock policy.
     static func valueUpdate(_ data: Data) -> [String: Any] { [kSecValueData as String: data] }
@@ -124,7 +132,7 @@ public struct VaultStore: Sendable {
             return (attributes[kSecAttrAccount as String] as? String)?.hasPrefix(accountPrefix) == true
         }.map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
     }
-    private func itemAttributes() throws -> [[String: Any]] {
+    func itemAttributes() throws -> [[String: Any]] {
         var query = query("")
         query.removeValue(forKey: kSecAttrAccount as String)
         query[kSecReturnAttributes as String] = true
