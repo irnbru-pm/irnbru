@@ -66,6 +66,7 @@ public struct ApprovalSnapshot: Codable, Sendable {
     public let requests: [ApprovalSummary]
     public var profileCredentials: [String: SecretSummary]?
     public var githubCredentials: [SecretSummary]?
+    public var githubAccounts: [GitHubAccountRow]?
     public var githubTokenReturns: [String: Int]?
     public var githubTrackingSince: Date?
     public let credentials: [String]

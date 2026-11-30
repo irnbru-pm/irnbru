@@ -98,8 +98,8 @@ import Security
     let input = "github.com:\n    user: alice\n    oauth_token: EXAMPLE\n    users:\n        alice:\n            oauth_token: EXAMPLE\n"
     let plan = try HomebrewCredentialMigration.githubFile(input)
     #expect(plan.tokens == ["GH_TOKEN_GITHUB_COM": "EXAMPLE", "GH_TOKEN_GITHUB_COM_ALICE": "EXAMPLE"])
-    #expect(plan.labels["GH_TOKEN_GITHUB_COM_ALICE"] == ["@alice · github.com"])
-    #expect(plan.labels["GH_TOKEN_GITHUB_COM"] == ["github.com (host default)"])
+    #expect(plan.accounts["GH_TOKEN_GITHUB_COM_ALICE"] == [.init(host: "github.com", login: "alice")])
+    #expect(plan.accounts["GH_TOKEN_GITHUB_COM"] == [.init(host: "github.com", login: nil)])
     #expect(plan.cleaned == "github.com:\n    user: alice\n    users:\n        alice:\n")
     #expect(throws: AuthorizationFailure.self) {
         try HomebrewCredentialMigration.githubFile("github.com:\n    oauth_token: |\n        EXAMPLE")
@@ -123,6 +123,38 @@ import Security
             Mona_Lisa: {}
             Bob: {}
     """)
-    #expect(plan.labels["GH_TOKEN_GIT_EXAMPLE_COM_MONA_LISA"] == ["@Mona-Lisa · git.example.com", "@Mona_Lisa · git.example.com"])
-    #expect(plan.labels["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == ["@Bob · git.example.com"])
+    #expect(plan.accounts["GH_TOKEN_GIT_EXAMPLE_COM_MONA_LISA"] == [.init(host: "git.example.com", login: "Mona-Lisa"), .init(host: "git.example.com", login: "Mona_Lisa")])
+    #expect(plan.accounts["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == [.init(host: "git.example.com", login: "Bob")])
+}
+
+@Test func githubHostDefaultRequiresOneVerifiedAccountOnTheSameHost() throws {
+    let accounts = try HomebrewCredentialMigration.githubFile("""
+    github.com:
+        users:
+            mxcl: {}
+            other: {}
+    github.com.example:
+        users:
+            mxcl: {}
+    """).accounts
+    let host = "GH_TOKEN_GITHUB_COM", login = host + "_MXCL", other = host + "_OTHER"
+    let enterprise = host + "_EXAMPLE_MXCL"
+    let keys = [host, login, other, enterprise]
+    var tokens = [host: "shared", login: "shared", other: "different", enterprise: "shared"]
+    func rows() -> [GitHubAccountRow] {
+        GitHubAccountRow.inventory(keys: keys, accounts: accounts) { tokens[$0] }
+    }
+    let merged = rows()
+    #expect(merged.map(\.key) == [login, other, enterprise])
+    #expect(merged.first?.credentialKeys == [login, host])
+    #expect(merged.first?.title == "@mxcl")
+    #expect(merged.first?.defaultHost == "github.com")
+    #expect(merged.last?.defaultHost == nil)
+    tokens[other] = "shared"
+    #expect(rows().map(\.key) == keys)
+    tokens[host] = "rotated"
+    #expect(rows().map(\.key) == keys)
+    tokens[login] = "rotated"
+    tokens[other] = nil
+    #expect(rows().map(\.key) == keys)
 }

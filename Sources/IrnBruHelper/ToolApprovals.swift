@@ -299,6 +299,7 @@ import IrnBruUI
         order.append(request.id)
         notify(); refreshCards()
     }
+    private var githubInventory: (credentials: [SecretSummary], rows: [GitHubAccountRow], expires: Date)?
     private lazy var githubTrackingSince: Date = {
         let defaults = UserDefaults.standard
         if let date = defaults.object(forKey: "githubAuthTokenTrackingSince") as? Date { return date }
@@ -334,6 +335,11 @@ import IrnBruUI
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
         snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
+            if githubInventory?.credentials != github || githubInventory?.expires ?? .distantPast <= Date() {
+                let rows = GitHubAccountRow.inventory(keys: names) { key in try? self.load(key)?.value }
+                githubInventory = (github, rows, Date().addingTimeInterval(60))
+            }
+            snapshot.githubAccounts = githubInventory?.rows
             snapshot.githubCredentials = github
             snapshot.githubTrackingSince = githubTrackingSince
             snapshot.githubTokenReturns = githubTokenReturns.filter { names.contains($0.key) }
@@ -475,6 +481,7 @@ import IrnBruUI
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
+        if tool == .gh, entry.request.operation != .use { githubInventory = nil }
         if tool != .gpg, tool != .ssh, entry.request.operation == .use {
             let evidence = entry.request.evidence
             let candidates = launcherCandidates(evidence)

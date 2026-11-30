@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import IrnBruAuthorization
+@testable import IrnBruAuthorization
 import IrnBruUI
 import Testing
 @testable import IrnBruApp
@@ -428,4 +428,42 @@ import Testing
         let image = try #require(cell.imageView?.image)
         #expect(image.isTemplate, "Missing sidebar mark for \(tool.title)")
     }
+}
+
+@Test @MainActor func githubHostDefaultSharesItsAccountRowAndDisclosureHistory() throws {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "gh") { nil }
+    let table = gate.accountTable.table
+    let host = "GH_TOKEN_GITHUB_COM", login = host + "_MXCL"
+    let labels = try HomebrewCredentialMigration.githubFile("github.com:\n    user: mxcl").accounts
+    var snapshot = ApprovalSnapshot(requests: [], credentials: [host, login], policy: GateConfiguration(), error: nil)
+    var selected: String?
+    gate.accountTable.selectionChanged = { selected = $0 }
+    snapshot.githubAccounts = GitHubAccountRow.inventory(keys: snapshot.credentials, accounts: labels) { $0 }
+    gate.render(snapshot)
+    #expect(table.numberOfRows == 2)
+    snapshot.githubAccounts = GitHubAccountRow.inventory(keys: snapshot.credentials, accounts: labels) { _ in "fixture" }
+    snapshot.githubTokenReturns = [host: 2, login: 3]
+    let early = Date(timeIntervalSince1970: 0)
+    snapshot.githubCredentials = try [host, login].map { key in
+        try SecretSummary(attributes: [
+            kSecAttrAccount as String: key,
+            kSecAttrCreationDate as String: key == host ? early : Date.now,
+            kSecAttrSynchronizable as String: key == host,
+            kSecAttrAccessible as String: key == host ? kSecAttrAccessibleWhenUnlocked : kSecAttrAccessibleAfterFirstUnlock,
+        ])
+    }
+    gate.render(snapshot)
+    #expect(table.numberOfRows == 1)
+    #expect(table.selectedRow == 0 && selected == "@mxcl")
+    func value(_ title: String) throws -> String {
+        let column = try #require(table.tableColumn(withIdentifier: .init(title)))
+        let cell = try #require(gate.accountTable.tableView(table, viewFor: column, row: 0) as? NSTableCellView)
+        return try #require(cell.textField).stringValue
+    }
+    #expect(try value("Host Default") == "github.com")
+    #expect(try value("First saved").hasPrefix(early.formatted(date: .abbreviated, time: .omitted)))
+    #expect(try value("Secret Exfiltrations") == "5")
+    #expect(try value("iCloud Sync") == "Mixed")
+    #expect(try value("Available When Locked") == "Mixed")
 }

@@ -5,6 +5,7 @@ import AppKit
         let id: String
         let title: String
         var details: [String] = []
+        var aliases: [String] = []
     }
 
     let table = NSTableView()
@@ -38,7 +39,7 @@ import AppKit
         guard accounts != names else { return }
         let previous = selection?.id
         accounts = names
-        reloadData(selecting: names.firstIndex { $0.id == previous } ?? 0)
+        reloadData(selecting: previous.flatMap { id in names.firstIndex { $0.id == id || $0.aliases.contains(id) } } ?? 0)
         isHidden = names.isEmpty
         selectionChanged?(selection?.title)
     }

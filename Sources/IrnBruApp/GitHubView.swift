@@ -6,8 +6,6 @@ import IrnBruAuthorization
 @MainActor final class GitHubView: NSObject {
     let view = NSStackView()
     private let tool: String
-    private var githubAccountLabels: [String: Set<String>] = [:]
-    private var nextAccountRefresh = Date.distantPast
     var newSigningAssignmentSlot: Int?
     private var isGPG: Bool { tool == "gpg" }
     private let addLauncher = NSButton()
@@ -17,7 +15,7 @@ import IrnBruAuthorization
     lazy var accountTable: CredentialAccountsTable = {
         let columns: [String]
         switch tool {
-        case "gh": columns = ["Account", "First saved", "Secret Exfiltrations"]
+        case "gh": columns = ["Account", "Host Default", "First saved", "Secret Exfiltrations"]
         case "gcloud": columns = ["Account"]
         case "doctl": columns = ["Context", "Status"]
         case "vercel": columns = ["Configuration", "Status"]
@@ -204,13 +202,19 @@ import IrnBruAuthorization
             let entries = snapshot.githubCredentials ?? []
             let since = snapshot.githubTrackingSince.map { " since " + $0.formatted(date: .abbreviated, time: .omitted) } ?? ""
             accountTable.table.tableColumn(withIdentifier: .init("Secret Exfiltrations"))?.headerToolTip = "Tokens returned to gh auth token on this Mac" + since + "."
-            return snapshot.credentials.map { id in
-                let matches = githubAccountLabels[id] ?? []
-                let entry = entries.first { $0.name == id }
-                let created = entry?.created
+            let accounts = snapshot.githubAccounts ?? snapshot.credentials.map { GitHubAccountRow(key: $0) }
+            return accounts.map { account in
+                let keys = account.credentialKeys
+                let summaries = entries.filter { keys.contains($0.name) }
+                let created = summaries.compactMap(\.created).min()
                 let saved = created.map { $0.formatted(date: .abbreviated, time: .omitted) + " (" + $0.formatted(.relative(presentation: .numeric)) + ")" } ?? "Unknown"
-                let count = snapshot.githubTokenReturns.map { $0[id, default: 0].formatted() } ?? "—"
-                return .init(id: id, title: matches.count == 1 ? matches.first! : id, details: [saved, count, entry?.iCloudSync ?? "Unknown", entry?.availableWhenLocked ?? "Unknown"])
+                let count = snapshot.githubTokenReturns.map { counts in keys.reduce(0) { $0 + counts[$1, default: 0] }.formatted() } ?? "—"
+                func setting(_ field: KeyPath<SecretSummary, String>) -> String {
+                    let values = Set(summaries.map { $0[keyPath: field] })
+                    return values.count > 1 ? "Mixed" : values.first ?? "Unknown"
+                }
+                return .init(id: account.key, title: account.title, details: [account.defaultHost ?? "—",
+                    saved, count, setting(\.iCloudSync), setting(\.availableWhenLocked)], aliases: keys)
             }
         }
         return snapshot.credentials.sorted().enumerated().map { index, id in
@@ -233,11 +237,6 @@ import IrnBruAuthorization
             error.stringValue = "Request handled or gate changed. The draft was not saved."
         }
         let selected = selectedID
-        if tool == "gh", snapshot.githubCredentials?.isEmpty == false,
-           state?.credentials != snapshot.credentials || Date() >= nextAccountRefresh {
-            githubAccountLabels = HomebrewCredentialMigration.githubAccountLabels()
-            nextAccountRefresh = Date().addingTimeInterval(60)
-        }
         if tool == "fly" {
             var labels = snapshot.credentials
             if let index = labels.firstIndex(of: FlyContext.loginLabel) {

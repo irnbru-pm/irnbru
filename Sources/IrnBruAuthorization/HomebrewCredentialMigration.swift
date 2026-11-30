@@ -52,9 +52,9 @@ public enum HomebrewCredentialMigration {
 
     // gh writes a mapping of hosts, with tokens at the host or users.<login> level.
     // Reject other YAML token shapes instead of guessing which credential they belong to.
-    static func githubFile(_ source: String) throws -> (hosts: Set<String>, tokens: [String: String], cleaned: String, labels: [String: Set<String>]) {
+    static func githubFile(_ source: String) throws -> (hosts: Set<String>, tokens: [String: String], cleaned: String, accounts: [String: Set<GitHubAccount>]) {
         var hosts = Set<String>(), tokens: [String: String] = [:], kept: [String] = []
-        var labels: [String: Set<String>] = [:]
+        var accounts: [String: Set<GitHubAccount>] = [:]
         var parents: [(indent: Int, key: String)] = []
         for line in source.components(separatedBy: "\n") {
             let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -71,12 +71,12 @@ public enum HomebrewCredentialMigration {
                     throw AuthorizationFailure("Unsupported GitHub CLI host entry.")
                 }
                 hosts.insert(key)
-                labels[githubKey(service: key, account: ""), default: []].insert("\(key) (host default)")
+                accounts[githubKey(service: key, account: ""), default: []].insert(.init(host: key, login: nil))
             } else if let host = parents.first?.key {
                 let path = parents.map(\.key)
                 let login = path == [host, "users"] ? key : (path == [host] && key == "user" ? value : "")
                 if login.wholeMatch(of: /[a-zA-Z0-9_-]{1,100}/) != nil {
-                    labels[githubKey(service: host, account: login), default: []].insert("@\(login) · \(host)")
+                    accounts[githubKey(service: host, account: login), default: []].insert(.init(host: host, login: login))
                 }
             }
             if key == "oauth_token" {
@@ -93,7 +93,7 @@ public enum HomebrewCredentialMigration {
             if value.isEmpty { parents.append((indent, key)) }
             kept.append(line)
         }
-        return (hosts, tokens, kept.joined(separator: "\n"), labels)
+        return (hosts, tokens, kept.joined(separator: "\n"), accounts)
     }
 
     private static func githubKey(service: String, account: String) -> String {
@@ -103,11 +103,11 @@ public enum HomebrewCredentialMigration {
         return "GH_TOKEN_" + part(service) + (account.isEmpty ? "" : "_" + part(account))
     }
 
-    public static func githubAccountLabels() -> [String: Set<String>] {
+    static func githubAccounts() -> [String: Set<GitHubAccount>] {
         let env = ProcessInfo.processInfo.environment
         let directory = env["GH_CONFIG_DIR"] ?? ((env["XDG_CONFIG_HOME"] ?? NSHomeDirectory() + "/.config") + "/gh")
         guard let contents = try? AWSProfiles.read(directory + "/hosts.yml") else { return [:] }
-        return (try? githubFile(contents).labels) ?? [:]
+        return (try? githubFile(contents).accounts) ?? [:]
     }
 
     public static func moveGitHub() throws {
