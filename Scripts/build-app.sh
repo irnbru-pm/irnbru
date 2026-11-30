@@ -54,7 +54,7 @@ rm -rf "$app/Contents/Resources/Isotopes"
 mkdir -p "$app/Contents/Resources/Isotopes"
 cp Isotopes/aws/manifest.json "$app/Contents/Resources/Isotopes/aws-manifest.json"
 cp Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
-python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-5.0.0}" <<'PY'
+python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-1.0.0}" <<'PY'
 import plistlib, sys
 for root, identifier, executable, title, agent in [
     (sys.argv[1], 'dev.mxcl.irnbru', 'IrnBru', 'IrnBru', False),
@@ -63,7 +63,7 @@ for root, identifier, executable, title, agent in [
     with open(root + '/Contents/Info.plist', 'wb') as f:
         plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleExecutable=executable,
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL', CFBundleIconFile='AppIcon',
-            CFBundleVersion='1', CFBundleShortVersionString=sys.argv[3],
+            CFBundleVersion=sys.argv[3], CFBundleShortVersionString=sys.argv[3],
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
             **({} if agent else {'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
