@@ -34,3 +34,24 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-XGET"]) == .readOnly)
     #expect(ghRequestClassification(["api", "graphql", "-f", "query=mutation { deleteIssue(input:{id:\"x\"}) { clientMutationId } }"]) == .mutating)
 }
+
+@Test func githubRESTReleaseReadsSupportStandardHeadersAndPagination() {
+    let releases = "repos/acme/project/releases"
+    for args in [
+        ["api", "--paginate", releases + "?per_page=100&page=2"],
+        ["api", "-H", "X-GitHub-Api-Version: 2026-03-10", releases + "/tags/v1.2.3"],
+        ["api", "--header", "Accept: application/vnd.github+json", releases + "/latest"],
+        ["api", "repos/acme/project/commits/main"],
+    ] {
+        #expect(ghRequestClassification(args) == .readOnly)
+    }
+    for args in [
+        ["api", "-H", "Authorization: other", releases],
+        ["api", "-H", "X-GitHub-Api-Version: 2026-03-10\r\nHost: other", releases],
+        ["api", releases + "?page=1&access_token=other"],
+        ["api", "-XPOST", releases + "?page=1"],
+        ["api", "repos/acme/project/unreviewed?page=1"],
+    ] {
+        #expect(ghRequestClassification(args) == .unknown)
+    }
+}

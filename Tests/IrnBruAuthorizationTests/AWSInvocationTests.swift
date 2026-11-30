@@ -62,3 +62,19 @@ import Testing
         #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
     }
 }
+
+@Test func awsResourceSelectorsPreserveTheOperationLevel() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for args in [
+        ["s3", "ls", "s3://bucket", "--recursive", "--human-readable", "--summarize"],
+        ["s3api", "list-objects-v2", "--bucket", "bucket", "--max-keys", "5"],
+        ["cloudfront", "get-invalidation", "--distribution-id", "E123", "--id", "I123"],
+        ["logs", "describe-log-streams", "--log-group-name", "/app", "--log-stream-name-prefix", "worker"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .readOnly)
+        #expect(AWSInvocation.classification(args + ["--debug"], chain: chain) == .unknown)
+    }
+    let sync = ["s3", "sync", "dist", "s3://bucket", "--exclude", "*.map", "--no-progress"]
+    #expect(AWSInvocation.classification(sync, chain: chain) == .mutating)
+    #expect(AWSInvocation.classification(["cloudfront", "get-distribution", "--id", "file://id"], chain: chain) == .unknown)
+}

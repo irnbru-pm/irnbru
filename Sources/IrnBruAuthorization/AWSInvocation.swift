@@ -66,7 +66,7 @@ public enum AWSInvocation {
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {
         let command = words(arguments)
-        guard reviewedOptions(arguments, command: command) else { return .unknown }
+        guard optionReviewIssue(arguments, command: command) == nil else { return .unknown }
         if (try? consoleAction(arguments)) != nil { return .mutating }
         guard command.count >= 2 else { return .unknown }
         let service = command[0], operation = command[1]
@@ -98,27 +98,59 @@ public enum AWSInvocation {
         "--no-cli-auto-prompt", "--no-cli-pager", "--no-paginate", "--only-show-errors",
         "--recursive", "--dryrun", "--force", "--with-decryption", "--no-with-decryption"
     ]
-    private static func reviewedOptions(_ arguments: [String], command: [String]) -> Bool {
+    static func optionReviewIssue(_ arguments: [String], command: [String]) -> String? {
         var allowedValues = valueOptions
-        if command.starts(with: ["s3", "cp"]) {
-            allowedValues.formUnion(["--content-type", "--cache-control"])
-        } else if command.starts(with: ["cloudfront", "create-invalidation"]) {
+        var allowedFlags = booleanOptions
+        switch Array(command.prefix(2)) {
+        case ["s3", "cp"], ["s3", "sync"]:
+            allowedValues.formUnion(["--content-type", "--cache-control", "--include", "--exclude"])
+            allowedFlags.insert("--no-progress")
+        case ["s3", "ls"]:
+            allowedFlags.formUnion(["--human-readable", "--summarize"])
+        case ["s3api", "list-objects-v2"]:
+            allowedValues.formUnion(["--max-keys", "--start-after", "--continuation-token"])
+        case ["cloudfront", "create-invalidation"]:
             allowedValues.formUnion(["--distribution-id", "--paths"])
+        case ["cloudfront", "list-invalidations"]:
+            allowedValues.insert("--distribution-id")
+        case ["cloudfront", "get-invalidation"]:
+            allowedValues.formUnion(["--distribution-id", "--id"])
+        case ["cloudfront", "get-distribution"], ["cloudfront", "get-distribution-config"]:
+            allowedValues.insert("--id")
+        case ["logs", "describe-log-groups"]:
+            allowedValues.insert("--log-group-name-prefix")
+        case ["logs", "describe-log-streams"]:
+            allowedValues.formUnion(["--log-group-name", "--log-stream-name-prefix"])
+        default:
+            break
         }
+        let indirectInput = "The invocation reads an argument from a file. IrnBru cannot verify the file contents from the command line."
         var args = arguments.makeIterator()
         while let arg = args.next() {
             if !arg.hasPrefix("-") {
-                if arg.hasPrefix("file://") || arg.hasPrefix("fileb://") { return false }
+                if arg.hasPrefix("file://") || arg.hasPrefix("fileb://") { return indirectInput }
                 continue
             }
-            if booleanOptions.contains(arg) { continue }
+            if allowedFlags.contains(arg) { continue }
             let parts = arg.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let option = parts.first, allowedValues.contains(String(option)) else { return false }
+            let option = String(parts[0])
+            guard allowedValues.contains(option) else {
+                // Use fixed names only. Arbitrary flags and their values may contain secrets.
+                switch option {
+                case "--endpoint-url": return "--endpoint-url overrides the service endpoint. Omit it to use the configured endpoint."
+                case "--debug": return "--debug enables detailed AWS request logging. Retry without it if you do not need that log."
+                case "--no-verify-ssl": return "--no-verify-ssl disables TLS certificate verification. Omit it to verify the service certificate."
+                case "--cli-input-json", "--cli-input-yaml": return "The request uses a structured input document. IrnBru only classifies this operation with reviewed command-line arguments."
+                default: return "An option in this invocation has no reviewed rule for the command."
+                }
+            }
             let value = parts.count == 2 ? String(parts[1]) : args.next()
-            guard let value, !value.isEmpty, !value.hasPrefix("-"),
-                  !value.hasPrefix("file://"), !value.hasPrefix("fileb://") else { return false }
+            guard let value, !value.isEmpty, !value.hasPrefix("-") else {
+                return "Supply a value for " + option + " before retrying."
+            }
+            if value.hasPrefix("file://") || value.hasPrefix("fileb://") { return indirectInput }
         }
-        return true
+        return nil
     }
 
     // Reviewed service/operation pairs. Unlisted vendor operations require review.

@@ -147,6 +147,9 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
             hasFields = true
             graphQLArguments.add(field: args[index + 1], readsFile: arg == "-F" || arg == "--field")
             index += 2
+        case "-H", "--header":
+            guard index + 1 < args.count, ghStandardAPIHeader(args[index + 1]) else { return .unknown }
+            index += 2
         case "--input":
             return .unknown
         case "-p", "--preview", "-q", "--jq", "-t", "--template":
@@ -188,7 +191,15 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
         }
     }
     guard endpoints.count == 1, graphQLArguments.validFields, !graphQLArguments.usesIndirectFieldInput else { return .unknown }
-    let endpoint = endpoints[0]
+    let verb = method ?? (hasFields ? "POST" : "GET")
+    let parts = endpoints[0].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+    guard let pathPart = parts.first else { return .unknown }
+    if parts.count == 2 {
+        guard verb == "GET", pathPart != "graphql",
+              parts[1].wholeMatch(of: /(?:per_page|page)=[0-9]{1,6}(?:&(?:per_page|page)=[0-9]{1,6})*/) != nil
+        else { return .unknown }
+    }
+    let endpoint = String(pathPart)
     if endpoint == "graphql" {
         guard method == nil || method == "POST" else { return .unknown }
         return graphQLArguments.classification
@@ -196,7 +207,6 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
     // Only relative GitHub API paths go through this method classifier.
     guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}./-]*/#) != nil,
           !endpoint.split(separator: "/").contains("..") else { return .unknown }
-    let verb = method ?? (hasFields ? "POST" : "GET")
     let path = endpoint.split(separator: "/").map { part in
         // gh expands these placeholders from repository context.
         ["{owner}", "{repo}", "{branch}"].contains(part) ? "placeholder" : String(part)
@@ -204,11 +214,18 @@ private func ghApiRequestClassification(_ args: [String]) -> SecretGateRequestCl
     return githubREST.classify([verb == "HEAD" ? "GET" : verb] + path)
 }
 
+private func ghStandardAPIHeader(_ header: String) -> Bool {
+    header.lowercased().wholeMatch(of: /x-github-api-version:[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
+        || header.lowercased().wholeMatch(of: /accept:[ ]*application\/vnd\.github\+json/) != nil
+}
+
 // Resource and method both matter: some successful POSTs return a new credential.
 private let githubREST = CloudCommandPolicy(read: """
     GET user, GET user repos, GET user orgs, GET notifications, GET issues, GET rate_limit
     GET users <id>, GET users <id> repos, GET orgs <id>, GET orgs <id> repos, GET orgs <id> members
     GET repos <id> <id>, GET repos <id> <id> branches, GET repos <id> <id> commits
+    GET repos <id> <id> branches <id>, GET repos <id> <id> commits <id>
+    GET repos <id> <id> releases latest, GET repos <id> <id> releases tags <id>
     GET repos <id> <id> issues, GET repos <id> <id> issues <number>, GET repos <id> <id> issues <number> comments
     GET repos <id> <id> pulls, GET repos <id> <id> pulls <number>, GET repos <id> <id> pulls <number> files
     GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
