@@ -88,6 +88,8 @@ import IrnBruAuthorization
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.loading = false
+                let row = self.table.selectedRow
+                let selected = self.records.indices.contains(row) ? self.records[row].name : nil
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
                     self.records = records
@@ -96,7 +98,7 @@ import IrnBruAuthorization
                     self.records = []
                     self.setStatus(error ?? "Secrets unavailable.")
                 }
-                self.scroll.reloadData()
+                self.scroll.reloadData(selecting: self.records.firstIndex { $0.name == selected } ?? 0)
             }
         }
     }

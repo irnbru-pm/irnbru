@@ -48,7 +48,7 @@ import IrnBruAuthorization
         removeButton.target = self; removeButton.action = #selector(remove)
         copyButton.target = self; copyButton.action = #selector(copyPublic)
         table.delegate = self; table.dataSource = self
-        table.usesAlternatingRowBackgroundColors = true; table.allowsEmptySelection = true
+        table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("SSH keys")
         for (id, title, width) in [("key", "Key", 220.0), ("support", "Support", 250.0), ("passphrase", "Passphrase", 190.0),
                                   ("sync", "iCloud Sync", 110.0), ("locked", "Available When Locked", 160.0)] {
@@ -110,15 +110,9 @@ import IrnBruAuthorization
         availabilityChanged?(state.configuration.enabled && state.error == nil)
         let previous = row?.path, changed = rows != state.keys
         enabled.isEnabled = !busy
-        let selectFirst = rows.isEmpty
         self.state = state; enabled.state = state.configuration.enabled ? .on : .off
         if changed {
-            scroll.reloadData()
-            if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
-                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-            } else if selectFirst && !state.keys.isEmpty {
-                table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-            } else { table.deselectAll(nil) }
+            scroll.reloadData(selecting: state.keys.firstIndex { $0.path == previous } ?? 0)
         }
         if let error = state.error { message.stringValue = error }
         selectKey()

@@ -26,7 +26,7 @@ import IrnBruAuthorization
         self.peer = peer; gate = GitHubView(tool: "gpg", peer: peer); super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
         table.dataSource = self; table.delegate = self
-        table.usesAlternatingRowBackgroundColors = true; table.allowsEmptySelection = false
+        table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("GPG signing keys")
         for title in ["Signing key", "Verified Launchers", "Fingerprint", "iCloud Sync", "Available When Locked"] {
             let column = NSTableColumn(identifier: .init(title))
@@ -146,10 +146,7 @@ import IrnBruAuthorization
         state = snapshot
         if reload {
             renderAssignments(snapshot)
-            scroll.reloadData()
-            if snapshot.configuration.keyCount > 0 {
-                table.selectRowIndexes(IndexSet(integer: min(selected, snapshot.configuration.keyCount) - 1), byExtendingSelection: false)
-            }
+            scroll.reloadData(selecting: selected - 1)
             if selected <= snapshot.configuration.keyCount { newlyAddedSlot = nil }
         }
         selection()

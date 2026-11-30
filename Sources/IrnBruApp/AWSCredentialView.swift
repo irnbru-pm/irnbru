@@ -127,10 +127,8 @@ import IrnBruAuthorization
                 guard let self, self.request == id else { return }
                 self.busy = false
                 if let data, data.count <= 512 * 1024, let rows = try? JSONDecoder().decode([AWSProfileRow].self, from: data) {
-                    self.rows = rows; self.scroll.reloadData()
-                    if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
-                        self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-                    }
+                    self.rows = rows
+                    self.scroll.reloadData(selecting: rows.firstIndex { $0.name == selection } ?? 0)
                     if rows.isEmpty && self.compact {
                         self.status.attributedStringValue = Self.emptyProfileMessage
                     } else {

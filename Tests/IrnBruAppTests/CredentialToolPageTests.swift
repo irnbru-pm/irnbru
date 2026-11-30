@@ -296,7 +296,14 @@ import Testing
     #expect(enrolledControls.superview == nil)
     #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
     ssh.table.deselectAll(nil)
-    ssh.update(snapshot)
+    #expect(ssh.table.selectedRow == 0)
+    #expect(!section.isHidden)
+    ssh.update(.init(configuration: snapshot.configuration, socketPath: snapshot.socketPath, error: nil,
+                     keys: [snapshot.keys[1]]))
+    #expect(ssh.table.selectedRow == 0)
+    #expect(heading.stringValue == "Execution Control (work)")
+    ssh.update(.init(configuration: snapshot.configuration, socketPath: snapshot.socketPath, error: nil))
+    #expect(ssh.table.selectedRow == -1)
     #expect(section.isHidden)
 }
 

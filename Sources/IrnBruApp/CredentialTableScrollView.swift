@@ -7,6 +7,7 @@ import AppKit
     func configure(table: NSTableView) {
         borderType = .bezelBorder
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.allowsEmptySelection = false
         table.style = .fullWidth
         table.rowSizeStyle = .custom
         table.rowHeight = 24
@@ -16,8 +17,13 @@ import AppKit
         tableHeight.isActive = true
     }
 
-    func reloadData() {
-        (documentView as? NSTableView)?.reloadData()
+    func reloadData(selecting row: Int = 0) {
+        guard let table = documentView as? NSTableView else { return }
+        table.reloadData()
+        if table.numberOfRows > 0 {
+            let index = min(row, table.numberOfRows - 1)
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
         updateRowCount()
     }
 

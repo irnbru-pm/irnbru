@@ -26,7 +26,6 @@ import AppKit
             table.addTableColumn(column)
         }
         table.setAccessibilityLabel(label)
-        table.allowsEmptySelection = false
         table.dataSource = self
         table.delegate = self
         configure(table: table)
@@ -39,11 +38,7 @@ import AppKit
         guard accounts != names else { return }
         let previous = selection?.id
         accounts = names
-        reloadData()
-        if !names.isEmpty {
-            let index = names.firstIndex { $0.id == previous } ?? 0
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        }
+        reloadData(selecting: names.firstIndex { $0.id == previous } ?? 0)
         isHidden = names.isEmpty
         selectionChanged?(selection?.title)
     }
