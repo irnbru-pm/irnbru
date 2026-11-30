@@ -82,7 +82,7 @@ Third-party taps are a separate planned compatibility increment. See
 
 ```sh
 bash -n Scripts/build-isotopes.sh
-python3 Scripts/test-build-isotopes.py
+python3 Tests/Build/test-build-isotopes.py
 ```
 
 Offline tests cover manifest/source binding, byte corruption, signer/runtime

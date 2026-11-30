@@ -1,9 +1,0 @@
-{
-  "title": "zerobrew",
-  "description": "A drop-in, experimental Homebrew alternative that installs packages 7.8x faster cold and 25x faster warm.",
-  "nav": [
-    { "label": "Install", "href": "#install" },
-    { "label": "GitHub", "href": "/github" },
-    { "label": "Discord", "href": "/discord" }
-  ]
-}

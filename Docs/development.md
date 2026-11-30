@@ -10,10 +10,10 @@ as av4.
 Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI work.
 
 ```sh
-./Scripts/prepare-gh.sh
+./Isotopes/gh/prepare.py
 swift test --scratch-path Build/swift-debug
 ./Scripts/build.sh --install --run
-./Scripts/test-ipc.sh
+./Tests/Integration/test-ipc.sh
 ```
 
 Use `--scratch-path Build/swift-debug` for manual SwiftPM builds and tests.
@@ -26,7 +26,7 @@ signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
 stage-one helper running; it tests management connectivity, not secret access.
 
-App builds compile reviewed release pins. The helper downloads each Isotope when a user installs or updates it. Run `Scripts/prepare-gh.sh` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
+App builds compile reviewed release pins. The helper downloads each Isotope when a user installs or updates it. Run `Isotopes/gh/prepare.py` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
 
 Open the app and choose Enable Privileged Helper. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
@@ -71,7 +71,7 @@ as its menu item, allowing lifecycle testing without driving a windowless menu.
 The build requires `IRNBRU_Helper_Developer_ID.provisionprofile` under
 `~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `IRNBRU_HELPER_PROFILE`.
 Only the nested helper receives the profile and private IrnBru Keychain entitlement.
-`./Scripts/test-keychain.sh` checks custody with synthetic data and removes its
+`./Tests/Integration/test-keychain.sh` checks custody with synthetic data and removes its
 probe and test value afterward. The profile itself is not committed.
 
 Use `./Scripts/build-app.sh --stage` while the current installer remains enabled.
@@ -140,12 +140,12 @@ The target layout and remaining work are in ADR 0028. System etc/var relocation
 is enabled for the integrated preparation library, not retroactively applied to
 existing packages. jq now uses this general preparation and publication path;
 its old bundled artifact and publisher are removed (ADR 0032).
-Run `Scripts/test-package-ipc.sh` with the current helper running to check the
+Run `Tests/Integration/test-package-ipc.sh` with the current helper running to check the
 CLI's restricted service and rejection paths.
 
 ## Full-bottle preparation boundary
 
-Run `./Scripts/test-full-bottle-preparation.sh` without sudo to prepare the full
+Run `./Tests/Integration/test-full-bottle-preparation.sh` without sudo to prepare the full
 zstd dependency closure and feed its Rust manifests into Swift validation and
 sealing tests in temporary prefixes. It does not install those packages.
 
@@ -181,13 +181,13 @@ locations. Runtime path relocation still targets `/etc` and `/var`.
 Initial general installs reject hooks, conflicts and unsupported relocation
 rather than falling back to the standalone manager.
 
-Run `./Scripts/test-preparation-isolation.sh` to prove the real preparation account
+Run `./Tests/Integration/test-preparation-isolation.sh` to prove the real preparation account
 can write its job but cannot read/write an otherwise-accessible external sentinel
 or execute `/usr/bin/true`. The privileged helper creates or validates the account before starting a bottle
 worker. Run the probe after preparing a Homebrew bottle through IrnBru. The probe
 requires sudo to run as that account.
 The current worker and approval contract is in [ADR 0048](adr/0048-approve-resolved-bottles-before-preparation.md).
-`python3 Scripts/test-preparation-profile.py --network` checks the shipped profile
+`python3 Tests/Integration/test-preparation-profile.py --network` checks the shipped profile
 without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
 signing, and denied external file access/execution. Omit `--network` when offline.
 

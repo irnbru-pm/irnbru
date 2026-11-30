@@ -9,7 +9,7 @@ The helper downloads each signed archive from its pinned GitHub release at insta
 To exercise downloaded release archives with a disposable home and broker, pass them to the worker tests.
 
 ```sh
-python3 Scripts/test-cloud-workers.py Build/release-verification/{vercel,firebase,supabase,railway}/*.tar.gz
+python3 Tests/Integration/test-cloud-workers.py Build/release-verification/{vercel,firebase,supabase,railway}/*.tar.gz
 ```
 
 For an installed end-to-end check, launch the staged build through the normal deployment workflow, install each tool in Packages, then follow its login and identity commands. In Execution Control set Unknown to Approval Required. Confirm that denying a credential request fails the command. Retry, approve once and check the provider response. Log out and refresh the sidebar to check removal. The disposable broker checks can run without provider accounts. [Vercel](vercel.md) · [Firebase](firebase.md) · [Supabase](supabase.md) · [Railway](railway.md)

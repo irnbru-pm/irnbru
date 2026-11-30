@@ -1,4 +1,4 @@
-// Run with Scripts/test-package-progress.sh. Exercises callbacks during a synchronous XPC request.
+// Run with Tests/Integration/test-package-progress.sh. Exercises callbacks during a synchronous XPC request.
 #import "../../src/packages.m"
 #include <stdatomic.h>
 #include <assert.h>

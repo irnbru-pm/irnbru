@@ -250,7 +250,7 @@ mod tests {
         fs::set_permissions(&source, fs::Permissions::from_mode(0o555)).unwrap();
         let root = job.path().join("openssl");
         let steps = serde_json::from_str::<Vec<PostInstallStep>>(include_str!(
-            "../../fixtures/preparation/openssl@4.json"
+            "../../tests/fixtures/preparation/openssl@4.json"
         )).unwrap();
         dependency_inputs("openssl@4", "4.1.0", &root, &steps, &[dep]).unwrap();
         let input = root.join("etc/ca-certificates/cert.pem");
@@ -314,7 +314,7 @@ mod tests {
         };
         let root = Path::new(&source);
         let steps: Vec<PostInstallStep> =
-            serde_json::from_str(include_str!("../../fixtures/preparation/node.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/fixtures/preparation/node.json")).unwrap();
         prepare_files("node", "1", root, &steps).unwrap();
         assert!(root.join("bin/npm").is_file());
         assert!(root.join("bin/npx").is_file());
@@ -326,7 +326,7 @@ mod tests {
             assert!(validate(name, &files).is_ok());
         }
         let steps: serde_json::Value =
-            serde_json::from_str(include_str!("../../fixtures/preparation/node.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/fixtures/preparation/node.json")).unwrap();
         assert!(
             validate(
                 "any-package",
@@ -335,7 +335,7 @@ mod tests {
             .is_ok()
         );
         let steps: serde_json::Value =
-            serde_json::from_str(include_str!("../../fixtures/preparation/openssl@4.json"))
+            serde_json::from_str(include_str!("../../tests/fixtures/preparation/openssl@4.json"))
                 .unwrap();
         assert!(
             validate(
@@ -345,7 +345,7 @@ mod tests {
             .is_ok()
         );
         let steps: serde_json::Value =
-            serde_json::from_str(include_str!("../../fixtures/preparation/container.json"))
+            serde_json::from_str(include_str!("../../tests/fixtures/preparation/container.json"))
                 .unwrap();
         assert!(
             validate(

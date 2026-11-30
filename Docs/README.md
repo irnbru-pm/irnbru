@@ -10,4 +10,4 @@
 | Build, sign and test the app | [Development](development.md) |
 | Check proposed work and outstanding validation | [Integration plan](Planning/irnbru-integration-plan.md) · [Cloud CLI rollout](Planning/cloud-cli-isotope-plan.md) |
 
-See [sidebar design notes](Design/sidebar-marks.md) and [artwork prompts](../Resources/README.md) for the app’s visual assets. [Provenance](Provenance.md) records the package engine’s origins and licenses. [Archive](Archive/) holds superseded plans and decisions, dated validation reports, and inherited Zerobrew material.
+See [sidebar design notes](Design/sidebar-marks.md) and [artwork prompts](../Resources/README.md) for the app’s visual assets. [Provenance](Provenance.md) records the package engine’s origins and licenses. [Archive](Archive/) holds superseded plans and decisions, dated validation reports, and the archived pkgx source review.

@@ -24,7 +24,7 @@ let package = Package(
         .target(name: "CProcessInfo", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bsm")]),
         .target(name: "IrnBruAuthorization", dependencies: ["CProcessInfo", .product(name: "GraphQL", package: "GraphQL")]),
         .testTarget(name: "IrnBruAuthorizationTests", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
-        .executableTarget(name: "StageThreeProbe", dependencies: ["IrnBruCore", "IrnBruAuthorization"], path: "Tests/StageThreeProbe"),
+        .executableTarget(name: "ManagementProbe", dependencies: ["IrnBruCore", "IrnBruAuthorization"], path: "Tests/Integration/ManagementProbe"),
         .target(name: "IrnBruCore"),
         .target(name: "IrnBruScriptRunner", dependencies: ["IrnBruCore", "IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "IrnBruGPG", dependencies: ["IrnBruAuthorization"]),

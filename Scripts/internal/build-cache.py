@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'Build/build-cache.json'
 
 
-# Inputs consumed by build-app.sh and its preparation scripts. Some Rust fixtures
+# Inputs consumed by build-app.sh and its preparation scripts. Some Rust preparation inputs
 # are embedded in the shipped executable via include_str!, so keep them here.
 APP_INPUTS = (
     'LICENSE', 'Package*.swift', 'Sources', 'Isotopes/*/release.json', 'Isotopes/aws/manifest.json',
@@ -20,8 +20,8 @@ APP_INPUTS = (
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Cargo.toml', 'Cargo.lock', 'Tools/*/Cargo.toml',
     'Native/bru/src', 'Native/zb_io/src', 'Native/zb_core/src',
-    'Native/bru/fixtures/preparation/ca-certificates.json',
-    'Native/bru/fixtures/script-exemptions/ca-certificates.sh',
+    'Native/bru/preparation/ca-certificates.json',
+    'Native/bru/preparation/script-exemptions/ca-certificates.sh',
     'Scripts/build.sh', 'Scripts/internal/build-cache.py', 'Scripts/build-app.sh', 'Scripts/internal/installer-unchanged.py',
     'Scripts/internal/prepare-helper-signing.py', 'Scripts/internal/isotope-catalog.py',
     'Scripts/internal/prepare-aws-launcher.sh', 'Scripts/internal/signed-code-identity.sh',

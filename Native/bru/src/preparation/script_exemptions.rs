@@ -19,9 +19,9 @@ pub(crate) struct Exemption {
 }
 const EXEMPTIONS: &[Exemption] = &[Exemption {
     package: "ca-certificates",
-    recipe: include_str!("../../fixtures/preparation/ca-certificates.json"),
+    recipe: include_str!("../../preparation/ca-certificates.json"),
     script: "libexec/post-install",
-    contents: include_str!("../../fixtures/script-exemptions/ca-certificates.sh"),
+    contents: include_str!("../../preparation/script-exemptions/ca-certificates.sh"),
     arguments: &[
         "share/ca-certificates/cacert.pem",
         "etc/ca-certificates/cert.pem",

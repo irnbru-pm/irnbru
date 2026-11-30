@@ -21,7 +21,7 @@ lifetime pattern in `crates/lib/src/install.rs`. Copyright 2022–23 pkgx inc.;
 Apache-2.0, with its attribution in the root LICENSE.
 Adaptations bound concurrency, preserve bru's prefix transaction lock, use real
 progress totals, and keep publication out of background workers. See the
-[focused source review](Archive/Zerobrew/docs/reviews/pkgx-installation.md).
+[focused source review](Archive/Zerobrew/pkgx-installation.md).
 
 `Native/bru/src/version.rs` adapts Homebrew's `Version` and `PkgVersion` comparison
 semantics from `Library/Homebrew/version.rb` and `pkg_version.rb`, with literal
