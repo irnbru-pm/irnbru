@@ -1,6 +1,6 @@
 IrnBru
 
-Original IrnBru source code is licensed under the Apache License, Version 2.0.
+IrnBru is licensed under the Apache License, Version 2.0.
 Third-party code remains subject to its applicable upstream terms.
 
 The Rust package engine includes code from Zerobrew, offered upstream under
