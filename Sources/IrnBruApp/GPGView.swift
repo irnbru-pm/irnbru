@@ -42,37 +42,21 @@ import IrnBruAuthorization
         status.isSelectable = true
         rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
-        let command = NSHostingView(rootView: TerminalSnippet(command: "git config --global gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg"))
-        command.sizingOptions = [.minSize, .intrinsicContentSize]
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
-        let keyGuidance = NSTextField(wrappingLabelWithString: "Under Automatic Signing, add a verified launcher and choose the key it can use without prompting. Remove its row to require approval again.")
-        let note = NSTextField(wrappingLabelWithString: "Run this command to use IrnBru as your default Git signing program.")
-        let gitKey = NSHostingView(rootView: VStack(alignment: .leading, spacing: 8) {
-            Text("Choose a specific signing key").font(.headline)
-            Text("Replace <fingerprint> with a fingerprint from the table below.")
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow {
-                    Text("This repository")
-                    TerminalSnippet(command: "git config --local user.signingKey <fingerprint>", minHeight: 36)
-                }
-                GridRow {
-                    Text("One commit")
-                    TerminalSnippet(command: "git commit --gpg-sign=<fingerprint>", minHeight: 36)
-                }
-            }
-            Text("Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
-                .font(.callout).foregroundStyle(.secondary)
-        })
-        gitKey.sizingOptions = [.minSize, .intrinsicContentSize]
-        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, keyGuidance, note, command, gitKey], bordered: true)
-        command.widthAnchor.constraint(lessThanOrEqualTo: note.widthAnchor).isActive = true
+        let commands = NSHostingView(rootView: GPGSetupCommands())
+        commands.sizingOptions = [.minSize, .intrinsicContentSize]
+        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, commands], bordered: true)
+        commands.widthAnchor.constraint(lessThanOrEqualTo: protection.widthAnchor).isActive = true
+        let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
+        keyGuidance.textColor = .secondaryLabelColor
+        keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         let heading = NSTextField(labelWithString: "Signing keys")
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         let actions = NSStackView(views: [NSView(), generate, add, rename, copy])
-        for item in [setup, heading, scroll, actions, status] {
+        for item in [setup, heading, scroll, actions, keyGuidance, status] {
             view.addArrangedSubview(item)
         }
-        for item in [setup, scroll] {
+        for item in [setup, scroll, keyGuidance] {
             item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         actions.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
@@ -290,5 +274,33 @@ import IrnBruAuthorization
             self.message.stringValue = error ?? "GPG signing updated."
             self.refresh()
         } }
+    }
+}
+
+private struct GPGSetupCommands: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            row("git config --global gpg.program bru")
+            row("git config --local user.signingKey <fingerprint>", comment: "Use a key from the table for this repository")
+            row("git commit --gpg-sign=<fingerprint>", comment: "Use a key for one commit")
+        }
+        .font(.system(.body, design: .monospaced))
+        .padding(12)
+        .foregroundStyle(.white)
+        .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func row(_ command: String, comment: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let comment {
+                Text("# " + comment).foregroundStyle(.white.opacity(0.8))
+            }
+            HStack {
+                Text("$ " + command).textSelection(.enabled)
+                Spacer(minLength: 12)
+                CopyCommandButton(command: command)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
