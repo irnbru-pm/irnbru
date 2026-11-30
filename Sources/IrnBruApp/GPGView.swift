@@ -35,9 +35,8 @@ import IrnBruAuthorization
             column.isEditable = false
             table.addTableColumn(column)
         }
-        let scroll = NSScrollView()
-        scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
+        let scroll = CredentialTableScrollView()
+        scroll.configure(table: table)
         let generate = NSButton(title: "Generate New Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
         status.isSelectable = true
@@ -145,7 +144,7 @@ import IrnBruAuthorization
         state = snapshot
         if reload {
             renderAssignments(snapshot)
-            table.reloadData()
+            table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
             if snapshot.configuration.keyCount > 0 {
                 table.selectRowIndexes(IndexSet(integer: min(selected, snapshot.configuration.keyCount) - 1), byExtendingSelection: false)
             }

@@ -1,6 +1,6 @@
 import AppKit
 
-@MainActor final class CredentialAccountsTable: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class CredentialAccountsTable: CredentialTableScrollView, NSTableViewDataSource, NSTableViewDelegate {
     struct Row: Equatable {
         let id: String
         let title: String
@@ -28,10 +28,7 @@ import AppKit
         table.allowsEmptySelection = false
         table.dataSource = self
         table.delegate = self
-        documentView = table
-        hasVerticalScroller = true
-        borderType = .bezelBorder
-        heightAnchor.constraint(equalToConstant: 100).isActive = true
+        configure(table: table)
         isHidden = true
     }
 
@@ -42,6 +39,7 @@ import AppKit
         let previous = selection?.id
         accounts = names
         table.reloadData()
+        updateRowCount()
         if !names.isEmpty {
             let index = names.firstIndex { $0.id == previous } ?? 0
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)

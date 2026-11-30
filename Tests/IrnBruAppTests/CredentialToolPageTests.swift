@@ -167,38 +167,19 @@ import Testing
     #expect(abs(sidebar.frame.width - 250) <= 1)
 }
 
-@Test @MainActor func secretsTableResizesWithWindow() throws {
+@Test @MainActor func credentialTableGrowsUntilSixRows() {
     _ = NSApplication.shared
-    let key = "selectedNavigationPage"
-    let saved = UserDefaults.standard.object(forKey: key)
-    defer { UserDefaults.standard.set(saved, forKey: key) }
-    UserDefaults.standard.set("Credentials", forKey: key)
-    let secrets = SecretsView { nil }
-    let navigation = ToolNavigation(pages: [
-        ("Secrets", "key.horizontal", [secrets.view]),
-        ("General", "gearshape", []),
-    ])
-    navigation.secretsToolbarItems = [secrets.addItem, secrets.refreshItem]
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 620),
-        styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-    window.contentViewController = navigation
-    navigation.installToolbar(on: window)
-    window.setContentSize(NSSize(width: 1200, height: 620))
-    navigation.view.layoutSubtreeIfNeeded()
-    let scroll = try #require(secrets.view.subviews.compactMap { $0 as? NSScrollView }.first)
-    #expect(scroll.borderType == .noBorder)
-    #expect(scroll.frame.maxY == secrets.view.bounds.maxY)
-    let initial = scroll.frame.size
-    window.setContentSize(NSSize(width: 1500, height: 820))
-    navigation.view.layoutSubtreeIfNeeded()
-    #expect(scroll.frame.width > initial.width)
-    #expect(scroll.frame.width == secrets.view.bounds.width)
-    #expect(scroll.frame.height > initial.height)
-    #expect((scroll.documentView as? NSTableView)?.tableColumns.first?.title == "Secret")
-    #expect(window.toolbar?.items.contains(secrets.addItem) == true)
-    #expect(window.toolbar?.items.contains(secrets.refreshItem) == true)
-    navigation.selectGeneral()
-    #expect(window.toolbar?.items.contains(secrets.refreshItem) == false)
+    let accounts = CredentialAccountsTable(label: "Credentials", columns: ["Name"])
+    var heights: [CGFloat] = []
+    for count in 1...8 {
+        accounts.update((0..<count).map { .init(id: String($0), title: String($0)) })
+        let height = accounts.constraints.first { $0.firstAttribute == .height }?.constant ?? 0
+        heights.append(height)
+        #expect(accounts.hasVerticalScroller == (count > 6))
+    }
+    #expect(heights[0] > 0 && heights[0] == heights[2])
+    #expect(heights[5] - heights[2] == 3 * accounts.table.rowHeight)
+    #expect(heights[5] == heights[7])
 }
 
 @Test @MainActor func gpgSectionsShareSSHPageMargins() throws {
@@ -405,7 +386,7 @@ import Testing
 @Test @MainActor func packagedToolSidebarIconsLoadAsTemplates() throws {
     _ = NSApplication.shared
     let tools = CredentialTool.allCases.filter { $0.packageName != nil }
-    let navigation = ToolNavigation(pages: tools.map { ($0.title, "unused-fallback", []) })
+    let navigation = ToolNavigation(pages: tools.map { ($0.title, $0 == .keyring ? "key.horizontal" : "unused-fallback", []) })
     let table = NSTableView()
     for (row, tool) in tools.enumerated() {
         let cell = try #require(navigation.tableView(table, viewFor: nil, row: row) as? NSTableCellView)

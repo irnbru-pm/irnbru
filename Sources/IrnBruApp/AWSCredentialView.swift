@@ -42,9 +42,8 @@ import IrnBruAuthorization
         menu.delegate = self
         table.menu = menu
         table.setAccessibilityLabel("AWS profiles")
-        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: compact ? 140 : 240).isActive = true
+        let scroll = CredentialTableScrollView()
+        scroll.configure(table: table)
         view.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         importButton.target = self; importButton.action = #selector(importProfile)
@@ -109,7 +108,7 @@ import IrnBruAuthorization
         refreshButton.isEnabled = !busy
     }
     func invalidate() {
-        request = UUID(); rows = []; busy = false; table.reloadData(); updateButtons()
+        request = UUID(); rows = []; busy = false; table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount(); updateButtons()
         status.stringValue = "Connect to the helper to view AWS profiles."
     }
     @objc func refresh() {
@@ -122,7 +121,7 @@ import IrnBruAuthorization
                 guard let self, self.request == id else { return }
                 self.busy = false
                 if let data, data.count <= 512 * 1024, let rows = try? JSONDecoder().decode([AWSProfileRow].self, from: data) {
-                    self.rows = rows; self.table.reloadData()
+                    self.rows = rows; self.table.reloadData(); (self.table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
                     if let index = rows.firstIndex(where: { $0.name == selection }) ?? (rows.isEmpty ? nil : 0) {
                         self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                     }
@@ -132,7 +131,7 @@ import IrnBruAuthorization
                         self.status.stringValue = rows.isEmpty ? "No AWS profiles found." : ""
                     }
                 } else {
-                    self.rows = []; self.table.reloadData()
+                    self.rows = []; self.table.reloadData(); (self.table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
                     self.status.reportError(failure ?? "AWS profiles unavailable.")
                 }
                 self.updateButtons()
@@ -141,7 +140,7 @@ import IrnBruAuthorization
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(10))
             guard let self, self.request == id, self.busy else { return }
-            self.request = UUID(); self.busy = false; self.rows = []; self.table.reloadData(); self.updateButtons()
+            self.request = UUID(); self.busy = false; self.rows = []; self.table.reloadData(); (self.table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount(); self.updateButtons()
             self.status.reportError("AWS profile discovery timed out. Try Refresh.")
         }
     }

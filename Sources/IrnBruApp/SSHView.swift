@@ -53,9 +53,8 @@ import IrnBruAuthorization
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 110; table.addTableColumn(column)
         }
-        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder; scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
+        let scroll = CredentialTableScrollView()
+        scroll.configure(table: table)
         message.isSelectable = true
         let on = NSTextField(wrappingLabelWithString: "Turning this on configures IrnBru as the SSH agent for all hosts and sets the Git SSH transport for existing repositories and new clones. IrnBru backs up ~/.ssh/config before editing it.")
         let off = NSTextField(wrappingLabelWithString: "Turning this off removes IrnBru’s SSH and global Git routing entries.")
@@ -113,7 +112,7 @@ import IrnBruAuthorization
         let selectFirst = rows.isEmpty
         self.state = state; enabled.state = state.configuration.enabled ? .on : .off
         if changed {
-            table.reloadData()
+            table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
             if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             } else if selectFirst && !state.keys.isEmpty {
