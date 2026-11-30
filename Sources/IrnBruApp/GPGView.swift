@@ -44,7 +44,7 @@ import IrnBruAuthorization
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
         let commands = NSHostingView(rootView: GPGSetupCommands())
-        commands.sizingOptions = [.minSize, .intrinsicContentSize]
+        commands.sizingOptions = [.intrinsicContentSize]
         let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, commands], bordered: true)
         commands.widthAnchor.constraint(lessThanOrEqualTo: protection.widthAnchor).isActive = true
         let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
@@ -285,6 +285,7 @@ private struct GPGSetupCommands: View {
             row("git commit --gpg-sign=<fingerprint>", comment: "Use a key for one commit")
         }
         .font(.system(.body, design: .monospaced))
+        .fixedSize()
         .padding(12)
         .foregroundStyle(.white)
         .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))

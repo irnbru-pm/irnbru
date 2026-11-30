@@ -295,6 +295,7 @@ import Testing
         let reference = ssh.view.convert(ssh.view.bounds, to: nil)
         navigation.selectTool("gpg")
         navigation.view.layoutSubtreeIfNeeded()
+        #expect(setup.bounds.height < window.contentLayoutRect.height / 2)
         for section in [setup, table, group] {
             let rect = section.convert(section.bounds, to: nil)
             #expect(abs(rect.minX - reference.minX) <= 1)
