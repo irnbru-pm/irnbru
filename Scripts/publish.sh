@@ -4,7 +4,7 @@
 #   gh: write
 #   git-ssh: read-only
 # secrets:
-#   - APPLE_PASSWORD
+#   - keyring/apple-notarization/mxcl@me.com
 # ---
 if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"
@@ -18,7 +18,7 @@ export -n APPLE_PASSWORD
 
 usage() {
   echo 'Usage: Scripts/publish.sh [--version X.Y.Z | --finish-version X.Y.Z]'
-  echo 'New builds use APPLE_PASSWORD from the environment or IrnBru Secrets.'
+  echo 'New builds use APPLE_PASSWORD from the environment or the apple-notarization Keyring entry.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
 version=
@@ -59,7 +59,7 @@ else
   $finish && fail "no release for $version"
   if [[ -z ${APPLE_PASSWORD:-} ]]; then
     [[ -n ${BRU_RUN:-} ]] || fail 'set APPLE_PASSWORD or run with IrnBru'
-    APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+    APPLE_PASSWORD=$(/opt/bru/bin/keyring get apple-notarization "$APPLE_USERNAME")
   fi
   if [[ -z $previous && -z $version ]]; then version=1.0.0; fi
   range=$head
