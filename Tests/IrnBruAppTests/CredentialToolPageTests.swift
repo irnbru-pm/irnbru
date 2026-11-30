@@ -47,6 +47,37 @@ import Testing
     #expect(gate.history.rootView.pending.isEmpty)
 }
 
+@Test @MainActor func sidebarBadgeCountsOnlyOpenGrantsForItsTool() {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "aws") { nil }
+    defer { gate.stopRefreshing() }
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
+        protections: [], credentials: [], execution: gate)
+    let navigation = ToolNavigation(pages: [
+        ("Packages", "shippingbox", []), ("AWS CLI", "cloud", [page]), ("Azure CLI", "cloud", [])
+    ])
+    let table = NSTableView()
+    func badge(_ row: Int) -> String? {
+        navigation.tableView(table, viewFor: nil, row: row)?.toolTip
+    }
+    var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: GateConfiguration(), error: nil)
+    snapshot.grants = [GrantSummary(id: UUID(), name: "default", remaining: 60),
+                       GrantSummary(id: UUID(), name: "work", remaining: 90)]
+    gate.render(snapshot)
+    #expect(badge(1) == "2 open grants")
+    #expect(badge(2) == nil)
+    snapshot.grants.removeLast()
+    gate.render(snapshot)
+    #expect(badge(1) == "1 open grant")
+    snapshot.grants.removeAll()
+    gate.render(snapshot)
+    #expect(badge(1) == nil)
+    snapshot.grants = [GrantSummary(id: UUID(), name: "default", remaining: 10)]
+    gate.render(snapshot)
+    gate.invalidate()
+    #expect(badge(1) == nil)
+}
+
 @Test @MainActor func credentialToolToolbarFollowsSidebarSelection() throws {
     _ = NSApplication.shared
     let key = "selectedNavigationPage"

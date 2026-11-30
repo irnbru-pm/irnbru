@@ -18,11 +18,12 @@ import IrnBruAuthorization
     private var gitSSHAvailable = false
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
+    private var openGrantCounts: [Int: Int] = [:]
     private let packagesBadge = NSImageView()
     private let selectedPackagesCount = NSTextField(labelWithString: "")
 
     func setOutdatedCount(_ count: Int) {
-        packagesBadge.image = OutdatedPackageBadge.image(count: count)
+        packagesBadge.image = CountBadge.image(count: count, kind: .outdated)
         selectedPackagesCount.stringValue = count.formatted()
         selectedPackagesCount.setAccessibilityLabel("\(count.formatted()) outdated")
         updatePackagesCountVisibility()
@@ -58,6 +59,16 @@ import IrnBruAuthorization
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
         self.pages = pages
         super.init(nibName: nil, bundle: nil)
+        for (row, page) in pages.enumerated() {
+            guard let tool = page.views.first as? CredentialToolPage else { continue }
+            tool.execution.openGrantCountChanged = { [weak self] count in
+                guard let self, openGrantCounts[row, default: 0] != count else { return }
+                openGrantCounts[row] = count
+                if isViewLoaded {
+                    table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+                }
+            }
+        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     override func loadView() {
@@ -235,6 +246,14 @@ import IrnBruAuthorization
             label.textColor = .secondaryLabelColor
             return label
         }
+        if let count = openGrantCounts[row], count > 0 {
+            let cell = OpenGrantCell()
+            cell.textField?.stringValue = pages[row].title
+            cell.imageView?.image = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
+            cell.badge.image = CountBadge.image(count: count, kind: .openGrants)
+            cell.toolTip = cell.badge.image?.accessibilityDescription
+            return cell
+        }
         let isPackages = pages[row].title == "Packages"
         let identifier = NSUserInterfaceItemIdentifier(isPackages ? "SidebarPackages" : "SidebarTool")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
@@ -405,6 +424,35 @@ import IrnBruAuthorization
     private func updateBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = fillColor.cgColor
+        }
+    }
+}
+
+@MainActor private final class OpenGrantCell: NSTableCellView {
+    let badge = NSImageView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        let icon = NSImageView()
+        let title = NSTextField(labelWithString: "")
+        title.lineBreakMode = .byTruncatingTail
+        icon.setAccessibilityElement(false)
+        addSubview(icon)
+        addSubview(title)
+        addSubview(badge)
+        imageView = icon
+        textField = title
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    override func layout() {
+        super.layout()
+        let size = badge.intrinsicContentSize
+        badge.frame = NSRect(x: bounds.maxX - size.width - 4, y: (bounds.height - size.height) / 2,
+                             width: size.width, height: size.height)
+        if let title = textField {
+            title.frame.size.width = max(0, badge.frame.minX - title.frame.minX - 4)
         }
     }
 }

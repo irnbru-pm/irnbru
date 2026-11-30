@@ -26,6 +26,7 @@ import IrnBruAuthorization
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     let history: NSHostingView<GateHistoryView>
     private var submitting = Set<UUID>()
+    var openGrantCountChanged: ((Int) -> Void)?
     private var state: ApprovalSnapshot?
     private var fetch: UUID?
     private let peer: () -> EngineService?
@@ -145,6 +146,7 @@ import IrnBruAuthorization
 
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
+        openGrantCountChanged?(0)
         fetch = nil; state = nil
         history.rootView = GateHistoryView(events: [])
         if listsCredentials { accountTable.update([]); oauthAccounts.isHidden = false }
@@ -154,6 +156,11 @@ import IrnBruAuthorization
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
         if !isGPG { policyTable.dismiss() }
     }
+    private func disableApprovalActions() {
+        history.rootView.actionsEnabled = false
+        openGrantCountChanged?(0)
+    }
+
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
@@ -161,7 +168,7 @@ import IrnBruAuthorization
             Task { @MainActor in
                 guard let self, self.fetch == token else { return }; self.fetch = nil
                 guard let data, data.count <= 1024 * 1024, let snapshot = try? JSONDecoder().decode(ApprovalSnapshot.self, from: data) else {
-                    self.history.rootView.actionsEnabled = false
+                    self.disableApprovalActions()
                     return
                 }
                 self.render(snapshot)
@@ -171,7 +178,7 @@ import IrnBruAuthorization
             try? await Task.sleep(for: .seconds(5))
             guard let self, self.fetch == token else { return }
             self.fetch = nil
-            self.history.rootView.actionsEnabled = false
+            self.disableApprovalActions()
         }
     }
     private func credentialRows(_ snapshot: ApprovalSnapshot) -> [CredentialAccountsTable.Row] {
@@ -230,6 +237,7 @@ import IrnBruAuthorization
         } else if CredentialTool(rawValue: tool)?.usesCloudSession == true {
             oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved login." : "Authenticated ✓"
         }
+        openGrantCountChanged?(snapshot.grants.count)
         state = snapshot
         if !isGPG { policyTable.update(snapshot) }
         touchID.isEnabled = true

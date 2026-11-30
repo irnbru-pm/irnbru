@@ -587,7 +587,7 @@ import SwiftUI
     func updateUpgradeButton() {
         updateInspector()
         let count = upgradeSelection.filter { $0.upgrade != nil }.count
-        upgradeButton.image = OutdatedPackageBadge.image(count: count, leftPadding: 5)
+        upgradeButton.image = CountBadge.image(count: count, kind: .outdated, leftPadding: 5)
         upgradeButton.imagePosition = count > 0 ? .imageTrailing : .noImage
         let scope = table.selectedRowIndexes.isEmpty ? "All" : "Selected"
         let description = "Upgrade \(count) \(scope.lowercased()) outdated packages"

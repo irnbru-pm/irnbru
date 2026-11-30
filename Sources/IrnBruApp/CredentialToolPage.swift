@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor final class CredentialToolPage: NSStackView {
+    let execution: GitHubView
     private var executionHeading: NSTextField!
     private var signInAndPreview: NSStackView?
     private let homepage: URL
@@ -12,6 +13,7 @@ import SwiftUI
     ]
 
     init(homepage: String, source: String, previewPage: URL? = nil, previewImage: URL? = nil, protections: [String], signInOptions: NSView? = nil, credentials: [NSView], loginCommand: String? = nil, execution: GitHubView, additionalToolbarItems: [NSToolbarItem] = []) {
+        self.execution = execution
         self.homepage = URL(string: homepage)!
         self.source = URL(string: source)!
         super.init(frame: .zero)
