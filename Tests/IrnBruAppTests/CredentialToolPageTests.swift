@@ -12,7 +12,7 @@ import Testing
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
         protections: [], credentials: [credentials], execution: execution)
 
-    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control"])
+    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control (default profile)"])
     for controls in [credentials, execution] {
         let group = try #require(controls.superview as? NSStackView)
         #expect(page.arrangedSubviews.contains(group))
@@ -249,7 +249,7 @@ import Testing
         ])
     ssh.update(snapshot)
     let section = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
-        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control"
+        ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control (default profile)"
     })
     let card = try #require(section.arrangedSubviews.last as? NSStackView)
     let content = try #require(card.arrangedSubviews.first as? NSStackView)

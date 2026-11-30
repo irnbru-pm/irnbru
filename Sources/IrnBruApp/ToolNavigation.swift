@@ -313,7 +313,7 @@ import IrnBruAuthorization
 
 @MainActor enum ToolLayout {
     static func addExecutionControl(_ controls: NSView, to stack: NSStackView) {
-        addGroup("Execution Control", [controls], to: stack)
+        addGroup("Execution Control (default profile)", [controls], to: stack)
     }
     static func addGroup(_ title: String, _ controls: [NSView], to stack: NSStackView, accessory: NSView? = nil) {
         let heading = NSTextField(labelWithString: title)
