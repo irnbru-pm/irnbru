@@ -23,7 +23,7 @@ These are concrete differences after the GitHub change. The Railway, Fly and Dig
 
 | Priority | Invocation | Automic Vault 4.25.3 | IrnBru | Product consequence |
 | --- | --- | --- | --- | --- |
-| High | `railway run npm test` | Disclosure for the `run` command family | Unknown. The one-word child `railway run env` is classified as disclosure. | The same environment is exposed to either child. Command arguments change whether a user’s disclosure policy applies. |
+| High | `railway run npm test` | Disclosure for the `run` command family | Unknown. The one-word child `railway run env` is classified as disclosure. | Railway supplies service variables to the child. With no arguments, the standard `env` program prints their values to stdout, potentially including database passwords or API keys. A test process can read the same variables. The managed Railway login credential channel stays with the worker. The child’s argument count currently changes which policy applies. [Railway credential handling](../Isotopes/railway.md) |
 | High | `railway variables rm KEY` | Write | Unknown. The `delete` spelling is recognized. | The installed CLI advertises `rm` and `remove` as aliases. A documented spelling triggers a different decision. |
 | Medium | `railway deploy` | Write | Unknown | This command provisions a template in the installed CLI. It is a distinct operation from `railway up`, which IrnBru recognizes. |
 | Medium | `doctl compute droplet list --format ID,Name` | Read at the command-policy layer | Unknown | Single-column formats have coverage, but a combination of two ordinary columns loses it. AV also had a separate positive-token-routing layer, so end-to-end access also depends on the wrapper. |
