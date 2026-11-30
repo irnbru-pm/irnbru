@@ -96,21 +96,33 @@ public struct ExecutionEvidence: Equatable, Sendable {
         let settings = try LauncherSettings.load()
         let (ancestors, launchers) = try ancestry(of: target, settings: settings)
         let arguments = try processArguments(pid)
-        var cwd = [CChar](repeating: 0, count: 4096)
-        guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
+        let cwd = try workingDirectory(of: pid)
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
-                          workingDirectory: String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
+                          workingDirectory: cwd)
         result.settings = settings
         try target.validate()
         return result
     }
 
     static func ancestry(of target: ProcessExecution, settings: LauncherSettings) throws -> ([ProcessExecution], [VerifiedLauncher]) {
+        var launchers: [VerifiedLauncher] = []
+        let ancestors = try originalAncestors(of: target) { execution in
+            launchers += try verifiedLaunchers(execution, settings: settings)
+        }
+        return (ancestors, launchers)
+    }
+
+    private static func workingDirectory(of pid: Int32) throws -> String {
+        var cwd = [CChar](repeating: 0, count: 4096)
+        guard av_process_cwd(pid, &cwd, cwd.count) else { throw AuthorizationFailure("Working directory is unavailable.") }
+        return String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    private static func originalAncestors(of target: ProcessExecution, inspect: (ProcessExecution) throws -> Void) throws -> [ProcessExecution] {
         var child = AVProcessIdentity()
         guard av_process_identity(target.pid, &child) else { throw AuthorizationFailure("Target exited.") }
         var ancestors: [ProcessExecution] = []
-        var launchers: [VerifiedLauncher] = []
         var seen: Set<Int32> = [target.pid]
         for _ in 0..<32 {
             var parent = AVProcessIdentity()
@@ -126,10 +138,55 @@ public struct ExecutionEvidence: Equatable, Sendable {
             let execution = ProcessExecution(parent)
             guard execution.uid == target.uid, execution.session == target.session else { break }
             ancestors.append(execution)
-            launchers += try verifiedLaunchers(execution, settings: settings)
+            try inspect(execution)
             child = parent
         }
-        return (ancestors, launchers)
+        return ancestors
+    }
+
+    // A fresh full verification for a single authorization boundary. Recheck the
+    // mutable inputs synchronously when the helper resumes on its policy actor.
+    package struct SSHValidation: Sendable {
+        fileprivate let evidence: ExecutionEvidence
+        fileprivate let signingStates: [SigningState?]
+
+        fileprivate struct SigningState: Equatable, Sendable {
+            let flags: UInt32
+            let offset: Int64
+            let hash: Data
+
+            init?(_ execution: ProcessExecution) {
+                var state = AVProcessSigningEvidence()
+                guard av_process_signing_evidence(execution.pid, &state) else { return nil }
+                flags = state.flags
+                offset = state.offset
+                hash = withUnsafeBytes(of: state.cdhash) { Data($0) }
+            }
+        }
+
+        package func validateCurrent(_ request: ExecutionEvidence) throws {
+            guard evidence == request, try LauncherSettings.load() == evidence.settings,
+                  signingStates == ([request.target] + request.ancestors).map(SigningState.init) else {
+                throw AuthorizationFailure("The reviewed SSH request or launcher settings changed.")
+            }
+            try evidence.validateSSHProcess()
+        }
+    }
+
+    package func validateSSHProcess() throws {
+        guard kind == .sshClient, try Self.originalAncestors(of: target, inspect: { _ in }) == ancestors,
+              try processArguments(target.pid) == arguments,
+              try Self.workingDirectory(of: target.pid) == workingDirectory else {
+            throw AuthorizationFailure("The reviewed execution or launch chain changed.")
+        }
+        try target.validate()
+    }
+
+    @concurrent package func verifySSH() async throws -> SSHValidation {
+        guard kind == .sshClient else { throw AuthorizationFailure("Expected SSH execution evidence.") }
+        let states = ([target] + ancestors).map(SSHValidation.SigningState.init)
+        try validate()
+        return SSHValidation(evidence: self, signingStates: states)
     }
 
     public func validate() throws {

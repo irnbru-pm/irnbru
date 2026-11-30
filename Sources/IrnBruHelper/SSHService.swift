@@ -201,19 +201,17 @@ import IrnBruAuthorization
                 _ = try peer.identity(); try peer.send(response); return
             }
             let execution = try peer.identity()
-            let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
-            guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
-            let git: GitSSHOperation?
-            let gitReviewReason: String?
-            do {
-                git = try GitSSHOperation.capture(evidence)
-                gitReviewReason = nil
-            } catch {
-                git = nil
-                gitReviewReason = "IrnBru could not verify the Git operation. Approving once permits SSH authentication with this key."
-            }
-            let gitNotice = git == nil && gitReviewReason == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path)) : nil
             let generation = configuration.generation, authenticationRevision = authentication.currentRevision
+            let (evidence, git, gitReviewReason) = try await Task.detached { () throws -> (ExecutionEvidence, GitSSHOperation?, String?) in
+                let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: execution.path, kind: .sshClient)
+                guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
+                do {
+                    return (evidence, try GitSSHOperation.capture(evidence), nil)
+                } catch {
+                    return (evidence, nil, "IrnBru could not verify the Git operation. Approving once permits SSH authentication with this key.")
+                }
+            }.value
+            let gitNotice = git == nil && gitReviewReason == nil ? Self.ordinaryGitNotice(ancestorPaths: evidence.ancestors.map(\.path)) : nil
             let script = try BlessingService.shared.context(for: evidence)
             let inspection = try await SSHKeyTool.run("inspect", packet: packet)
             let arguments = try JSONDecoder().decode([String].self, from: inspection)
@@ -225,34 +223,40 @@ import IrnBruAuthorization
                 guard current.matches(credential) else { throw AuthorizationFailure("SSH key changed; import its passphrase again.") }
                 file = current
             } else { file = nil }
+            let validation = try await evidence.verifySSH()
             let gate = try gate(credential.gateID)
-            try validateRequest(peer, evidence, generation, authenticationRevision)
-            let value: String = try await withCheckedThrowingContinuation { continuation in
+            try validatePeer(peer, evidence, generation, authenticationRevision)
+            let (value, revision, keyRevision): (String, UUID, UUID?) = try await withCheckedThrowingContinuation { continuation in
                 do {
                     try gate.submit(operation: .use, key: credential.secretName, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                        gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validateRequest(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
-                            continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("SSH credential disappeared.")) })
+                        gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", sshValidation: validation, validateContext: { [self] in try validatePeer(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
+                            continuation.resume(with: Result {
+                                guard let value = try result.get() else { throw AuthorizationFailure("SSH credential disappeared.") }
+                                return (value, gate.currentRevision, try gate.credentialRevision(credential.secretName))
+                            })
                         })
                 } catch { continuation.resume(throwing: error) }
             }
-            try validateRequest(peer, evidence, generation, authenticationRevision)
-            let revision = gate.currentRevision, keyRevision = try gate.credentialRevision(credential.secretName)
+            try validatePeer(peer, evidence, generation, authenticationRevision)
             let signingValue = try file.map { try $0.credential(passphrase: value) } ?? value
+            let signingValidation = try await evidence.verifySSH()
+            try validatePeer(peer, evidence, generation, authenticationRevision)
+            try gate.validateSSHRelease(evidence: evidence, validation: signingValidation, revision: revision, credentialRevision: keyRevision)
             let signature = try await SSHKeyTool.run("sign", credential: signingValue, packet: packet)
+            let releaseValidation = try await evidence.verifySSH()
             if let file {
                 guard try SSHKeyFile.read(file.path).matches(credential) else { throw AuthorizationFailure("SSH key changed during signing.") }
             }
-            try validateRequest(peer, evidence, generation, authenticationRevision)
+            try validatePeer(peer, evidence, generation, authenticationRevision)
             try script.validate()
-            try gate.validateSSHRelease(evidence: evidence, revision: revision, credentialRevision: keyRevision)
+            try gate.validateSSHRelease(evidence: evidence, validation: releaseValidation, revision: revision, credentialRevision: keyRevision)
             guard signature.first == 14 else { throw AuthorizationFailure("SSH signing failed.") }
             try peer.send(signature)
         } catch { try? peer.send(Data([5])) }
     }
-    private func validateRequest(_ peer: SSHSocketPeer, _ evidence: ExecutionEvidence, _ generation: UUID, _ authenticationRevision: UUID) throws {
+    private func validatePeer(_ peer: SSHSocketPeer, _ evidence: ExecutionEvidence, _ generation: UUID, _ authenticationRevision: UUID) throws {
         guard !stopped, configuration.enabled, configuration.generation == generation,
               authentication.currentRevision == authenticationRevision, try peer.identity() == evidence.target else { throw AuthorizationFailure("SSH connection, settings or authority changed.") }
-        try evidence.validate()
     }
 }
 

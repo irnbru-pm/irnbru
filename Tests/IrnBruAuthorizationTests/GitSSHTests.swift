@@ -133,3 +133,33 @@ import Testing
         #expect(throws: AuthorizationFailure.self) { try declaration("#   git-ssh: " + level) }
     }
 }
+
+// Exercise the live process check used between full SSH signature verifications.
+@Test func pendingSSHValidationTracksTheReviewedProcess() throws {
+    let child = Process()
+    let input = Pipe()
+    child.executableURL = URL(fileURLWithPath: "/bin/cat")
+    child.arguments = ["-u"]
+    child.currentDirectoryURL = URL(fileURLWithPath: "/")
+    child.standardInput = input
+    try child.run()
+    defer {
+        input.fileHandleForWriting.closeFile()
+        child.waitUntilExit()
+    }
+    let target = try ProcessExecution.capture(child.processIdentifier)
+    let (ancestors, _) = try ExecutionEvidence.ancestry(of: target, settings: LauncherSettings())
+    func reviewed(arguments: [String] = ["-u"], cwd: String = "/", chain: [ProcessExecution]? = nil) -> ExecutionEvidence {
+        ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: chain ?? ancestors,
+                          launchers: [], arguments: arguments, workingDirectory: cwd)
+    }
+
+    let evidence = reviewed()
+    try evidence.validateSSHProcess()
+    #expect(throws: AuthorizationFailure.self) { try reviewed(arguments: []).validateSSHProcess() }
+    #expect(throws: AuthorizationFailure.self) { try reviewed(cwd: "/tmp").validateSSHProcess() }
+    #expect(throws: AuthorizationFailure.self) { try reviewed(chain: ancestors + [target]).validateSSHProcess() }
+    child.terminate()
+    child.waitUntilExit()
+    #expect(throws: AuthorizationFailure.self) { try evidence.validateSSHProcess() }
+}

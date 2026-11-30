@@ -18,6 +18,7 @@ import IrnBruUI
         let machineRevision: UUID?
         let policyRevision: UUID
         let performOAuth: (() throws -> String?)?
+        let validatePending: () throws -> Void
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
     }
@@ -200,7 +201,7 @@ import IrnBruUI
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.SSHValidation? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
@@ -259,9 +260,11 @@ import IrnBruUI
             throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
         }
         var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth, validateContext: validateCombined, finish: finish)
+            cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
+            validatePending: tool == .ssh ? { try validateContext(); try evidence.validateSSHProcess() } : validateCombined,
+            validateContext: validateCombined, finish: finish)
         if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
-            let result = try fulfill(entry)
+            let result = try fulfill(entry, sshValidation: sshValidation)
             ApprovalCounts.shared.record(.automaticApproval)
             finish(.success(result), false); return
         }
@@ -282,7 +285,7 @@ import IrnBruUI
             }
             entry.windowScope = scope
             if windows.allows(scope) {
-                let result = try fulfill(entry)
+                let result = try fulfill(entry, sshValidation: sshValidation)
                 if operation != .use {
                     do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
                     catch { closeApprovalWindows() }
@@ -382,7 +385,8 @@ import IrnBruUI
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
             if action == "deny" { throw AuthorizationFailure("Denied by user.") }
             if action == "denyTwoMinutes" {
-                try validate(entry)
+                let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
+                try validate(entry, sshValidation: sshValidation)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
@@ -390,7 +394,7 @@ import IrnBruUI
             }
             let reviewedGeneration = windowGeneration
             try await authenticate()
-            try validate(entry)
+            let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
                 guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
@@ -402,7 +406,7 @@ import IrnBruUI
                     throw AuthorizationFailure("The 2-minute approval is no longer available.")
                 }
             }
-            let result = try fulfill(entry, replacement: replacement)
+            let result = try fulfill(entry, replacement: replacement, sshValidation: sshValidation)
             if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let reviewed = summary(entry)
                 let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
@@ -437,12 +441,13 @@ import IrnBruUI
             }
         }
     }
-    private func validate(_ entry: Pending) throws {
+    private func validate(_ entry: Pending, sshValidation: ExecutionEvidence.SSHValidation?) throws {
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
         guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
-        try entry.request.evidence.validate()
+        if let sshValidation { try sshValidation.validateCurrent(entry.request.evidence) }
+        else { try entry.request.evidence.validate() }
         guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
               resolvedLaunchers(entry.request.evidence) == entry.launchers,
               try agentTaskContext(for: entry.request.evidence.target) == entry.task else {
@@ -462,12 +467,11 @@ import IrnBruUI
         grantsChanged([])
     }
 
-    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil) throws -> String? {
-        try validate(entry)
+    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, sshValidation: ExecutionEvidence.SSHValidation?) throws -> String? {
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy.revision },
             currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
-            validateExecution: { try self.validate(entry) },
+            validateExecution: { try self.validate(entry, sshValidation: sshValidation) },
             persistReviewedPolicy: replacement.map { replacement in {
                 try self.persist(replacement)
             } }, perform: {
@@ -493,13 +497,13 @@ import IrnBruUI
         guard !stopped, !denials.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
         try evidence.validate()
     }
-    func validateSSHRelease(evidence: ExecutionEvidence, revision: UUID, credentialRevision: UUID?) throws {
+    func validateSSHRelease(evidence: ExecutionEvidence, validation: ExecutionEvidence.SSHValidation, revision: UUID, credentialRevision: UUID?) throws {
         guard tool == .ssh, !stopped, policy.revision == revision, let credentialKey,
               try self.credentialRevision(credentialKey) == credentialRevision,
               !denials.denies(launchers: evidence.launchers, classification: .mutating) else {
             throw AuthorizationFailure("SSH authorization changed during signing.")
         }
-        try evidence.validate()
+        try validation.validateCurrent(evidence)
     }
     func validateGPGRelease(evidence: ExecutionEvidence, revision: UUID, key: String, credentialRevision: UUID?) throws {
         guard tool == .gpg, !stopped, policy.revision == revision,
@@ -581,7 +585,7 @@ import IrnBruUI
         publishWindows()
         for (id, entry) in pending {
             if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, message: "Denied by temporary Launcher policy."); continue }
-            do { try entry.cancellation.validate(); try entry.validateContext(); try entry.request.evidence.target.validate() }
+            do { try entry.cancellation.validate(); try entry.validatePending(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }
         }
     }
