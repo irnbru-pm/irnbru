@@ -3,10 +3,20 @@ import IrnBruAuthorization
 
 struct GateHistoryView: View {
     let events: [GateEvent]
+    var pending: [ApprovalSummary] = []
+    var submitting = Set<UUID>()
+    var actionsEnabled = true
+    var decide: (UUID, String) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if events.isEmpty {
+            ForEach(pending) { request in
+                PendingApprovalRow(request: request, canDecide: actionsEnabled && !submitting.contains(request.id)) {
+                    decide(request.id, $0)
+                }
+                if request.id != pending.last?.id || !events.isEmpty { Divider() }
+            }
+            if events.isEmpty && pending.isEmpty {
                 Text("No authorization events this session.")
                     .foregroundStyle(.secondary)
             }
@@ -29,5 +39,56 @@ struct GateHistoryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct PendingApprovalRow: View {
+    let request: ApprovalSummary
+    let canDecide: Bool
+    let decide: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(request.title).font(.headline)
+                Spacer()
+                Label("Pending", systemImage: "clock").font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Text(request.launcher + " · " + request.classification)
+            if let command = request.command {
+                Text(command).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            }
+            if let git = request.gitSSHDetails { Text(git) }
+            if let reason = request.approvalReason { Text(reason) }
+            if let notice = request.windowNotice {
+                Text(notice).foregroundStyle(.secondary)
+            }
+            DisclosureGroup("Request details") {
+                Text(request.details)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Button("Deny") { decide("deny") }
+                Button(request.primaryAllowTitle) { decide(request.primaryAllowAction) }
+                if request.offersWindowChoice {
+                    Button("Allow for 2 minutes") { decide("allowTwoMinutes") }
+                }
+                if request.canDenyTwoMinutes || request.configurableParents?.isEmpty == false {
+                    Menu("More") {
+                        if request.canDenyTwoMinutes {
+                            Button("Deny for 2 minutes") { decide("denyTwoMinutes") }
+                        }
+                        if request.configurableParents?.isEmpty == false {
+                            Button("Configure Gate…") { decide("configure") }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            .disabled(!canDecide)
+        }
+        .padding(.vertical, 4)
     }
 }

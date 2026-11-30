@@ -11,7 +11,6 @@ import IrnBruAuthorization
     private var isGPG: Bool { tool == "gpg" }
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
-    private let requests = NSPopUpButton()
     private var listsCredentials: Bool { ["gh", "gcloud", "cf", "doctl", "supabase", "vercel"].contains(tool) }
     lazy var accountTable: CredentialAccountsTable = {
         let columns: [String]
@@ -25,19 +24,12 @@ import IrnBruAuthorization
         return CredentialAccountsTable(label: "\(CredentialTool(rawValue: tool)?.title ?? tool) credentials", columns: columns + ["iCloud Sync", "Available When Locked"])
     }()
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
-    private let details = NSTextView()
-    private let approvalReason = NSTextField(wrappingLabelWithString: "")
-    private let approvalScroll = NSScrollView()
-    private let approvalActions = NSStackView()
     let history: NSHostingView<GateHistoryView>
+    private var submitting = Set<UUID>()
     private var state: ApprovalSnapshot?
     private var fetch: UUID?
     private let peer: () -> EngineService?
     private var timer: Timer?
-    private let timed = NSButton(title: "Allow for 2 minutes", target: nil, action: nil)
-    private let allow = NSButton(title: "Allow once", target: nil, action: nil)
-    private let deny = NSButton(title: "Deny", target: nil, action: nil)
-    private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     lazy var policyTable = GatePolicyTable(tool: GatePolicyTool(rawValue: tool) ?? .ssh) { [peer, tool] edits, completion in
         guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
         service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
@@ -54,26 +46,10 @@ import IrnBruAuthorization
         self.peer = peer
         super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
-        requests.target = self; requests.action = #selector(selectRequest)
-        requests.setAccessibilityLabel("Pending approval")
-        details.isEditable = false; details.isSelectable = true
-        details.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        let scroll = approvalScroll; scroll.documentView = details; scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: 200).isActive = true
-        details.autoresizingMask = [.width]; details.isVerticallyResizable = true
-        details.textContainer?.widthTracksTextView = true
-        timed.target = self; timed.action = #selector(approveTimed)
-        allow.target = self; allow.action = #selector(approve)
-        deny.target = self; deny.action = #selector(reject)
-        more.target = self; more.action = #selector(moreAction)
-        more.setAccessibilityLabel("Additional approval actions")
         touchID.isEnabled = false
         touchID.isHidden = tool != "gh"
         touchID.target = self; touchID.action = #selector(setTouchID)
         temporary.orientation = .vertical; temporary.alignment = .leading; temporary.spacing = 6
-        for button in [deny, allow, timed, more] { approvalActions.addArrangedSubview(button) }
         addLauncher.bezelStyle = .accessoryBarAction
         addLauncher.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Add Verified Launcher")
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
@@ -88,15 +64,10 @@ import IrnBruAuthorization
             view.addArrangedSubview(policyTable)
             policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
-        approvalReason.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        for item in [addLauncher, touchID, requests, approvalReason, scroll,
-                     approvalActions, temporary] { view.addArrangedSubview(item) }
-        approvalReason.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+        for item in [addLauncher, touchID, temporary] { view.addArrangedSubview(item) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        selectRequest()
     }
     private func showFailure(_ message: String) {
         guard let window = view.window else { return }
@@ -179,7 +150,7 @@ import IrnBruAuthorization
         if listsCredentials { accountTable.update([]); oauthAccounts.isHidden = false }
         oauthAccounts.stringValue = "Connect to the helper to view accounts."
         touchID.isEnabled = false
-        timed.isEnabled = false; allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
+        submitting.removeAll()
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
         if !isGPG { policyTable.dismiss() }
     }
@@ -190,7 +161,7 @@ import IrnBruAuthorization
             Task { @MainActor in
                 guard let self, self.fetch == token else { return }; self.fetch = nil
                 guard let data, data.count <= 1024 * 1024, let snapshot = try? JSONDecoder().decode(ApprovalSnapshot.self, from: data) else {
-                    self.timed.isEnabled = false; self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
+                    self.history.rootView.actionsEnabled = false
                     return
                 }
                 self.render(snapshot)
@@ -200,7 +171,7 @@ import IrnBruAuthorization
             try? await Task.sleep(for: .seconds(5))
             guard let self, self.fetch == token else { return }
             self.fetch = nil
-            self.timed.isEnabled = false; self.allow.isEnabled = false; self.deny.isEnabled = false; self.more.isEnabled = false
+            self.history.rootView.actionsEnabled = false
         }
     }
     private func credentialRows(_ snapshot: ApprovalSnapshot) -> [CredentialAccountsTable.Row] {
@@ -242,7 +213,6 @@ import IrnBruAuthorization
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
             showFailure("Request handled or gate changed. The draft was not saved.")
         }
-        let selected = selectedID
         if tool == "fly" {
             var labels = snapshot.credentials
             if let index = labels.firstIndex(of: FlyContext.loginLabel) {
@@ -261,18 +231,20 @@ import IrnBruAuthorization
             oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved login." : "Authenticated ✓"
         }
         state = snapshot
-        requests.removeAllItems()
-        for request in snapshot.requests {
-            requests.addItem(withTitle: "\(request.launcher) · \(request.classification)")
-            requests.lastItem?.representedObject = request.id.uuidString
-        }
-        if let index = snapshot.requests.firstIndex(where: { $0.id == selected }) { requests.selectItem(at: index) }
         if !isGPG { policyTable.update(snapshot) }
         touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
         let events = snapshot.history ?? []
-        if history.rootView.events != events { history.rootView = GateHistoryView(events: events) }
-        selectRequest()
+        submitting.formIntersection(snapshot.requests.map(\.id))
+        let current = history.rootView
+        if current.events != events || current.pending != snapshot.requests || current.submitting != submitting || !current.actionsEnabled {
+            history.rootView = GateHistoryView(events: events, pending: snapshot.requests, submitting: submitting) { [weak self] id, action in
+                guard let self, self.history.rootView.actionsEnabled,
+                      let request = self.state?.requests.first(where: { $0.id == id }) else { return }
+                if action == "configure" { self.showEditor(for: request) }
+                else { self.sendDecision(id, action: action, configuration: nil) }
+            }
+        }
         for item in temporary.arrangedSubviews { temporary.removeArrangedSubview(item); item.removeFromSuperview() }
         for grant in snapshot.grants {
             let label = NSTextField(labelWithString: "\(grant.name) · \(grant.remaining)s")
@@ -298,31 +270,9 @@ import IrnBruAuthorization
             self?.refresh()
         }
     } }
-    private var selectedID: UUID? { (requests.selectedItem?.representedObject as? String).flatMap(UUID.init(uuidString:)) }
-    private var selected: ApprovalSummary? { state?.requests.first { $0.id == selectedID } }
-    @objc private func selectRequest() {
-        let empty = requests.numberOfItems == 0
-        requests.isHidden = empty; approvalScroll.isHidden = empty; approvalActions.isHidden = empty
-        approvalReason.stringValue = selected?.approvalReason ?? ""
-        approvalReason.isHidden = approvalReason.stringValue.isEmpty
-        details.string = selected.map { [$0.title, $0.windowNotice, $0.details].compactMap { $0 }.joined(separator: "\n\n") } ?? ""
-        allow.title = selected?.primaryAllowTitle ?? "Allow once"
-        timed.isHidden = selected?.offersWindowChoice != true
-        timed.isEnabled = !timed.isHidden
-        allow.isEnabled = selected != nil; deny.isEnabled = selected != nil
-        more.removeAllItems(); more.addItem(withTitle: "More ▾")
-        if selected?.canDenyTwoMinutes == true { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
-        if selected?.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
-        more.isEnabled = more.numberOfItems > 1
-        more.isHidden = isGPG
-    }
-    @objc private func moreAction() {
-        guard let action = more.selectedItem?.representedObject as? String else { return }
-        if action == "configure" { showEditor() } else { decide(action) }
-    }
-    private func showEditor() {
+    private func showEditor(for request: ApprovalSummary) {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
-        guard let request = selected, let parents = request.configurableParents, !parents.isEmpty else { return }
+        guard let parents = request.configurableParents, !parents.isEmpty else { return }
         editingRequest = request.id; editingRevision = state.policy.revision
         editor = GateEditor(policy: state.policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
@@ -335,15 +285,15 @@ import IrnBruAuthorization
         guard let state else { return }
         peer()?.setApprovalTouchID(touchID.state == .on, revision: state.policy.revision.uuidString, reply: completion)
     }
-    @objc private func approve() { if let selected { decide(selected.primaryAllowAction) } }
-    @objc private func approveTimed() { decide("allowTwoMinutes") }
-    @objc private func reject() { decide("deny") }
-    private func decide(_ action: String) {
-        guard let id = selectedID else { return }
-        timed.isEnabled = false; allow.isEnabled = false; deny.isEnabled = false; more.isEnabled = false
-        sendDecision(id, action: action, configuration: nil)
-    }
     private func sendDecision(_ id: UUID, action: String, configuration: Data?) {
-        peer()?.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: configuration, reply: completion)
+        guard history.rootView.actionsEnabled, let service = peer(), submitting.insert(id).inserted else { return }
+        history.rootView.submitting = submitting
+        service.decideToolApproval(id.uuidString, tool: tool, action: action, configuration: configuration) { [weak self] failure in
+            Task { @MainActor in
+                guard let self else { return }
+                if let failure { self.submitting.remove(id); self.showFailure(failure) }
+                self.refresh()
+            }
+        }
     }
 }

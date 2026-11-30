@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ApprovalLauncher: Codable, Sendable {
+public struct ApprovalLauncher: Equatable, Codable, Sendable {
     public let requirement: String
     public let name: String
     public let pid: Int32
@@ -17,13 +17,14 @@ extension ExecutionEvidence {
     }
 }
 
-public struct ApprovalSummary: Codable, Identifiable, Sendable {
+public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public let id: UUID
     public let title: String
     public let credential: String
     public let launcher: String
     public let classification: String
     public let details: String
+    public var command: String?
     public var gitSSHDetails: String?
     public var approvalReason: String?
     public var signingKeyName: String?

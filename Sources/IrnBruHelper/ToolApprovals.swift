@@ -421,6 +421,7 @@ struct GateHistory {
             classification: Self.operationTitle(r),
             details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
+        if tool != .cf { summary.command = tool.rawValue + " " + command }
         summary.gitSSHDetails = gitDetails
         summary.approvalReason = entry.approvalReason
         summary.signingKeyName = entry.signingKeyName

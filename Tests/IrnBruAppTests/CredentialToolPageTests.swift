@@ -22,6 +22,31 @@ import Testing
     }
 }
 
+@Test @MainActor func pendingApprovalsShareHistoryWithCompletedEvents() {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "aws") { nil }
+    defer { gate.stopRefreshing() }
+    let requests = ["Terminal", "portal-sessiond"].map { launcher in
+        ApprovalSummary(id: UUID(), title: "Allow AWS credential use?", credential: "default",
+            launcher: launcher, classification: "Read Only", details: "Process chain",
+            remembersApproval: false, canDenyTwoMinutes: false)
+    }
+    let event = GateEvent(gate: "aws", outcome: .allowed, operation: "Read Only",
+        launcher: "Terminal", details: "Approved by user.")
+    var snapshot = ApprovalSnapshot(requests: requests, credentials: [], policy: GateConfiguration(), error: nil)
+    gate.render(snapshot)
+    #expect(gate.history.rootView.pending == requests)
+    #expect(gate.history.rootView.events.isEmpty)
+
+    snapshot = ApprovalSnapshot(requests: [requests[1]], credentials: [], policy: snapshot.policy, error: nil)
+    snapshot.history = [event]
+    gate.render(snapshot)
+    #expect(gate.history.rootView.pending == [requests[1]])
+    #expect(gate.history.rootView.events == [event])
+    gate.invalidate()
+    #expect(gate.history.rootView.pending.isEmpty)
+}
+
 @Test @MainActor func credentialToolToolbarFollowsSidebarSelection() throws {
     _ = NSApplication.shared
     let key = "selectedNavigationPage"
