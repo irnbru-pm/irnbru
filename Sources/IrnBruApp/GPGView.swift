@@ -45,8 +45,7 @@ import IrnBruAuthorization
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
         let commands = NSHostingView(rootView: GPGSetupCommands())
         commands.sizingOptions = [.intrinsicContentSize]
-        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, commands], bordered: true)
-        commands.widthAnchor.constraint(lessThanOrEqualTo: protection.widthAnchor).isActive = true
+        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection], accessory: commands, alignment: .top, bordered: true)
         let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
         keyGuidance.textColor = .secondaryLabelColor
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -281,12 +280,14 @@ private struct GPGSetupCommands: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             row("git config --global gpg.program bru")
+                .padding(.bottom, 8)
             row("git config --local user.signingKey <fingerprint>", comment: "Use a key from the table for this repository")
             row("git commit --gpg-sign=<fingerprint>", comment: "Use a key for one commit")
         }
         .font(.system(.body, design: .monospaced))
         .fixedSize()
-        .padding(12)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
         .foregroundStyle(.white)
         .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
     }
