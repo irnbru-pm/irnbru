@@ -312,9 +312,6 @@ import IrnBruAuthorization
 
 
 @MainActor enum ToolLayout {
-    static func addExecutionControl(_ controls: NSView, to stack: NSStackView) {
-        addGroup("Execution Control (Default Profile)", [controls], to: stack)
-    }
     @discardableResult
     static func addGroup(_ title: String, _ controls: [NSView], to stack: NSStackView, accessory: NSView? = nil) -> NSTextField {
         let heading = NSTextField(labelWithString: title)
@@ -345,6 +342,9 @@ import IrnBruAuthorization
             let text = NSStackView(views: views)
             text.orientation = .vertical; text.alignment = .leading; text.spacing = 12
             ToolNavigation.fitContents(text)
+            for scroll in views.compactMap({ $0 as? NSScrollView }) {
+                scroll.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
+            }
             let row = NSStackView(views: [text, accessory])
             row.alignment = alignment; row.distribution = .fill; row.spacing = 20
             content = [row]

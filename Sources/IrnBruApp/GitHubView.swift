@@ -14,6 +14,7 @@ import IrnBruAuthorization
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
     private let requests = NSPopUpButton()
+    lazy var googleAccounts = GoogleAccountsTable()
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     lazy var credentials = NSHostingView(rootView: GitHubCredentialsView())
     private let details = NSTextView()
@@ -70,6 +71,11 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
+        if tool == "gcloud" {
+            let scope = NSTextField(wrappingLabelWithString: "These controls apply to all Google Cloud accounts.")
+            scope.textColor = .secondaryLabelColor
+            view.addArrangedSubview(scope)
+        }
         if !isGPG {
             view.addArrangedSubview(policyTable)
             policyTable.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -155,6 +161,7 @@ import IrnBruAuthorization
     func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
     func invalidate() {
         fetch = nil; state = nil
+        if tool == "gcloud" { googleAccounts.update([]); oauthAccounts.isHidden = false }
         oauthAccounts.stringValue = "Connect to the helper to view accounts."
         if tool == "gh" { credentials.rootView = GitHubCredentialsView(status: "Connect to the helper to view credentials.") }
         touchID.isEnabled = false
@@ -215,7 +222,11 @@ import IrnBruAuthorization
                 }.joined(separator: "\n")
             }
         }
-        if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
+        if tool == "gcloud" {
+            googleAccounts.update(snapshot.credentials)
+            oauthAccounts.isHidden = !snapshot.credentials.isEmpty
+            oauthAccounts.stringValue = "No Google accounts."
+        }
         state = snapshot
         if tool == "gh" {
             let entries = (snapshot.githubCredentials ?? []).map { entry in

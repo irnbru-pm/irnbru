@@ -12,7 +12,7 @@ import Testing
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
         protections: [], credentials: [credentials], execution: execution)
 
-    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control (Default Profile)"])
+    #expect(page.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Credentials", "Execution Control"])
     for controls in [credentials, execution] {
         let group = try #require(controls.superview as? NSStackView)
         #expect(page.arrangedSubviews.contains(group))
@@ -314,6 +314,29 @@ import Testing
     }
 }
 
+@Test @MainActor func googleAccountSelectionUpdatesExecutionHeading() throws {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "gcloud") { nil }
+    let accounts = gate.googleAccounts
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
+        protections: [], credentials: [accounts, gate.oauthAccounts], loginCommand: "gcloud auth login", execution: gate.view)
+    accounts.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
+    let heading = try #require(page.arrangedSubviews.compactMap { $0 as? NSTextField }.last)
+    func refresh(_ names: [String]) {
+        gate.render(ApprovalSnapshot(requests: [], credentials: names, policy: GateConfiguration(), error: nil))
+    }
+    refresh(["first@example.org", "second@example.org"])
+    #expect(accounts.table.numberOfRows == 2)
+    #expect(heading.stringValue == "Execution Control (first@example.org)")
+    accounts.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+    #expect(heading.stringValue == "Execution Control (second@example.org)")
+    refresh(["second@example.org"])
+    #expect(heading.accessibilityLabel() == "Execution Control (second@example.org)")
+    refresh([])
+    #expect(heading.stringValue == "Execution Control")
+    #expect(accounts.isHidden && !gate.oauthAccounts.isHidden)
+}
+
 @Test @MainActor func cloudCredentialCardsShowSavedLoginStatus() {
     _ = NSApplication.shared
     for (tool, profiles, expected) in [
@@ -324,13 +347,12 @@ import Testing
         ("cf", ["default"], "Authenticated ✓"),
         ("doctl", ["default", "work"], "Authenticated ✓\nAuthenticated ✓ (work)"),
         ("supabase", ["staging"], "Authenticated ✓ (staging)"),
-        ("gcloud", ["alex@example.org"], "alex@example.org"),
     ] {
         let page = GitHubView(tool: tool) { nil }
         page.render(ApprovalSnapshot(requests: [], credentials: profiles, policy: GateConfiguration(), error: nil))
         #expect(page.oauthAccounts.stringValue == expected)
         page.render(ApprovalSnapshot(requests: [], credentials: [], policy: GateConfiguration(), error: nil))
-        #expect(page.oauthAccounts.stringValue == (tool == "gcloud" ? "No Google accounts." : "No saved login."))
+        #expect(page.oauthAccounts.stringValue == "No saved login.")
     }
 }
 
