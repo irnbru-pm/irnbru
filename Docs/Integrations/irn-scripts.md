@@ -91,7 +91,7 @@ subsequent gated operations require Approval.
 
 ## Manifest fields
 
-`policies` maps tool names to permission levels. `secrets` lists the individual names a script can read with `bru secret NAME`. A secrets-only manifest is valid. Older scripts using `capabilities` retain their existing permissions and Blessings.
+`policies` maps tool names to permission levels. `secrets` lists the individual entries a script can read, such as `keyring/deploy/production`. A secrets-only manifest is valid. Older scripts using `capabilities` retain their existing permissions and Blessings.
 
 The `tools` field is reserved for future private tool installation. The runner currently rejects it.
 
@@ -155,25 +155,18 @@ within 1 MiB; there is no mutable-path fallback.
 
 ## Reading a user-added secret
 
-In **Secrets**, click **+**, enter a name such as `APPLE_PASSWORD`, and save its
-value. List the exact name under `secrets` and bless the script again.
+Install the [Keyring isotope](../Isotopes/keyring.md) and create an entry with `keyring set deploy production` or the Keyring sidebar page. Declare its exact service and account, then bless the script.
 
 ```sh
 # --- irnbru
-# policies:
-#   gh: write
 # secrets:
-#   - APPLE_PASSWORD
+#   - keyring/deploy/production
 # ---
 
-APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+DEPLOY_TOKEN=$(/opt/bru/bin/keyring get deploy production) || exit 1
 ```
 
-The command writes the value to standard output. Capture it in the script and
-keep shell tracing disabled while handling it. The helper checks the running
-script and its capability ceiling on each read. Setting `BRU_RUN` manually
-grants no access. A script run without IrnBru can accept a caller-supplied
-environment variable instead.
+The command writes the approved value to stdout. Keep shell tracing disabled while handling it. Existing scripts that declare a bare secret name continue to read that previously stored value using `bru secret NAME`.
 
 ## Repeat approvals
 

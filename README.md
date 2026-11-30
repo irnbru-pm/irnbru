@@ -129,7 +129,7 @@ Turning off **Remember matching approvals for 2 minutes** closes open windows.
 Add some YAML front matter to a script to:
 
 - Approve specific tool executions
-- Read named secrets from Settings → Secrets
+- Read saved named secrets
 - Automatically install packages in a suitable sandbox
 - Configure macOS sandbox restrictions
 

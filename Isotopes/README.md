@@ -11,6 +11,7 @@ Each command has its own directory. For GitHub-hosted tools, `release.json` iden
 | Fly CLI | [fly/release.json](fly/release.json) |
 | Google Cloud CLI | [gcloud/release.json](gcloud/release.json) |
 | GitHub CLI | [gh/release.json](gh/release.json) |
+| Keyring | [keyring/release.json](keyring/release.json) |
 | Railway CLI | [railway/release.json](railway/release.json) |
 | Supabase CLI | [supabase/release.json](supabase/release.json) |
 | Vercel CLI | [vercel/release.json](vercel/release.json) |

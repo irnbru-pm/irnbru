@@ -11,8 +11,8 @@
 - Route saved credential lookup, creation, refresh, and deletion through the authenticated IrnBru helper. Only the helper has the Keychain access-group entitlement. Bind each request to the verified launcher, active signed installation, command, and account or profile. Use the existing approval flow.
 - Register the service in `VaultStore.CredentialService`. Use a stable service identifier for the integration and a stable account key matching the upstream lookup scope. Preserve those identifiers across updates. Add a display mapping for the owner and profile in `CredentialInventory.swift`.
 - New records, including imports, must honor both user settings for iCloud sync and access while locked. Read both sync classes. Refreshes and replacements preserve the existing item's attributes. Keep machine policy, approvals, and configuration in separate device-local stores.
-- Show saved records on both the tool page and Settings → Secrets. Build the inventory from Keychain attributes only. Keep credential values out of UI metadata, logs, preferences, and upstream disk caches. Denied or failed helper reads must end the credential operation.
-- Document supported login methods, account identity, and explicit caller-supplied token overrides in `Docs/Isotopes/`. Test login, refresh, account switching where supported, logout, refusal, and a retry. Check the signed package, both inventory views, sync and lock attributes, and rejection of unentitled readers. Use synthetic credentials for automated tests.
+- Show saved records on the tool page. Build the inventory from Keychain attributes only. Keep credential values out of UI metadata, logs, preferences, and upstream disk caches. Denied or failed helper reads must end the credential operation.
+- Document supported login methods, account identity, and explicit caller-supplied token overrides in `Docs/Isotopes/`. Test login, refresh, account switching where supported, logout, refusal, and a retry. Check the signed package, the tool’s credential inventory, sync and lock attributes, and rejection of unentitled readers. Use synthetic credentials for automated tests.
 
 ## Credential release and access levels
 
