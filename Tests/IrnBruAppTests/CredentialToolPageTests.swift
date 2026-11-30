@@ -314,12 +314,32 @@ import Testing
     }
 }
 
+@Test @MainActor func cloudCredentialCardsShowSavedLoginStatus() {
+    _ = NSApplication.shared
+    for (tool, profiles, expected) in [
+        ("az", ["AzureCloud"], "Signed in"),
+        ("vercel", ["config-abc", "config-def"], "Signed in"),
+        ("firebase", ["default"], "Signed in"),
+        ("railway", ["default"], "Signed in"),
+        ("cf", ["default"], "Signed in"),
+        ("doctl", ["default", "work"], "Signed in\nSigned in (work)"),
+        ("supabase", ["staging"], "Signed in (staging)"),
+        ("gcloud", ["alex@example.org"], "alex@example.org"),
+    ] {
+        let page = GitHubView(tool: tool) { nil }
+        page.render(ApprovalSnapshot(requests: [], credentials: profiles, policy: GateConfiguration(), error: nil))
+        #expect(page.oauthAccounts.stringValue == expected)
+        page.render(ApprovalSnapshot(requests: [], credentials: [], policy: GateConfiguration(), error: nil))
+        #expect(page.oauthAccounts.stringValue == (tool == "gcloud" ? "No Google accounts." : "No saved login."))
+    }
+}
+
 @Test @MainActor func flyCredentialStatusFollowsStoredSession() {
     _ = NSApplication.shared
     let fly = GitHubView(tool: "fly") { nil }
     for (keys, expected) in [
         (["FLY_APP_DEMO"], "demo"),
-        (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nFly.io login saved in Keychain."),
+        (["FLY_APP_DEMO", "FLY_ACCESS_TOKEN"], "demo\nSigned in"),
         ([], "No saved Fly.io login."),
     ] {
         fly.render(ApprovalSnapshot(requests: [], credentials: keys.compactMap(FlyContext.app(forKey:)),

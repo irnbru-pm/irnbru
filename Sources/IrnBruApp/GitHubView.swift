@@ -198,14 +198,23 @@ import IrnBruAuthorization
         if tool == "fly" {
             var labels = snapshot.credentials
             if let index = labels.firstIndex(of: FlyContext.loginLabel) {
-                labels[index] = "Fly.io login saved in Keychain."
+                labels[index] = "Signed in"
             } else if labels.isEmpty {
                 labels.append("No saved Fly.io login.")
             }
             oauthAccounts.stringValue = labels.joined(separator: "\n")
         }
-        if CredentialTool(rawValue: tool)?.usesCloudSession == true { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No saved login." : snapshot.credentials.joined(separator: "\n") }
-        if tool == "cf" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Cloudflare profiles." : snapshot.credentials.joined(separator: "\n") }
+        if CredentialTool(rawValue: tool)?.usesCloudSession == true || tool == "cf" {
+            if snapshot.credentials.isEmpty {
+                oauthAccounts.stringValue = "No saved login."
+            } else if ["az", "firebase", "railway", "vercel"].contains(tool) {
+                oauthAccounts.stringValue = "Signed in"
+            } else {
+                oauthAccounts.stringValue = snapshot.credentials.map { profile in
+                    profile == "default" ? "Signed in" : "Signed in (\(profile))"
+                }.joined(separator: "\n")
+            }
+        }
         if tool == "gcloud" { oauthAccounts.stringValue = snapshot.credentials.isEmpty ? "No Google accounts." : snapshot.credentials.joined(separator: "\n") }
         state = snapshot
         if tool == "gh" {
