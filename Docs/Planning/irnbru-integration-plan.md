@@ -372,6 +372,13 @@ and download network access; they do not get a separate per-keg sandbox.
 
 ### Planned formula pins and daily post-install checks
 
+- [ ] Audit post-install hooks across the full in-scope Homebrew core catalog,
+  including hooks reached through dependencies. Inventory the hooks against
+  current preflight and installer support. For every gap, either implement and
+  test reviewed support or document the affected formula, unsupported hook, and
+  install behavior in the [compatibility guide](../Packages/package-compatibility.md).
+  Finish the audit only when every in-scope hook has a verified disposition.
+
 Pin each formula that needs custom post-install handling, including a reviewed
 script exemption, to its reviewed formula revision and bottle digest for each
 supported target. Apply the same pins when resolving direct installs, upgrades
