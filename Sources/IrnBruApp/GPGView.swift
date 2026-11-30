@@ -49,16 +49,11 @@ import IrnBruAuthorization
         let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
         keyGuidance.textColor = .secondaryLabelColor
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        let heading = NSTextField(labelWithString: "Signing keys")
-        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        view.addArrangedSubview(setup)
+        setup.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         let actions = NSStackView(views: [NSView(), generate, add, rename, copy])
-        for item in [setup, heading, scroll, actions, keyGuidance, status] {
-            view.addArrangedSubview(item)
-        }
-        for item in [setup, scroll, keyGuidance] {
-            item.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        }
-        actions.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
+        ToolLayout.addGroup("Signing keys", [scroll, actions, keyGuidance, status], to: view)
+        actions.trailingAnchor.constraint(equalTo: scroll.trailingAnchor).isActive = true
         gateContainer.orientation = .vertical
         gateContainer.alignment = .leading
         assignments.orientation = .vertical; assignments.alignment = .leading

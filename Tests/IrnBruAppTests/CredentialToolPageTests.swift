@@ -281,7 +281,11 @@ import Testing
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentViewController = navigation
     let setup = try #require(gpg.view.arrangedSubviews.first)
-    let table = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let keys = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
+        $0.arrangedSubviews.first is NSScrollView
+    })
+    let table = try #require(keys.arrangedSubviews.first as? NSScrollView)
+    let actions = try #require(keys.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
     let execution = try #require(gpg.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
         ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Automatic Signing"
     })
@@ -296,7 +300,10 @@ import Testing
         navigation.selectTool("gpg")
         navigation.view.layoutSubtreeIfNeeded()
         #expect(setup.bounds.height < window.contentLayoutRect.height / 2)
-        for section in [setup, table, group] {
+        #expect(abs(actions.frame.maxX - table.frame.maxX) <= 1)
+        #expect(abs(table.frame.minX - keys.edgeInsets.left) <= 1)
+        #expect(abs(keys.bounds.width - table.frame.maxX - keys.edgeInsets.right) <= 1)
+        for section in [setup, keys, group] {
             let rect = section.convert(section.bounds, to: nil)
             #expect(abs(rect.minX - reference.minX) <= 1)
             #expect(abs(rect.maxX - reference.maxX) <= 1)
@@ -367,7 +374,8 @@ import Testing
 @Test @MainActor func signingKeyTableShowsOnlyStoredKeysAndTheirFingerprints() throws {
     _ = NSApplication.shared
     let page = GPGView { nil }
-    let scroll = try #require(page.view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let groups = page.view.arrangedSubviews.compactMap { $0 as? NSStackView }
+    let scroll = try #require(groups.compactMap { $0.arrangedSubviews.first as? NSScrollView }.first)
     let table = try #require(scroll.documentView as? NSTableView)
     let column = try #require(table.tableColumns.first { $0.title == "Fingerprint" })
     var snapshot = GPGSnapshot(configuration: GPGConfiguration(), launchers: [:])
