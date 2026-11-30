@@ -41,3 +41,24 @@ import Testing
     #expect(!AWSInvocation.longLived(["iam", "future"], chain: chain))
     #expect(AWSInvocation.classification(["ec2", "stop-instances"], chain: chain) == .mutating)
 }
+
+@Test func awsPublicationOperationsUseWriteAccess() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let upload = ["s3", "cp", "scanner.sh", "s3://bucket/scanner.sh"]
+    let invalidate = ["cloudfront", "create-invalidation", "--distribution-id", "E123"]
+    for args in [
+        upload + ["--content-type", "text/x-shellscript; charset=utf-8", "--cache-control", "no-cache"],
+        invalidate + ["--paths", "/scanner.tgz", "/scanner.sh", "/install.sh"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .mutating)
+    }
+    for args in [
+        upload + ["--content-type=file://metadata"],
+        invalidate + ["--paths", "/scanner.sh", "fileb://paths"],
+        invalidate + ["--paths", "/scanner.sh", "--endpoint-url", "https://example.com"],
+        ["s3", "ls", "--cache-control", "no-cache"],
+        ["cloudfront", "list-distributions", "--paths", "/scanner.sh"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
+    }
+}

@@ -65,8 +65,8 @@ public enum AWSInvocation {
             !(words[0] == "sts" && ["assume-role", "get-caller-identity"].contains(words[1]))
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {
-        guard reviewedOptions(arguments) else { return .unknown }
         let command = words(arguments)
+        guard reviewedOptions(arguments, command: command) else { return .unknown }
         if (try? consoleAction(arguments)) != nil { return .mutating }
         guard command.count >= 2 else { return .unknown }
         let service = command[0], operation = command[1]
@@ -98,7 +98,13 @@ public enum AWSInvocation {
         "--no-cli-auto-prompt", "--no-cli-pager", "--no-paginate", "--only-show-errors",
         "--recursive", "--dryrun", "--force", "--with-decryption", "--no-with-decryption"
     ]
-    private static func reviewedOptions(_ arguments: [String]) -> Bool {
+    private static func reviewedOptions(_ arguments: [String], command: [String]) -> Bool {
+        var allowedValues = valueOptions
+        if command.starts(with: ["s3", "cp"]) {
+            allowedValues.formUnion(["--content-type", "--cache-control"])
+        } else if command.starts(with: ["cloudfront", "create-invalidation"]) {
+            allowedValues.formUnion(["--distribution-id", "--paths"])
+        }
         var args = arguments.makeIterator()
         while let arg = args.next() {
             if !arg.hasPrefix("-") {
@@ -107,7 +113,7 @@ public enum AWSInvocation {
             }
             if booleanOptions.contains(arg) { continue }
             let parts = arg.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let option = parts.first, valueOptions.contains(String(option)) else { return false }
+            guard let option = parts.first, allowedValues.contains(String(option)) else { return false }
             let value = parts.count == 2 ? String(parts[1]) : args.next()
             guard let value, !value.isEmpty, !value.hasPrefix("-"),
                   !value.hasPrefix("file://"), !value.hasPrefix("fileb://") else { return false }
@@ -129,6 +135,7 @@ public enum AWSInvocation {
         "kms": ["decrypt", "generate-data-key"],
     ]
     private static let writeOperations: [String: Set<String>] = [
+        "cloudfront": ["create-invalidation"],
         "s3": ["cp", "mv", "rm", "mb", "rb", "sync"],
         "s3api": ["create-bucket", "delete-bucket", "put-object", "delete-object", "delete-objects", "copy-object"],
         "ec2": ["run-instances", "terminate-instances", "start-instances", "stop-instances", "reboot-instances", "create-tags", "delete-tags"],
