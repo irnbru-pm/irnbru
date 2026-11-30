@@ -10,7 +10,6 @@ import IrnBruAuthorization
     private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
     private lazy var collapsedStatusHeight = status.heightAnchor.constraint(equalToConstant: 0)
     private let peer: () -> EngineService?
-    private var githubLabels: [String: Set<String>] = [:]
     private var records: [SecretSummary] = []
     private var request = UUID()
     private var loading = false
@@ -98,7 +97,6 @@ import IrnBruAuthorization
                 self.loading = false
                 if let data, data.count <= 4 * 1024 * 1024,
                    let records = try? JSONDecoder().decode([SecretSummary].self, from: data) {
-                    self.githubLabels = records.contains { $0.owner == CredentialTool.gh.title } ? HomebrewCredentialMigration.githubAccountLabels() : [:]
                     self.records = records
                     self.setStatus(records.isEmpty ? "No saved secrets." : nil)
                 } else {
@@ -115,10 +113,7 @@ import IrnBruAuthorization
         let record = records[row]
         let value: String
         switch tableColumn?.identifier.rawValue {
-        case "name":
-            if record.owner == CredentialTool.gh.title, let labels = githubLabels[record.name], labels.count == 1, let label = labels.first {
-                value = label
-            } else { value = record.displayName ?? record.name }
+        case "name": value = record.displayName ?? record.name
         case "owner": value = record.owner ?? "—"
         case "sync": value = record.syncEnabled.map { $0 ? "Yes" : "No" } ?? "Unknown"
         case "locked": value = record.availableWhenLocked

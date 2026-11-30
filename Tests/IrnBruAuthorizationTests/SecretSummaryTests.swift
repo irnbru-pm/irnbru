@@ -46,10 +46,27 @@ import Testing
         let key = tool.usesCloudSession ? try CloudSessionContext(profile: tool == .az ? "AzureCloud" : "default").key(for: tool) : "fixture"
         let summary = try service.summary([kSecAttrAccount as String: key])
         #expect(summary.owner == tool.title)
-        if tool.usesCloudSession { #expect(summary.displayName == (tool == .az ? "AzureCloud" : "default")) }
+        if tool.usesCloudSession { #expect(summary.displayName == tool.rawValue + "/" + (tool == .az ? "AzureCloud" : "default")) }
     }
     let named = try Service.general.summary([kSecAttrAccount as String: "secret/GH_TOKEN_EXAMPLE"])
     #expect(named.owner == "Named secret")
     #expect(named.name == "GH_TOKEN_EXAMPLE")
     #expect(Service(rawValue: "dev.mxcl.irnbru.gate-policy") == nil)
+}
+
+@Test func defaultProfilesHaveDistinctNamesAcrossCredentialServices() throws {
+    typealias Service = VaultStore.CredentialService
+    let items: [(Service, String, String)] = [
+        (.general, "secret/default", "default"),
+        (.general, try AWSProfiles.key("default"), "aws/profile/default"),
+        (.awsLogin, "default", "aws/login/default"),
+        (.firebase, try CloudSessionContext(profile: "default").key(for: .firebase), "firebase/default"),
+        (.doctl, try CloudSessionContext(profile: "default").key(for: .doctl), "doctl/default"),
+        (.fly, "FLY_ACCESS_TOKEN", "fly/login"),
+        (.fly, "FLY_APP_LOGIN", "fly/app/login"),
+    ]
+    for (service, key, expected) in items {
+        let row = try service.summary([kSecAttrAccount as String: key])
+        #expect((row.displayName ?? row.name) == expected)
+    }
 }

@@ -36,21 +36,42 @@ extension VaultStore.CredentialService {
         var result = try SecretSummary(attributes: attributes)
         switch self {
         case .general:
-            if key.hasPrefix("secret/") { result.owner = "Named secret" }
-            else if key.hasPrefix("GH_TOKEN_") {
+            if key.hasPrefix("secret/") {
+                result.owner = "Named secret"
+            } else if key.hasPrefix("GH_TOKEN_") {
                 result.owner = CredentialTool.gh.title
+                result.displayName = "gh/" + key
             } else if let profile = AWSProfiles.name(forKey: key) {
                 result.owner = CredentialTool.aws.title
-                result.displayName = profile
+                result.displayName = "aws/profile/" + profile
             } else if let slot = GPGConfiguration.slot(forAccount: key) {
                 result.owner = CredentialTool.gpg.title
-                result.displayName = "Signing key " + String(slot)
-            } else if key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_") { result.owner = CredentialTool.ssh.title }
-        case .awsLogin: result.owner = "AWS console login"
-        case .awsSSO: result.owner = "AWS IAM Identity Center"
+                result.displayName = "gpg/" + String(slot)
+            } else if key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_") {
+                result.owner = CredentialTool.ssh.title
+                result.displayName = "ssh/" + key
+            } else {
+                result.displayName = "credentials/" + key
+            }
+        case .awsLogin:
+            result.owner = "AWS console login"
+            result.displayName = "aws/login/" + key
+        case .awsSSO:
+            result.owner = "AWS IAM Identity Center"
+            result.displayName = "aws/sso/" + key
         default:
-            result.owner = CredentialTool.allCases.first { $0.oauthService == self }?.title
-            result.displayName = profileName(key)
+            guard let tool = CredentialTool.allCases.first(where: { $0.oauthService == self }) else {
+                throw AuthorizationFailure("Missing tool for credential service.")
+            }
+            result.owner = tool.title
+            if self == .fly, key == "FLY_ACCESS_TOKEN" {
+                result.displayName = "fly/login"
+            } else if let profile = profileName(key) {
+                let prefix = self == .fly ? "fly/app/" : tool.rawValue + "/"
+                result.displayName = prefix + profile
+            } else {
+                result.displayName = tool.rawValue + "/key/" + key
+            }
         }
         return result
     }
