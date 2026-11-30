@@ -44,7 +44,24 @@ import AppKit
     func numberOfRows(in tableView: NSTableView) -> Int { accounts.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        NSTextField(labelWithString: accounts[row])
+        guard let column = tableColumn else { return nil }
+        if let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView {
+            cell.textField?.stringValue = accounts[row]
+            return cell
+        }
+        let cell = NSTableCellView()
+        cell.identifier = column.identifier
+        let label = NSTextField(labelWithString: accounts[row])
+        label.lineBreakMode = .byTruncatingTail
+        label.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(label)
+        cell.textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { selectionChanged?(selection) }

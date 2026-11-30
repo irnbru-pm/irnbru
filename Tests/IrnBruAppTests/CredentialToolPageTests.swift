@@ -314,6 +314,21 @@ import Testing
     }
 }
 
+@Test @MainActor func googleAccountRowCentersItsEmail() throws {
+    _ = NSApplication.shared
+    let accounts = GoogleAccountsTable()
+    accounts.update(["work@example.org"])
+    let table = accounts.table
+    let cell = try #require(accounts.tableView(table, viewFor: table.tableColumns.first, row: 0) as? NSTableCellView)
+    let label = try #require(cell.textField)
+    for height in [24, 34] {
+        cell.frame = NSRect(x: 0, y: 0, width: 200, height: height)
+        cell.layoutSubtreeIfNeeded()
+        #expect(label.frame.height < cell.bounds.height)
+        #expect(abs(label.frame.midY - cell.bounds.midY) <= 0.5)
+    }
+}
+
 @Test @MainActor func googleAccountSelectionUpdatesExecutionHeading() throws {
     _ = NSApplication.shared
     let gate = GitHubView(tool: "gcloud") { nil }
