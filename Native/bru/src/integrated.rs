@@ -78,6 +78,21 @@ pub fn run() -> Result<()> {
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
     let (_, args) = cli::invocation(&program, argv.collect())?;
+    // Git invokes its OpenPGP program directly for both signing and verification.
+    let git_openpgp = match args.as_slice() {
+        [status, sign, _key] => status == "--status-fd=2" && sign == "-bsau",
+        [format, status, verify, _signature, input] => {
+            format == "--keyid-format=long" && status == "--status-fd=1" && verify == "--verify" && input == "-"
+        }
+        _ => false,
+    };
+    if git_openpgp {
+        use std::os::unix::process::CommandExt;
+        let error = std::process::Command::new("/Applications/IrnBru.app/Contents/MacOS/bru-gpg")
+            .args(&args)
+            .exec();
+        return Err(format!("cannot launch the IrnBru GPG adapter: {error}").into());
+    }
     if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless" | "secret")) {
         let arguments = args.iter().map(|arg| CString::new(arg.as_bytes())).collect::<std::result::Result<Vec<_>, _>>()?;
         let pointers = arguments.iter().map(|arg| arg.as_ptr()).collect::<Vec<_>>();

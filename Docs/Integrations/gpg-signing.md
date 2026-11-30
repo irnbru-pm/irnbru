@@ -2,7 +2,7 @@
 
 | macOS packaging | Details |
 | --- | --- |
-| What IrnBru runs | Git invokes the IrnBru-signed `bru-gpg` adapter. The helper owns the signing key and returns a detached OpenPGP signature. |
+| What IrnBru runs | Git invokes `bru`, which forwards to the IrnBru-signed `bru-gpg` adapter. The helper owns the signing key and returns a detached OpenPGP signature. |
 | Upstream signature | GPG Suite offers a separate macOS distribution of GnuPG. In build 3633n the installer inside the disk image is notarized and signed by Developer ID Installer: GPGTools GmbH (team `PKV8ZPD836`). [GPG Suite installer](https://gpgtools.org/installer/index.html) |
 | Why this integration | Git’s `gpg.program` setting lets IrnBru supply a signer that binds approval to the exact payload and key. Ordinary GnuPG remains available for public-key import and signature verification. [Signing design](../adr/0020-helper-owned-gpg-signing.md) |
 
@@ -18,7 +18,7 @@ Run these commands in the repository you want to configure:
 
 ```sh
 git config --local gpg.format openpgp
-git config --local gpg.program /Applications/IrnBru.app/Contents/MacOS/bru-gpg
+git config --local gpg.program bru
 git commit -S
 ```
 
@@ -69,7 +69,7 @@ The helper keeps the private key and passphrase in its protected Keychain.
 It verifies the bundled adapter and signing process and rechecks authority
 before returning a signature. A denial or disconnected request yields no
 signature. If Git cannot sign, check that the menu bar app is running, the
-adapter path matches the installed bundle, and Git runs as your normal user.
+updated `bru` command is on Git’s PATH, and Git runs as your normal user.
 The adapter accepts signing payloads up to 16 MiB.
 See the [signing design](../adr/0020-helper-owned-gpg-signing.md).
 
