@@ -139,3 +139,18 @@ struct CloudCommandPolicy: Sendable {
         container clusters get-credentials <id> --region <id>, container clusters get-credentials <id> --zone <id>
         """)
 }
+
+extension CloudCommandPolicy {
+    // Use literal words from the reviewed policy. An operand can be a password,
+    // a query, or a request body, even when the invocation was classified.
+    func diagnosticCommand(_ arguments: [String], executable: String) -> String? {
+        var longest: ArraySlice<Substring> = []
+        for (pattern, _) in patterns {
+            let path = pattern.prefix { !$0.hasPrefix("-") && !$0.contains("<") }
+            if path.count > longest.count && arguments.starts(with: path, by: { $0 == $1 }) {
+                longest = path
+            }
+        }
+        return longest.isEmpty ? nil : executable + " " + longest.joined(separator: " ")
+    }
+}

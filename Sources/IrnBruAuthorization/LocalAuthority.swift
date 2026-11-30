@@ -33,6 +33,11 @@ public struct TemporaryDenial: Codable, Identifiable, Sendable {
     public let name: String
     public let threshold: SecretGateProtection
     public let deadline: TimeInterval
+
+    public func message(for tool: CredentialTool) -> String {
+        "A two-minute denial is active for " + name + ". Retry after it expires, or open "
+            + tool.title + " → Execution Control in IrnBru and choose End beside the temporary denial."
+    }
 }
 
 public struct LauncherDenials {
@@ -56,7 +61,10 @@ public struct LauncherDenials {
         prompts.removeValue(forKey: launcher)
     }
     public func denies(launchers: [VerifiedLauncher], classification: SecretGateRequestClassification, now: TimeInterval = Self.now) -> Bool {
-        denials.contains { denial in denial.deadline > now && launchers.contains { $0.requirement == denial.launcher } && GateConfiguration.denies(classification, threshold: denial.threshold) }
+        matching(launchers: launchers, classification: classification, now: now) != nil
+    }
+    public func matching(launchers: [VerifiedLauncher], classification: SecretGateRequestClassification, now: TimeInterval = Self.now) -> TemporaryDenial? {
+        denials.first { denial in denial.deadline > now && launchers.contains { $0.requirement == denial.launcher } && GateConfiguration.denies(classification, threshold: denial.threshold) }
     }
     public func active(now: TimeInterval = Self.now) -> [TemporaryDenial] { denials.filter { $0.deadline > now } }
     public mutating func cancel(_ id: UUID) { denials.removeAll { $0.id == id } }

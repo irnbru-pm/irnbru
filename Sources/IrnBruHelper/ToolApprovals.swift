@@ -251,7 +251,7 @@ struct GateHistory {
             if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
                 failure = .denied
                 ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("The Verified Launcher denies Git over SSH.")
+                throw AuthorizationFailure("Git over SSH is set to Deny for \(launcher.name). Review its setting under git + ssh → Verified Launchers in IrnBru.")
             }
             for launcher in launchers {
                 launcherNames[launcher.requirement] = launcher.name
@@ -285,15 +285,20 @@ struct GateHistory {
                 if evaluation.decision == .deny {
                     failure = .denied
                     ApprovalCounts.shared.record(.automaticDenial)
-                    throw AuthorizationFailure("The Verified Launcher does not allow this Git operation.")
+                    throw AuthorizationFailure("\(gitSSH.title) was denied. Review Git access for \(launchers.first?.name ?? "the launcher") under git + ssh → Verified Launchers in IrnBru.")
                 }
                 sshApprovalReason = evaluation.reason
             }
             let validateCombined = { try validateContext(); try script.validate() }
-            if decision == .deny || denials.denies(launchers: launchers, classification: request.classification) {
+            let denialReason = decision == .deny
+                ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
+                : denials.matching(launchers: launchers, classification: request.classification).map {
+                    request.classificationExplanation + " " + $0.message(for: tool)
+                }
+            if let denialReason {
                 failure = .denied
                 ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("Denied by \(tool.title) gate policy.")
+                throw AuthorizationFailure(denialReason)
             }
             var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
                 cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
@@ -333,9 +338,12 @@ struct GateHistory {
                 }
             }
             entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
-            entry.approvalReason = sshApprovalReason ?? (scriptDecision == .approvalRequired
-                ? "This operation falls outside the permissions verified for this script execution."
-                : evaluation.reason)
+            entry.approvalReason = sshApprovalReason ?? evaluation.reason
+            if sshApprovalReason == nil, scriptDecision == .approvalRequired {
+                entry.approvalReason = operation == .use && request.classification == .unknown
+                    ? "An Irn Script needs approval when IrnBru cannot classify the command with these arguments."
+                    : "This operation falls outside the permissions verified for this script execution."
+            }
             pending[request.id] = entry
             order.append(request.id)
             notify(); refreshCards()
@@ -404,8 +412,11 @@ struct GateHistory {
     }
 
     private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
+        let details = outcome == .denied
+            ? [message, entry.request.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: "\n")
+            : message
         record(outcome, operation: Self.operationTitle(entry.request), evidence: entry.request.evidence,
-            launcher: entry.launchers.first, message: message, id: entry.request.id)
+            launcher: entry.launchers.first, message: details, id: entry.request.id)
     }
 
     private func summary(_ entry: Pending) -> ApprovalSummary {
@@ -438,7 +449,7 @@ struct GateHistory {
         var failure: GateEvent.Outcome?
         do {
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
-            if action == "deny" { failure = .denied; throw AuthorizationFailure("Denied by user.") }
+            if action == "deny" { failure = .denied; throw AuthorizationFailure("You denied this request. Run the command again to request approval.") }
             if action == "denyTwoMinutes" {
                 let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
                 try validate(entry, sshValidation: sshValidation)
@@ -446,7 +457,7 @@ struct GateHistory {
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
                 failure = .denied
-                throw AuthorizationFailure("Denied for two minutes.")
+                throw AuthorizationFailure("You denied requests at this level and above for two minutes. Retry after the denial expires, or choose End under \(tool.title) → Execution Control in IrnBru.")
             }
             let reviewedGeneration = windowGeneration
             try await authenticate()
@@ -504,7 +515,9 @@ struct GateHistory {
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
-        guard !denials.denies(launchers: entry.launchers, classification: entry.request.classification) else { throw AuthorizationFailure("Denied by temporary Launcher policy.") }
+        if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
+            throw AuthorizationFailure(denial.message(for: tool))
+        }
         if let sshValidation { try sshValidation.validateCurrent(entry.request.evidence) }
         else { try entry.request.evidence.validate() }
         guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
@@ -644,7 +657,10 @@ struct GateHistory {
         refreshCards()
         publishWindows()
         for (id, entry) in pending {
-            if denials.denies(launchers: entry.launchers, classification: entry.request.classification) { cancel(id, outcome: .denied, message: "Denied by temporary Launcher policy."); continue }
+            if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
+                cancel(id, outcome: .denied, message: denial.message(for: tool))
+                continue
+            }
             do { try entry.cancellation.validate(); try entry.validatePending(); try entry.request.evidence.target.validate() }
             catch { cancel(id, message: "Requester exited or changed.") }
         }

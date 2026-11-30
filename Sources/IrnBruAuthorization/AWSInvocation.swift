@@ -167,3 +167,18 @@ public enum AWSInvocation {
         return args.dropLast().allSatisfy { !$0.isEmpty && !$0.hasPrefix("-") && $0.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 } }
     }
 }
+
+extension AWSInvocation {
+    static func diagnosticCommand(_ arguments: [String]) -> String? {
+        let words = words(arguments)
+        guard let service = words.first else { return nil }
+        if ["login", "logout"].contains(service) { return "aws " + service }
+        guard words.count >= 2 else { return nil }
+        let operation = words[1]
+        guard awsCommandIsReadOnly(service: service, operation: operation)
+                || writeOperations[service]?.contains(operation) == true
+                || elevatedOperations[service]?.contains(operation) == true
+                || disclosureOperations[service]?.contains(operation) == true else { return nil }
+        return "aws " + service + " " + operation
+    }
+}

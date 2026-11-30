@@ -50,6 +50,45 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
     public let gitSSH: GitSSHOperation?
     public private(set) var safeFlyCommand: String?
 
+    /// A reviewed command path suitable for the error channel and in-memory history.
+    /// Keep arbitrary arguments, credential values, and resource names out of both.
+    var diagnosticCommand: String? {
+        let args = evidence.arguments
+        let policy: CloudCommandPolicy
+        switch tool {
+        case .aws: return AWSInvocation.diagnosticCommand(args)
+        case .gh: return ghDiagnosticCommand(args)
+        case .az: policy = .azure
+        case .doctl: policy = .digitalOcean
+        case .vercel: policy = .vercel
+        case .firebase: policy = .firebase
+        case .supabase: policy = .supabase
+        case .railway: policy = .railway
+        case .cf: policy = .cloudflare
+        case .gcloud: policy = .google
+        case .fly:
+            if let safeFlyCommand { return safeFlyCommand }
+            policy = .fly
+        case .ssh: return gitSSH?.title ?? "SSH authentication"
+        case .gpg: return "GPG signing"
+        case .keyring: return "keyring " + operation.rawValue
+        }
+        return policy.diagnosticCommand(args, executable: tool == .fly ? "flyctl" : tool.rawValue)
+    }
+
+    package var classificationExplanation: String {
+        let subject = diagnosticCommand.map { "“" + $0 + "”" } ?? "this " + tool.title + " request"
+        if operation != .use { return "The request would " + operation.rawValue + " a credential." }
+        switch classification {
+        case .unknown: return "IrnBru could not classify " + subject + " with these arguments."
+        case .readOnly: return "IrnBru classified " + subject + " as read-only."
+        case .localWrite: return "IrnBru classified " + subject + " as a local write."
+        case .mutating: return "IrnBru classified " + subject + " as a write."
+        case .secretDump: return "IrnBru classified " + subject + " as elevated credential use or disclosure."
+        case .update: return "IrnBru classified " + subject + " as an update."
+        }
+    }
+
     public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil) throws {
         self.gitSSH = gitSSH
         let keyringEntry = tool == .keyring ? KeyringEntry(key: key) : nil

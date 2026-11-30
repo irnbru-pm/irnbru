@@ -157,3 +157,32 @@ import Testing
         }
     }
 }
+
+@Test func denialExplainsTheMatchedRuleAndCommandWithoutItsArguments() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "terminal", requirement: "app", runtime: .hardened, name: "Terminal")
+    let evidence = ExecutionEvidence(kind: .aws, target: process, targetCodeHash: Data(), ancestors: [],
+        launchers: [launcher], arguments: ["s3", "cp", "private-file", "s3://private-bucket/key", "--unreviewed", "private-option-value"], workingDirectory: "/")
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let request = try CredentialRequest(operation: .use, key: AWSProfiles.key("default"), credentialRevision: UUID(), evidence: evidence, tool: .aws, awsChain: chain)
+    var gate = GateConfiguration(defaultDenial: .unknownOnly)
+    let result = gate.evaluation(for: request)
+    #expect(result.decision == .deny)
+    let reason = try #require(result.reason)
+    #expect(reason.contains("aws s3 cp"))
+    #expect(reason.contains("Default Policy denies unknown operations"))
+    #expect(reason.contains("AWS CLI → Execution Control"))
+    #expect(!reason.contains("private-"))
+    gate.launchers["app"] = LauncherRule(access: nil, denial: .noAccess, runtime: .hardened)
+    #expect(gate.evaluation(for: request).reason?.contains("Terminal denies all operations") == true)
+}
+
+@Test func diagnosticCommandPathsExcludeArbitraryOperands() {
+    #expect(CloudCommandPolicy.azure.diagnosticCommand(["group", "show", "--name", "private-group"], executable: "az") == "az group show")
+    #expect(CloudCommandPolicy.azure.diagnosticCommand(["private-command"], executable: "az") == nil)
+    #expect(ghDiagnosticCommand(["-R", "private-repo", "api", "private-endpoint"]) == "gh api")
+    #expect(ghDiagnosticCommand(["pr", "view", "private-id"]) == "gh pr view")
+    #expect(ghDiagnosticCommand(["browse", "private-path"]) == "gh browse")
+    #expect(ghDiagnosticCommand(["private-command", "private-value"]) == nil)
+    #expect(AWSInvocation.diagnosticCommand(["--profile", "private-profile", "s3", "private-operation"]) == nil)
+}

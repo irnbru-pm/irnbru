@@ -91,11 +91,16 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         let launcher = candidates.first
         let configured = launcher.flatMap { launchers[$0.requirement] }
         let rule = configured ?? defaultRule
-        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
+        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) {
+            let row = configured == nil ? "Default Policy" : (launcher?.name ?? "Default Policy")
+            return (.deny, Self.denialReason(request, threshold: denial, row: row))
+        }
         guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
 
         if configured == nil, let legacy = legacyRule(for: launcher) {
-            if let denial = legacy.denial, Self.denies(request.classification, threshold: denial) { return (.deny, nil) }
+            if let denial = legacy.denial, Self.denies(request.classification, threshold: denial) {
+                return (.deny, Self.denialReason(request, threshold: denial, row: "the saved signer rule for " + launcher.name))
+            }
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }
 
@@ -125,6 +130,21 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
     public func permitsDetached(_ launcher: VerifiedLauncher, evidence: ExecutionEvidence) -> Bool {
         evidence.kind != .sshClient && (evidence.settings.launchers[launcher.requirement]?.detached ?? launchers[launcher.requirement]?.allowDetachedProcesses ?? false)
+    }
+
+    private static func denialReason(_ request: CredentialRequest, threshold: SecretGateProtection, row: String) -> String {
+        let blocked: String
+        switch threshold {
+        case .noAccess, .readOnly: blocked = "all operations"
+        case .readOnlyAndLocalWrites: blocked = "local writes and higher levels"
+        case .fullExceptSecretDumps: blocked = "writes and higher levels"
+        case .fullIncludingSecretDumps: blocked = "elevated use, disclosure, and unknown operations"
+        case .unknownOnly: blocked = "unknown operations"
+        case .readOnlyAndUpdates: blocked = "this operation"
+        }
+        return request.classificationExplanation + " The rule for " + row + " denies " + blocked
+            + ". To prompt for this class of operation, open " + request.tool.title
+            + " → Execution Control in IrnBru, move its column into Approval Required, and save."
     }
 
     public static func denies(_ classification: SecretGateRequestClassification, threshold: SecretGateProtection) -> Bool {

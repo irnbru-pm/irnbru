@@ -292,3 +292,13 @@ private extension String {
     }
 }
 
+
+// Never include an API endpoint, alias expansion, or command operand in history.
+func ghDiagnosticCommand(_ arguments: [String]) -> String? {
+    let words = ghCommandWords(arguments)
+    guard let command = words.first else { return nil }
+    if ["api", "status", "browse"].contains(command) { return "gh " + command }
+    let path = Array(words.prefix(2))
+    guard path.count == 2, ghRequestClassification(path) != .unknown else { return nil }
+    return "gh " + path.joined(separator: " ")
+}
