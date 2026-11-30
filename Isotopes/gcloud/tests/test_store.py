@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SDK = ROOT / 'build/Gcloud.app/Contents/Resources/google-cloud-sdk'
+SDK = ROOT.parents[1] / 'Build/Isotopes/gcloud/Gcloud.app/Contents/Resources/google-cloud-sdk'
 sys.path[:0] = [str(ROOT / 'isotope'), str(SDK / 'lib'), str(SDK / 'lib/third_party')]
 sys.modules['_irnbru'] = types.SimpleNamespace(request=None)
 import av_store

@@ -2,7 +2,6 @@
 /Build/
 /.build/
 /.swiftpm/
-/Isotopes/gcloud/build/
 /Sources/IrnBruInstallation/GeneratedAWSLauncher.swift
 
 # Local signing profiles and caches

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SDK = ROOT / 'build/Gcloud.app/Contents/Resources/google-cloud-sdk'
+SDK = ROOT.parents[1] / 'Build/Isotopes/gcloud/Gcloud.app/Contents/Resources/google-cloud-sdk'
 RUNNER = '''
 import runpy, sys, types
 sys.modules['_irnbru'] = types.SimpleNamespace(request=lambda *a: (_ for _ in ()).throw(RuntimeError('unexpected credential request')))

@@ -12,7 +12,7 @@ import re
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BUILD = ROOT / 'build'
+BUILD = ROOT.parents[1] / 'Build/Isotopes/gcloud'
 LOCK = json.loads((ROOT / 'upstream.json').read_text())
 BUNDLE = BUILD / 'Gcloud.app'
 identity = os.environ.get('IRNBRU_SIGNING_IDENTITY', 'Developer ID Application: Max Howell (ZU76A67LGU)')
@@ -36,7 +36,7 @@ inputs_hash = hashlib.sha256(identity.encode())
 for source in sorted([pathlib.Path(__file__), ROOT / 'upstream.json', *ROOT.glob('isotope/*.*'), *ROOT.glob('tests/*.py')]):
     inputs_hash.update(source.read_bytes())
 
-BUILD.mkdir(exist_ok=True)
+BUILD.mkdir(parents=True, exist_ok=True)
 if archive.is_file() and stamp.is_file():
     prior = json.loads(stamp.read_text())
     if prior['inputs'] == inputs_hash.hexdigest() and hashlib.sha256(archive.read_bytes()).hexdigest() == prior['digest']:
