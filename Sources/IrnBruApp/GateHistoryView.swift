@@ -3,6 +3,8 @@ import IrnBruAuthorization
 
 struct GateHistoryView: View {
     let events: [GateEvent]
+    var grants: [GrantSummary] = []
+    var endGrant: (UUID) -> Void = { _ in }
     var pending: [ApprovalSummary] = []
     var submitting = Set<UUID>()
     var actionsEnabled = true
@@ -16,7 +18,11 @@ struct GateHistoryView: View {
                 }
                 if request.id != pending.last?.id || !events.isEmpty { Divider() }
             }
-            if events.isEmpty && pending.isEmpty {
+            // A live grant can outlast its entry in the bounded history.
+            ForEach(grants.filter { grant in !events.contains { $0.id == grant.id } }) { grant in
+                openGrant(grant)
+            }
+            if events.isEmpty && pending.isEmpty && grants.isEmpty {
                 Text("No authorization events this session.")
                     .foregroundStyle(.secondary)
             }
@@ -35,10 +41,25 @@ struct GateHistoryView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if let grant = grants.first(where: { $0.id == event.id }) {
+                    openGrant(grant)
+                        .padding(.leading, 12)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+    private func openGrant(_ grant: GrantSummary) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Label("Gate open · \(grant.remaining)s remaining", systemImage: "clock")
+                .monospacedDigit()
+            Text(grant.name).foregroundStyle(.secondary)
+            Button("End") { endGrant(grant.id) }
+                .disabled(!actionsEnabled)
+                .accessibilityLabel("End temporary access for " + grant.name)
+        }
+        .font(.subheadline)
     }
 }
 

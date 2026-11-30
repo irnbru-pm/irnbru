@@ -17,9 +17,20 @@ import Testing
     let reviewed = scope(.localWrite)
     let start = ContinuousClock.now
     var windows = ApprovalWindows()
-    windows.open(reviewed, title: "Test", now: start)
+    let openingRequest = UUID()
+    let opened = windows.open(reviewed, title: "Test", id: openingRequest, now: start)
+    #expect(opened)
     #expect(windows.allows(reviewed, now: start + .seconds(119)))
-    windows.open(reviewed, title: "Test", now: start + .seconds(119))
+    let reopened = windows.open(reviewed, title: "Test", id: UUID(), now: start + .seconds(119))
+    #expect(!reopened)
+    var live = windows
+    let grants = live.summaries(now: start + .seconds(119))
+    #expect(grants.map(\.id) == [openingRequest])
+    #expect(grants.first?.remaining == 1)
+    live.end(openingRequest)
+    #expect(live.summaries(now: start + .seconds(119)).isEmpty)
+    live = windows
+    #expect(live.summaries(now: start + .seconds(120)).isEmpty)
     #expect(!windows.allows(reviewed, now: start + .seconds(120)))
     func rejects(_ change: (inout ApprovalWindowScope) -> Void) -> Bool {
         var other = reviewed

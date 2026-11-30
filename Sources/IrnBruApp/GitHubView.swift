@@ -237,8 +237,11 @@ import IrnBruAuthorization
         let events = snapshot.history ?? []
         submitting.formIntersection(snapshot.requests.map(\.id))
         let current = history.rootView
-        if current.events != events || current.pending != snapshot.requests || current.submitting != submitting || !current.actionsEnabled {
-            history.rootView = GateHistoryView(events: events, pending: snapshot.requests, submitting: submitting) { [weak self] id, action in
+        if current.grants != snapshot.grants || current.events != events || current.pending != snapshot.requests || current.submitting != submitting || !current.actionsEnabled {
+            history.rootView = GateHistoryView(events: events, grants: snapshot.grants, endGrant: { [weak self] id in
+                guard let self else { return }
+                self.peer()?.controlToolTemporary(id.uuidString, tool: self.tool, action: "end", reply: self.completion)
+            }, pending: snapshot.requests, submitting: submitting) { [weak self] id, action in
                 guard let self, self.history.rootView.actionsEnabled,
                       let request = self.state?.requests.first(where: { $0.id == id }) else { return }
                 if action == "configure" { self.showEditor(for: request) }
@@ -246,11 +249,6 @@ import IrnBruAuthorization
             }
         }
         for item in temporary.arrangedSubviews { temporary.removeArrangedSubview(item); item.removeFromSuperview() }
-        for grant in snapshot.grants {
-            let label = NSTextField(labelWithString: "\(grant.name) · \(grant.remaining)s")
-            temporary.addArrangedSubview(NSStackView(views: [label,
-                control("End", id: grant.id, action: "end")]))
-        }
         for denial in snapshot.denials {
             temporary.addArrangedSubview(NSStackView(views: [NSTextField(labelWithString: "Temporary denial · " + denial.name), control("End", id: denial.id, action: "end")]))
         }

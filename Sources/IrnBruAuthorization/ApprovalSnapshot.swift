@@ -68,8 +68,8 @@ public struct GateEvent: Codable, Equatable, Identifiable, Sendable {
     public let launcher: String
     public let details: String
 
-    public init(gate: String, outcome: Outcome, operation: String, launcher: String, details: String) {
-        id = UUID()
+    public init(id: UUID = UUID(), gate: String, outcome: Outcome, operation: String, launcher: String, details: String) {
+        self.id = id
         date = Date()
         self.gate = gate
         self.outcome = outcome

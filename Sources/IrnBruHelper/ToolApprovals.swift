@@ -38,9 +38,9 @@ struct GateHistory {
     private static var history = GateHistory()
 
     private func record(_ outcome: GateEvent.Outcome, operation: String, evidence: ExecutionEvidence,
-                        launcher: VerifiedLauncher?, message: String) {
+                        launcher: VerifiedLauncher?, message: String, id: UUID = UUID()) {
         let details = message + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
-        let event = GateEvent(gate: gateID, outcome: outcome, operation: operation,
+        let event = GateEvent(id: id, gate: gateID, outcome: outcome, operation: operation,
             launcher: launcher?.name ?? "Unverified Launcher", details: details)
         Self.history.record(event)
     }
@@ -405,7 +405,7 @@ struct GateHistory {
 
     private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
         record(outcome, operation: Self.operationTitle(entry.request), evidence: entry.request.evidence,
-            launcher: entry.launchers.first, message: message)
+            launcher: entry.launchers.first, message: message, id: entry.request.id)
     }
 
     private func summary(_ entry: Pending) -> ApprovalSummary {
@@ -463,6 +463,7 @@ struct GateHistory {
                 }
             }
             let result = try fulfill(entry, replacement: replacement, sshValidation: sshValidation)
+            var openedWindow = false
             if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let reviewed = summary(entry)
                 let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
@@ -470,11 +471,11 @@ struct GateHistory {
                 let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
                 var parts = [launcher, tool.title, profile, access]
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
-                windows.open(scope, title: parts.joined(separator: " · "))
+                openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()
             }
             ApprovalCounts.shared.record(.manualApproval)
-            record(.allowed, entry: entry, message: "Approved by user.")
+            record(.allowed, entry: entry, message: openedWindow ? "Approved by user for 2 minutes." : "Approved by user.")
             entry.finish(.success(result), true)
         } catch {
             record(failure ?? failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)

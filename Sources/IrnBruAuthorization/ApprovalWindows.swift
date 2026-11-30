@@ -109,9 +109,11 @@ package struct ApprovalWindows {
         windows.values.contains { $0.deadline > now && $0.scope == scope }
     }
 
-    package mutating func open(_ scope: ApprovalWindowScope, title: String, now: ContinuousClock.Instant = .now) {
-        guard !allows(scope, now: now) else { return }
-        windows[UUID()] = Window(scope: scope, deadline: now + .seconds(120), title: title)
+    @discardableResult
+    package mutating func open(_ scope: ApprovalWindowScope, title: String, id: UUID = UUID(), now: ContinuousClock.Instant = .now) -> Bool {
+        guard !allows(scope, now: now) else { return false }
+        windows[id] = Window(scope: scope, deadline: now + .seconds(120), title: title)
+        return true
     }
 
     package mutating func updateCredentialRevision(for scope: ApprovalWindowScope, to revision: UUID?) {
