@@ -23,7 +23,7 @@ import IrnBruAuthorization
         case "vercel": columns = ["Configuration", "Status"]
         default: columns = ["Profile", "Status"]
         }
-        return CredentialAccountsTable(label: "\(CredentialTool(rawValue: tool)?.title ?? tool) credentials", columns: columns)
+        return CredentialAccountsTable(label: "\(CredentialTool(rawValue: tool)?.title ?? tool) credentials", columns: columns + ["iCloud Sync", "Available When Locked"])
     }()
     let oauthAccounts = NSTextField(wrappingLabelWithString: "Connect to the helper to view accounts.")
     private let details = NSTextView()
@@ -203,13 +203,14 @@ import IrnBruAuthorization
         if tool == "gh" {
             let entries = snapshot.githubCredentials ?? []
             let since = snapshot.githubTrackingSince.map { " since " + $0.formatted(date: .abbreviated, time: .omitted) } ?? ""
-            accountTable.table.tableColumns.last?.headerToolTip = "Tokens returned to gh auth token on this Mac" + since + "."
+            accountTable.table.tableColumn(withIdentifier: .init("Secret Exfiltrations"))?.headerToolTip = "Tokens returned to gh auth token on this Mac" + since + "."
             return snapshot.credentials.map { id in
                 let matches = githubAccountLabels[id] ?? []
-                let created = entries.first { $0.name == id }?.created
+                let entry = entries.first { $0.name == id }
+                let created = entry?.created
                 let saved = created.map { $0.formatted(date: .abbreviated, time: .omitted) + " (" + $0.formatted(.relative(presentation: .numeric)) + ")" } ?? "Unknown"
                 let count = snapshot.githubTokenReturns.map { $0[id, default: 0].formatted() } ?? "—"
-                return .init(id: id, title: matches.count == 1 ? matches.first! : id, details: [saved, count])
+                return .init(id: id, title: matches.count == 1 ? matches.first! : id, details: [saved, count, entry?.iCloudSync ?? "Unknown", entry?.availableWhenLocked ?? "Unknown"])
             }
         }
         return snapshot.credentials.sorted().enumerated().map { index, id in
@@ -220,7 +221,9 @@ import IrnBruAuthorization
             case ("vercel", _): title = "Configuration \(index + 1)"
             default: title = id
             }
-            return .init(id: id, title: title, details: tool == "gcloud" ? [] : ["Authenticated ✓"])
+            let entry = snapshot.profileCredentials?[id]
+            let details = tool == "gcloud" ? [] : ["Authenticated ✓"]
+            return .init(id: id, title: title, details: details + [entry?.iCloudSync ?? "Unknown", entry?.availableWhenLocked ?? "Unknown"])
         }
     }
 

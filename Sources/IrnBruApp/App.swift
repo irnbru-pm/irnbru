@@ -37,7 +37,7 @@ import ServiceManagement
     private var cfView: GitHubView!
     private var gcloudView: GitHubView!
     private var awsView: GitHubView!
-    private var secretsView: SecretsView!
+    private var keyringCredentials: KeyringCredentialsView!
     private var verifiedLaunchers: VerifiedLaunchersView!
     private var keychainSettings: KeychainSettingsView!
     private var awsCredentialView: AWSCredentialView!
@@ -104,7 +104,7 @@ import ServiceManagement
         cfView = GitHubView(tool: "cf") { [weak self] in self?.managementPeer() }
         gcloudView = GitHubView(tool: "gcloud") { [weak self] in self?.managementPeer() }
         awsView = GitHubView(tool: "aws") { [weak self] in self?.managementPeer() }
-        secretsView = SecretsView { [weak self] in self?.managementPeer() }
+        keyringCredentials = KeyringCredentialsView { [weak self] in self?.managementPeer() }
         verifiedLaunchers = VerifiedLaunchersView { [weak self] in self?.managementPeer() }
         keychainSettings = KeychainSettingsView { [weak self] in self?.managementPeer() }
         awsCredentialView = AWSCredentialView { [weak self] in self?.managementPeer() }
@@ -182,8 +182,8 @@ import ServiceManagement
             homepage: "https://keyring.readthedocs.io", source: "https://github.com/irnbru-pm/keyring/tree/irnbru",
             protections: ["Stores each service and account in the helper’s Keychain.",
                           "Checks the exact entry before releasing a value to a launcher or Irn Script."],
-            credentials: [secretsView.view], execution: keyringView.view,
-            additionalToolbarItems: [secretsView.addItem, secretsView.refreshItem])
+            credentials: [keyringCredentials.view], execution: keyringView.view,
+            additionalToolbarItems: [keyringCredentials.addItem, keyringCredentials.refreshItem])
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
             (CredentialTool.keyring.title, "key.horizontal", [keyringPage]),
             (CredentialTool.gh.title, "terminal", [githubPage]),
@@ -494,7 +494,7 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        sshView.refresh(); secretsView.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
+        sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
@@ -505,7 +505,7 @@ import ServiceManagement
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
-        scriptsView.invalidate(); secretsView.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
+        scriptsView.invalidate(); keyringCredentials.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -568,7 +568,7 @@ import ServiceManagement
             } else if service.status == .enabled {
                 requestedCLIRefresh = true
                 refreshGH()
-                sshView.refresh(); secretsView.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
+                sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."

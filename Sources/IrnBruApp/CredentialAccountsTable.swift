@@ -9,12 +9,14 @@ import AppKit
 
     let table = NSTableView()
     var selectionChanged: ((String?) -> Void)?
+    private let columns: [String]
     private var accounts: [Row] = []
     private var selection: Row? {
         accounts.indices.contains(table.selectedRow) ? accounts[table.selectedRow] : nil
     }
 
     init(label: String, columns: [String]) {
+        self.columns = columns
         super.init(frame: .zero)
         for title in columns {
             let column = NSTableColumn(identifier: .init(title))
@@ -23,7 +25,6 @@ import AppKit
             column.resizingMask = .autoresizingMask
             table.addTableColumn(column)
         }
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.setAccessibilityLabel(label)
         table.allowsEmptySelection = false
         table.dataSource = self
@@ -38,8 +39,7 @@ import AppKit
         guard accounts != names else { return }
         let previous = selection?.id
         accounts = names
-        table.reloadData()
-        updateRowCount()
+        reloadData()
         if !names.isEmpty {
             let index = names.firstIndex { $0.id == previous } ?? 0
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
@@ -51,7 +51,7 @@ import AppKit
     func numberOfRows(in tableView: NSTableView) -> Int { accounts.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let column = tableColumn, let index = tableView.tableColumns.firstIndex(of: column) else { return nil }
+        guard let column = tableColumn, let index = columns.firstIndex(of: column.identifier.rawValue) else { return nil }
         let text = index == 0 ? accounts[row].title : accounts[row].details[index - 1]
         if let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView {
             cell.textField?.stringValue = text

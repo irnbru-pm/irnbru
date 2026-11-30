@@ -64,6 +64,7 @@ public struct ApprovalSnapshot: Codable, Sendable {
     public var launcherSettingsRevision: UUID?
     public var launcherNames: [String: String] = [:]
     public let requests: [ApprovalSummary]
+    public var profileCredentials: [String: SecretSummary]?
     public var githubCredentials: [SecretSummary]?
     public var githubTokenReturns: [String: Int]?
     public var githubTrackingSince: Date?

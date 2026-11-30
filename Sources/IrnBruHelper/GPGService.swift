@@ -107,6 +107,11 @@ private final class GPGPeer: @unchecked Sendable {
         presented.publicKeys = [:]
         if let startupError { throw startupError }
         var snapshot = GPGSnapshot(configuration: presented, launchers: [:])
+        var storage: [Int: SecretSummary] = [:]
+        for entry in try credentials.secretSummaries(accountPrefix: "BRU_GPG_PRIVATE_KEY_") {
+            if let slot = GPGConfiguration.slot(forAccount: entry.name) { storage[slot] = entry }
+        }
+        snapshot.storage = storage
         if slot >= 1, slot <= configuration.keyCount, let key = try credential(slot) {
             snapshot.configuration.publicKeys[GPGConfiguration.account(slot)] = key.publicKey
         }

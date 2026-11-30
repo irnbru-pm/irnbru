@@ -14,6 +14,7 @@ import IrnBruAuthorization
     private var busy = false
     private var loading = false
     private var timer: Timer?
+    private let scroll = CredentialTableScrollView()
     private let table = NSTableView()
     private var selectedSlot: Int { max(1, table.selectedRow + 1) }
     private let rename = NSButton(title: "Rename…", target: nil, action: nil)
@@ -24,10 +25,10 @@ import IrnBruAuthorization
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer; gate = GitHubView(tool: "gpg", peer: peer); super.init()
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 12
-        table.dataSource = self; table.delegate = self; table.rowHeight = 30
+        table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true; table.allowsEmptySelection = false
         table.setAccessibilityLabel("GPG signing keys")
-        for title in ["Signing key", "Verified Launchers", "Fingerprint"] {
+        for title in ["Signing key", "Verified Launchers", "Fingerprint", "iCloud Sync", "Available When Locked"] {
             let column = NSTableColumn(identifier: .init(title))
             column.title = title == "Verified Launchers" ? "№ Verified Launchers" : title
             column.width = title == "Fingerprint" ? 420 : title == "Verified Launchers" ? 150 : 220
@@ -35,7 +36,6 @@ import IrnBruAuthorization
             column.isEditable = false
             table.addTableColumn(column)
         }
-        let scroll = CredentialTableScrollView()
         scroll.configure(table: table)
         let generate = NSButton(title: "Generate New Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
@@ -98,6 +98,8 @@ import IrnBruAuthorization
         switch column.identifier.rawValue {
         case "Signing key": text = state.configuration.displayName(for: slot)
         case "Verified Launchers": text = String(state.configuration.launcherSlots.values.count { $0 == slot })
+        case "iCloud Sync": text = state.storage?[slot]?.iCloudSync ?? "—"
+        case "Available When Locked": text = state.storage?[slot]?.availableWhenLocked ?? "—"
         case "Fingerprint": text = state.fingerprints[slot] ?? "Unavailable"
         default: return nil
         }
@@ -140,11 +142,11 @@ import IrnBruAuthorization
         let selected = newlyAddedSlot ?? selectedSlot
         let reload = state?.configuration.generation != snapshot.configuration.generation
             || state?.configuration.launcherSlots != snapshot.configuration.launcherSlots
-            || state?.launchers != snapshot.launchers || state?.fingerprints != snapshot.fingerprints || newlyAddedSlot != nil
+            || state?.storage != snapshot.storage || state?.launchers != snapshot.launchers || state?.fingerprints != snapshot.fingerprints || newlyAddedSlot != nil
         state = snapshot
         if reload {
             renderAssignments(snapshot)
-            table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
+            scroll.reloadData()
             if snapshot.configuration.keyCount > 0 {
                 table.selectRowIndexes(IndexSet(integer: min(selected, snapshot.configuration.keyCount) - 1), byExtendingSelection: false)
             }

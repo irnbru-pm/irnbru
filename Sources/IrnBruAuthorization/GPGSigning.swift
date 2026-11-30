@@ -126,6 +126,7 @@ public struct GPGSigningSelection: Equatable, Sendable {
     }
 }
 public struct GPGSnapshot: Codable, Sendable {
+    public var storage: [Int: SecretSummary]?
     public var fingerprints: [Int: String] = [:]
     public var configuration: GPGConfiguration
     public var launchers: [String: String]

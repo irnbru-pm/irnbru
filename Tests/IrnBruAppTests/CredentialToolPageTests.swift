@@ -167,15 +167,43 @@ import Testing
     #expect(abs(sidebar.frame.width - 250) <= 1)
 }
 
-@Test @MainActor func credentialTableGrowsUntilSixRows() {
+@Test @MainActor func credentialTableGrowsUntilSixRows() throws {
+    final class PageScrollView: NSScrollView {
+        var receivedWheel = false
+        override func scrollWheel(with event: NSEvent) { receivedWheel = true }
+    }
     _ = NSApplication.shared
     let accounts = CredentialAccountsTable(label: "Credentials", columns: ["Name"])
+    let page = PageScrollView(frame: NSRect(x: 0, y: 0, width: 640, height: 350))
+    let document = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 900))
+    page.documentView = document
+    let window = NSWindow(contentRect: page.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = page
+    document.addSubview(accounts)
+    accounts.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+        accounts.topAnchor.constraint(equalTo: document.topAnchor),
+        accounts.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+        accounts.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+    ])
+    let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                     wheel1: -1, wheel2: 0, wheel3: 0))
+    let wheel = try #require(NSEvent(cgEvent: scroll))
     var heights: [CGFloat] = []
     for count in 1...8 {
         accounts.update((0..<count).map { .init(id: String($0), title: String($0)) })
-        let height = accounts.constraints.first { $0.firstAttribute == .height }?.constant ?? 0
+        document.layoutSubtreeIfNeeded()
+        accounts.layoutSubtreeIfNeeded()
+        let height = accounts.frame.height
+        let table = accounts.table
+        let lastVisible = table.rect(ofRow: min(count, 6) - 1)
+        #expect(accounts.documentVisibleRect.maxY >= lastVisible.maxY)
+        if count > 6 { #expect(accounts.documentVisibleRect.maxY < table.rect(ofRow: 6).maxY) }
         heights.append(height)
         #expect(accounts.hasVerticalScroller == (count > 6))
+        page.receivedWheel = false
+        accounts.table.scrollWheel(with: wheel)
+        #expect(page.receivedWheel == (count <= 6))
     }
     #expect(heights[0] > 0 && heights[0] == heights[2])
     #expect(heights[5] - heights[2] == 3 * accounts.table.rowHeight)

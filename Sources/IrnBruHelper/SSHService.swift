@@ -30,7 +30,8 @@ import IrnBruAuthorization
 
     func snapshot() async throws -> Data {
         let current = configuration
-        let saved = Set(try credentials.names())
+        let entries = try credentials.secretSummaries(accountPrefix: sshCredentialSecretName)
+        let saved = Dictionary(entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let keys = await Task.detached {
             let directory = NSHomeDirectory() + "/.ssh"
             let files = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
@@ -42,7 +43,7 @@ import IrnBruAuthorization
                     let file = try SSHKeyFile.read(path)
                     return SSHKeyRow(path: path, publicKey: file.publicKey, status: file.status, supported: file.supported,
                         credentialID: enrolled?.id, passphraseStatus: enrolled.map {
-                            file.matches($0) ? (saved.contains($0.secretName) ? "Saved" : "Not saved") : "File changed — import again"
+                            file.matches($0) ? (saved[$0.secretName] != nil ? "Saved" : "Not saved") : "File changed — import again"
                         } ?? "Not saved")
                 } catch {
                     guard enrolled != nil || files.contains(URL(fileURLWithPath: path).lastPathComponent + ".pub") || URL(fileURLWithPath: path).lastPathComponent.hasPrefix("id_") else { return nil }
@@ -52,7 +53,13 @@ import IrnBruAuthorization
             rows += current.credentials.filter { $0.path == nil }.map {
                 SSHKeyRow(path: $0.name, publicKey: $0.publicKey, status: "Legacy key in Keychain", credentialID: $0.id, passphraseStatus: "Private key stored")
             }
-            return rows
+            return rows.map { row in
+                var row = row
+                if let key = current.credentials.first(where: { $0.id == row.credentialID }) {
+                    row.storage = saved[key.secretName]
+                }
+                return row
+            }
         }.value
         guard current.generation == configuration.generation else { throw AuthorizationFailure("SSH settings changed; refreshing.") }
         return try JSONEncoder().encode(SSHAgentSnapshot(configuration: current, socketPath: socketPath, error: failure, keys: keys))

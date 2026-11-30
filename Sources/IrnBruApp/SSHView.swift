@@ -13,6 +13,7 @@ import IrnBruAuthorization
     private var loading = false
     private var busy = false
     private let enabled = NSSwitch()
+    private let scroll = CredentialTableScrollView()
     let table = NSTableView()
     private let importButton = NSButton(title: "Import Passphrase…", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove…", target: nil, action: nil)
@@ -46,14 +47,14 @@ import IrnBruAuthorization
         importButton.target = self; importButton.action = #selector(importPassphrase)
         removeButton.target = self; removeButton.action = #selector(remove)
         copyButton.target = self; copyButton.action = #selector(copyPublic)
-        table.delegate = self; table.dataSource = self; table.rowHeight = 30
+        table.delegate = self; table.dataSource = self
         table.usesAlternatingRowBackgroundColors = true; table.allowsEmptySelection = true
         table.setAccessibilityLabel("SSH keys")
-        for (id, title, width) in [("key", "Key", 220.0), ("support", "Support", 250.0), ("passphrase", "Passphrase", 190.0)] {
+        for (id, title, width) in [("key", "Key", 220.0), ("support", "Support", 250.0), ("passphrase", "Passphrase", 190.0),
+                                  ("sync", "iCloud Sync", 110.0), ("locked", "Available When Locked", 160.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 110; table.addTableColumn(column)
         }
-        let scroll = CredentialTableScrollView()
         scroll.configure(table: table)
         message.isSelectable = true
         let on = NSTextField(wrappingLabelWithString: "Turning this on configures IrnBru as the SSH agent for all hosts and sets the Git SSH transport for existing repositories and new clones. IrnBru backs up ~/.ssh/config before editing it.")
@@ -112,7 +113,7 @@ import IrnBruAuthorization
         let selectFirst = rows.isEmpty
         self.state = state; enabled.state = state.configuration.enabled ? .on : .off
         if changed {
-            table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
+            scroll.reloadData()
             if let previous, let index = state.keys.firstIndex(where: { $0.path == previous }) {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             } else if selectFirst && !state.keys.isEmpty {
@@ -129,6 +130,8 @@ import IrnBruAuthorization
         let text: String
         switch column.identifier.rawValue {
         case "key": text = key.displayName
+        case "sync": text = key.storage?.iCloudSync ?? "—"
+        case "locked": text = key.storage?.availableWhenLocked ?? "—"
         case "support": text = key.status
         default: text = key.passphraseStatus
         }

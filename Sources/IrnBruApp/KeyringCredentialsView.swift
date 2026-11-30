@@ -2,13 +2,13 @@ import AppKit
 import IrnBruCore
 import IrnBruAuthorization
 
-@MainActor final class SecretsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class KeyringCredentialsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let view = NSStackView()
     let addItem = NSToolbarItem(itemIdentifier: .init("AddSecret"))
     let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshCredentials"))
+    private let scroll = CredentialTableScrollView()
     private let table = NSTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
-    private lazy var collapsedStatusHeight = status.heightAnchor.constraint(equalToConstant: 0)
     private let peer: () -> EngineService?
     private var records: [SecretSummary] = []
     private var request = UUID()
@@ -32,7 +32,6 @@ import IrnBruAuthorization
             column.title = title; column.width = width; column.minWidth = 80
             table.addTableColumn(column)
         }
-        let scroll = CredentialTableScrollView()
         scroll.configure(table: table)
         view.orientation = .vertical
         view.alignment = .leading
@@ -74,11 +73,10 @@ import IrnBruAuthorization
     private func setStatus(_ message: String?) {
         status.stringValue = message ?? ""
         status.isHidden = message == nil
-        collapsedStatusHeight.isActive = message == nil
     }
 
     func invalidate() {
-        request = UUID(); loading = false; records = []; table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
+        request = UUID(); loading = false; records = []; scroll.reloadData()
         setStatus("Secrets unavailable. Reconnect the helper to refresh.")
     }
 
@@ -98,7 +96,7 @@ import IrnBruAuthorization
                     self.records = []
                     self.setStatus(error ?? "Secrets unavailable.")
                 }
-                self.table.reloadData(); (self.table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
+                self.scroll.reloadData()
             }
         }
     }
@@ -109,7 +107,7 @@ import IrnBruAuthorization
         let value: String
         switch tableColumn?.identifier.rawValue {
         case "name": value = "keyring/" + record.name
-        case "sync": value = record.syncEnabled.map { $0 ? "Yes" : "No" } ?? "Unknown"
+        case "sync": value = record.iCloudSync
         case "locked": value = record.availableWhenLocked
         case "created": value = record.created?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
         case "modified": value = record.modified?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"

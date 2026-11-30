@@ -6,6 +6,7 @@ import AppKit
 
     func configure(table: NSTableView) {
         borderType = .bezelBorder
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.style = .fullWidth
         table.rowSizeStyle = .custom
         table.rowHeight = 24
@@ -15,7 +16,12 @@ import AppKit
         tableHeight.isActive = true
     }
 
-    func updateRowCount() {
+    func reloadData() {
+        (documentView as? NSTableView)?.reloadData()
+        updateRowCount()
+    }
+
+    private func updateRowCount() {
         guard let table = documentView as? NSTableView else { return }
         let count = table.numberOfRows
         hasVerticalScroller = count > 6
@@ -27,8 +33,7 @@ import AppKit
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if !hasVerticalScroller, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX),
-           let page = superview?.enclosingScrollView {
+        if !hasVerticalScroller, let page = superview?.enclosingScrollView {
             page.scrollWheel(with: event)
         } else {
             super.scrollWheel(with: event)

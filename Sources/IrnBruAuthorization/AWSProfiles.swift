@@ -8,6 +8,7 @@ public struct AWSProfileRow: Codable, Sendable {
     public let status: String
     public let importDigest: String?
     public let hasStoredCredentials: Bool?
+    public var storage: SecretSummary? = nil
     public let canStore: Bool
 }
 
@@ -62,24 +63,30 @@ public struct AWSProfiles: Sendable {
         let credential = try credential(name)
         return SHA256.hash(data: Data((name + "\0" + credential.accessKeyID + "\0" + credential.secretAccessKey).utf8)).map { String(format: "%02x", $0) }.joined()
     }
-    public func rows(stored: Set<String>, consoleProfiles: Set<String> = []) -> [AWSProfileRow] {
+    public func rows(stored: Set<String>, consoleProfiles: Set<String> = [],
+                     accessKeys: [String: SecretSummary] = [:], consoleSessions: [String: SecretSummary] = [:],
+                     ssoSessions: [String: SecretSummary] = [:]) -> [AWSProfileRow] {
         Set(values.keys).union(stored).union(consoleProfiles).sorted().map { name in
             do {
                 let chain = try AWSProfileChain.parse(config, selectedProfile: name, storedProfiles: stored.union(Set(values.keys).subtracting(consoleProfiles)), consoleProfiles: consoleProfiles)
+                let base = chain.profiles[0].name
+                let storage: SecretSummary?
+                if let sso = chain.sso { storage = ssoSessions[sso.sessionKey] }
+                else if chain.profiles[0].consoleLogin { storage = consoleSessions[base] }
+                else { storage = accessKeys[base] }
                 if chain.selected.consoleLogin {
-                    return AWSProfileRow(name: name, kind: "Console login", status: "Signed in with IrnBru", importDigest: nil, hasStoredCredentials: true, canStore: false)
+                    return AWSProfileRow(name: name, kind: "Console login", status: "Signed in with IrnBru", importDigest: nil, hasStoredCredentials: true, storage: storage, canStore: false)
                 }
                 if let sso = chain.sso {
-                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Sign-in managed by IrnBru · \(sso.accountID) / \(sso.roleName)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), canStore: false)
+                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Sign-in managed by IrnBru · \(sso.accountID) / \(sso.roleName)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: false)
                 }
                 if chain.profiles.count > 1 {
-                    let base = chain.profiles[0].name
-                    return AWSProfileRow(name: name, kind: "Role → \(chain.profiles[chain.profiles.count - 2].name)", status: stored.union(consoleProfiles).contains(base) ? "Uses protected \(base)" : "Import source: \(base)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), canStore: false)
+                    return AWSProfileRow(name: name, kind: "Role → \(chain.profiles[chain.profiles.count - 2].name)", status: stored.union(consoleProfiles).contains(base) ? "Uses protected \(base)" : "Import source: \(base)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: false)
                 }
                 let digest = try? digest(name)
-                return AWSProfileRow(name: name, kind: "Access keys", status: stored.contains(name) ? "Protected" : digest != nil ? "Available to import" : "No supported access keys", importDigest: digest, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), canStore: true)
+                return AWSProfileRow(name: name, kind: "Access keys", status: stored.contains(name) ? "Protected" : digest != nil ? "Available to import" : "No supported access keys", importDigest: digest, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: true)
             } catch {
-                return AWSProfileRow(name: name, kind: "Unsupported", status: error.localizedDescription, importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), canStore: false)
+                return AWSProfileRow(name: name, kind: "Unsupported", status: error.localizedDescription, importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: consoleSessions[name] ?? accessKeys[name], canStore: false)
             }
         }
     }

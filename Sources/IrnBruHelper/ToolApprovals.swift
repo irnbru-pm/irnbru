@@ -44,7 +44,15 @@ import IrnBruUI
     }
     func awsProfiles() async throws -> Data {
         let profiles = try await Task.detached { try AWSProfiles.load() }.value
-        return try JSONEncoder().encode(profiles.rows(stored: storedAWSProfiles(), consoleProfiles: consoleLogin.profiles()))
+        var accessKeys: [String: SecretSummary] = [:]
+        for entry in try credentials.secretSummaries(accountPrefix: AWSProfiles.prefix) {
+            if let name = AWSProfiles.name(forKey: entry.name) { accessKeys[name] = entry }
+        }
+        let console = try VaultStore.CredentialService.awsLogin.store.secretSummaries()
+        let sso = try VaultStore.CredentialService.awsSSO.store.secretSummaries()
+        return try JSONEncoder().encode(profiles.rows(stored: Set(accessKeys.keys), consoleProfiles: Set(console.map(\.name)),
+            accessKeys: accessKeys, consoleSessions: Dictionary(console.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }),
+            ssoSessions: Dictionary(sso.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })))
     }
     func importAWS(profile: String, digest: String) async throws {
         let key = try AWSProfiles.key(profile)
@@ -310,14 +318,21 @@ import IrnBruUI
     func snapshot() throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
+        var profiles: [String: SecretSummary] = [:]
         let names: [String]
-        if let service = tool.oauthService {
+        if [.gcloud, .cf, .doctl, .supabase, .vercel].contains(tool), let service = tool.oauthService {
+            for entry in try service.store.secretSummaries() {
+                if let profile = service.profileName(entry.name) { profiles[profile] = entry }
+            }
+            names = profiles.keys.sorted()
+        } else if let service = tool.oauthService {
             names = try service.store.names().compactMap(service.profileName)
         } else { names = try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey } }
         let settings = try LauncherSettings.load()
         var presented = gatePolicy(in: settings)
         if let machineTouchID { presented.requireTouchID = machineTouchID() }
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
+        snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
             snapshot.githubCredentials = github
             snapshot.githubTrackingSince = githubTrackingSince

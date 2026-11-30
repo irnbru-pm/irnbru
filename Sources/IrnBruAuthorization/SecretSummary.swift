@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-public struct SecretSummary: Codable, Sendable {
+public struct SecretSummary: Codable, Equatable, Sendable {
     public let name: String
     public let syncEnabled: Bool?
     public let accessibility: String?
@@ -18,6 +18,8 @@ public struct SecretSummary: Codable, Sendable {
         created = attributes[kSecAttrCreationDate as String] as? Date
         modified = attributes[kSecAttrModificationDate as String] as? Date
     }
+
+    public var iCloudSync: String { syncEnabled.map { $0 ? "Yes" : "No" } ?? "Unknown" }
 
     public var availableWhenLocked: String {
         guard let accessibility else { return "Unknown" }

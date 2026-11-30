@@ -101,6 +101,7 @@ public struct SSHKeyRow: Codable, Equatable, Sendable {
     public let status: String
     public let supported: Bool
     public let credentialID: String?
+    public var storage: SecretSummary?
     public let passphraseStatus: String
     public init(path: String, publicKey: String = "", status: String, supported: Bool = false, credentialID: String? = nil, passphraseStatus: String = "Not saved") {
         self.path = path; self.publicKey = publicKey; self.status = status; self.supported = supported

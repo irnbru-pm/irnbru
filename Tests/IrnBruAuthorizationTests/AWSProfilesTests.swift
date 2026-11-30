@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Security
 @testable import IrnBruAuthorization
 
 @Test func awsProfilesMergeFilesAndBindImportsToExactProfile() throws {
@@ -19,7 +20,11 @@ import Testing
     #expect(try profiles.credential("work").accessKeyID == "FILE")
     #expect(try profiles.credential("default").accessKeyID == "DEFAULT")
     #expect(try profiles.digest("work") != profiles.digest("default"))
-    let rows = profiles.rows(stored: ["work"])
+    let storage = try SecretSummary(attributes: [kSecAttrAccount as String: try AWSProfiles.key("work"),
+        kSecAttrSynchronizable as String: true, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock])
+    let rows = profiles.rows(stored: ["work"], accessKeys: ["work": storage])
+    #expect(rows.first { $0.name == "production" }?.storage == storage)
+    #expect(rows.first { $0.name == "default" }?.storage == nil)
     #expect(rows.filter { $0.hasStoredCredentials == true }.map(\.name) == ["work"])
     #expect(rows.map(\.name) == ["default", "production", "work"])
     #expect(rows.first { $0.name == "production" }?.status == "Uses protected work")
