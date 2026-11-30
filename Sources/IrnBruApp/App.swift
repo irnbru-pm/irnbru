@@ -30,6 +30,7 @@ import ServiceManagement
     private var vercelView: GitHubView!
     private var firebaseView: GitHubView!
     private var supabaseView: GitHubView!
+    private var keyringView: GitHubView!
     private var railwayView: GitHubView!
     private var doctlView: GitHubView!
     private var flyView: GitHubView!
@@ -96,6 +97,7 @@ import ServiceManagement
         vercelView = GitHubView(tool: "vercel") { [weak self] in self?.managementPeer() }
         firebaseView = GitHubView(tool: "firebase") { [weak self] in self?.managementPeer() }
         supabaseView = GitHubView(tool: "supabase") { [weak self] in self?.managementPeer() }
+        keyringView = GitHubView(tool: "keyring") { [weak self] in self?.managementPeer() }
         railwayView = GitHubView(tool: "railway") { [weak self] in self?.managementPeer() }
         doctlView = GitHubView(tool: "doctl") { [weak self] in self?.managementPeer() }
         flyView = GitHubView(tool: "fly") { [weak self] in self?.managementPeer() }
@@ -176,7 +178,14 @@ import ServiceManagement
         }
         awsCredentialView.selectionChanged = { [weak awsPage] in awsPage?.setExecutionProfile($0) }
 
+        let keyringPage = CredentialToolPage(
+            homepage: "https://keyring.readthedocs.io", source: "https://github.com/irnbru-pm/keyring/tree/irnbru",
+            protections: ["Stores each service and account in the helper’s Keychain.",
+                          "Checks the exact entry before releasing a value to a launcher or Irn Script."],
+            credentials: [secretsView.view], execution: keyringView.view,
+            additionalToolbarItems: [secretsView.addItem, secretsView.refreshItem])
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
+            (CredentialTool.keyring.title, "key.horizontal", [keyringPage]),
             (CredentialTool.gh.title, "terminal", [githubPage]),
             (CredentialTool.aws.title, "cloud", [awsPage]),
             (CredentialTool.az.title, "cloud", [azPage]),
@@ -199,7 +208,6 @@ import ServiceManagement
             ("git + ssh", "arrow.triangle.branch", [gitSSHView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
-            ("Secrets", "key.horizontal", [secretsView.view]),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
@@ -216,7 +224,6 @@ import ServiceManagement
         }
         let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
         window.contentViewController = navigation
-        navigation.secretsToolbarItems = [secretsView.addItem, secretsView.refreshItem]
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
         navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)
@@ -487,7 +494,7 @@ import ServiceManagement
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         if !packageBusy { refreshGH() }
-        sshView.refresh(); secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
+        sshView.refresh(); secretsView.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
         connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
@@ -498,7 +505,7 @@ import ServiceManagement
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
-        scriptsView.invalidate(); secretsView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
+        scriptsView.invalidate(); secretsView.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
         packageBusy = false
@@ -561,7 +568,7 @@ import ServiceManagement
             } else if service.status == .enabled {
                 requestedCLIRefresh = true
                 refreshGH()
-                sshView.refresh(); secretsView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
+                sshView.refresh(); secretsView.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
                 packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."

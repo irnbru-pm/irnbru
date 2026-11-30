@@ -90,6 +90,10 @@ import IrnBruInstallation
             throw AuthorizationFailure("Invalid credential request or approval service unavailable.")
         }
         let data = Data(bytes: bytes, count: count)
+        if package == .keyring {
+            try handleKeyring(data, peer: peer, response: response, execution: execution, cancellation: cancellation)
+            return
+        }
         let cf = package == .cf ? try JSONDecoder().decode(CloudflareContext.self, from: data) : nil
         let fly = package == .fly ? try JSONDecoder().decode(FlyContext.self, from: data) : nil
         let cloud = approvals.tool.usesCloudSession ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
@@ -137,6 +141,54 @@ import IrnBruInstallation
                 return nil
             }, validateContext: { [store, package] in
                 guard try store.read(key) == original, try package.isActive() else { throw AuthorizationFailure("The credential or installation changed.") }
+            }, notify: {
+                let event = xpc_dictionary_create_empty()
+                xpc_dictionary_set_bool(event, "review", true)
+                xpc_connection_send_message(peer, event)
+            }, finish: { result, _ in
+                switch result {
+                case .success(let value): self.replyFramed(["ok": true, "value": value as Any? ?? NSNull()], peer: peer, response: response)
+                case .failure(let error): self.replyFramed(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                }
+            })
+    }
+
+    private struct KeyringMessage: Decodable {
+        let version: Int
+        let op: CredentialOperation
+        let service: String
+        let account: String
+        let value: String?
+    }
+
+    private func handleKeyring(_ data: Data, peer: xpc_connection_t, response: xpc_object_t,
+                               execution: ProcessExecution, cancellation: RequestCancellation) throws {
+        let message = try JSONDecoder().decode(KeyringMessage.self, from: data)
+        guard message.version == 1, let entry = KeyringEntry(service: message.service, account: message.account) else {
+            throw AuthorizationFailure("Invalid keyring protocol version or entry.")
+        }
+        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: .keyring)
+        guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash,
+              try package.isActive(), entry.matches(message.op, arguments: evidence.arguments) else {
+            throw AuthorizationFailure("Keyring request differs from the active signed invocation.")
+        }
+        let original = try store.read(entry.key)
+        try approvals.submit(operation: message.op, key: entry.key, evidence: evidence, proposed: message.value,
+            cancellation: cancellation, performOAuth: { [store] in
+                switch message.op {
+                case .use: return try original.map { try JSONDecoder().decode(CredentialValue.self, from: $0).value }
+                case .save:
+                    guard let value = message.value else { throw AuthorizationFailure("Missing value.") }
+                    try store.write(JSONEncoder().encode(CredentialValue(value: value)), account: entry.key)
+                case .delete:
+                    guard original != nil else { throw AuthorizationFailure("Keyring entry does not exist.") }
+                    try store.delete(entry.key)
+                }
+                return nil
+            }, validateContext: { [store, package] in
+                guard try package.isActive(), try store.read(entry.key) == original else {
+                    throw AuthorizationFailure("Keyring entry or installation changed.")
+                }
             }, notify: {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_bool(event, "review", true)

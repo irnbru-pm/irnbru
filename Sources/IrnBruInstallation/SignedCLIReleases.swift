@@ -20,6 +20,9 @@ extension SignedCLIPackage {
         case .gcloud:
             (Catalog(digest: "af482949a2320b5975fbd403a44d147a8ab4dbb12a432334037eb5d2faab52df", version: "592.0.0", size: 58045742),
              "https://github.com/irnbru-pm/gcloud/releases/download/v592.0.0-irnbru.1/gcloud-darwin-arm64.tar.gz", "83158853c95f2360c21f2fd581f580c75edb789b")
+        case .keyring:
+            (Catalog(digest: "6def558f7535459b8fb94c2585f1e3ca1fdb7e8bbb1618f5b4dcad1bb0538bca", version: "25.7.0-irnbru.1", size: 18408279),
+             "https://github.com/irnbru-pm/keyring/releases/download/v25.7.0-irnbru.1/keyring-darwin-arm64.tar.gz", "3750e30bad6d9a14e6f05a5ad10cda5ce7ca38fa")
         case .railway:
             (Catalog(digest: "54f972b94bcabb759d08f74a7c9a4702094d11860405f2d3e5b904f15f1b8143", version: "5.75.0-irnbru.1", size: 9157707),
              "https://github.com/irnbru-pm/railway-cli/releases/download/v5.75.0-irnbru.1/railway-darwin-arm64.tar.gz", "d728c6f4bfc06114fc8c0bb2a8b62f7a6c068ebb")

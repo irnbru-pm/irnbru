@@ -100,6 +100,7 @@ import IrnBruUI
         self.packages["vercel"] = .init(name: "vercel", desc: "Vercel CLI with protected login.", homepage: "https://vercel.com/docs/cli", executables: ["vercel", "vc"])
         self.packages["firebase"] = .init(name: "firebase", desc: "Firebase CLI with protected login.", homepage: "https://firebase.google.com/docs/cli", executables: ["firebase"])
         self.packages["supabase"] = .init(name: "supabase", desc: "Supabase CLI with protected login.", homepage: "https://supabase.com/docs/reference/cli", executables: ["supabase"])
+        self.packages["keyring"] = .init(name: "keyring", desc: "Store and retrieve secrets by service and account.", homepage: "https://keyring.readthedocs.io", executables: ["keyring"])
         self.packages["railway"] = .init(name: "railway", desc: "Railway CLI with protected login.", homepage: "https://docs.railway.com/cli", executables: ["railway"])
         self.packages["fly"] = .init(name: "fly", desc: "Fly.io CLI with protected login and execution control.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
         self.packages["cf"] = .init(name: "cf", desc: "Cloudflare CLI with protected OAuth profiles.",

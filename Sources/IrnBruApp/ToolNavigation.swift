@@ -37,7 +37,6 @@ import IrnBruAuthorization
     }
 
     var didSelectPage: ((String) -> Void)?
-    var secretsToolbarItems: [NSToolbarItem] = []
     var launcherToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
     private lazy var credentialToolbarIdentifiers = Array(Set(pages.compactMap { $0.views.first as? CredentialToolPage }
@@ -48,13 +47,12 @@ import IrnBruAuthorization
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
-        if page.title == "Secrets" { return secretsToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         return draftItems + ((page.views.first as? CredentialToolPage)?.toolbarItems ?? [])
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + (secretsToolbarItems + launcherToolbarItems).map(\.itemIdentifier)
+        GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
@@ -81,7 +79,7 @@ import IrnBruAuthorization
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            if page.title == "Packages" || page.title == "Secrets", let content = page.views.first { return content }
+            if page.title == "Packages", let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing", "git + ssh"].contains(page.title)
@@ -110,7 +108,7 @@ import IrnBruAuthorization
         let storedSelection = UserDefaults.standard.string(forKey: "selectedNavigationPage")
         let selected = switch storedSelection {
         case "Blessed Scripts": "Irn Scripts"
-        case "Credentials": "Secrets"
+        case "Credentials", "Secrets": "Keyring"
         default: storedSelection
         }
         updateToolRows()

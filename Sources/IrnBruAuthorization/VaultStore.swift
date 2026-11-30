@@ -8,6 +8,7 @@ public struct VaultStore: Sendable {
         case general = "dev.mxcl.irnbru.credentials"
         case awsLogin = "dev.mxcl.irnbru.aws-login"
         case awsSSO = "dev.mxcl.irnbru.aws-sso"
+        case keyring = "dev.mxcl.irnbru.keyring"
         case az = "dev.mxcl.irnbru.azure-msal"
         case cf = "dev.mxcl.irnbru.cf-oauth"
         case doctl = "dev.mxcl.irnbru.doctl-sessions"
@@ -121,7 +122,7 @@ public struct VaultStore: Sendable {
 
     public func userSecret(_ name: String) throws -> String {
         guard Self.validSecretName(name), let data = try read("secret/" + name) else {
-            throw AuthorizationFailure("Named secret unavailable. Add it in Secrets settings.")
+            throw AuthorizationFailure("Named secret unavailable.")
         }
         return try JSONDecoder().decode(CredentialValue.self, from: data).value
     }
@@ -130,9 +131,9 @@ public struct VaultStore: Sendable {
         try itemAttributes().filter { attributes in
             guard let accountPrefix else { return true }
             return (attributes[kSecAttrAccount as String] as? String)?.hasPrefix(accountPrefix) == true
-        }.map(SecretSummary.init(attributes:)).sorted { $0.name < $1.name }
+        }.map { try SecretSummary(attributes: $0, namedSecrets: service == CredentialService.general.rawValue) }.sorted { $0.name < $1.name }
     }
-    func itemAttributes() throws -> [[String: Any]] {
+    private func itemAttributes() throws -> [[String: Any]] {
         var query = query("")
         query.removeValue(forKey: kSecAttrAccount as String)
         query[kSecReturnAttributes as String] = true

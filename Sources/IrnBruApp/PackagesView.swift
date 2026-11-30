@@ -525,7 +525,7 @@ import SwiftUI
                     latestVersion: checked[package.name]?.latest ?? "")
             }
         }
-        for tool in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway"] {
+        for tool in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"] {
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
             let name = tool == "aws" ? "awscli" : tool
@@ -542,7 +542,7 @@ import SwiftUI
                     description: tool == "az" ? "Azure CLI with protected user login." : tool == "doctl" ? "DigitalOcean CLI with protected contexts." : tool == "fly" ? "Fly.io app status with protected tokens." : tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : tool == "gh" ? "GitHub’s command-line tool." : "\(tool.capitalized) CLI with protected login.",
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
-                    installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway"].contains(tool) ? "MIT" : "Apache-2.0",
+                    installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
                     latestVersion: state.candidate.version, installedDigest: installed.digest))
             }
         }

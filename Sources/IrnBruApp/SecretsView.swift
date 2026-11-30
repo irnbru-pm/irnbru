@@ -3,7 +3,7 @@ import IrnBruCore
 import IrnBruAuthorization
 
 @MainActor final class SecretsView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    let view = NSView()
+    let view = NSStackView()
     let addItem = NSToolbarItem(itemIdentifier: .init("AddSecret"))
     let refreshItem = NSToolbarItem(itemIdentifier: .init("RefreshCredentials"))
     private let table = NSTableView()
@@ -26,47 +26,42 @@ import IrnBruAuthorization
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("Saved secrets")
-        for (id, title, width) in [("name", "Secret", 250.0), ("owner", "Owner", 140.0), ("sync", "iCloud Sync", 100.0),
+        for (id, title, width) in [("name", "Secret", 250.0), ("sync", "iCloud Sync", 100.0),
                                    ("locked", "Available When Locked", 180.0), ("created", "Created", 110.0), ("modified", "Modified", 110.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title; column.width = width; column.minWidth = 80
             table.addTableColumn(column)
         }
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
-        scroll.borderType = .noBorder; scroll.documentView = table
-        view.addSubview(scroll); view.addSubview(status)
-        status.translatesAutoresizingMaskIntoConstraints = false
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            status.topAnchor.constraint(equalTo: scroll.bottomAnchor),
-            status.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
-            status.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
-            status.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        let scroll = CredentialTableScrollView()
+        scroll.configure(table: table)
+        view.orientation = .vertical
+        view.alignment = .leading
+        view.addArrangedSubview(scroll)
+        view.addArrangedSubview(status)
+        scroll.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
     }
 
     @objc private func add() {
         guard let peer = peer(), let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Add Secret"
-        alert.informativeText = "Use letters, digits and underscores in the name. Start with a letter or underscore."
+        alert.informativeText = "Enter the service and account you will use with keyring get."
         alert.addButton(withTitle: "Add"); alert.addButton(withTitle: "Cancel")
-        let name = NSTextField(), value = NSSecureTextField()
-        name.placeholderString = "Name"; name.setAccessibilityLabel("Secret name")
+        let service = NSTextField(), name = NSTextField(), value = NSSecureTextField()
+        service.placeholderString = "Service"; service.setAccessibilityLabel("Service")
+        name.placeholderString = "Account"; name.setAccessibilityLabel("Account")
         value.placeholderString = "Value"; value.setAccessibilityLabel("Secret value")
-        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 64))
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 96))
+        service.frame = NSRect(x: 0, y: 68, width: 320, height: 24)
         name.frame = NSRect(x: 0, y: 36, width: 320, height: 24)
         value.frame = NSRect(x: 0, y: 4, width: 320, height: 24)
+        fields.addSubview(service); service.nextKeyView = name
         fields.addSubview(name); fields.addSubview(value); name.nextKeyView = value
-        alert.accessoryView = fields; alert.window.initialFirstResponder = name
+        alert.accessoryView = fields; alert.window.initialFirstResponder = service
         alert.beginSheetModal(for: window) { [weak self] result in
             defer { value.stringValue = "" }
             guard result == .alertFirstButtonReturn else { return }
-            peer.addSecret(name.stringValue, value: value.stringValue) { error in
+            peer.addKeyringEntry(service.stringValue, account: name.stringValue, value: value.stringValue) { error in
                 Task { @MainActor in
                     guard let self else { return }
                     if let error { self.setStatus(error) }
@@ -83,7 +78,7 @@ import IrnBruAuthorization
     }
 
     func invalidate() {
-        request = UUID(); loading = false; records = []; table.reloadData()
+        request = UUID(); loading = false; records = []; table.reloadData(); (table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
         setStatus("Secrets unavailable. Reconnect the helper to refresh.")
     }
 
@@ -91,7 +86,7 @@ import IrnBruAuthorization
         guard !loading, let peer = peer() else { return }
         let id = UUID(); request = id; loading = true
         setStatus("Loading secrets…")
-        peer.secretSummaries { [weak self] data, error in
+        peer.keyringSummaries { [weak self] data, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.loading = false
@@ -103,7 +98,7 @@ import IrnBruAuthorization
                     self.records = []
                     self.setStatus(error ?? "Secrets unavailable.")
                 }
-                self.table.reloadData()
+                self.table.reloadData(); (self.table.enclosingScrollView as? CredentialTableScrollView)?.updateRowCount()
             }
         }
     }
@@ -113,8 +108,7 @@ import IrnBruAuthorization
         let record = records[row]
         let value: String
         switch tableColumn?.identifier.rawValue {
-        case "name": value = record.displayName ?? record.name
-        case "owner": value = record.owner ?? "—"
+        case "name": value = "keyring/" + record.name
         case "sync": value = record.syncEnabled.map { $0 ? "Yes" : "No" } ?? "Unknown"
         case "locked": value = record.availableWhenLocked
         case "created": value = record.created?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"

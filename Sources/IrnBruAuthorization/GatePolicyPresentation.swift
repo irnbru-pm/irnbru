@@ -1,7 +1,7 @@
 import Foundation
 
 public enum GatePolicyTool: String, Sendable {
-    case gh, aws, az, doctl, fly, cf, gcloud, ssh, vercel, firebase, supabase, railway
+    case keyring, gh, aws, az, doctl, fly, cf, gcloud, ssh, vercel, firebase, supabase, railway
     public var title: String { CredentialTool(rawValue: rawValue)!.title }
 }
 
@@ -20,6 +20,7 @@ public struct GatePolicyRegions {
     }
     public static func levels(for tool: GatePolicyTool) -> [SecretGateProtection] {
         switch tool {
+        case .keyring: [.fullIncludingSecretDumps]
         case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .aws, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .ssh: [.fullExceptSecretDumps]

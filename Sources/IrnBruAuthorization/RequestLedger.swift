@@ -1,12 +1,13 @@
 import Foundation
 
 public enum CredentialTool: String, CaseIterable, Sendable {
-    case gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg, vercel, firebase, supabase, railway
+    case keyring, gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg, vercel, firebase, supabase, railway
 
     public var usesCloudSession: Bool { [.az, .doctl, .vercel, .firebase, .supabase, .railway].contains(self) }
 
     public var title: String {
         switch self {
+        case .keyring: "Keyring"
         case .gh: "GitHub CLI"
         case .aws: "AWS CLI"
         case .cf: "Cloudflare CLI"
@@ -25,7 +26,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
 
     public var packageName: String? {
         switch self {
-        case .gh, .gcloud, .cf, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly: rawValue
+        case .keyring, .gh, .gcloud, .cf, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly: rawValue
         case .aws: "awscli"
         case .ssh, .gpg: nil
         }
@@ -51,8 +52,9 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
 
     public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil) throws {
         self.gitSSH = gitSSH
-        guard (tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool.usesCloudSession ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
-              key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
+        let keyringEntry = tool == .keyring ? KeyringEntry(key: key) : nil
+        guard (tool == .keyring ? keyringEntry != nil : tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool.usesCloudSession ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
+              tool == .keyring || key.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || (tool == .ssh && $0 == 45) }),
               (operation == .save) == (proposedValue != nil),
               proposedValue.map({ !$0.isEmpty && $0.utf8.count <= 64 * 1024 && !$0.contains("\0") }) ?? true else {
             throw AuthorizationFailure("Invalid credential request.")
@@ -65,7 +67,12 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
-        if tool.usesCloudSession {
+        if tool == .keyring {
+            guard evidence.kind == .keyring, let keyringEntry, keyringEntry.matches(operation, arguments: evidence.arguments) else {
+                throw AuthorizationFailure("Keyring entry or operation differs from the signed invocation.")
+            }
+            context = "Keyring entry: " + keyringEntry.key
+        } else if tool.usesCloudSession {
             guard let cloudContext, evidence.kind == ManagedTarget(rawValue: tool.rawValue) else { throw AuthorizationFailure("Cloud credential identity mismatch.") }
             switch tool {
             case .az: context = "AzureCloud user cache (all signed-in accounts and tenants)"
@@ -99,6 +106,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         self.credentialRevision = credentialRevision; self.evidence = evidence
         self.proposedValue = proposedValue
         if operation != .use { classification = .unknown }
+        else if tool == .keyring { classification = .secretDump }
         else if tool.usesCloudSession { classification = CloudSessionContext.classify(evidence.arguments, tool: tool) }
         else if tool == .fly { classification = flyContext?.classify(evidence.arguments) ?? .unknown }
         else if tool == .cf {

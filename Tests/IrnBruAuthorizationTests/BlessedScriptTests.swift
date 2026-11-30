@@ -71,7 +71,7 @@ func otherInterpretersWarnAndReceiveTheScriptPath(_ shebang: String) throws {
     #expect(ScriptCapabilityDecision.resolve([full], gate: "gh", classification: .unknown) == .approvalRequired)
 }
 
-@Test(arguments: CredentialTool.allCases)
+@Test(arguments: CredentialTool.allCases.filter { $0 != .keyring })
 func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     let key = UUID().uuidString
     let gate = tool == .ssh ? "ssh-agent/AV_SSH_CREDENTIAL_" + key : tool.rawValue
@@ -223,4 +223,17 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(updated.endorses(requirement: "first", runtime: .hardened))
     #expect(updated.endorses(requirement: "second", runtime: .protectedInstallation))
     #expect(!updated.endorses(requirement: "second", runtime: .hardened))
+}
+
+@Test func keyringGrantsBindDisclosureToOneEntry() throws {
+    let grant = try ScriptDeclaration(contents: script("# secrets:\n#   - keyring/deploy/production"))
+    let entry = try #require(KeyringEntry(service: "deploy", account: "production"))
+    #expect(ScriptCapabilityDecision.resolve([grant], gate: entry.grant, classification: .secretDump) == .allow)
+    #expect(ScriptCapabilityDecision.resolve([grant], gate: "keyring/deploy/test", classification: .secretDump) == .approvalRequired)
+    #expect(entry.matches(.use, arguments: ["get", "deploy", "production"]))
+    #expect(!entry.matches(.delete, arguments: ["get", "deploy", "production"]))
+    #expect(!entry.matches(.use, arguments: ["get", "deploy", "test"]))
+    for invalid in ["keyring", "keyring/deploy/*", "keyring/deploy/a/b", "keyring//user", "keyring/../user"] {
+        #expect(!KeyringEntry.validGrant(invalid))
+    }
 }

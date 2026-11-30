@@ -32,6 +32,9 @@ import IrnBruUI
     var currentRevision: UUID { policy.revision }
     let consoleLogin = AWSConsoleLogin()
     func credentialRevision(_ key: String) throws -> UUID? {
+        if tool == .keyring {
+            return try VaultStore.CredentialService.keyring.store.read(key).map { try JSONDecoder().decode(CredentialValue.self, from: $0).revision }
+        }
         if [.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) { return nil } // The adapter compares the complete stored OAuth record at release.
         if tool == .aws, let profile = AWSProfiles.name(forKey: key), let revision = try consoleLogin.revision(profile) { return revision }
         return try load(key)?.revision
@@ -167,7 +170,7 @@ import IrnBruUI
         self.tool = tool; self.credentialKey = sshCredential?.secretName
         // Policies and launcher references use a persistent ID independent of the secret account.
         gateID = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
-        if tool == .ssh || tool == .gpg { policy = GateConfiguration(defaultAccess: .noAccess) }
+        if tool == .ssh || tool == .gpg || tool == .keyring { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             let settings = try LauncherSettings.loadUpgradingSelections()
             if tool != .gpg, let data = try policyStore.read(gateID) {
@@ -194,11 +197,11 @@ import IrnBruUI
         if let startupError { throw startupError }
         guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
         guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
-        guard [.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
+        guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
         let revision = try credentialRevision(key)
         let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext)
         try cancellation.validate()
-        if ![.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
+        if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         let effectivePolicy = gatePolicy(in: evidence.settings)
         let candidates = launcherCandidates(evidence)
@@ -228,7 +231,7 @@ import IrnBruUI
         }
         let decision = evaluation.decision
         let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
-        let scriptDecision = operation == .use ? script.decision(gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
+        let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
         if let gitSSH {
             guard tool == .ssh else {
                 ApprovalCounts.shared.record(.automaticDenial)
@@ -332,7 +335,7 @@ import IrnBruUI
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
         let effect = tool == .gpg ? "Each approval permits a detached OpenPGP signature. A matching window can authorize signatures for other payloads. Git receives the signature, never the private key." : tool == .ssh ? "Each matching request permits an SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
-        let title = tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
+        let title = tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
         let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice

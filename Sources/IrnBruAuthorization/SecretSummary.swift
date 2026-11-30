@@ -3,18 +3,16 @@ import Security
 
 public struct SecretSummary: Codable, Sendable {
     public let name: String
-    public internal(set) var owner: String?
-    public internal(set) var displayName: String?
     public let syncEnabled: Bool?
     public let accessibility: String?
     public let created: Date?
     public let modified: Date?
 
-    init(attributes: [String: Any]) throws {
+    init(attributes: [String: Any], namedSecrets: Bool = true) throws {
         guard let name = attributes[kSecAttrAccount as String] as? String else {
             throw AuthorizationFailure("Invalid Keychain account attributes.")
         }
-        self.name = name.hasPrefix("secret/") ? String(name.dropFirst("secret/".count)) : name
+        self.name = namedSecrets && name.hasPrefix("secret/") ? String(name.dropFirst("secret/".count)) : name
         syncEnabled = attributes[kSecAttrSynchronizable as String] as? Bool
         accessibility = attributes[kSecAttrAccessible as String] as? String
         created = attributes[kSecAttrCreationDate as String] as? Date

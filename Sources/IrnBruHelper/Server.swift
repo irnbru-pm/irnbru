@@ -121,12 +121,21 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             try gate(tool).controlTemporary(id, action: action); reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
-    func addSecret(_ name: String, value: String, reply: @escaping @Sendable (String?) -> Void) {
-        do { try VaultStore().addSecret(name, value: value); reply(nil) }
-        catch { reply(error.localizedDescription) }
+    func addKeyringEntry(_ service: String, account: String, value: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            do {
+                guard try SignedCLIPackage.keyring.isActive(), let entry = KeyringEntry(service: service, account: account) else {
+                    throw AuthorizationFailure("Install Keyring and enter a valid service and account.")
+                }
+                try await approvals.authenticate()
+                guard try SignedCLIPackage.keyring.isActive() else { throw AuthorizationFailure("Keyring installation changed.") }
+                try entry.add(value)
+                reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
     }
-    func secretSummaries(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        do { reply(try JSONEncoder().encode(VaultStore.allCredentialSummaries()), nil) }
+    func keyringSummaries(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        do { reply(try JSONEncoder().encode(VaultStore.CredentialService.keyring.store.secretSummaries()), nil) }
         catch { reply(nil, error.localizedDescription) }
     }
     @MainActor private func launcherSnapshot() throws -> LauncherSettingsSnapshot {
@@ -358,11 +367,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, reply: reply)
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway"].contains(tool) else { reply(nil, "Unknown managed package."); return }
+        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool) else { reply(nil, "Unknown managed package."); return }
         Task { @MainActor in do { reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway"].contains(tool),
+        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
         }

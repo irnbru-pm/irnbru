@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import IrnBruHelper
 
-private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway"]
+private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"]
 
 @MainActor private func settle(_ cache: PackageSnapshotCache) async throws {
     for _ in 0..<200 {

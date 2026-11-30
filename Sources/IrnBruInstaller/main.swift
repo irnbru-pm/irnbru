@@ -310,6 +310,9 @@ final class Session: NSObject, InstallationService, Sendable {
     func supabaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.supabase), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func keyringInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.keyring), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.railway), nil) } catch { reply(nil, error.localizedDescription) } }
     }

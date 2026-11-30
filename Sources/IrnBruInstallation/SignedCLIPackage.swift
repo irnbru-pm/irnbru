@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 public enum SignedCLIPackage: String, CaseIterable, Sendable {
-    case gcloud, cf, fly, az, doctl, vercel, firebase, supabase, railway
+    case gcloud, cf, fly, az, doctl, vercel, firebase, supabase, railway, keyring
     public var catalog: Catalog { release.catalog }
     public var codeHash: String { release.codeHash }
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }

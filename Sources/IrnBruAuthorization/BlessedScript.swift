@@ -106,8 +106,9 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                 index += 1
                 while index < lines.count, lines[index].hasPrefix("#   - ") {
                     let name = String(lines[index].dropFirst(6))
-                    let gate = "secret/" + name
-                    guard VaultStore.validSecretName(name), capabilities[gate] == nil else {
+                    let keyring = KeyringEntry.validGrant(name)
+                    let gate = keyring ? name : "secret/" + name
+                    guard keyring || VaultStore.validSecretName(name), capabilities[gate] == nil else {
                         throw AuthorizationFailure("Invalid or duplicate secret name.")
                     }
                     capabilities[gate] = .fullIncludingSecretDumps

@@ -27,6 +27,7 @@ struct PackageInformation: Sendable {
         if name == "vercel" { return Self(description: "Vercel CLI with protected login.", homepage: URL(string: "https://vercel.com/docs/cli")) }
         if name == "firebase" { return Self(description: "Firebase CLI with protected login.", homepage: URL(string: "https://firebase.google.com/docs/cli")) }
         if name == "supabase" { return Self(description: "Supabase CLI with protected login.", homepage: URL(string: "https://supabase.com/docs/reference/cli")) }
+        if name == "keyring" { return Self(description: "Store and retrieve secrets by service and account.", homepage: URL(string: "https://keyring.readthedocs.io")) }
         if name == "railway" { return Self(description: "Railway CLI with protected login.", homepage: URL(string: "https://docs.railway.com/cli")) }
         if name == "fly" { return Self(description: "Fly.io CLI with protected login and execution control.", homepage: URL(string: "https://fly.io/docs/flyctl/")) }
         if name == "cf" {

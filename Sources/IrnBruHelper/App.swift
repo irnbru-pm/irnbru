@@ -50,7 +50,7 @@ import Security
         }
         let awsApprovals = ToolApprovals(tool: .aws)
         let gcloudApprovals = ToolApprovals(tool: .gcloud)
-        let cloud = CredentialTool.allCases.filter(\.usesCloudSession).map { ToolApprovals(tool: $0) }
+        let cloud = CredentialTool.allCases.filter { $0.usesCloudSession || $0 == .keyring }.map { ToolApprovals(tool: $0) }
         let flyApprovals = ToolApprovals(tool: .fly)
         let cfApprovals = ToolApprovals(tool: .cf)
         for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud {

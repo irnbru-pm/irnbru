@@ -159,11 +159,12 @@ case "$*" in
   *irnbru-pm/cf/releases/tags/v1.0.0-rc.4-irnbru.1) echo '{"tag_name":"v1.0.0-rc.4-irnbru.1","draft":false,"prerelease":true}' ;;
   *firebase/firebase-tools/releases/latest*) echo '{"tag_name":"v15.37.0","draft":false,"prerelease":false}' ;;
   *supabase/cli/releases/latest*) echo '{"tag_name":"v3.4.0","draft":false,"prerelease":false}' ;;
+  *jaraco/keyring/releases/latest*) echo '{"tag_name":"v25.7.0","draft":false,"prerelease":false}' ;;
   *railwayapp/cli/releases/latest*) echo '{"tag_name":"v5.75.0","draft":false,"prerelease":false}' ;;
   *Azure/azure-cli/releases/latest*) echo '{"tag_name":"azure-cli-2.93.0","draft":false,"prerelease":false}' ;;
   *digitalocean/doctl/releases/latest*) echo '{"tag_name":"v2.8.0","draft":false,"prerelease":false}' ;;
-  *irnbru-pm/azure-cli/releases/tags/*|*irnbru-pm/doctl/releases/tags/*|*irnbru-pm/vercel/releases/tags/*|*irnbru-pm/firebase-tools/releases/tags/*|*irnbru-pm/supabase-cli/releases/tags/*|*irnbru-pm/railway-cli/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
-  *irnbru-pm/azure-cli/releases[?]*|*irnbru-pm/doctl/releases[?]*|*irnbru-pm/vercel/releases[?]*|*irnbru-pm/firebase-tools/releases[?]*|*irnbru-pm/supabase-cli/releases[?]*|*irnbru-pm/railway-cli/releases[?]*) echo '[]' ;;
+  *irnbru-pm/azure-cli/releases/tags/*|*irnbru-pm/doctl/releases/tags/*|*irnbru-pm/vercel/releases/tags/*|*irnbru-pm/firebase-tools/releases/tags/*|*irnbru-pm/supabase-cli/releases/tags/*|*irnbru-pm/railway-cli/releases/tags/*|*irnbru-pm/keyring/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
+  *irnbru-pm/azure-cli/releases[?]*|*irnbru-pm/doctl/releases[?]*|*irnbru-pm/vercel/releases[?]*|*irnbru-pm/firebase-tools/releases[?]*|*irnbru-pm/supabase-cli/releases[?]*|*irnbru-pm/railway-cli/releases[?]*|*irnbru-pm/keyring/releases[?]*) echo '[]' ;;
   *superfly/flyctl/releases/latest*) echo '{"tag_name":"v0.5.16","draft":false,"prerelease":false}' ;;
   *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
   *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
@@ -198,7 +199,7 @@ esac
             self.assertIn("Azure/azure-cli azure-cli-2.93.0 -> irnbru-pm/azure-cli v2.93.0-irnbru.1", daily.stdout)
             self.assertIn("digitalocean/doctl v2.8.0 -> irnbru-pm/doctl v2.8.0-irnbru.1", daily.stdout)
             for fork, version in [("vercel", "58.4.4"), ("firebase-tools", "15.37.0"),
-                                  ("supabase-cli", "3.4.0"), ("railway-cli", "5.75.0")]:
+                                  ("supabase-cli", "3.4.0"), ("railway-cli", "5.75.0"), ("keyring", "25.7.0")]:
                 self.assertIn(f"irnbru-pm/{fork} v{version}-irnbru.1", daily.stdout)
             self.assertIn("gh-cli v2.103.3-irnbru.7", daily.stdout)
             self.assertIn("pm/cf v1.0.0-rc.4-irnbru.1", daily.stdout)
