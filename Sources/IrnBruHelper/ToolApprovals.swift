@@ -62,6 +62,7 @@ struct GateHistory {
 
     let tool: CredentialTool
     let gateID: String
+    private let sshKeyName: String?
     let credentialKey: String?
     private let credentials = VaultStore()
     var machineAuthentication: (() async throws -> Void)?
@@ -216,6 +217,7 @@ struct GateHistory {
 
     init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
         self.tool = tool; self.credentialKey = sshCredential?.secretName
+        sshKeyName = sshCredential?.name
         gateID = sshCredential?.gateID ?? tool.rawValue
         // Existing SSH policies are stored under the original Keychain account names.
         policyAccount = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
@@ -431,7 +433,12 @@ struct GateHistory {
         let title = tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
-        let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
+        var gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
+        if let label = sshCommandLabel(entry) {
+            let scopeNotice = "This window matches the exact command. A different client path or different arguments require another approval."
+            gitDetails = [gitDetails, [sshKeyName, label].compactMap { $0 }.joined(separator: " · "), scopeNotice]
+                .compactMap { $0 }.joined(separator: "\n")
+        }
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: Self.operationTitle(r),
@@ -450,11 +457,51 @@ struct GateHistory {
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
+    private func sshCommandLabel(_ entry: Pending) -> String? {
+        guard tool == .ssh, entry.request.gitSSH == nil, let digest = entry.windowScope?.commandDigest else { return nil }
+        let client = URL(fileURLWithPath: entry.request.evidence.target.path).lastPathComponent
+        let fingerprint = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return "\(client) command \(fingerprint)"
+    }
+
+    private func takePending(_ id: UUID) -> Pending? {
+        guard let entry = pending.removeValue(forKey: id) else { return nil }
+        editors.removeValue(forKey: id)?.dismiss()
+        order.removeAll { $0 == id }
+        cards.removeValue(forKey: id)?.close()
+        return entry
+    }
+
+    private func approveWaitingSSHRequests(in scope: ApprovalWindowScope) async {
+        for id in order {
+            guard windows.allows(scope), let waiting = pending[id], waiting.windowScope == scope else { continue }
+            let verification: ExecutionVerification?
+            do { verification = try await verifyDecision(waiting) }
+            catch {
+                if pending[id]?.windowScope == scope, windows.allows(scope) {
+                    cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation), message: error.localizedDescription)
+                }
+                continue
+            }
+            // The user may have decided the request or closed the window during verification.
+            guard windows.allows(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
+            do {
+                let result = try fulfill(entry, verification: verification)
+                ApprovalCounts.shared.record(.automaticApproval)
+                record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
+                entry.finish(.success(result), false)
+            } catch {
+                record(failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
+                entry.finish(.failure(error), false)
+            }
+        }
+        refreshCards()
+    }
+
     func decide(id: UUID, action: String, configuration: Data?) async throws {
         guard tool != .gpg || ["allow", "allowOnce", "allowTwoMinutes", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
-        guard let entry = pending.removeValue(forKey: id) else { throw AuthorizationFailure("Request is no longer pending.") }
-        editors.removeValue(forKey: id)?.dismiss()
-        order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close(); refreshCards()
+        guard let entry = takePending(id) else { throw AuthorizationFailure("Request is no longer pending.") }
+        refreshCards()
         var failure: GateEvent.Outcome?
         do {
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
@@ -486,13 +533,17 @@ struct GateHistory {
             var openedWindow = false
             if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let reviewed = summary(entry)
-                let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
+                let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? sshKeyName ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
                 let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
                 var parts = [launcher, tool.title, profile, access]
+                if let label = sshCommandLabel(entry) { parts.append(label) }
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()
+                if openedWindow, tool == .ssh {
+                    Task { await approveWaitingSSHRequests(in: scope) }
+                }
             }
             ApprovalCounts.shared.record(.manualApproval)
             record(.allowed, entry: entry, message: openedWindow ? "Approved by user for 2 minutes." : "Approved by user.")
@@ -664,9 +715,7 @@ struct GateHistory {
     }
     func cancelAll() { stopped = true; closeApprovalWindows(); for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }; timer?.invalidate() }
     private func cancel(_ id: UUID, outcome: GateEvent.Outcome = .cancelled, message: String) {
-        guard let entry = pending.removeValue(forKey: id) else { return }
-        editors.removeValue(forKey: id)?.dismiss()
-        order.removeAll { $0 == id }; cards.removeValue(forKey: id)?.close()
+        guard let entry = takePending(id) else { return }
         record(outcome, entry: entry, message: message)
         entry.finish(.failure(AuthorizationFailure(message)), false)
         refreshCards()
