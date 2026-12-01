@@ -43,9 +43,12 @@ import IrnBruAuthorization
         rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
         let protection = NSTextField(wrappingLabelWithString: "IrnBru stores your private signing keys in the macOS Keychain. Only the IrnBru helper can read those entries. It checks each signing request against your approval rules and returns the signature to Git.")
+        let agentKeyNote = NSTextField(wrappingLabelWithString: "Consider using a separate signing key for agent commits. You can assign it to your agents in Automatic Signing below.")
+        agentKeyNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        agentKeyNote.textColor = .secondaryLabelColor
         let commands = NSHostingView(rootView: GPGSetupCommands())
         commands.sizingOptions = [.intrinsicContentSize]
-        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection], accessory: commands, alignment: .top, bordered: true)
+        let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, agentKeyNote], accessory: commands, alignment: .top, bordered: true)
         let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
         keyGuidance.textColor = .secondaryLabelColor
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -284,7 +287,7 @@ private struct GPGSetupCommands: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 12)
         .foregroundStyle(.white)
-        .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
+        .modifier(OutlinedTerminalPanel())
     }
 
     private func row(_ command: String, comment: String? = nil) -> some View {

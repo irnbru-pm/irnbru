@@ -233,8 +233,6 @@ import IrnBruAuthorization
 }
 
 struct AWSSignInOptions: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(["aws login", "aws sso login"], id: \.self) { command in
@@ -252,13 +250,6 @@ struct AWSSignInOptions: View {
         .foregroundStyle(.white)
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            if colorScheme == .dark {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(.black, lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-        }
+        .modifier(OutlinedTerminalPanel())
     }
 }

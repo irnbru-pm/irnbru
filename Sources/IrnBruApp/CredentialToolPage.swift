@@ -82,6 +82,22 @@ struct TerminalPanelFill: ShapeStyle {
     }
 }
 
+struct OutlinedTerminalPanel: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(TerminalPanelFill(), in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if colorScheme == .dark {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.black, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
 struct TerminalSnippet: View {
     let command: String
     var minHeight: CGFloat = 64
