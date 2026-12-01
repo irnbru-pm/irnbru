@@ -1,9 +1,9 @@
 # Package compatibility
 
-IrnBru installs compatible Homebrew core bottles on Apple Silicon with macOS 27
+IrnBru installs compatible Homebrew core bottles and binary casks on Apple Silicon with macOS 27
 or later. It does not run Homebrew formula Ruby code, build from source, execute
 unreviewed post-install scripts, or start services. Declarative file operations
-run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Taps, casks and generation cleanup
+run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Third-party taps and generation cleanup
 are not supported.
 
 ## Installing and updating
@@ -35,6 +35,24 @@ app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. Credential integrations currently cover
 gh, AWS CLI, SSH authentication and GPG signing; Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
+
+## Binary casks
+
+For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and
+`bru uninstall codex`. On first install IrnBru checks Homebrew core first,
+then checks the official cask catalog when the formula is absent. Upgrades
+use the source recorded at installation.
+
+A supported cask declares a concrete version, an HTTPS gzip tar archive with
+a SHA-256 for the host platform, and one or more `binary` artifacts. The
+review lists the public commands. IrnBru keeps the archive layout in the
+versioned keg and links only the declared executables into `/opt/bru/bin`.
+The review also identifies any skipped shell completion generation or `zap`
+cleanup. Removal preserves user data.
+
+Additional install hooks, package dependencies, installer packages and unknown
+artifacts make the candidate ineligible. IrnBru checks the declarations again
+on every upgrade. A rejected upgrade leaves the installed version active.
 
 ## Files and supplied defaults
 

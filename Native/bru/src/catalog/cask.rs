@@ -149,3 +149,104 @@ pub fn parse(name: &str, mut data: Value, platform: &str) -> Result<Package, Str
         }),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Catalog;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+
+    fn codex() -> Value {
+        json!({"tap":"homebrew/cask","token":"codex","version":"1.0","disabled":false,
+            "depends_on":{},"url_specs":{},"url":"https://example.org/codex.tar.gz",
+            "sha256":"a".repeat(64),"supported_platforms":["arm64_golden_gate"],
+            "artifacts":[{"binary":["bin/codex"],"target":"$HOMEBREW_PREFIX/bin/codex"},
+                {"generate_completions_from_executable":["bin/codex","completion"]},
+                {"zap":[{"rmdir":"~/.codex"}]}]})
+    }
+
+    #[tokio::test]
+    async fn codex_install_and_pinned_upgrade_rejecting_a_new_install_hook() {
+        let server = MockServer::start().await;
+        let catalog = Catalog::for_update_test(server.uri());
+        let names = vec!["codex".to_owned()];
+        Mock::given(path("/cask/codex.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(codex()))
+            .mount(&server)
+            .await;
+        let installed = catalog.resolve(&names).await.unwrap();
+        let PackageSource::Cask(candidate) = &installed[0].source else {
+            panic!("expected a cask")
+        };
+        assert_eq!(
+            candidate.binaries,
+            BTreeMap::from([("codex".into(), "bin/codex".into())])
+        );
+        assert_eq!(candidate.notices.len(), 2);
+
+        server.reset().await;
+        let mut upgrade = codex();
+        upgrade["version"] = json!("2.0");
+        upgrade["artifacts"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"postflight":null}));
+        Mock::given(path("/cask/codex.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(upgrade))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/codex.json"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let pins = BTreeMap::from([("codex".into(), "homebrew/cask".into())]);
+        let error = catalog.resolve_installed(&names, &pins).await.unwrap_err();
+        assert!(
+            error.contains("codex: unsupported cask artifact postflight"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn applies_platform_variation_before_checking_eligibility() {
+        let mut data = codex();
+        data["variations"] = json!({"arm64_golden_gate":{"sha256":"b".repeat(64),
+            "artifacts":[{"binary":["tools/agent"],"target":"$HOMEBREW_PREFIX/bin/example"}]}});
+        let candidate = parse("codex", data.clone(), "arm64_golden_gate").unwrap();
+        let PackageSource::Cask(cask) = candidate.source else {
+            panic!()
+        };
+        assert_eq!(cask.archive.sha256, "b".repeat(64));
+        assert_eq!(cask.binaries["example"], "tools/agent");
+        assert!(parse("codex", data, "arm64_tahoe").is_err());
+    }
+
+    #[test]
+    fn rejects_unsupported_or_unsafe_declarations() {
+        for (field, value) in [
+            ("version", json!("latest")),
+            ("sha256", json!("no_check")),
+            ("depends_on", json!({"formula":["rg"]})),
+            ("ruby_source_required", json!(true)),
+            ("artifacts", json!([{"installer":["run"]}])),
+            ("artifacts", json!([{"binary":["../tool"]}])),
+            (
+                "artifacts",
+                json!([{"binary":["bin/tool"],"target":"$HOMEBREW_PREFIX/share/tool"}]),
+            ),
+            (
+                "artifacts",
+                json!([{"binary":["bin/tool"],"preflight":null}]),
+            ),
+        ] {
+            let mut data = codex();
+            data[field] = value;
+            assert!(
+                parse("codex", data, "arm64_golden_gate").is_err(),
+                "{field}"
+            );
+        }
+    }
+}

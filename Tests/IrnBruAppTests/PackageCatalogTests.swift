@@ -47,3 +47,15 @@ import Testing
     let packages = try PackageCatalog.decode(Data(#"[{"name":"example"}]"#.utf8))
     #expect(packages.first?.executables == nil)
 }
+
+@Test func binaryCaskSearchMetadataIncludesDeclaredCommands() throws {
+    let data = Data(#"""
+        [{"token":"example-cli","artifacts":[{"binary":["tools/run"],"target":"$HOMEBREW_PREFIX/bin/example"},{"zap":[]}]},
+         {"token":"with-hook","artifacts":[{"binary":["bin/run"]},{"postflight":null}]},
+         {"token":"desktop","artifacts":[{"app":["Desktop.app"]}]}]
+        """#.utf8)
+    let packages = try PackageCatalog.binaryCasks(data)
+    #expect(packages.map(\.name) == ["example-cli"])
+    #expect(packages.first?.executables == ["example"])
+    #expect(packages.first?.isCask == true)
+}

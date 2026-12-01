@@ -161,7 +161,7 @@ import IrnBruUI
         if let catalogStatus {
             status.stringValue = catalogStatus
         } else if queryIsEmpty {
-            status.stringValue = results.isEmpty ? "Type a package name to search Homebrew core." : "New & trending on pkg.so"
+            status.stringValue = results.isEmpty ? "Type a package name to search Homebrew." : "New & trending on pkg.so"
         } else {
             status.stringValue = results.isEmpty ? "No matching packages." : (results.count == 1 ? "1 matching package" : "\(results.count) matching packages")
         }
@@ -173,7 +173,7 @@ import IrnBruUI
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PackageSearchCell ?? PackageSearchCell()
         cell.identifier = identifier
         let name = results[row]
-        let source = ManagedPackage(installName: name)?.source ?? "Homebrew core"
+        let source = ManagedPackage(installName: name)?.source ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
         let title = NSMutableAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
         let detail = "  " + source + (installed.contains(name) ? " · Installed" : "")
         title.append(NSAttributedString(string: detail, attributes: [

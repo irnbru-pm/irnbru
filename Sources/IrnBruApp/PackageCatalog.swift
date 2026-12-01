@@ -7,6 +7,7 @@ enum PackageCatalog {
         let name: String
         let desc: String?
         let homepage: String?
+        var isCask: Bool? = nil
         var executables: [String]? = nil
     }
     static let cacheURL = URL.cachesDirectory.appending(path: "dev.mxcl.irnbru/PackageCatalog.json")
@@ -16,6 +17,25 @@ enum PackageCatalog {
             .filter { BottlePlan.validName($0.name) }
         guard !packages.isEmpty else { throw URLError(.cannotDecodeContentData) }
         return packages
+    }
+
+    // Search hints only. The worker checks fresh, platform-specific metadata on install.
+    static func binaryCasks(_ data: Data) throws -> [Package] {
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw URLError(.cannotDecodeContentData)
+        }
+        return rows.compactMap { row in
+            guard let token = row["token"] as? String, BottlePlan.validName(token),
+                  let artifacts = row["artifacts"] as? [[String: Any]],
+                  artifacts.allSatisfy({ $0["binary"] != nil || $0["generate_completions_from_executable"] != nil || $0["zap"] != nil }),
+                  artifacts.contains(where: { $0["binary"] != nil }) else { return nil }
+            let commands = artifacts.compactMap { artifact -> String? in
+                guard let source = (artifact["binary"] as? [String])?.first else { return nil }
+                return ((artifact["target"] as? String ?? source) as NSString).lastPathComponent
+            }
+            return Package(name: token, desc: row["desc"] as? String, homepage: row["homepage"] as? String,
+                           isCask: true, executables: commands)
+        }
     }
 
     static func local(cacheURL: URL = cacheURL, now: Date = Date()) throws -> (packages: [Package], needsRefresh: Bool) {
@@ -50,8 +70,11 @@ enum PackageCatalog {
 
     @concurrent static func update(cacheURL: URL = cacheURL) async throws -> [Package] {
         let url = URL(string: "https://formulae.brew.sh/api/formula.json")!
-        let data = try await download(url, limit: 64 * 1024 * 1024)
-        let packages = try decode(data)
+        async let formulaData = download(url, limit: 64 * 1024 * 1024)
+        async let caskData = download(URL(string: "https://formulae.brew.sh/api/cask.json")!, limit: 32 * 1024 * 1024)
+        var packages = try await decode(formulaData)
+        let formulaNames = Set(packages.map(\.name))
+        packages += try await binaryCasks(caskData).filter { !formulaNames.contains($0.name) }
         try Task.checkCancellation()
         try save(packages, to: cacheURL)
         return packages

@@ -982,3 +982,52 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         }
     }
 }
+
+@Test func codexCaskPublishesOnlyApprovedCommandsAndRetainsResources() throws {
+    try fixture { root, store, source, _ in
+        let bytes = Data("command".utf8)
+        let package: [String: Any] = ["name": "codex", "version": "1.0", "bottle_url": "https://example.org/codex.tar.gz",
+            "bottle_tag": "arm64_golden_gate", "bottle_digest": TreeManifest.hash(bytes), "metadata_digest": TreeManifest.hash(bytes),
+            "dependencies": [], "keg_only": false, "cask_binaries": ["codex": "bin/codex"], "notices": ["Shell completions skipped."]]
+        func resolved(_ package: [String: Any]) throws -> ResolvedBottlePlan {
+            try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
+        }
+        var identity = package
+        identity["recipe"] = "full-bottle-v7"
+        identity["preparation_notices"] = identity.removeValue(forKey: "notices")
+        identity["preparation_digest"] = TreeManifest.hash(bytes)
+        let fileNames = ["codex", "codex-exec-server"]
+        let entries: [[String: Any]] = [["path": "bin", "kind": "directory"]] + fileNames.map {
+            ["path": "bin/" + $0, "kind": "file", "size": bytes.count, "executable": true, "digest": TreeManifest.hash(bytes)]
+        }
+        let manifest = try JSONSerialization.data(withJSONObject: ["format": 1, "entries": entries,
+            "identity": String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)])
+        let plan = try BottlePlan(requested: "codex", manifests: [manifest])
+        let approval = try resolved(package)
+        let review = try approval.review(requested: "codex", upgrading: false, job: UUID(), inventory: store.bottleInventory())
+        #expect(review.destinations == ["/opt/bru/bin/codex"])
+        #expect(review.preparationNotices == ["codex: Shell completions skipped."])
+        try approval.validate(plan)
+        var changed = package
+        changed["cask_binaries"] = ["codex": "bin/codex-exec-server"]
+        #expect(throws: (any Error).self) { try resolved(changed).validate(plan) }
+        let bin = source.appendingPathComponent("pkg/codex/1.0/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        for name in fileNames { try bytes.write(to: bin.appendingPathComponent(name)) }
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let active = root.appendingPathComponent("store/bin/codex")
+        #expect(try Data(contentsOf: active) == bytes)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/codex-exec-server").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/opt/codex/bin/codex-exec-server")) == bytes)
+        let inventory = try store.bottleInventory()
+        var formula = package
+        formula.removeValue(forKey: "cask_binaries")
+        formula["bottle_url"] = "https://ghcr.io/v2/homebrew/core/codex/blobs/sha256:" + TreeManifest.hash(bytes)
+        #expect(throws: (any Error).self) {
+            try resolved(formula).review(requested: "codex", upgrading: true, job: UUID(), inventory: inventory)
+        }
+        #expect(try Data(contentsOf: active) == bytes)
+        _ = try store.uninstall(store.removalPlan(["codex"]), connected: { true }, isRunning: { _ in false })
+        #expect(!FileManager.default.fileExists(atPath: active.path))
+    }
+}

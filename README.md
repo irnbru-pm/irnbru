@@ -188,8 +188,8 @@ with an `opt` link that points to the active version.
   so an agent running as you can’t overwrite an installed tool.
 - **What runs during installation?** We translate Homebrew’s install hooks
   into deterministic file operations. Special cases get individually reviewed
-  exceptions, which we maintain daily. We install formulae from bottles and
-  exclude casks. See [package compatibility](Docs/Packages/package-compatibility.md).
+  exceptions, which we maintain daily. We install formulae from bottles and CLI casks that declare their
+  commands in a checksum-pinned archive. See [package compatibility](Docs/Packages/package-compatibility.md).
 - **What can an agent do?** You choose which apps and agents can install
   packages, including through `npm` and `uv`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read

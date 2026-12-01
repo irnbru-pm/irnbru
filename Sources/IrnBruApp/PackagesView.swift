@@ -38,7 +38,7 @@ import SwiftUI
     private struct Inventory: Decodable {
         struct Package: Decodable {
             let name: String; let version: String
-            let size: String?; let installedAt: String?; let requestedBy: String?
+            let source: String?; let size: String?; let installedAt: String?; let requestedBy: String?
         }
         let packages: [Package]
         let dependencies: [String]?
@@ -410,7 +410,7 @@ import SwiftUI
     }
 
     private func reviewInstallation(named name: String) {
-        guard BottlePlan.validName(name) else { showToast("Enter a valid Homebrew core package name.", key: "status"); return }
+        guard BottlePlan.validName(name) else { showToast("Enter a valid Homebrew package name.", key: "status"); return }
         guard let peer = peer() else { invalidate(); return }
         let id = request
         upgrading = true; operationResult = nil; updateUpgradeButton(); refreshItem.isEnabled = false
@@ -505,11 +505,11 @@ import SwiftUI
             let dependencyNames = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) }
                 ?? inventory.dependencies.map { Set($0) }
             dependencies = dependencyNames ?? []
-            next.removeAll { $0.source == "Homebrew core" }
+            next.removeAll { ["Homebrew core", "Homebrew cask"].contains($0.source) }
             let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
-                return Row(name: package.name, version: package.version, source: "Homebrew core",
+                return Row(name: package.name, version: package.version, source: package.source == "homebrew/cask" ? "Homebrew cask" : "Homebrew core",
                     updates: update?.text ?? "Not checked",
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
                     majorUpgradeDeadline: deadline(package: package.name, installed: package.version,
