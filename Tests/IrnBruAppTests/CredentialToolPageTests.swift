@@ -150,7 +150,7 @@ import Testing
     navigation.selectTool("ssh")
     #expect(window.toolbar?.items.contains(awsCredentials.refreshItem) == false)
     let toolbar = try #require(window.toolbar)
-    #expect(toolbar.items.map(\.itemIdentifier) == [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace])
+    #expect(toolbar.items.map(\.itemIdentifier) == [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .init("LauncherIdentifiers")])
     #expect(window.title == "SSH Agent" && window.titleVisibility == .visible)
     let card = try #require(ssh.view.arrangedSubviews.first as? NSStackView)
     let row = try #require(card.arrangedSubviews.first as? NSStackView)

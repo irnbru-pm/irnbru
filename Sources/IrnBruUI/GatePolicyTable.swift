@@ -15,9 +15,7 @@ import IrnBruAuthorization
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
     private var busy = false
-    private var editor: GateEditor?
     private var focusBoundary: (String?, Bool)?
-    private var actions: [() -> Void] = []
 
     public init(tool: GatePolicyTool, save: @escaping ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void) {
         self.tool = tool; self.save = save; super.init(frame: .zero)
@@ -25,7 +23,6 @@ import IrnBruAuthorization
         render()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-    public func dismiss() { editor?.dismiss(); editor = nil }
     public func update(_ value: ApprovalSnapshot) {
         guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.listedLaunchers != value.listedLaunchers || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
         if let old = snapshot, old.policy.revision != value.policy.revision {
@@ -37,7 +34,6 @@ import IrnBruAuthorization
                 if busy || !drafts.isEmpty { showFailure("The gate changed. Review its current policy before making further changes.") }
                 drafts.removeAll(); expected = nil; busy = false
             }
-            editor?.dismiss(); editor = nil
         }
         snapshot = value; render()
     }
@@ -56,12 +52,6 @@ import IrnBruAuthorization
         for child in stack.arrangedSubviews { stack.removeArrangedSubview(child); child.removeFromSuperview() }
     }
     private func separator() -> NSView { let box = NSBox(); box.boxType = .separator; return box }
-    private func button(_ title: String, action: @escaping () -> Void) -> NSButton {
-        let button = NSButton(title: title, target: self, action: #selector(invoke(_:)))
-        button.tag = actions.count; actions.append(action); button.isEnabled = !busy
-        return button
-    }
-    @objc private func invoke(_ sender: NSButton) { guard actions.indices.contains(sender.tag), !busy else { return }; actions[sender.tag]() }
     public static let draftItemIDs = ["RevertPolicyChanges", "SavePolicyChanges"].map(NSToolbarItem.Identifier.init(rawValue:))
     private lazy var draftItems = zip(Self.draftItemIDs, ["Revert", "Save"]).map { id, title in
         let item = NSToolbarItem(itemIdentifier: id)
@@ -87,7 +77,6 @@ import IrnBruAuthorization
     }
     private func render() {
         clear(self)
-        actions.removeAll()
         let table = vertical([], spacing: 0)
         let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool != .ssh) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
@@ -105,16 +94,20 @@ import IrnBruAuthorization
         window?.recalculateKeyViewLoop()
         focusBoundary = nil
     }
-    private func row(identity: NSView, controls: NSView) -> NSStackView {
+    private func row(identity: NSView, controls: NSView, accessory: NSButton? = nil) -> NSStackView {
         identity.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        let row = NSStackView(views: [identity, controls]); row.spacing = 16; row.alignment = .centerY
+        let row = PolicyRowView(views: [identity, controls])
+        row.hoverButton = accessory
+        row.spacing = 16; row.alignment = .centerY
         row.edgeInsets = NSEdgeInsets(top: 14, left: 0, bottom: 14, right: 0)
         controls.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -206).isActive = true
         return row
     }
-    private func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> NSButton {
-        let control = button(title, action: action)
-        control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    private func removeButton(for launcher: String) -> NSButton {
+        let title = "Remove rule for \(name(launcher))"
+        let control = NSButton(title: title, target: self, action: #selector(removeReference(_:)))
+        control.identifier = .init(launcher)
+        control.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         control.imagePosition = .imageOnly
         control.controlSize = .small
         control.bezelStyle = .accessoryBarAction
@@ -127,9 +120,7 @@ import IrnBruAuthorization
     private func policyRow(_ launcher: String?) -> NSView {
         let rule = effectiveRule(launcher)
         let access = rule.access ?? .noAccess
-        let accessory = launcher.map { id in
-            actionButton("Settings for \(name(id))", symbol: "gearshape") { [weak self] in self?.configure(id) }
-        }
+        let accessory = launcher.map(removeButton(for:))
         let (identity, heading) = launcherIdentityColumn(launcher, displayName: name(launcher), accessory: accessory)
         if drafts.contains(where: { $0.launcher == launcher }) {
             let edited = NSTextField(labelWithAttributedString: NSAttributedString(string: "EDITED", attributes: [
@@ -154,7 +145,7 @@ import IrnBruAuthorization
         if regions.allowEnd > regions.denyStart {
             addFull(label("Denial overrides overlapping allow levels.", secondary: true), to: controls)
         }
-        return row(identity: identity, controls: controls)
+        return row(identity: identity, controls: controls, accessory: accessory)
     }
     private func stage(_ change: GatePolicyChange, launcher: String?) {
         guard !busy else { return }
@@ -163,27 +154,21 @@ import IrnBruAuthorization
         if change.applying(to: baseRule(launcher)) != baseRule(launcher) { drafts.append(draft) }
         render()
     }
-    private func removeReference(_ launcher: String) {
-        guard let snapshot, let window else { return }
+    @objc private func removeReference(_ sender: NSButton) {
+        guard !busy, drafts.isEmpty, let launcher = sender.identifier?.rawValue,
+              let snapshot, let window, window.attachedSheet == nil else { return }
         var edit = GateEdit(revision: snapshot.policy.revision, launcher: launcher, rule: baseRule(launcher))
         edit.remove = true; edit.launcherSettingsRevision = snapshot.launcherSettingsRevision
         let alert = NSAlert()
         alert.messageText = "Remove \(name(launcher)) from this gate?"
         alert.informativeText = "The gate’s remaining rules will apply. Removing the last reference also removes this launcher’s saved helper settings."
-        alert.addButton(withTitle: "Remove"); alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Remove Rule").hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.submit([edit]) }
+            if response == .alertSecondButtonReturn { self?.submit([edit]) }
         }
     }
 
-    private func configure(_ launcher: String) {
-        guard let snapshot, let window, window.attachedSheet == nil else { return }
-        editor = GateEditor(policy: snapshot.policy, launcher: launcher, name: name(launcher), tool: tool,
-            onRemove: { [weak self] in self?.removeReference(launcher) }) { [weak self] edit in
-            guard let self else { return }; self.submit([edit])
-        }
-        window.beginSheet(editor!.window)
-    }
     @objc private func saveDrafts() {
         guard let snapshot, !drafts.isEmpty else { return }
         let edits = Set(drafts.map(\.launcher)).map { launcher in
@@ -214,6 +199,29 @@ import IrnBruAuthorization
             render()
         }
     }
+}
+
+@MainActor private final class PolicyRowView: NSStackView {
+    weak var hoverButton: NSButton? {
+        didSet { hoverButton?.isHidden = true }
+    }
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        guard let hoverButton else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+        if let window {
+            hoverButton.isHidden = !window.isKeyWindow || !visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { hoverButton?.isHidden = false }
+    override func mouseExited(with event: NSEvent) { hoverButton?.isHidden = true }
 }
 
 @MainActor private final class LauncherIconView: NSImageView {
@@ -277,6 +285,8 @@ private func capture(_ pattern: String, in string: String) -> String? {
     stack.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 }
 
+public let launcherIdentifiersPreference = "showLauncherIdentifiers"
+
 @MainActor public func launcherIdentityColumn(_ launcher: String?, displayName: String, accessory: NSView? = nil) -> (NSStackView, NSStackView) {
     let title = label(displayName, size: 13, bold: true)
     let identity = vertical([])
@@ -325,6 +335,9 @@ private func capture(_ pattern: String, in string: String) -> String? {
                 text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
                 subtitle.attributedStringValue = text
             }
+            subtitle.bind(.hidden, to: NSUserDefaultsController.shared, withKeyPath: "values." + launcherIdentifiersPreference,
+                          options: [.valueTransformerName: NSValueTransformerName.negateBooleanTransformerName,
+                                    .nullPlaceholder: true])
             addFull(subtitle, to: identity)
         }
     }

@@ -144,7 +144,7 @@ import IrnBruAuthorization
         }
     }
 
-    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss(); if !isGPG { policyTable.dismiss() } }
+    func stopRefreshing() { timer?.invalidate(); timer = nil; editor?.dismiss() }
     func invalidate() {
         openGrantCountChanged?(0)
         fetch = nil; state = nil
@@ -154,7 +154,6 @@ import IrnBruAuthorization
         touchID.isEnabled = false
         submitting.removeAll()
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
-        if !isGPG { policyTable.dismiss() }
     }
     private func disableApprovalActions() {
         history.rootView.actionsEnabled = false

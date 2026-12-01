@@ -26,7 +26,8 @@ import Testing
     let policy = GateConfiguration(launchers: [
         launcher: LauncherRule(access: .readOnly, runtime: .hardened),
     ])
-    let view = GatePolicyTable(tool: tool) { _, _ in }
+    var submitted: [GateEdit] = []
+    let view = GatePolicyTable(tool: tool) { edits, _ in submitted = edits }
     var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
     snapshot.launcherNames = [launcher: "com.apple.finder"]
     view.update(snapshot)
@@ -57,7 +58,13 @@ import Testing
     let text = subtitle.attributedStringValue
     let teamStart = try #require(text.string.range(of: "Q6L2SF6YDW"))
     #expect(text.attribute(.foregroundColor, at: NSRange(teamStart, in: text.string).location, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
-    #expect(heading.arrangedSubviews.compactMap { ($0 as? NSButton)?.toolTip } == ["Settings for Finder"])
+    let remove = try #require(heading.arrangedSubviews.compactMap { $0 as? NSButton }.first)
+    #expect(remove.toolTip == "Remove rule for Finder")
+    #expect(remove.isHidden)
+    policyRows[1].mouseEntered(with: NSEvent())
+    #expect(!remove.isHidden)
+    policyRows[1].mouseExited(with: NSEvent())
+    #expect(remove.isHidden)
     let defaultIdentity = try #require(policyRows.last?.arrangedSubviews.first as? NSStackView)
     let defaultHeading = try #require(defaultIdentity.arrangedSubviews.first as? NSStackView)
     let defaultIcon = try #require(defaultHeading.arrangedSubviews.first as? NSImageView)
@@ -66,16 +73,46 @@ import Testing
     #expect(defaultTitle.stringValue == "Default Policy")
     #expect(abs(defaultTitle.convert(.zero as NSPoint, to: view).x - launcherTitle.convert(.zero as NSPoint, to: view).x) < 1)
     #expect(subtitle.lineBreakMode == .byWordWrapping)
-    let settings = try #require(heading.arrangedSubviews.last as? NSButton)
-    settings.performClick(nil)
-    let sheet = try #require(window.attachedSheet)
-    let stack = try #require(sheet.contentView?.subviews.first as? NSStackView)
-    let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
-    let remove = try #require(buttons.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Remove Launcher…" })
+    policyRows[1].mouseEntered(with: NSEvent())
     remove.performClick(nil)
     let confirmation = try #require(window.attachedSheet)
-    #expect(confirmation !== sheet)
-    window.endSheet(confirmation, returnCode: .alertSecondButtonReturn)
+    #expect(submitted.isEmpty)
+    window.endSheet(confirmation, returnCode: .alertFirstButtonReturn)
+    #expect(submitted.isEmpty)
+}
+
+@Test @MainActor func toolbarToggleControlsLauncherIdentifiers() throws {
+    _ = NSApplication.shared
+    let defaults = UserDefaults.standard
+    let previous = defaults.object(forKey: launcherIdentifiersPreference)
+    let previousPage = defaults.object(forKey: "selectedNavigationPage")
+    defer {
+        defaults.set(previous, forKey: launcherIdentifiersPreference)
+        defaults.set(previousPage, forKey: "selectedNavigationPage")
+    }
+    defaults.removeObject(forKey: launcherIdentifiersPreference)
+    let launcher = #"identifier "com.example.app" and certificate leaf[subject.OU] = TEAM"#
+    let identity = launcherIdentityColumn(launcher, displayName: "Example").0
+    let subtitle = try #require(identity.arrangedSubviews.last as? NSTextField)
+    let navigation = ToolNavigation(pages: [("SSH Agent", "key", [identity]), ("General", "gearshape", [])])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    navigation.installToolbar(on: window)
+    navigation.selectTool("ssh")
+    let toolbar = try #require(window.toolbar)
+    let toggle = try #require(toolbar.items.first { $0.label == "Show Bundle and Team IDs" }?.view as? NSButton)
+    #expect(toggle.state == .off)
+    #expect(subtitle.isHidden)
+    toggle.performClick(nil)
+    #expect(defaults.bool(forKey: launcherIdentifiersPreference))
+    #expect(!subtitle.isHidden)
+    navigation.selectGeneral()
+    #expect(!toolbar.items.contains { $0.view === toggle })
+    navigation.selectTool("ssh")
+    #expect(toggle.state == .on)
+    toggle.performClick(nil)
+    #expect(subtitle.isHidden)
 }
 
 @Test @MainActor func gateRowsRequireAnExplicitLauncherReference() {
@@ -186,11 +223,11 @@ import Testing
     #expect(allow.accessibilityPerformDecrement())
     #expect(try !#require(handle("Deny from", in: table)).isHidden)
     let toolbar = try #require(window.toolbar)
-    #expect(toolbar.items.suffix(2).map(\.label) == ["Revert", "Save"])
+    #expect(toolbar.items.filter { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) }.map(\.label) == ["Revert", "Save"])
     navigation.selectGeneral()
     #expect(!toolbar.items.contains { $0.label == "Revert" })
     navigation.selectTool("ssh")
-    let save = try #require(toolbar.items.last)
+    let save = try #require(toolbar.items.first { $0.label == "Save" })
     #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
     #expect(window.attachedSheet == nil)
     #expect(submitted.count == 1)

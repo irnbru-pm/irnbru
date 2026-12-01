@@ -43,16 +43,33 @@ import IrnBruAuthorization
         .flatMap { $0.toolbarItems.map(\.itemIdentifier) }))
     private var scrolls: [NSView] = []
 
+    private lazy var identifiersItem: NSToolbarItem = {
+        UserDefaults.standard.register(defaults: [launcherIdentifiersPreference: false])
+        let title = "Show Bundle and Team IDs"
+        let item = NSToolbarItem(itemIdentifier: .init("LauncherIdentifiers"))
+        let button = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: title)!,
+                              target: nil, action: nil)
+        button.setButtonType(.toggle)
+        button.bezelStyle = .toolbar
+        button.bind(.value, to: NSUserDefaultsController.shared, withKeyPath: "values." + launcherIdentifiersPreference)
+        item.label = title
+        item.toolTip = title
+        item.view = button
+        return item
+    }()
+
     private var selectedToolbarItems: [NSToolbarItem] {
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Packages" { return packageToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
-        return draftItems + ((page.views.first as? CredentialToolPage)?.toolbarItems ?? [])
+        let credentialPage = page.views.first as? CredentialToolPage
+        let showsIdentifiers = credentialPage != nil || ["SSH Agent", "GPG Signing"].contains(page.title)
+        return draftItems + (showsIdentifiers ? [identifiersItem] : []) + (credentialPage?.toolbarItems ?? [])
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
+        [identifiersItem.itemIdentifier] + GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {
