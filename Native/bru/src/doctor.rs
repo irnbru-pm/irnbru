@@ -35,7 +35,7 @@ async fn output(command: &mut Command) -> Result<std::process::Output> {
         .map_err(|_| "check timed out")??)
 }
 
-async fn probe(app: &Path) -> Result<Probe> {
+async fn probe(app: &Path) -> Result<(Probe, Option<String>)> {
     let plist = app.join("Contents/Info.plist");
     let capability = output(
         Command::new("/usr/bin/plutil")
@@ -48,9 +48,31 @@ async fn probe(app: &Path) -> Result<Probe> {
             "install the matching IrnBru app to check its helper and GUI environment".into(),
         );
     }
+    match gui_probe(app).await {
+        Ok(probe) => Ok((probe, None)),
+        Err(error) => {
+            // A user connected over SSH may have no GUI session. The bundle can
+            // still inspect ServiceManagement and the installed files directly.
+            let report =
+                output(Command::new(app.join("Contents/MacOS/IrnBru")).arg("--doctor-probe"))
+                    .await?;
+            if !report.status.success() {
+                return Err("app setup probe failed".into());
+            }
+            Ok((
+                serde_json::from_slice(&report.stdout)?,
+                Some(error.to_string()),
+            ))
+        }
+    }
+}
+
+async fn gui_probe(app: &Path) -> Result<Probe> {
     let report = tempfile::NamedTempFile::new()?;
     let launched = output(
         Command::new("/usr/bin/open")
+            // open forwards its environment. Let Launch Services supply the GUI defaults.
+            .env_clear()
             .args(["-n", "-g", "-W", "--stdout"])
             .arg(report.path())
             .arg("-a")
@@ -261,7 +283,7 @@ async fn diagnose() -> Result<()> {
         })
         .unwrap_or(Path::new(APP));
     match probe(app).await {
-        Ok(p) => {
+        Ok((p, gui_error)) => {
             for (label, healthy) in [
                 ("Helper registered", p.registered),
                 ("Helper enabled", p.enabled),
@@ -278,14 +300,19 @@ async fn diagnose() -> Result<()> {
             if !ok {
                 println!("  Open IrnBru to enable or repair the privileged helper.");
             }
-            let resolved = names
-                .iter()
-                .map(|name| {
-                    resolve(&p.path, name)
-                        .map_or_else(|| "missing".into(), |v| v.display().to_string())
-                })
-                .collect::<Vec<_>>();
-            path_issue |= !paths("Freshly launched IrnBru app", &p.path, &names, &resolved);
+            if let Some(error) = gui_error {
+                println!("  Could not verify paths for a newly launched app: {error}");
+                ok = false;
+            } else {
+                let resolved = names
+                    .iter()
+                    .map(|name| {
+                        resolve(&p.path, name)
+                            .map_or_else(|| "missing".into(), |v| v.display().to_string())
+                    })
+                    .collect::<Vec<_>>();
+                path_issue |= !paths("Freshly launched IrnBru app", &p.path, &names, &resolved);
+            }
         }
         Err(e) => {
             ok = false;
