@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruCore
 @testable import IrnBruAuthorization
 @testable import IrnBruHelper
 import Testing
@@ -103,7 +104,7 @@ import Testing
     }
 }
 
-@Test @MainActor func approvalKeyboardFocusFollowsTheRequestingApp() throws {
+@Test @MainActor func approvalKeyboardFocusRespectsPreference() throws {
     _ = NSApplication.shared
     let target = try ProcessExecution.capture(getpid())
     let parent = try ProcessExecution.capture(getppid())
@@ -112,23 +113,27 @@ import Testing
     let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
         launcher: "Caller", classification: "Read Only", details: "",
         remembersApproval: false, canDenyTwoMinutes: false)
-    for pid in [nil, pid_t.max, target.pid, parent.pid] as [pid_t?] {
+    let cases: [(ApprovalWindowFocus, pid_t?, Bool)] = [
+        (.activeApp, nil, false), (.activeApp, pid_t.max, false),
+        (.activeApp, target.pid, true), (.activeApp, parent.pid, true),
+        (.never, target.pid, false), (.always, nil, true),
+    ]
+    for (focus, pid, shouldFocus) in cases {
         var decisions: [String] = []
         let slot = try #require(ApprovalCard.availableSlot)
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
                                 details: {}, decide: { decisions.append($0) })
         defer { card.close() }
-        card.present(frontmostPID: pid)
-        let matches = pid == target.pid || pid == parent.pid
-        #expect((card.defaultButtonCell != nil) == matches)
-        guard matches else {
+        card.present(frontmostPID: pid, focus: focus)
+        #expect((card.defaultButtonCell != nil) == shouldFocus)
+        guard shouldFocus else {
             #expect(!card.isKeyWindow)
             continue
         }
         let nextSlot = try #require(ApprovalCard.availableSlot)
         let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
         defer { next.close() }
-        next.present(frontmostPID: target.pid)
+        next.present(frontmostPID: target.pid, focus: .activeApp)
         #expect(next.defaultButtonCell == nil)
         try #require(card.isKeyWindow)
         for (key, code, repeats) in [("\r", 36, true), ("\r", 36, false), ("\u{3}", 76, false), ("\u{1b}", 53, false)] {

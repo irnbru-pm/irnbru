@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import LocalAuthentication
 import IrnBruAuthorization
+import IrnBruCore
 import IrnBruUI
 
 struct GateHistory {
@@ -740,10 +741,13 @@ struct GateHistory {
         return evidence.target == frontmost || evidence.ancestors.contains(frontmost)
     }
 
-    func present(frontmostPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier) {
-        // A second card must not take keyboard input intended for an existing review.
-        keyboardDecisionsEnabled = NSApp.keyWindow == nil &&
-            matchesRequester(frontmostPID)
+    func present(frontmostPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                 focus: ApprovalWindowFocus = AppPreferences.approvalWindowFocus) {
+        keyboardDecisionsEnabled = switch focus {
+        case .never: false
+        case .activeApp: NSApp.keyWindow == nil && matchesRequester(frontmostPID)
+        case .always: true
+        }
         if keyboardDecisionsEnabled {
             defaultButtonCell = primaryButton.cell as? NSButtonCell
             makeKeyAndOrderFront(nil)
