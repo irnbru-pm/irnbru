@@ -272,7 +272,10 @@ private struct ScriptLauncherChoice: Identifiable {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: URL(fileURLWithPath: record.path).lastPathComponent)
                                 .fixedSize(horizontal: false, vertical: true)
-                            status(for: record)
+                            Text(verbatim: permissionSummary(for: record))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, 3)
                         .tag(record.path)
@@ -444,15 +447,12 @@ private struct ScriptLauncherChoice: Identifiable {
         }
     }
 
-    @ViewBuilder private func status(for record: ScriptBlessingSummary) -> some View {
-        switch record.fileStatus {
-        case .reviewed, nil:
-            Label("Reviewed", systemImage: "checkmark.circle").foregroundStyle(.secondary).font(.caption)
-        case .changed:
-            Label("Needs review", systemImage: "exclamationmark.circle").foregroundStyle(.orange).font(.caption)
-        case .unavailable:
-            Label("Unavailable", systemImage: "questionmark.circle").foregroundStyle(.secondary).font(.caption)
-        }
+    private func permissionSummary(for record: ScriptBlessingSummary) -> String {
+        let permissions = record.declaration.capabilities.count
+        let launchers = record.endorsedLaunchers.count
+        let permissionText = permissions == 1 ? "1 Declared Permission" : "\(permissions) Declared Permissions"
+        let launcherText = launchers == 1 ? "1 Verified Launcher" : "\(launchers) Verified Launchers"
+        return "\(permissionText) · \(launcherText)"
     }
 
     private func blessCommand(_ path: String) -> String {
