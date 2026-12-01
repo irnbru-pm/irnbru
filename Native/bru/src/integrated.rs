@@ -276,7 +276,7 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru: a new kind of package manager
+        "bru: Homebrew rebuilt for an agentic world
 
   install FORMULA...     Review installation
   upgrade [FORMULA...]   Upgrade named packages or all outdated packages

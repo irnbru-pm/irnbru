@@ -9,7 +9,7 @@ struct OnboardingProgress {
         case welcome, keychain, homebrew, tools, finish
         var title: String {
             switch self {
-            case .welcome: "A New Kind of Package Manager"
+            case .welcome: "Homebrew rebuilt for an agentic world"
             case .keychain: "Customize IrnBru"
             case .homebrew: "Migrate from Homebrew"
             case .tools: "Bring your Accounts"
@@ -281,7 +281,7 @@ struct OnboardingDiscovery {
         switch step {
         case .welcome:
             add(OnboardingArt(mural: true))
-            note("IrnBru is a new kind of package manager for a new kind of user. Protected installs, Installation Control & Granular Execution Control.")
+            note("IrnBru is Homebrew rebuilt for an agentic world. Protected installs, Installation Control & Granular Execution Control.")
             note("To get started we need to first enable the IrnBru Privileged Helper.")
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
