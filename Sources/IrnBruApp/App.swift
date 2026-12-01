@@ -20,10 +20,6 @@ import ServiceManagement
     private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
     private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer codesigned vendor’d binaries over Homebrew core when applicable", target: nil, action: nil)
     private let preferEcosystemPackageManagers = NSButton(checkboxWithTitle: "Prefer ecosystem package managers", target: nil, action: nil)
-    private let packageStatus = NSTextField(wrappingLabelWithString: "GitHub CLI · Checking installation…")
-    private let installButton = NSButton(title: "Install GitHub CLI", target: nil, action: nil)
-    private let refreshPackageButton = NSButton(title: "Refresh", target: nil, action: nil)
-    private let installerButton = NSButton(title: InstallerRegistration.currentActionTitle, target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
     private var azView: GitHubView!
@@ -48,8 +44,6 @@ import ServiceManagement
     private var onboarding: Onboarding?
     private var helperSetupRequested = false
     private var helperSetupPresented = false
-    private var packageBusy = false
-    private var packageRequestID = UUID()
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -97,10 +91,6 @@ import ServiceManagement
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
         let note = NSTextField(wrappingLabelWithString: "Closing this window or pressing ⌘Q leaves the menu helper running. Use its menu to quit both.")
         note.textColor = .secondaryLabelColor
-        installButton.target = self; installButton.action = #selector(installGH)
-        installButton.isEnabled = false
-        refreshPackageButton.target = self; refreshPackageButton.action = #selector(refreshGH)
-        installerButton.target = self; installerButton.action = #selector(enableInstaller)
         githubView = GitHubView { [weak self] in
             self?.connection?.remoteObjectProxyWithErrorHandler({ @Sendable _ in }) as? EngineService
         }
@@ -221,7 +211,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -506,7 +496,6 @@ import ServiceManagement
         onboarding?.connected()
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
-        if !packageBusy { refreshGH() }
         sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
     private func managementPeer() -> EngineService? {
@@ -519,13 +508,10 @@ import ServiceManagement
         scriptsView.invalidate(); keyringCredentials.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
         deadline?.cancel()
         requestID = UUID()
-        packageBusy = false
         let previous = connection
         connection = nil
         previous?.invalidate()
         login.isEnabled = false
-        installButton.isEnabled = false
-        refreshPackageButton.isEnabled = false
         status.stringValue = "Engine unavailable\n\(message)\nNo credential operations can proceed."
     }
     @objc private func changeLogin() {
@@ -551,21 +537,14 @@ import ServiceManagement
         guard !registeringInstaller else { return }
         registeringInstaller = true
         onboarding?.setHelperBusy(true)
-        installerButton.isEnabled = false
         packagesView.installerSetupStarted()
         let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
-        packageRequestID = UUID()
-        packageBusy = false
-        refreshPackageButton.isEnabled = true
-        installButton.isEnabled = false
-        packageStatus.stringValue = InstallerRegistration.currentActionTitle.hasPrefix("Repair") ? "Repairing privileged helper…" : "Enabling privileged helper…"
         Task { @MainActor in
         var registrationMessage: String?
         var registrationFailed = false
         defer {
-            registeringInstaller = false; installerButton.isEnabled = true
+            registeringInstaller = false
             onboarding?.setHelperBusy(false)
-            installerButton.title = InstallerRegistration.currentActionTitle
             packagesView.installerSetupFinished(message: registrationMessage)
             if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
             else { onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.") }
@@ -574,34 +553,29 @@ import ServiceManagement
         do {
             try await InstallerUpdate.ensureCurrent(enable: true, repair: true)
             if service.status == .requiresApproval {
-                showInstallerApproval()
-                registrationMessage = packageStatus.stringValue
+                registrationMessage = showInstallerApproval()
             } else if service.status == .enabled {
                 requestedCLIRefresh = true
-                refreshGH()
                 sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
-                packageStatus.stringValue = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
-                registrationMessage = packageStatus.stringValue
+                registrationMessage = "Installer registration did not complete (status \(service.status.rawValue)). Try again."
             }
         } catch {
             // register() can create a pending approval record and still throw EPERM.
             if service.status == .requiresApproval {
-                showInstallerApproval()
-                registrationMessage = packageStatus.stringValue
+                registrationMessage = showInstallerApproval()
                 return
             }
             let failure = error as NSError
             registrationFailed = true
-            packageStatus.stringValue = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
-            registrationMessage = packageStatus.stringValue
+            registrationMessage = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
         }
     }
     }
-    private func showInstallerApproval() {
-        packageStatus.stringValue = "Approve the IrnBru installer in System Settings, then click Refresh."
+    private func showInstallerApproval() -> String {
         SMAppService.openSystemSettingsLoginItems()
+        return "Approve the IrnBru installer in System Settings, then click Refresh."
     }
     private var requestedCLIRefresh = false
     private func refreshBundledCLIIfEnabled() {
@@ -612,43 +586,14 @@ import ServiceManagement
                 try await InstallerUpdate.ensureCurrent()
                 requestedCLIRefresh = InstallerUpdate.setupComplete
                 onboarding?.updateHelperStatus("")
-                if connection != nil { refreshGH(); packagesView.refresh() }
+                if connection != nil { packagesView.refresh() }
             } catch { installerRefreshFailed(error.localizedDescription) }
         }
     }
     private func installerRefreshFailed(_ message: String) {
         requestedCLIRefresh = false
-        packageStatus.stringValue = message
         onboarding?.helperError(message)
         log.error("Could not refresh installer and bru: \(message, privacy: .public)")
-    }
-    @objc private func refreshGH() { packageOperation(install: false) }
-    @objc private func installGH() { packageOperation(install: true) }
-    private func packageOperation(install: Bool) {
-        guard !packageBusy, let connection else { return }
-        packageBusy = true
-        installButton.isEnabled = false
-        refreshPackageButton.isEnabled = false
-        packageStatus.stringValue = install ? "Installing verified GitHub CLI…" : "Checking installation…"
-        let id = requestID
-        let packageID = UUID()
-        packageRequestID = packageID
-        let finish: @Sendable (String?, String?) -> Void = { [weak self] result, error in
-            Task { @MainActor in
-                guard let self else { return }
-                guard self.requestID == id, self.packageRequestID == packageID else { return }
-                self.packageBusy = false
-                self.packageStatus.stringValue = error ?? "GitHub CLI · \(result ?? "Unknown status")"
-                self.installButton.isEnabled = error == nil && result == "Not installed"
-                self.installButton.isHidden = error == nil && result != "Not installed"
-                self.installerButton.isHidden = error == nil
-                self.refreshPackageButton.isEnabled = true
-            }
-        }
-        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ @Sendable error in finish(nil, error.localizedDescription) }) as? EngineService else {
-            finish(nil, "Engine unavailable."); return
-        }
-        if install { proxy.installGH(reply: finish) } else { proxy.ghStatus(reply: finish) }
     }
     nonisolated func packageInstallationProgress(_ message: String) {
         let message = String(message.prefix(4096))
