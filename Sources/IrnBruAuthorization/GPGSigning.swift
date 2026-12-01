@@ -12,12 +12,30 @@ public struct GPGConfiguration: Codable, Sendable {
     public private(set) var keyNames: [Int: String] = [:]
     public var migratedAutomaticSigning: Bool?
     public var hasKeyPolicies = false
+    // Highest allocated slot. Slots are never reused because launcher rules refer to them.
     public var keyCount = 0
+    public var pendingDeletion: Int?
+    public private(set) var deletedSlots: Set<Int> = []
+    public var keySlots: [Int] { (0..<keyCount).map { $0 + 1 }.filter { !deletedSlots.contains($0) } }
+
+    public func containsKey(_ slot: Int) -> Bool {
+        slot > 0 && slot <= keyCount && !deletedSlots.contains(slot)
+    }
+
+    public mutating func removeKey(_ slot: Int) throws {
+        guard containsKey(slot) else { throw AuthorizationFailure("Unknown GPG key.") }
+        pendingDeletion = slot
+        deletedSlots.insert(slot)
+        keyNames[slot] = nil
+        publicKeys[Self.account(slot)] = nil
+        launcherSlots = launcherSlots.filter { $0.value != slot }
+    }
+
     public var launcherSlots: [String: Int] = [:]
     public var publicKeys: [String: String] = [:]
     public init() {}
 
-    private enum CodingKeys: CodingKey { case generation, migratedAutomaticSigning, hasKeyPolicies, keyNames, keyCount, launcherSlots, publicKeys }
+    private enum CodingKeys: CodingKey { case generation, migratedAutomaticSigning, hasKeyPolicies, keyNames, keyCount, deletedSlots, pendingDeletion, launcherSlots, publicKeys }
     private enum LegacyKeys: CodingKey { case alternateLaunchers }
 
     public init(from decoder: Decoder) throws {
@@ -25,6 +43,8 @@ public struct GPGConfiguration: Codable, Sendable {
         migratedAutomaticSigning = try values.decodeIfPresent(Bool.self, forKey: .migratedAutomaticSigning)
         hasKeyPolicies = try values.decodeIfPresent(Bool.self, forKey: .hasKeyPolicies) ?? false
         keyNames = try values.decodeIfPresent([Int: String].self, forKey: .keyNames) ?? [:]
+        deletedSlots = try values.decodeIfPresent(Set<Int>.self, forKey: .deletedSlots) ?? []
+        pendingDeletion = try values.decodeIfPresent(Int.self, forKey: .pendingDeletion)
         generation = try values.decode(UUID.self, forKey: .generation)
         publicKeys = try values.decode([String: String].self, forKey: .publicKeys)
         if values.contains(.keyCount) {
@@ -36,7 +56,10 @@ public struct GPGConfiguration: Codable, Sendable {
             launcherSlots = Dictionary(uniqueKeysWithValues: alternate.map { ($0, 2) })
             keyCount = alternate.isEmpty ? 1 : 2
         }
-        guard keyCount >= 0, keyCount < Int.max, launcherSlots.values.allSatisfy({ $0 >= 1 && $0 <= keyCount }) else {
+        guard keyCount >= 0, keyCount < Int.max,
+              deletedSlots.allSatisfy({ $0 >= 1 && $0 <= keyCount }),
+              pendingDeletion.map(deletedSlots.contains) ?? true,
+              launcherSlots.values.allSatisfy({ $0 >= 1 && $0 <= keyCount }) else {
             throw DecodingError.dataCorruptedError(forKey: .keyCount, in: values, debugDescription: "Invalid GPG key slots.")
         }
     }
@@ -45,7 +68,7 @@ public struct GPGConfiguration: Codable, Sendable {
     }
     public mutating func rename(slot: Int, to value: String) throws {
         let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard slot > 0, slot <= keyCount, name.count <= 64,
+        guard containsKey(slot), name.count <= 64,
               name.rangeOfCharacter(from: .controlCharacters) == nil else {
             throw AuthorizationFailure("Choose an existing key and a single-line name of up to 64 characters.")
         }
@@ -118,10 +141,10 @@ public struct GPGSigningSelection: Equatable, Sendable {
     public let slot: Int
     public let automaticSigner: String?
 
-    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings) {
+    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings, defaultSlot: Int = 1) {
         let launcher = launcherIDs.first { settings.launchers[$0]?.automaticSigningSlot != nil }
         let assigned = launcher.flatMap { settings.launchers[$0]?.automaticSigningSlot }
-        slot = requestedSlot ?? assigned ?? 1
+        slot = requestedSlot ?? assigned ?? defaultSlot
         automaticSigner = assigned == slot ? launcher : nil
     }
 }

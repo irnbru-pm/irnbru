@@ -43,10 +43,12 @@ private final class GPGPeer: @unchecked Sendable {
             // Recover legacy keys and additions interrupted before metadata was published.
             let storedSlots = try credentials.names().compactMap(GPGConfiguration.slot(forAccount:))
             configuration.keyCount = max(configuration.keyCount, storedSlots.max() ?? 0)
+            // Finish any deletion interrupted after publishing its configuration.
+            try finishPendingDeletion()
             try migrateAutomaticSigning()
         } catch { startupError = error }
     }
-    func hasSigningKey(_ slot: Int) -> Bool { slot > 0 && slot <= configuration.keyCount }
+    func hasSigningKey(_ slot: Int) -> Bool { configuration.containsKey(slot) }
 
     private func migrateAutomaticSigning() throws {
         guard configuration.migratedAutomaticSigning != true else { return }
@@ -95,8 +97,7 @@ private final class GPGPeer: @unchecked Sendable {
     }
     private func resolve(_ fingerprint: String) async throws -> Int {
         var matches: [Int] = []
-        for index in 0..<configuration.keyCount {
-            let slot = index + 1
+        for slot in configuration.keySlots {
             if try await self.fingerprint(slot) == fingerprint { matches.append(slot) }
         }
         guard matches.count == 1 else { throw AuthorizationFailure("The requested fingerprint must match exactly one IrnBru signing key.") }
@@ -112,11 +113,10 @@ private final class GPGPeer: @unchecked Sendable {
             if let slot = GPGConfiguration.slot(forAccount: entry.name) { storage[slot] = entry }
         }
         snapshot.storage = storage
-        if slot >= 1, slot <= configuration.keyCount, let key = try credential(slot) {
+        if hasSigningKey(slot), let key = try credential(slot) {
             snapshot.configuration.publicKeys[GPGConfiguration.account(slot)] = key.publicKey
         }
-        for index in 0..<presented.keyCount {
-            let slot = index + 1
+        for slot in presented.keySlots {
             snapshot.fingerprints[slot] = try await fingerprint(slot)
         }
         let settings = try LauncherSettings.load()
@@ -138,6 +138,15 @@ private final class GPGPeer: @unchecked Sendable {
         guard edit.slot >= 1, edit.slot <= next.keyCount + 1 else { throw AuthorizationFailure("Invalid GPG key slot.") }
         let key = GPGConfiguration.account(edit.slot)
         switch edit.action {
+        case "delete":
+            try next.removeKey(edit.slot)
+            var settings = try LauncherSettings.loadUpgradingSelections()
+            let assigned = settings.launchers.filter { $0.value.automaticSigningSlot == edit.slot }
+            if !assigned.isEmpty {
+                for id in assigned.keys { settings.launchers[id]?.automaticSigningSlot = nil }
+                settings.revision = UUID()
+                try LauncherSettings.store.write(JSONEncoder().encode(settings), account: "settings")
+            }
         case "rename":
             try next.rename(slot: edit.slot, to: edit.name)
         case "generate", "import":
@@ -171,6 +180,15 @@ private final class GPGPeer: @unchecked Sendable {
         configuration = next
         approvals.closeApprovalWindows()
         fingerprints.removeAll()
+        do { try finishPendingDeletion() }
+        catch { startupError = error; throw error }
+    }
+
+    private func finishPendingDeletion() throws {
+        guard let slot = configuration.pendingDeletion else { return }
+        try credentials.delete(GPGConfiguration.account(slot))
+        configuration.pendingDeletion = nil
+        try store.write(JSONEncoder().encode(configuration), account: "configuration")
     }
     private func validate(_ generation: UUID, _ revision: UUID) throws {
         if let startupError { throw startupError }
@@ -233,7 +251,7 @@ private final class GPGPeer: @unchecked Sendable {
                         let candidates = approvals.resolvedLaunchers(evidence).filter { launcher in
                             evidence.launchers.contains(launcher) || evidence.settings.launchers[launcher.requirement]?.detached == true
                         }
-                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings)
+                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings, defaultSlot: configuration.keySlots.first ?? 1)
                     }
                     let selected = selection()
                     let slot = selected.slot

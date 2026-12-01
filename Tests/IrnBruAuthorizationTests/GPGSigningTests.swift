@@ -109,3 +109,24 @@ import Testing
     config.migrateAutomaticAssignments(into: &settings, policies: [1: first, 2: second])
     #expect(settings.launchers.compactMapValues(\.automaticSigningSlot) == ["agent": 2])
 }
+
+@Test func deletingSigningKeyPreservesOtherSlots() throws {
+    var config = GPGConfiguration()
+    config.keyCount = 3
+    try config.rename(slot: 1, to: "Personal")
+    try config.rename(slot: 2, to: "Agents")
+    config.launcherSlots = ["terminal": 1, "agent": 2]
+    try config.removeKey(1)
+    let restored = try JSONDecoder().decode(GPGConfiguration.self, from: JSONEncoder().encode(config))
+    #expect(restored.keySlots == [2, 3])
+    #expect(restored.keyCount + 1 == 4)
+    #expect(restored.pendingDeletion == 1)
+    #expect(restored.keyNames == [2: "Agents"])
+    #expect(restored.launcherSlots == ["agent": 2])
+    #expect(!restored.containsKey(1))
+    #expect(throws: AuthorizationFailure.self) { try config.rename(slot: 1, to: "Deleted") }
+    let selection = GPGSigningSelection(requestedSlot: nil, launcherIDs: [], settings: LauncherSettings(),
+                                        defaultSlot: try #require(restored.keySlots.first))
+    #expect(selection.slot == 2)
+    #expect(selection.automaticSigner == nil)
+}
