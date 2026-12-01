@@ -232,7 +232,7 @@ private struct ScriptLauncherChoice: Identifiable {
     var body: some View {
         HSplitView {
             scriptList
-                .frame(minWidth: 190, idealWidth: 280, maxWidth: .infinity)
+                .frame(minWidth: 190, idealWidth: 320, maxWidth: 375)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let record = state.selected { configuration(record).id(record.path) }
@@ -270,14 +270,21 @@ private struct ScriptLauncherChoice: Identifiable {
                 )) {
                     ForEach(scripts, id: \.path) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: URL(fileURLWithPath: record.path).lastPathComponent)
-                                .fixedSize(horizontal: false, vertical: true)
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(verbatim: URL(fileURLWithPath: record.path).lastPathComponent)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                reviewStatus(record.fileStatus)
+                                    .font(.caption)
+                                    .fixedSize()
+                            }
                             Text(verbatim: permissionSummary(for: record))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, 3)
+                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                         .tag(record.path)
                     }
                 } label: {
@@ -444,6 +451,17 @@ private struct ScriptLauncherChoice: Identifiable {
                 .disabled(record.endorsedLaunchers[choice.requirement] == choice.runtime)
                 .help(choice.requirement)
             }
+        }
+    }
+
+    @ViewBuilder private func reviewStatus(_ status: ScriptBlessingSummary.FileStatus?) -> some View {
+        switch status {
+        case .reviewed, nil:
+            Label("Reviewed", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        case .changed:
+            Label("Needs review", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+        case .unavailable:
+            Label("Unavailable", systemImage: "questionmark.circle").foregroundStyle(.secondary)
         }
     }
 
