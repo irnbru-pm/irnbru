@@ -14,6 +14,9 @@ import IrnBruAuthorization
     private var snapshot: ApprovalSnapshot?
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
+    private var removeButtons: [NSButton] = []
+    private weak var hoveredButton: NSButton?
+    private var hoverArea: NSTrackingArea?
     private var busy = false
     private var focusBoundary: (String?, Bool)?
 
@@ -68,7 +71,48 @@ import IrnBruAuthorization
     }
     public override func viewDidHide() { super.viewDidHide(); notifyToolbar() }
     public override func viewDidUnhide() { super.viewDidUnhide(); notifyToolbar() }
-    public override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); notifyToolbar() }
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let notifications = NotificationCenter.default
+        notifications.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+        if window != nil, let clip = enclosingScrollView?.contentView {
+            clip.postsBoundsChangedNotifications = true
+            notifications.addObserver(self, selector: #selector(refreshHover), name: NSView.boundsDidChangeNotification, object: clip)
+        }
+        refreshHover()
+        notifyToolbar()
+    }
+
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if hoverArea == nil {
+            let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            hoverArea = area
+        }
+        refreshHover()
+    }
+
+    @objc private func refreshHover() {
+        let button = window.flatMap { window -> NSButton? in
+            guard window.isKeyWindow, !isHiddenOrHasHiddenAncestor else { return nil }
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            guard visibleRect.contains(point) else { return nil }
+            return removeButtons.first { button in
+                guard let row = button.superview else { return false }
+                return row.bounds.contains(row.convert(point, from: self))
+            }
+        }
+        guard button !== hoveredButton else { return }
+        hoveredButton?.isHidden = true
+        button?.isHidden = false
+        hoveredButton = button
+    }
+
+    public override func mouseEntered(with event: NSEvent) { refreshHover() }
+    public override func mouseMoved(with event: NSEvent) { refreshHover() }
+    public override func mouseExited(with event: NSEvent) { refreshHover() }
 
     @objc private func revertDrafts() {
         guard !busy else { return }
@@ -77,6 +121,7 @@ import IrnBruAuthorization
     }
     private func render() {
         clear(self)
+        removeButtons.removeAll()
         let table = vertical([], spacing: 0)
         let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool != .ssh) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
@@ -90,14 +135,14 @@ import IrnBruAuthorization
             addFull(policyRow(launcher), to: table)
         }
         for item in draftToolbarItems { item.isEnabled = !busy }
+        refreshHover()
         notifyToolbar()
         window?.recalculateKeyViewLoop()
         focusBoundary = nil
     }
-    private func row(identity: NSView, controls: NSView, accessory: NSButton? = nil) -> NSStackView {
+    private func row(identity: NSView, controls: NSView) -> NSStackView {
         identity.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        let row = PolicyRowView(views: [identity, controls])
-        row.hoverButton = accessory
+        let row = NSStackView(views: [identity, controls])
         row.spacing = 16; row.alignment = .centerY
         row.edgeInsets = NSEdgeInsets(top: 14, left: 0, bottom: 14, right: 0)
         controls.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -206).isActive = true
@@ -110,8 +155,7 @@ import IrnBruAuthorization
         control.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         control.imagePosition = .imageOnly
         control.controlSize = .small
-        control.bezelStyle = .accessoryBarAction
-        control.showsBorderOnlyWhileMouseInside = true
+        control.bezelStyle = .glass
         control.toolTip = title
         control.setAccessibilityLabel(title)
         control.isEnabled = !busy && drafts.isEmpty
@@ -120,8 +164,7 @@ import IrnBruAuthorization
     private func policyRow(_ launcher: String?) -> NSView {
         let rule = effectiveRule(launcher)
         let access = rule.access ?? .noAccess
-        let accessory = launcher.map(removeButton(for:))
-        let (identity, heading) = launcherIdentityColumn(launcher, displayName: name(launcher), accessory: accessory)
+        let (identity, heading) = launcherIdentityColumn(launcher, displayName: name(launcher))
         if drafts.contains(where: { $0.launcher == launcher }) {
             let edited = NSTextField(labelWithAttributedString: NSAttributedString(string: "EDITED", attributes: [
                 .font: NSFont.systemFont(ofSize: 9, weight: .regular), .kern: 1,
@@ -145,7 +188,21 @@ import IrnBruAuthorization
         if regions.allowEnd > regions.denyStart {
             addFull(label("Denial overrides overlapping allow levels.", secondary: true), to: controls)
         }
-        return row(identity: identity, controls: controls, accessory: accessory)
+        let line = row(identity: identity, controls: controls)
+        if let launcher {
+            let button = removeButton(for: launcher)
+            button.isHidden = true
+            button.translatesAutoresizingMaskIntoConstraints = false
+            line.addSubview(button, positioned: .above, relativeTo: nil)
+            NSLayoutConstraint.activate([
+                button.centerYAnchor.constraint(equalTo: track.centerYAnchor),
+                button.trailingAnchor.constraint(equalTo: track.leadingAnchor, constant: -4),
+                button.widthAnchor.constraint(equalToConstant: 28),
+                button.heightAnchor.constraint(equalToConstant: 28),
+            ])
+            removeButtons.append(button)
+        }
+        return line
     }
     private func stage(_ change: GatePolicyChange, launcher: String?) {
         guard !busy else { return }
@@ -199,29 +256,6 @@ import IrnBruAuthorization
             render()
         }
     }
-}
-
-@MainActor private final class PolicyRowView: NSStackView {
-    weak var hoverButton: NSButton? {
-        didSet { hoverButton?.isHidden = true }
-    }
-    private var hoverArea: NSTrackingArea?
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        guard let hoverButton else { return }
-        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        hoverArea = area
-        if let window {
-            hoverButton.isHidden = !window.isKeyWindow || !visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) { hoverButton?.isHidden = false }
-    override func mouseExited(with event: NSEvent) { hoverButton?.isHidden = true }
 }
 
 @MainActor private final class LauncherIconView: NSImageView {

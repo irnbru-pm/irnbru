@@ -31,7 +31,7 @@ import Testing
     var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
     snapshot.launcherNames = [launcher: "com.apple.finder"]
     view.update(snapshot)
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 500),
+    let window = HoverTestWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 500),
         styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = view
     window.setContentSize(NSSize(width: 520, height: 500))
@@ -58,12 +58,25 @@ import Testing
     let text = subtitle.attributedStringValue
     let teamStart = try #require(text.string.range(of: "Q6L2SF6YDW"))
     #expect(text.attribute(.foregroundColor, at: NSRange(teamStart, in: text.string).location, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
-    let remove = try #require(heading.arrangedSubviews.compactMap { $0 as? NSButton }.first)
+    let remove = try #require(policyRows[1].subviews.compactMap { $0 as? NSButton }.first)
     #expect(remove.toolTip == "Remove rule for Finder")
     #expect(remove.isHidden)
-    policyRows[1].mouseEntered(with: NSEvent())
+    let titleFrame = launcherTitle.convert(launcherTitle.bounds, to: view)
+    window.pointer = launcherTitle.convert(.zero as NSPoint, to: nil)
+    view.mouseMoved(with: NSEvent())
     #expect(!remove.isHidden)
-    policyRows[1].mouseExited(with: NSEvent())
+    view.layoutSubtreeIfNeeded()
+    #expect(launcherTitle.convert(launcherTitle.bounds, to: view) == titleFrame)
+    let controls = try #require(policyRows[1].arrangedSubviews.last as? NSStackView)
+    let track = try #require(controls.arrangedSubviews.first)
+    let buttonFrame = remove.convert(remove.bounds, to: view)
+    let trackFrame = track.convert(track.bounds, to: view)
+    #expect(buttonFrame.maxX < trackFrame.minX)
+    #expect(abs(buttonFrame.midY - trackFrame.midY) <= 1)
+    #expect(remove.bezelStyle == .glass)
+    #expect(!policyRows[1].arrangedSubviews.contains(remove))
+    window.pointer = NSPoint(x: -1, y: -1)
+    view.mouseExited(with: NSEvent())
     #expect(remove.isHidden)
     let defaultIdentity = try #require(policyRows.last?.arrangedSubviews.first)
     let defaultHeading = try #require(defaultIdentity.subviews.first as? NSStackView)
@@ -73,12 +86,44 @@ import Testing
     #expect(defaultTitle.stringValue == "Default Policy")
     #expect(abs(defaultTitle.convert(.zero as NSPoint, to: view).x - launcherTitle.convert(.zero as NSPoint, to: view).x) < 1)
     #expect(subtitle.lineBreakMode == .byWordWrapping)
-    policyRows[1].mouseEntered(with: NSEvent())
+    window.pointer = launcherTitle.convert(.zero as NSPoint, to: nil)
+    view.mouseMoved(with: NSEvent())
     remove.performClick(nil)
     let confirmation = try #require(window.attachedSheet)
     #expect(submitted.isEmpty)
     window.endSheet(confirmation, returnCode: .alertFirstButtonReturn)
     #expect(submitted.isEmpty)
+}
+
+@MainActor private final class HoverTestWindow: NSWindow {
+    var pointer = NSPoint(x: -1, y: -1)
+    override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
+    override var isKeyWindow: Bool { true }
+}
+
+@Test @MainActor func scrollingRevealsOnlyTheRuleUnderThePointer() throws {
+    _ = NSApplication.shared
+    let table = GatePolicyTable(tool: .ssh) { _, _ in }
+    let rule = LauncherRule(access: .readOnly, runtime: .hardened)
+    let policy = GateConfiguration(launchers: ["one": rule, "two": rule, "three": rule])
+    table.update(ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil))
+    let window = HoverTestWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 120),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+    let scroll = NSScrollView(frame: window.contentView!.bounds)
+    window.contentView = scroll
+    table.frame.size = NSSize(width: 520, height: table.fittingSize.height)
+    scroll.documentView = table
+    table.layoutSubtreeIfNeeded()
+    let rows = try #require(table.arrangedSubviews.first as? NSStackView)
+    let buttons = rows.arrangedSubviews.flatMap { $0.subviews.compactMap { $0 as? NSButton } }
+    #expect(buttons.count == 3)
+    let clip = scroll.contentView
+    window.pointer = clip.convert(NSPoint(x: 50, y: clip.bounds.midY), to: nil)
+    for button in buttons {
+        let center = button.convert(button.bounds, to: table).midY
+        clip.scroll(to: NSPoint(x: 0, y: center - clip.bounds.height / 2))
+        #expect(buttons.filter { !$0.isHidden } == [button])
+    }
 }
 
 @Test(arguments: ["Example", "Example With A Long Name That Wraps Across Multiple Lines In This Column"])
