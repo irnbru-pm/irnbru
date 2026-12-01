@@ -99,12 +99,21 @@ private final class GitHubPeer: @unchecked Sendable {
             case "gh-delete": operation = .delete; key = try string(message, "key", max: 512)
             default: throw AuthorizationFailure("Unsupported gh operation.")
             }
-            let target = peer.execution.path
-            if !verifiedGenerations.contains(target) {
-                try InstallationStore.validateManagedExecutable(target)
-                verifiedGenerations.insert(target)
+            let proposed = operation == .save ? try string(message, "value", max: 64 * 1024) : nil
+            Task { @MainActor in
+                await handleVerified(message, peer: peer, operation: operation, key: key, proposed: proposed, finish: finish)
             }
-            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: target)
+        } catch { finish(.failure(error), false, nil) }
+    }
+
+    private func handleVerified(_ message: xpc_object_t, peer: GitHubPeer, operation: CredentialOperation, key: String,
+                                proposed: String?, finish: @escaping (Result<String?, Error>, Bool, String?) -> Void) async {
+        do {
+            let target = peer.execution.path
+            let verification = try await Self.inspect(peer.execution, verifyInstallation: !verifiedGenerations.contains(target))
+            try peer.cancellation.validate()
+            verifiedGenerations.insert(target)
+            let evidence = verification.evidence
             guard evidence.target == peer.execution else { throw AuthorizationFailure("Gate Client changed.") }
             if operation == .use {
                 guard try string(message, "target", max: 4096) == target,
@@ -119,9 +128,9 @@ private final class GitHubPeer: @unchecked Sendable {
                     }
                 }
             }
-            let proposed = operation == .save ? try string(message, "value", max: 64 * 1024) : nil
+            let prepared = try await approvals.prepareGitHubRequest(verification)
             try approvals.submit(operation: operation, key: key, evidence: evidence, proposed: proposed,
-                                 cancellation: peer.cancellation, notify: {
+                                 cancellation: peer.cancellation, preparedGitHub: prepared, notify: {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_string(event, "event", "human-approval-required")
                 xpc_connection_send_message(peer.connection, event)
@@ -134,6 +143,12 @@ private final class GitHubPeer: @unchecked Sendable {
             })
         } catch { finish(.failure(error), false, nil) }
     }
+
+    @concurrent private static func inspect(_ execution: ProcessExecution, verifyInstallation: Bool) async throws -> ExecutionEvidence.Verification {
+        if verifyInstallation { try InstallationStore.validateManagedExecutable(execution.path) }
+        return try ExecutionEvidence.captureVerified(pid: execution.pid, requiredTarget: execution.path)
+    }
+
     private func string(_ message: xpc_object_t, _ key: String, max: Int) throws -> String {
         guard let value = xpc_dictionary_get_value(message, key), xpc_get_type(value) == XPC_TYPE_STRING,
               xpc_string_get_length(value) <= max, let text = xpc_string_get_string_ptr(value) else {

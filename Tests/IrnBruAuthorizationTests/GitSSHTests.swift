@@ -154,11 +154,12 @@ import Testing
     }
 
     let evidence = reviewed()
-    try evidence.validateSSHProcess()
-    #expect(throws: AuthorizationFailure.self) { try reviewed(arguments: []).validateSSHProcess() }
-    #expect(throws: AuthorizationFailure.self) { try reviewed(cwd: "/tmp").validateSSHProcess() }
-    #expect(throws: AuthorizationFailure.self) { try reviewed(chain: ancestors + [target]).validateSSHProcess() }
+    try evidence.validateProcess()
+    #expect(throws: AuthorizationFailure.self) { try reviewed(arguments: []).validateProcess() }
+    #expect(throws: AuthorizationFailure.self) { try reviewed(cwd: "/tmp").validateProcess() }
+    #expect(throws: AuthorizationFailure.self) { try reviewed(chain: ancestors + [target]).validateProcess() }
+
     child.terminate()
     child.waitUntilExit()
-    #expect(throws: AuthorizationFailure.self) { try evidence.validateSSHProcess() }
+    #expect(throws: AuthorizationFailure.self) { try evidence.validateProcess() }
 }

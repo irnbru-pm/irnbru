@@ -146,8 +146,35 @@ private final class ScriptPeer: @unchecked Sendable {
         guard !stopped, try load(value.path)?.revision == value.revision else { throw AuthorizationFailure("Blessing changed or was revoked.") }
         try value.validateFile()
     }
+    @MainActor struct Context {
+        let decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision
+        let scoped: Bool
+        let processes: [ProcessExecution]
+        let revisions: [UUID]
+        let validatePending: () throws -> Void
+        fileprivate let controllers: [ExecutionEvidence]
+        fileprivate let validateControllers: ([ExecutionEvidence.Verification]?) throws -> Void
+
+        func validate(using verifications: [ExecutionEvidence.Verification]? = nil) throws {
+            try validatePending()
+            try validateControllers(verifications)
+        }
+
+        func verifyControllers() async throws -> [ExecutionEvidence.Verification] {
+            var result: [ExecutionEvidence.Verification] = []
+            for controller in controllers { result.append(try await controller.verify()) }
+            return result
+        }
+    }
+
+    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> Context {
+        let context = try captureContext(for: evidence, ancestorsOnly: ancestorsOnly, gitSSH: gitSSH)
+        try context.validate()
+        return context
+    }
+
     // Captured at request submission, then rechecked before credential/signature release.
-    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> (decision: (String, SecretGateRequestClassification) -> ScriptCapabilityDecision, validate: () throws -> Void, scoped: Bool, processes: [ProcessExecution], revisions: [UUID]) {
+    func captureContext(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> Context {
         let chain = ancestorsOnly ? evidence.ancestors : [evidence.target] + evidence.ancestors
         var requirement: SecRequirement?
         // Retired runners still require approval; they cannot regain ordinary policy after an update.
@@ -159,22 +186,33 @@ private final class ScriptPeer: @unchecked Sendable {
             chain.contains { $0.pid == execution.evidence.target.pid && $0.started == execution.evidence.target.started }
         }
         let unknownRunner = runners.contains { runner in !active.contains { $0.evidence.target == runner } }
-        for execution in active { try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate() }
         // The child must be in this request's original ancestry, not a sibling of the runner.
         let validInterpreters = active.filter { (try? $0.interpreter.validate()) != nil }
         let missingChild = validInterpreters.count != active.count || active.contains { !chain.contains($0.interpreter) }
-        let check = { [self] in
+        // The approval timer only checks liveness. Full validation gates release.
+        let checkPending = { [self] in
             guard !stopped else { throw AuthorizationFailure("Script service stopped.") }
             for execution in active {
-                try validate(execution.blessing); try execution.cancellation.validate(); try execution.evidence.validate()
+                try execution.cancellation.validate()
+                try execution.evidence.target.validate()
                 if validInterpreters.contains(where: { $0.interpreter == execution.interpreter }) { try execution.interpreter.validate() }
                 guard executions[execution.evidence.target]?.blessing.revision == execution.blessing.revision else { throw AuthorizationFailure("Script execution ended.") }
             }
         }
-        return ({ gate, classification in
+        return Context(decision: { gate, classification in
             if unknownRunner || missingChild { return .approvalRequired }
             return ScriptCapabilityDecision.resolve(active.map { $0.blessing.declaration }, gate: gate, classification: classification, gitSSH: gitSSH)
-        }, check, !runners.isEmpty || !active.isEmpty, runners + active.map(\.interpreter).sorted { $0.pid < $1.pid }, active.map { $0.blessing.revision }.sorted { $0.uuidString < $1.uuidString })
+        }, scoped: !runners.isEmpty || !active.isEmpty,
+           processes: runners + active.map(\.interpreter).sorted { $0.pid < $1.pid },
+           revisions: active.map { $0.blessing.revision }.sorted { $0.uuidString < $1.uuidString },
+           validatePending: checkPending, controllers: active.map(\.evidence), validateControllers: { verifications in
+            guard verifications == nil || verifications?.count == active.count else { throw AuthorizationFailure("Script verification changed.") }
+            for (index, execution) in active.enumerated() {
+                try self.validate(execution.blessing)
+                if let verifications { try verifications[index].validateCurrent(execution.evidence) }
+                else { try execution.evidence.validate() }
+            }
+        })
     }
     private func accept(_ event: xpc_object_t) {
         guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }

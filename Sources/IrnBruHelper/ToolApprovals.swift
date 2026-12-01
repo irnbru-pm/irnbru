@@ -18,6 +18,14 @@ struct GateHistory {
 }
 
 @MainActor final class ToolApprovals {
+    fileprivate struct ExecutionVerification {
+        let request: ExecutionEvidence.Verification
+        let controllers: [ExecutionEvidence.Verification]?
+    }
+    struct PreparedGitHubRequest {
+        fileprivate let script: BlessingService.Context
+        fileprivate let verification: ExecutionVerification
+    }
     private struct Pending {
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
@@ -31,7 +39,7 @@ struct GateHistory {
         let machineRevision: UUID?
         let policyRevision: UUID
         let performOAuth: (() throws -> String?)?
-        let validatePending: () throws -> Void
+        let script: BlessingService.Context
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
     }
@@ -232,7 +240,13 @@ struct GateHistory {
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.SSHValidation? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func prepareGitHubRequest(_ request: ExecutionEvidence.Verification) async throws -> PreparedGitHubRequest {
+        let script = try BlessingService.shared.captureContext(for: request.evidence)
+        let controllers = try await script.verifyControllers()
+        return PreparedGitHubRequest(script: script, verification: ExecutionVerification(request: request, controllers: controllers))
+    }
+
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         let launchers = resolvedLaunchers(evidence)
         var operationTitle = "Credential " + operation.rawValue
@@ -255,7 +269,15 @@ struct GateHistory {
                 launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
             }
             let task = try agentTaskContext(for: evidence.target)
-            let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
+            let script: BlessingService.Context
+            if let preparedGitHub {
+                script = preparedGitHub.script
+                try preparedGitHub.verification.request.validateCurrent(evidence)
+                try script.validate(using: preparedGitHub.verification.controllers)
+            } else {
+                script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
+            }
+            let verification = preparedGitHub?.verification ?? sshValidation.map { ExecutionVerification(request: $0, controllers: nil) }
             let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
             let evaluation: (decision: GateDecision, reason: String?)
             if tool == .gpg {
@@ -273,7 +295,6 @@ struct GateHistory {
                 if gitSSH != nil { sshApprovalReason = evaluation.reason }
             }
             let decision = evaluation.decision
-            let validateCombined = { try validateContext(); try script.validate() }
             let denialReason = decision == .deny
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
                 : denials.matching(launchers: launchers, classification: request.classification).map {
@@ -286,10 +307,9 @@ struct GateHistory {
             }
             var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
                 cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
-                validatePending: tool == .ssh ? { try validateContext(); try evidence.validateSSHProcess() } : validateCombined,
-                validateContext: validateCombined, finish: finish)
+                script: script, validateContext: validateContext, finish: finish)
             if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
-                let result = try fulfill(entry, sshValidation: sshValidation)
+                let result = try fulfill(entry, verification: verification)
                 ApprovalCounts.shared.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
                 finish(.success(result), false); return
@@ -311,7 +331,7 @@ struct GateHistory {
                 }
                 entry.windowScope = scope
                 if windows.allows(scope) {
-                    let result = try fulfill(entry, sshValidation: sshValidation)
+                    let result = try fulfill(entry, verification: verification)
                     if operation != .use {
                         do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
                         catch { closeApprovalWindows() }
@@ -439,8 +459,8 @@ struct GateHistory {
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
             if action == "deny" { failure = .denied; throw AuthorizationFailure("You denied this request. Run the command again to request approval.") }
             if action == "denyTwoMinutes" {
-                let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
-                try validate(entry, sshValidation: sshValidation)
+                let verification = try await verifyDecision(entry)
+                try validate(entry, verification: verification)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
@@ -449,7 +469,7 @@ struct GateHistory {
             }
             let reviewedGeneration = windowGeneration
             try await authenticate()
-            let sshValidation = tool == .ssh ? try await entry.request.evidence.verifySSH() : nil
+            let verification = try await verifyDecision(entry)
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
                 guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
@@ -461,7 +481,7 @@ struct GateHistory {
                     throw AuthorizationFailure("The 2-minute approval is no longer available.")
                 }
             }
-            let result = try fulfill(entry, replacement: replacement, sshValidation: sshValidation)
+            let result = try fulfill(entry, replacement: replacement, verification: verification)
             var openedWindow = false
             if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let reviewed = summary(entry)
@@ -499,14 +519,23 @@ struct GateHistory {
             }
         }
     }
-    private func validate(_ entry: Pending, sshValidation: ExecutionEvidence.SSHValidation?) throws {
+    private func verifyDecision(_ entry: Pending) async throws -> ExecutionVerification? {
+        guard tool == .gh || tool == .ssh else { return nil }
+        let evidence = entry.request.evidence
+        async let request = evidence.verify()
+        let controllers = try await entry.script.verifyControllers()
+        return try await ExecutionVerification(request: request, controllers: controllers)
+    }
+
+    private func validate(_ entry: Pending, verification: ExecutionVerification?) throws {
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
+        try entry.script.validate(using: verification?.controllers)
         if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
             throw AuthorizationFailure(denial.message(for: tool))
         }
-        if let sshValidation { try sshValidation.validateCurrent(entry.request.evidence) }
+        if let verification { try verification.request.validateCurrent(entry.request.evidence) }
         else { try entry.request.evidence.validate() }
         guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
               resolvedLaunchers(entry.request.evidence) == entry.launchers,
@@ -527,11 +556,11 @@ struct GateHistory {
         grantsChanged([])
     }
 
-    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, sshValidation: ExecutionEvidence.SSHValidation?) throws -> String? {
+    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, verification: ExecutionVerification?) throws -> String? {
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy.revision },
             currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
-            validateExecution: { try self.validate(entry, sshValidation: sshValidation) },
+            validateExecution: { try self.validate(entry, verification: verification) },
             persistReviewedPolicy: replacement.map { replacement in {
                 try self.persist(replacement)
             } }, perform: {
@@ -557,7 +586,7 @@ struct GateHistory {
         guard !stopped, !denials.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
         try evidence.validate()
     }
-    func validateSSHRelease(evidence: ExecutionEvidence, validation: ExecutionEvidence.SSHValidation, revision: UUID, credentialRevision: UUID?) throws {
+    func validateSSHRelease(evidence: ExecutionEvidence, validation: ExecutionEvidence.Verification, revision: UUID, credentialRevision: UUID?) throws {
         guard tool == .ssh, !stopped, policy.revision == revision, let credentialKey,
               try self.credentialRevision(credentialKey) == credentialRevision,
               !denials.denies(launchers: evidence.launchers, classification: .mutating) else {
@@ -649,7 +678,14 @@ struct GateHistory {
                 cancel(id, outcome: .denied, message: denial.message(for: tool))
                 continue
             }
-            do { try entry.cancellation.validate(); try entry.validatePending(); try entry.request.evidence.target.validate() }
+            do {
+                try entry.cancellation.validate()
+                try entry.validateContext()
+                try entry.script.validatePending()
+                let evidence = entry.request.evidence
+                if tool == .ssh { try evidence.validateProcess() }
+                else { try evidence.target.validate() }
+            }
             catch { cancel(id, message: "Requester exited or changed.") }
         }
     }

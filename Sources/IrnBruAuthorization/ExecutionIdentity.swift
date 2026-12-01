@@ -146,8 +146,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     // A fresh full verification for a single authorization boundary. Recheck the
     // mutable inputs synchronously when the helper resumes on its policy actor.
-    package struct SSHValidation: Sendable {
-        fileprivate let evidence: ExecutionEvidence
+    package struct Verification: Sendable {
+        package let evidence: ExecutionEvidence
         fileprivate let signingStates: [SigningState?]
 
         fileprivate struct SigningState: Equatable, Sendable {
@@ -167,14 +167,25 @@ public struct ExecutionEvidence: Equatable, Sendable {
         package func validateCurrent(_ request: ExecutionEvidence) throws {
             guard evidence == request, try LauncherSettings.load() == evidence.settings,
                   signingStates == ([request.target] + request.ancestors).map(SigningState.init) else {
-                throw AuthorizationFailure("The reviewed SSH request or launcher settings changed.")
+                throw AuthorizationFailure("The reviewed request or launcher settings changed.")
             }
-            try evidence.validateSSHProcess()
+            try evidence.validateProcess()
         }
     }
 
-    package func validateSSHProcess() throws {
-        guard kind == .sshClient, try Self.originalAncestors(of: target, inspect: { _ in }) == ancestors,
+    package static func captureVerified(pid: Int32, requiredTarget: String) throws -> Verification {
+        let target = try ProcessExecution.capture(pid)
+        let ancestors = try originalAncestors(of: target, inspect: { _ in })
+        let states = ([target] + ancestors).map(Verification.SigningState.init)
+        let evidence = try capture(pid: pid, requiredTarget: requiredTarget)
+        guard evidence.target == target, evidence.ancestors == ancestors else {
+            throw AuthorizationFailure("The execution or launch chain changed during verification.")
+        }
+        return Verification(evidence: evidence, signingStates: states)
+    }
+
+    package func validateProcess() throws {
+        guard try Self.originalAncestors(of: target, inspect: { _ in }) == ancestors,
               try processArguments(target.pid) == arguments,
               try Self.workingDirectory(of: target.pid) == workingDirectory else {
             throw AuthorizationFailure("The reviewed execution or launch chain changed.")
@@ -182,11 +193,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try target.validate()
     }
 
-    @concurrent package func verifySSH() async throws -> SSHValidation {
-        guard kind == .sshClient else { throw AuthorizationFailure("Expected SSH execution evidence.") }
-        let states = ([target] + ancestors).map(SSHValidation.SigningState.init)
+    @concurrent package func verify() async throws -> Verification {
+        let states = ([target] + ancestors).map(Verification.SigningState.init)
         try validate()
-        return SSHValidation(evidence: self, signingStates: states)
+        return Verification(evidence: self, signingStates: states)
     }
 
     public func validate() throws {

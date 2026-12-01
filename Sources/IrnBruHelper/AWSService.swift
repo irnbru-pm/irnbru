@@ -181,7 +181,7 @@ private final class AWSPeer: @unchecked Sendable {
                         base = try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8))
                     }
                     let authorization = Authorization(evidence: evidence, base: base,
-                        revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: script.validate)
+                        revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: { try script.validate() })
                     self.issue(authorization, registration: registration, peer: peer, finish: finish)
                 } catch { finish(.failure(error)) }
             }

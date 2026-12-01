@@ -222,7 +222,7 @@ import IrnBruAuthorization
                 guard current.matches(credential) else { throw AuthorizationFailure("SSH key changed; import its passphrase again.") }
                 file = current
             } else { file = nil }
-            let validation = try await evidence.verifySSH()
+            let validation = try await evidence.verify()
             let gate = try gate(credential.gateID)
             try validatePeer(peer, evidence, generation, authenticationRevision)
             let (value, revision, keyRevision): (String, UUID, UUID?) = try await withCheckedThrowingContinuation { continuation in
@@ -238,11 +238,11 @@ import IrnBruAuthorization
             }
             try validatePeer(peer, evidence, generation, authenticationRevision)
             let signingValue = try file.map { try $0.credential(passphrase: value) } ?? value
-            let signingValidation = try await evidence.verifySSH()
+            let signingValidation = try await evidence.verify()
             try validatePeer(peer, evidence, generation, authenticationRevision)
             try gate.validateSSHRelease(evidence: evidence, validation: signingValidation, revision: revision, credentialRevision: keyRevision)
             let signature = try await SSHKeyTool.run("sign", credential: signingValue, packet: packet)
-            let releaseValidation = try await evidence.verifySSH()
+            let releaseValidation = try await evidence.verify()
             if let file {
                 guard try SSHKeyFile.read(file.path).matches(credential) else { throw AuthorizationFailure("SSH key changed during signing.") }
             }
