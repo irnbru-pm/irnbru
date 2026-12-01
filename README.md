@@ -1,7 +1,9 @@
-# IrnBru: Homebrew rebuilt for agents.
+# IrnBru: Homebrew rebuilt for an agentic world
 
-When I created Homebrew the only intelligence using it was: you. That is no
-longer the case.
+When I created Homebrew you were the only intelligence using it.
+Things have changed.
+
+We need a new kind of package manager.
 
 - **Agents MUST NOT modify your stack**
   - Root owned installs gated by your fingerprint.
@@ -195,6 +197,12 @@ with an `opt` link that points to the active version.
   the token. You can also approve requests from another Mac or your iPhone.
 
 > [docs/package-compatibility.md](./Docs/Packages/package-compatibility.md)
+
+## How about Linux & Windows?
+
+Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
+
+[Sponsorship REALLY Helps 🙌](https://github.com/sponsors/mxcl).
 
 &nbsp;
 
