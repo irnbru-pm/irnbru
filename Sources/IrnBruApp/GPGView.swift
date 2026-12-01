@@ -19,7 +19,11 @@ import IrnBruAuthorization
     private let fingerprintColumn = NSTableColumn(identifier: .init("Fingerprint"))
     private let fingerprintFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     private let cellInset: CGFloat = 6
-    private var selectedSlot: Int { max(1, table.selectedRow + 1) }
+    private var slots: [Int] = []
+    private var selectedSlot: Int { slots.indices.contains(table.selectedRow) ? slots[table.selectedRow] : slots.first ?? 1 }
+    private let keyActions = NSSegmentedControl()
+    private let addMenu = NSMenu()
+
     private let rename = NSButton(title: "Rename…", target: nil, action: nil)
     private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -43,8 +47,19 @@ import IrnBruAuthorization
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.configure(table: table)
-        let generate = NSButton(title: "Generate New Key…", target: self, action: #selector(generateKey))
-        let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
+        keyActions.segmentCount = 2
+        keyActions.segmentStyle = .rounded
+        keyActions.trackingMode = .momentary
+        keyActions.target = self
+        keyActions.action = #selector(performKeyAction(_:))
+        for (index, action) in [("plus", "Add signing key"), ("minus", "Delete selected signing key")].enumerated() {
+            keyActions.setImage(NSImage(systemSymbolName: action.0, accessibilityDescription: action.1), forSegment: index)
+            keyActions.setToolTip(action.1, forSegment: index)
+            keyActions.setWidth(24, forSegment: index)
+            keyActions.setEnabled(false, forSegment: index)
+        }
+        addMenu.addItem(withTitle: "Generate New Key…", action: #selector(generateKey), keyEquivalent: "").target = self
+        addMenu.addItem(withTitle: "Import Private Key…", action: #selector(importKey), keyEquivalent: "").target = self
         status.isSelectable = true
         rename.target = self; rename.action = #selector(renameKey); rename.isEnabled = false
         copy.target = self; copy.action = #selector(copyPublic); copy.isEnabled = false
@@ -60,7 +75,7 @@ import IrnBruAuthorization
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         view.addArrangedSubview(setup)
         setup.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        let actions = NSStackView(views: [NSView(), generate, add, rename, copy])
+        let actions = NSStackView(views: [keyActions, NSView(), rename, copy])
         ToolLayout.addGroup("Signing Keys", [scroll, actions, keyGuidance, status], to: view)
         actions.trailingAnchor.constraint(equalTo: scroll.trailingAnchor).isActive = true
         gateContainer.orientation = .vertical
@@ -77,11 +92,12 @@ import IrnBruAuthorization
     private var key: String { GPGConfiguration.account(selectedSlot) }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        state?.configuration.keyCount ?? 0
+        slots.count
     }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let state, let column = tableColumn else { return nil }
-        let slot = row + 1
+        guard slots.indices.contains(row) else { return nil }
+        let slot = slots[row]
         let text: String
         switch column.identifier.rawValue {
         case "Signing Key": text = state.configuration.displayName(for: slot)
@@ -141,19 +157,22 @@ import IrnBruAuthorization
         }
         state = snapshot
         if reload {
+            slots = snapshot.configuration.keySlots
             renderAssignments(snapshot)
-            scroll.reloadData(selecting: selected - 1)
-            if selected <= snapshot.configuration.keyCount { newlyAddedSlot = nil }
+            scroll.reloadData(selecting: slots.firstIndex(of: selected) ?? table.selectedRow)
+            if slots.contains(selected) { newlyAddedSlot = nil }
         }
         selection()
     }
     @objc private func selection() {
-        let count = state?.configuration.keyCount ?? 0
+        let count = slots.count
         gateContainer.isHidden = count == 0
-        gate.newSigningAssignmentSlot = selectedSlot <= count ? selectedSlot : 1
+        gate.newSigningAssignmentSlot = selectedSlot
         status.isHidden = count > 0
         status.stringValue = "Generate or import a signing key."
-        rename.isEnabled = table.selectedRow >= 0 && selectedSlot <= (state?.configuration.keyCount ?? 0) && !busy
+        rename.isEnabled = slots.indices.contains(table.selectedRow) && !busy
+        keyActions.setEnabled(state != nil && !busy, forSegment: 0)
+        keyActions.setEnabled(rename.isEnabled, forSegment: 1)
         copy.isEnabled = state?.configuration.publicKeys[key] != nil && !busy
 
     }
@@ -180,9 +199,9 @@ import IrnBruAuthorization
             divider.widthAnchor.constraint(equalTo: assignments.widthAnchor).isActive = true
             let picker = NSPopUpButton()
             picker.identifier = .init(id)
-            for index in 0..<config.keyCount {
-                let item = NSMenuItem(title: config.displayName(for: index + 1), action: nil, keyEquivalent: "")
-                item.tag = index + 1
+            for slot in slots {
+                let item = NSMenuItem(title: config.displayName(for: slot), action: nil, keyEquivalent: "")
+                item.tag = slot
                 picker.menu?.addItem(item)
             }
             picker.selectItem(withTag: config.launcherSlots[id]!)
@@ -215,6 +234,26 @@ import IrnBruAuthorization
                 } }
             } catch { self.message.stringValue = error.localizedDescription }
         } }
+    }
+    @objc private func performKeyAction(_ sender: NSSegmentedControl) {
+        guard !busy else { return }
+        if sender.selectedSegment == 0 {
+            addMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
+            return
+        }
+        guard sender.selectedSegment == 1, slots.indices.contains(table.selectedRow),
+              let config = state?.configuration, let window = view.window, window.attachedSheet == nil else { return }
+        let slot = selectedSlot
+        let alert = NSAlert()
+        alert.messageText = "Delete signing key ‘\(config.displayName(for: slot))’?"
+        alert.informativeText = "This permanently deletes the private key from the Keychain and removes its automatic signing assignments."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Delete Key").hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertSecondButtonReturn {
+                self?.submit(generation: config.generation, action: "delete", slot: slot)
+            }
+        }
     }
     @objc private func copyPublic() {
         guard let value = state?.configuration.publicKeys[key] else { return }
@@ -277,10 +316,11 @@ import IrnBruAuthorization
     }
     private func submit(generation: UUID, action: String, slot: Int, name: String = "", email: String = "", credential: GPGCredential? = nil) {
         guard !busy, let peer = peer(), let data = try? JSONEncoder().encode(GPGEdit(generation: generation, action: action, slot: slot, name: name, email: email, credential: credential)) else { return }
-        busy = true; message.stringValue = "Updating GPG signing…"
+        busy = true; selection(); message.stringValue = "Updating GPG signing…"
         peer.changeGPG(data) { [weak self] error in Task { @MainActor in
             guard let self else { return }
             self.busy = false
+            self.selection()
             if error == nil && (action == "generate" || action == "import") { self.newlyAddedSlot = slot }
             self.message.stringValue = error ?? "GPG signing updated."
             self.refresh()

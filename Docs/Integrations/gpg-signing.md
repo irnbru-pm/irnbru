@@ -7,9 +7,10 @@
 | Why this integration | Git’s `gpg.program` setting lets IrnBru supply a signer that binds approval to the exact payload and key. Ordinary GnuPG remains available for public-key import and signature verification. [Signing design](../adr/0020-helper-owned-gpg-signing.md) |
 
 IrnBru supplies Git with detached OpenPGP signatures for commits and tags.
-Open **GPG Signing** in IrnBru and generate an Ed25519
+Open **GPG Signing** in IrnBru. Under **Signing Keys**, click **+** to generate an Ed25519
 signing key with your name and email, or import an armored OpenPGP private key
 and its passphrase if encrypted. Both actions add a new row to the signing keys table.
+To delete a key, select its row, click **−**, and confirm. This also clears its automatic signing assignments.
 IrnBru exports only public keys. Keep a separate backup of any key you import.
 
 ## Sign and verify a commit

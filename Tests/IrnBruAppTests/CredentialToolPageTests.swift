@@ -300,6 +300,8 @@ import Testing
         navigation.selectTool("gpg")
         navigation.view.layoutSubtreeIfNeeded()
         #expect(setup.bounds.height < window.contentLayoutRect.height / 2)
+        let keyActions = try #require(actions.arrangedSubviews.first as? NSSegmentedControl)
+        #expect(abs(keyActions.convert(keyActions.bounds, to: keys).minX - table.frame.minX) <= 1)
         #expect(abs(actions.frame.maxX - table.frame.maxX) <= 1)
         #expect(abs(table.frame.minX - keys.edgeInsets.left) <= 1)
         #expect(abs(keys.bounds.width - table.frame.maxX - keys.edgeInsets.right) <= 1)
@@ -383,9 +385,13 @@ import Testing
     let scroll = try #require(groups.compactMap { $0.arrangedSubviews.first as? NSScrollView }.first)
     let table = try #require(scroll.documentView as? NSTableView)
     let column = try #require(table.tableColumns.first { $0.title == "Fingerprint" })
+    let controls = try #require(groups.flatMap { $0.arrangedSubviews }.compactMap { $0 as? NSStackView }
+        .flatMap { $0.arrangedSubviews }.compactMap { $0 as? NSSegmentedControl }.first)
     var snapshot = GPGSnapshot(configuration: GPGConfiguration(), launchers: [:])
     page.present(snapshot)
     #expect(table.numberOfRows == 0)
+    #expect(controls.isEnabled(forSegment: 0))
+    #expect(!controls.isEnabled(forSegment: 1))
     snapshot.configuration.keyCount = 2
     snapshot.fingerprints = [1: String(repeating: "A", count: 40), 2: String(repeating: "B", count: 64)]
     page.present(snapshot)
@@ -400,6 +406,14 @@ import Testing
         #expect(label.frame.width >= label.intrinsicContentSize.width)
         #expect(abs(label.frame.midY - cell.bounds.midY) <= 1)
     }
+    try snapshot.configuration.removeKey(1)
+    snapshot.configuration.generation = UUID()
+    snapshot.fingerprints[1] = nil
+    page.present(snapshot)
+    #expect(table.numberOfRows == 1)
+    #expect(controls.isEnabled(forSegment: 1))
+    let remaining = try #require(page.tableView(table, viewFor: column, row: 0) as? NSTableCellView)
+    #expect(remaining.textField?.stringValue == snapshot.fingerprints[2])
 }
 
 @Test @MainActor func googleAccountRowCentersItsEmail() throws {
