@@ -13,9 +13,11 @@ public struct GitSSHOperation: Equatable, Sendable {
     public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
     public var title: String { classification == .mutating ? "Git push" : "Git read" }
 
+    package struct TransportMismatch: Error {}
+
     static func parse(_ arguments: [String]) throws -> Self {
         let invalid = AuthorizationFailure("Use the Git transport configured by SSH Agent.")
-        guard arguments.starts(with: transport) else { throw invalid }
+        guard arguments.starts(with: transport) else { throw TransportMismatch() }
         var args = arguments.dropFirst(transport.count)
         if args.starts(with: ["-o", "SendEnv=GIT_PROTOCOL"]) { args = args.dropFirst(2) }
         var port = ""

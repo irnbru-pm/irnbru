@@ -206,6 +206,12 @@ import IrnBruAuthorization
                 guard evidence.target == execution else { throw AuthorizationFailure("SSH client changed.") }
                 do {
                     return (evidence, try GitSSHOperation.capture(evidence), nil)
+                } catch is GitSSHOperation.TransportMismatch {
+                    return (evidence, nil, """
+                        Git started SSH without IrnBru’s configured options, so IrnBru can’t auto-approve this Git operation. “Allow once” lets this connection authenticate with your SSH key.
+
+                        If your app overrides Git’s SSH command, ask its developers to honor core.sshCommand.
+                        """)
                 } catch {
                     return (evidence, nil, "IrnBru could not verify the Git operation. Approving once permits SSH authentication with this key.")
                 }

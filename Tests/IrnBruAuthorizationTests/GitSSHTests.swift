@@ -15,8 +15,11 @@ import Testing
 
 @Test func gitSSHRequiresExactlyOneConstrainedCommand() {
     let valid = ["git@example.org", "git-upload-pack 'team/project.git'"]
+    for prefix in [[], ["-o", "BatchMode=yes", "-o", "SendEnv=GIT_PROTOCOL"]] {
+        #expect(throws: GitSSHOperation.TransportMismatch.self) { try GitSSHOperation.parse(prefix + valid) }
+    }
     for args in [
-        valid, GitSSHOperation.transport + ["-A"] + valid,
+        GitSSHOperation.transport + ["-A"] + valid,
         GitSSHOperation.transport + valid + ["extra"],
         GitSSHOperation.transport + ["-p", "0"] + valid,
         GitSSHOperation.transport + ["-M", valid[1]],
