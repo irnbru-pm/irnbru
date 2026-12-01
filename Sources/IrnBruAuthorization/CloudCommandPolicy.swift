@@ -90,6 +90,8 @@ struct CloudCommandPolicy: Sendable {
             return arg.wholeMatch(of: /[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/) != nil
         case "<id>":
             return arg.utf8.count <= 255 && arg.wholeMatch(of: /[a-zA-Z0-9_][a-zA-Z0-9._-]*/) != nil
+        case "<release-tag>":
+            return arg.utf8.count <= 255 && arg.wholeMatch(of: /[a-zA-Z0-9_][a-zA-Z0-9._-]*(?:@[a-zA-Z0-9_][a-zA-Z0-9._-]*)?/) != nil
         case "<number>":
             return arg.wholeMatch(of: /[0-9]{1,16}/) != nil
         case "<assignment>":

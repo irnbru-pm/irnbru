@@ -79,3 +79,20 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
         #expect(ghRequestClassification(args) == .unknown)
     }
 }
+
+@Test func githubRESTReleaseTagAllowsAtSignOnlyInReviewedReads() {
+    let endpoint = "repos/cloudflare/cf/releases/tags/cf@1.0.0-rc.7"
+    #expect(ghRequestClassification(["api", endpoint]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-XHEAD", "/" + endpoint]) == .readOnly)
+    #expect(ghRequestClassification(["api", "--cache=60s", endpoint]) == .localWrite)
+    for args in [
+        ["api", "-XPOST", endpoint],
+        ["api", endpoint, "-f", "name=demo"],
+        ["api", "repos/cloudflare@other/cf/releases/tags/v1"],
+        ["api", "repos/cloudflare/cf/commits/cf@1.0.0"],
+        ["api", "repos/cloudflare/cf/releases/tags/cf%401.0.0"],
+        ["api", "//" + endpoint],
+    ] {
+        #expect(ghRequestClassification(args) == .unknown)
+    }
+}

@@ -236,7 +236,7 @@ private func ghApiRequestClassification(_ args: [String], onIndirectInput: () ->
         return ghAPILevel(graphQLArguments.classification, cachesResponse: cachesResponse)
     }
     // Only relative GitHub API paths go through this method classifier.
-    guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}./-]*/#) != nil,
+    guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}@./-]*/#) != nil,
           !endpoint.split(separator: "/").contains("..") else { return .unknown }
     let path = endpoint.split(separator: "/").map { part in
         // gh expands these placeholders from repository context.
@@ -265,7 +265,7 @@ private let githubREST = CloudCommandPolicy(read: """
     GET users <id>, GET users <id> repos, GET orgs <id>, GET orgs <id> repos, GET orgs <id> members
     GET repos <id> <id>, GET repos <id> <id> branches, GET repos <id> <id> commits
     GET repos <id> <id> branches <id>, GET repos <id> <id> commits <id>
-    GET repos <id> <id> releases latest, GET repos <id> <id> releases tags <id>
+    GET repos <id> <id> releases latest, GET repos <id> <id> releases tags <release-tag>
     GET repos <id> <id> issues, GET repos <id> <id> issues <number>, GET repos <id> <id> issues <number> comments
     GET repos <id> <id> pulls, GET repos <id> <id> pulls <number>, GET repos <id> <id> pulls <number> files
     GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
