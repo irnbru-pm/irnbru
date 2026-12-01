@@ -198,16 +198,20 @@ with an `opt` link that points to the active version.
 
 ### Can I install Homebrew casks?
 
-Yes, for CLI tools like Codex. Use `bru install codex`. A supported cask
-declares a fixed version, a SHA-256 checksum for your Mac’s `.tar.gz` archive,
-and the commands to expose with `binary`. IrnBru keeps the archive together
-and links only those commands into `/opt/bru/bin`.
+Generally, no, casks are not supported.
 
-Every cask follows the same rules. If a new release adds an install hook or
-a package dependency, `bru upgrade codex` explains why it can’t proceed and
-keeps the installed version active.
+**This is a security choice.**
+
+We support well defined casks that only install to our prefix, eg
+`bru install codex`.
+
+> [!TIP]
+> You can use [Package Manager Manager] to install
+> and manage casks separately from Homebrew.
 
 > [Binary cask compatibility](Docs/Packages/package-compatibility.md#binary-casks)
+
+[Package Manager Manager]: https://mxcl.dev/package-manager-manager
 
 ## How about Linux & Windows?
 
