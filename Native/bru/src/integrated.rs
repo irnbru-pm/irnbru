@@ -119,6 +119,7 @@ pub fn run() -> Result<()> {
             let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
                 let (version, source) = match package.source {
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
+                    PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
                 };
                 (package.formula.name, version, source.to_owned())
@@ -366,8 +367,12 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
             let name = package["name"].as_str().ok_or("invalid package name")?;
             policy::core_name(name)?;
             let installed = package["version"].as_str().ok_or("invalid installed version")?;
-            let result = match catalog.fetch_for_update(name).await {
-                Ok(latest) if latest.source == PackageSource::Homebrew => {
+            let is_cask = package["source"] == "homebrew/cask";
+            let latest = if is_cask {
+                catalog.find_cask(name).await.and_then(|p| p.ok_or("installed cask is unavailable".into()))
+            } else { catalog.fetch_for_update(name).await };
+            let result = match latest {
+                Ok(latest) if latest.source != PackageSource::Isotope => {
                     let version = latest.formula.effective_version();
                     let state = update_status(installed, &version,
                         latest.metadata["version_scheme"].as_u64().unwrap_or(0),
@@ -375,7 +380,8 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
-                        let timestamp = catalog.version_date(name, upstream).await
+                        let date = if is_cask { None } else { catalog.version_date(name, upstream).await };
+                        let timestamp = date
                             .and_then(|date| CString::new(date).ok()).unwrap_or_default();
                         Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, timestamp.as_ptr()) })
                     } else { None };

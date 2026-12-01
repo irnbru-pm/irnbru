@@ -63,7 +63,7 @@ extension InstallationStore {
             for dependency in identity.dependencies { requestedBy[dependency.name, default: []].append(name) }
             var info = stat()
             guard fstat(parent, &info) == 0 else { throw Self.failure() }
-            packages.append(["name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
+            packages.append(["source": identity.cask_binaries == nil ? "homebrew/core" : "homebrew/cask", "name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
                 "size": String(manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }),
                 "installedAt": String(info.st_birthtimespec.tv_sec)])
         }

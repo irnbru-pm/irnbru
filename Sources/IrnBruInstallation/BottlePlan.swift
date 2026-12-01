@@ -68,7 +68,7 @@ public struct BottlePlan: Sendable {
             if visited.contains(name) { return }
             active.insert(name)
             for dependency in item.identity.dependencies {
-                guard let resolved = values[dependency.name],
+                guard let resolved = values[dependency.name], resolved.identity.cask_binaries == nil,
                       item.identity.recipe == "full-bottle-v7" || resolved.manifest.generation == dependency.generation else { throw Self.invalid() }
                 try visit(dependency.name)
             }
@@ -111,20 +111,30 @@ public struct BottlePlan: Sendable {
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.keg_only == true { continue }
-            for entry in item.manifest.entries {
-                let parts = entry.path.components(separatedBy: "/")
-                guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"), parts.count > 1, entry.kind != "directory" else { continue }
-                let path = entry.path.lowercased()
+            let exports: [(String, String)]
+            if let binaries = item.identity.cask_binaries {
+                exports = binaries.map { ("bin/" + $0.key, $0.value) }
+            } else {
+                exports = item.manifest.entries.compactMap { entry in
+                    let parts = entry.path.components(separatedBy: "/")
+                    guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"),
+                          parts.count > 1, entry.kind != "directory" else { return nil }
+                    return (entry.path, entry.path)
+                }
+            }
+            for (destination, source) in exports {
+                let parts = destination.components(separatedBy: "/")
+                let path = destination.lowercased()
                 if parts[0] == "bin", let family = CommandFamily.ownersByPath["bin/" + parts[1].lowercased()] {
-                    guard family.paths.contains(entry.path), family.variants.contains(item.identity.name) else { throw Self.invalid() }
+                    guard family.paths.contains(destination), family.variants.contains(item.identity.name) else { throw Self.invalid() }
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(parts[0] == "bin" && ["bru", "bru-gpg", "cf", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
                       (removing || parts[0] != "bin" || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
-                      links[entry.path] == nil,
-                      normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
-                links[entry.path] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + entry.path
+                      links[destination] == nil,
+                      normalized.insert(destination.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
+                links[destination] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + source
             }
         }
         // A leaf link cannot also be another package's parent directory.

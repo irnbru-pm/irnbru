@@ -15,6 +15,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let dependencies: [Dependency]
         let preparation_digest: String?
         let preparation_notices: [String]?
+        var cask_binaries: [String: String]? = nil
         var keg_only: Bool? = nil
     }
     public struct Entry: Codable, Sendable {
@@ -69,10 +70,15 @@ public struct PreparedGeneration: Codable, Sendable {
                 guard identity.preparation_digest == nil else { throw invalid() }
             }
         } else if identity.preparation_digest != nil { throw invalid() }
-        let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + identity.bottle_digest
-        guard identity.bottle_url.hasPrefix(prefix), identity.bottle_url.hasSuffix(suffix) else { throw invalid() }
-        let repository = String(identity.bottle_url.dropFirst(prefix.count).dropLast(suffix.count))
-        guard !repository.isEmpty, repository.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ component(String($0)) }) else { throw invalid() }
+        if let commands = identity.cask_binaries {
+            guard identity.recipe == "full-bottle-v7", identity.keg_only == false,
+                  identity.dependencies.isEmpty, validCask(commands, url: identity.bottle_url) else { throw invalid() }
+        } else {
+            let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + identity.bottle_digest
+            guard identity.bottle_url.hasPrefix(prefix), identity.bottle_url.hasSuffix(suffix) else { throw invalid() }
+            let repository = String(identity.bottle_url.dropFirst(prefix.count).dropLast(suffix.count))
+            guard !repository.isEmpty, repository.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ component(String($0)) }) else { throw invalid() }
+        }
         var dependencies = Set<String>()
         for dependency in identity.dependencies {
             guard component(dependency.name), dependency.name != identity.name, (identity.recipe == "full-bottle-v7" ? dependency.generation == nil : dependency.generation.map(Catalog.validDigest) == true),
@@ -101,6 +107,9 @@ public struct PreparedGeneration: Codable, Sendable {
             let parent = (entry.path as NSString).deletingLastPathComponent
             guard parent.isEmpty || paths[parent]?.kind == "directory" else { throw invalid() }
             if entry.kind == "symlink" { _ = try value.resolve(entry.path, paths: paths, name: identity.name) }
+        }
+        for path in identity.cask_binaries?.values ?? [:].values {
+            guard paths[path]?.kind == "file", paths[path]?.executable == true else { throw invalid() }
         }
         return value
     }
@@ -145,6 +154,14 @@ public struct PreparedGeneration: Codable, Sendable {
             } else if !pending.isEmpty && entry.kind != "directory" { throw Self.invalid() }
         }
         return resolved.joined(separator: "/")
+    }
+    static func validCask(_ commands: [String: String], url: String) -> Bool {
+        guard let archive = URLComponents(string: url), archive.scheme == "https",
+              archive.host?.isEmpty == false, archive.user == nil, archive.password == nil,
+              archive.path.hasSuffix(".tar.gz"), !commands.isEmpty, commands.count <= 128 else { return false }
+        return commands.allSatisfy { name, path in
+            BottlePlan.validName(name) && safePath(path) && path.components(separatedBy: "/").allSatisfy(component)
+        }
     }
     static func component(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 255 && !value.hasPrefix(".") && !value.contains("..") &&

@@ -1,4 +1,5 @@
 use crate::policy;
+mod cask;
 use futures::{StreamExt, stream::FuturesUnordered};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -9,6 +10,7 @@ use zb_core::Formula;
 pub enum PackageSource {
     Homebrew,
     Isotope,
+    Cask(cask::BinaryCask),
 }
 
 #[derive(Clone, Debug)]
@@ -16,6 +18,15 @@ pub struct Package {
     pub formula: Formula,
     pub metadata: Value,
     pub source: PackageSource,
+}
+
+impl Package {
+    pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
+        match &self.source {
+            PackageSource::Cask(cask) => Ok(cask.archive.clone()),
+            _ => policy::core_bottle(&self.formula),
+        }
+    }
 }
 
 fn executable_providers(command: &str, index: &str) -> Vec<String> {
@@ -114,6 +125,14 @@ impl Catalog {
         release["updatedAt"].as_str().map(str::to_owned)
     }
 
+    pub async fn find_cask(&self, name: &str) -> Result<Option<Package>, String> {
+        policy::core_name(name)?;
+        let url = format!("{}/cask/{name}.json", self.base_url.trim_end_matches("/formula"));
+        self.json(&url, MAX_METADATA_BYTES).await?.map(|data|
+            cask::parse(name, data, cask::host_platform()?)
+        ).transpose()
+    }
+
     pub async fn fetch(&self, name: &str) -> Result<Package, String> {
         match self
             .find(name)
@@ -121,24 +140,26 @@ impl Catalog {
             .map_err(|e| format!("cannot fetch {name}: {e}"))?
         {
             Some(package) => Ok(package),
-            None => {
-                let url = format!(
-                    "{}/internal/executables.txt",
-                    self.base_url.trim_end_matches("/formula")
-                );
-                let providers = self
-                    .text(&url, 8 * 1024 * 1024)
-                    .await
-                    .ok()
-                    .flatten()
-                    .map(|index| executable_providers(name, &index))
-                    .unwrap_or_default();
-                Err(if providers.is_empty() {
-                    "No such formula.".into()
-                } else {
-                    format!("No such formula. Did you mean: {}", providers.join(", "))
-                })
-            }
+            None => Err(self.missing_formula(name).await),
+        }
+    }
+
+    async fn missing_formula(&self, name: &str) -> String {
+        let url = format!(
+            "{}/internal/executables.txt",
+            self.base_url.trim_end_matches("/formula")
+        );
+        let providers = self
+            .text(&url, 8 * 1024 * 1024)
+            .await
+            .ok()
+            .flatten()
+            .map(|index| executable_providers(name, &index))
+            .unwrap_or_default();
+        if providers.is_empty() {
+            "No such formula.".into()
+        } else {
+            format!("No such formula. Did you mean: {}", providers.join(", "))
         }
     }
 
@@ -227,7 +248,7 @@ impl Catalog {
     }
 
     pub async fn fetch_all(&self, names: &[String]) -> Result<BTreeMap<String, Package>, String> {
-        self.collect(names, false, 2048).await
+        self.collect(names, false, 2048, &BTreeMap::new()).await
     }
 
     async fn collect(
@@ -235,6 +256,7 @@ impl Catalog {
         names: &[String],
         dependencies: bool,
         limit: usize,
+        installed: &BTreeMap<String, String>,
     ) -> Result<BTreeMap<String, Package>, String> {
         let mut pending: VecDeque<_> = names.iter().cloned().collect();
         let mut scheduled = BTreeSet::new();
@@ -252,7 +274,19 @@ impl Catalog {
                     return Err(format!("Package resolution exceeds the limit of {limit} packages including dependencies."));
                 }
                 running.push(async move {
-                    let package = self.fetch(&name).await?;
+                    let root = names.contains(&name);
+                    let package = match installed.get(&name).map(String::as_str) {
+                        Some("homebrew/cask") if root => self.find_cask(&name).await?.ok_or("installed cask is unavailable")?,
+                        Some("homebrew/cask") => return Err(format!("{name}: formula dependency requires a formula")),
+                        None if root && dependencies => match self.find(&name).await? {
+                            Some(p) => p,
+                            None => match self.find_cask(&name).await? {
+                                Some(p) => p,
+                                None => return Err(self.missing_formula(&name).await),
+                            },
+                        },
+                        _ => self.fetch(&name).await?,
+                    };
                     Ok::<_, String>((name, package))
                 });
             }
@@ -269,8 +303,19 @@ impl Catalog {
     }
 
     pub async fn resolve(&self, names: &[String]) -> Result<Vec<Package>, String> {
+        self.resolve_installed(names, &BTreeMap::new()).await
+    }
+
+    pub async fn resolve_installed(&self, names: &[String], installed: &BTreeMap<String,String>) -> Result<Vec<Package>, String> {
         // Keep the privileged installer's BottlePlan.maximumResolvedPackages in sync.
-        let mut packages = self.collect(names, true, 2048).await?;
+        let mut packages = self.collect(names, true, 2048, installed).await?;
+        for package in packages.values() {
+            for dep in package.formula.runtime_dependencies() {
+                if matches!(packages.get(&dep).map(|p| &p.source), Some(PackageSource::Cask(_))) {
+                    return Err(format!("{dep}: casks cannot satisfy formula dependencies"));
+                }
+            }
+        }
         let formulas = packages
             .iter()
             .map(|(n, p)| (n.clone(), p.formula.clone()))

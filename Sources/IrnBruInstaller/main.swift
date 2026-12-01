@@ -67,7 +67,7 @@ actor Installer {
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Resolving packages and checking installation requirements…")
         try store!.ensurePreparationAccount()
-        let worker = try BottleWorker(executable: workerURL, formula: name)
+        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: store!.bottleInventory())
         var retained = false
         defer { if !retained { worker.stop() } }
         let deadline = ContinuousClock.now.advanced(by: .seconds(60))

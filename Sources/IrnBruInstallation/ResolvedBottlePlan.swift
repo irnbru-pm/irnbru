@@ -11,6 +11,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let metadata_digest: String
         let dependencies: [String]
         let notices: [String]
+        let cask_binaries: [String: String]?
         let keg_only: Bool
     }
     let packages: [Package]
@@ -22,12 +23,18 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
+            if let commands = package.cask_binaries {
+                guard package.dependencies.isEmpty, !package.keg_only,
+                      PreparedGeneration.validCask(commands, url: package.bottle_url) else { throw BottlePlan.invalid() }
+            } else {
+                guard package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
+                      package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }) else { throw BottlePlan.invalid() }
+            }
             guard BottlePlan.validName(package.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(package.name),
                   package.version.utf8.count <= 128, !package.version.isEmpty,
                   package.version.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }),
                   Catalog.validDigest(package.bottle_digest), Catalog.validDigest(package.metadata_digest),
-                  BottlePlan.validName(package.bottle_tag), package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
-                  package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }),
+                  BottlePlan.validName(package.bottle_tag),
                   Set(package.dependencies).count == package.dependencies.count,
                   package.dependencies.allSatisfy({ seen.contains($0) }), seen.insert(package.name).inserted,
                   package.notices.count <= 32, package.notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }) else { throw BottlePlan.invalid() }
@@ -41,10 +48,17 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             if closure.insert(name).inserted { pending += package.dependencies }
         }
         guard closure.count == packages.count else { throw BottlePlan.invalid() }
-        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String }; let packages: [Item]; let explicit: [String]? }
+        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String; let source: String? }; let packages: [Item]; let explicit: [String]? }
         let snapshot = try JSONDecoder().decode(Inventory.self, from: inventory)
         let installed = snapshot.packages
-        var destinations: [String] = []
+        for item in installed {
+            if let package = names[item.name], (item.source == "homebrew/cask") != (package.cask_binaries != nil) {
+                throw InstallError.message("Package source changed for \(item.name).")
+            }
+        }
+        var destinations = packages.flatMap { package in
+            (package.cask_binaries ?? [:]).keys.sorted().map { "/opt/bru/bin/" + $0 }
+        }
         for family in CommandFamily.allCases where !family.variants.isDisjoint(with: names.keys) {
             let explicit = Set(snapshot.explicit ?? []).union(upgrading ? [] : try BottlePlan.requestedNames(requested))
             if let winner = family.winner(installed: Set(installed.map(\.name)).union(names.keys), explicit: explicit) {
@@ -69,7 +83,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
-            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v7", actual.keg_only == package.keg_only,
+            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v7", actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest,
