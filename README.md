@@ -1,9 +1,12 @@
-# IrnBru: Homebrew rebuilt for an agentic world
+# IrnBru
+
+## Homebrew Rebuilt for an Agentic World
 
 When I created Homebrew you were the only intelligence using it.
-Things have changed.
 
-We need a new kind of package manager.
+Things have changed. We need a new kind of Package Manager.
+
+## The Three Laws of IrnBru
 
 - **Agents MUST NOT modify your stack**
   - Root owned installs gated by your fingerprint.
@@ -17,16 +20,6 @@ We need a new kind of package manager.
   - All sensitive secret usage requires Human Approval gated by
     your fingerprint.
   - Fully configurable per severity level and app or CLI.
-
-> [!IMPORTANT]
-> We bring modern macOS security primitives to the command line: codesigning &,
-> strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
-> that counts.*
-
-> [!TIP]
-> Manage and approve actions across all your Macs or even from your iPhone.
-
-
 
 &nbsp;
 
@@ -49,6 +42,9 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 - Configure automatic approval per app or agent harness
 - Allow or denial approvals for specific apps for short durations
 - Approve across Macs or from your iPhone
+
+> [!TIP]
+> Manage and approve actions across all your Macs or even from your iPhone.
 
 > [docs/adr/0010-helper-owned-engine-and-mac-approvals.md](./Docs/adr/0010-helper-owned-engine-and-mac-approvals.md)
 
@@ -108,6 +104,11 @@ package upgrade points the command at a new versioned path, select it again.
 A process running as root can replace the executable at an enrolled path.
 For stronger publisher identity, enable **Prefer codesigned vendor’d binaries
 over Homebrew core when applicable** in General settings.
+
+> [!IMPORTANT]
+> We bring modern macOS security primitives to the command line: codesigning &,
+> strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
+> that counts.*
 
 > [docs/ssh-agent.md](./Docs/Integrations/ssh-agent.md)
 
