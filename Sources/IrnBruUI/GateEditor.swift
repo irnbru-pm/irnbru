@@ -55,6 +55,8 @@ import IrnBruAuthorization
         let buttons = NSStackView(views: [cancel, confirm])
         if onRemove != nil {
             let remove = NSButton(title: "Remove Launcher…", target: self, action: #selector(removeLauncher))
+            remove.hasDestructiveAction = true
+            remove.contentTintColor = .systemRed
             buttons.insertArrangedSubview(remove, at: 0)
             buttons.insertArrangedSubview(NSView(), at: 1)
         }
