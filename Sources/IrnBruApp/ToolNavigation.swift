@@ -49,12 +49,13 @@ import IrnBruAuthorization
         let item = NSToolbarItem(itemIdentifier: .init("LauncherIdentifiers"))
         let button = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: title)!,
                               target: nil, action: nil)
-        button.setButtonType(.toggle)
-        button.bezelStyle = .toolbar
+        button.setButtonType(.pushOnPushOff)
+        button.bezelStyle = .texturedRounded
         button.bind(.value, to: NSUserDefaultsController.shared, withKeyPath: "values." + launcherIdentifiersPreference)
         item.label = title
         item.toolTip = title
         item.view = button
+        item.autovalidates = false
         return item
     }()
 
