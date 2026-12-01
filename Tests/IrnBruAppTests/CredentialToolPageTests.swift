@@ -374,6 +374,11 @@ import Testing
 @Test @MainActor func signingKeyTableShowsOnlyStoredKeysAndTheirFingerprints() throws {
     _ = NSApplication.shared
     let page = GPGView { nil }
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    let navigation = ToolNavigation(pages: [("GPG Signing", "signature", [page.view])])
+    window.contentViewController = navigation
+    navigation.selectTool("gpg")
     let groups = page.view.arrangedSubviews.compactMap { $0 as? NSStackView }
     let scroll = try #require(groups.compactMap { $0.arrangedSubviews.first as? NSScrollView }.first)
     let table = try #require(scroll.documentView as? NSTableView)
@@ -385,12 +390,14 @@ import Testing
     snapshot.fingerprints = [1: String(repeating: "A", count: 40), 2: String(repeating: "B", count: 64)]
     page.present(snapshot)
     #expect(table.numberOfRows == 2)
+    navigation.view.layoutSubtreeIfNeeded()
+    let index = table.column(withIdentifier: column.identifier)
     for row in 0..<2 {
-        let cell = try #require(page.tableView(table, viewFor: column, row: row) as? NSTableCellView)
+        let cell = try #require(table.view(atColumn: index, row: row, makeIfNecessary: true) as? NSTableCellView)
         let label = try #require(cell.textField)
         #expect(label.stringValue == snapshot.fingerprints[row + 1])
-        cell.frame = NSRect(x: 0, y: 0, width: column.width, height: table.rowHeight)
         cell.layoutSubtreeIfNeeded()
+        #expect(label.frame.width >= label.intrinsicContentSize.width)
         #expect(abs(label.frame.midY - cell.bounds.midY) <= 1)
     }
 }

@@ -16,6 +16,9 @@ import IrnBruAuthorization
     private var timer: Timer?
     private let scroll = CredentialTableScrollView()
     private let table = NSTableView()
+    private let fingerprintColumn = NSTableColumn(identifier: .init("Fingerprint"))
+    private let fingerprintFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private let cellInset: CGFloat = 6
     private var selectedSlot: Int { max(1, table.selectedRow + 1) }
     private let rename = NSButton(title: "Rename…", target: nil, action: nil)
     private let copy = NSButton(title: "Copy Public Key", target: nil, action: nil)
@@ -29,13 +32,16 @@ import IrnBruAuthorization
         table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("GPG signing keys")
         for title in ["Signing key", "Verified Launchers", "Fingerprint", "iCloud Sync", "Available When Locked"] {
-            let column = NSTableColumn(identifier: .init(title))
+            let column = title == "Fingerprint" ? fingerprintColumn : NSTableColumn(identifier: .init(title))
             column.title = title == "Verified Launchers" ? "№ Verified Launchers" : title
-            column.width = title == "Fingerprint" ? 420 : title == "Verified Launchers" ? 150 : 220
+            column.width = title == "Fingerprint" ? 110 : title == "Verified Launchers" ? 150 : 220
             column.minWidth = 110
             column.isEditable = false
             table.addTableColumn(column)
         }
+        fingerprintColumn.resizingMask = .userResizingMask
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
         scroll.configure(table: table)
         let generate = NSButton(title: "Generate New Key…", target: self, action: #selector(generateKey))
         let add = NSButton(title: "Import Private Key…", target: self, action: #selector(importKey))
@@ -91,15 +97,15 @@ import IrnBruAuthorization
             let label = NSTextField(labelWithString: "")
             label.lineBreakMode = .byTruncatingTail
             if column.identifier.rawValue == "Fingerprint" {
-                label.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+                label.font = fingerprintFont
                 label.isSelectable = true
             }
             label.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(label)
             cell.textField = label
             NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: cellInset),
+                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -cellInset),
                 label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
             ])
         }
@@ -125,6 +131,14 @@ import IrnBruAuthorization
         let reload = state?.configuration.generation != snapshot.configuration.generation
             || state?.configuration.launcherSlots != snapshot.configuration.launcherSlots
             || state?.storage != snapshot.storage || state?.launchers != snapshot.launchers || state?.fingerprints != snapshot.fingerprints || newlyAddedSlot != nil
+        if state?.fingerprints != snapshot.fingerprints {
+            let longest = snapshot.fingerprints.values.max { $0.count < $1.count } ?? "Unavailable"
+            let label = NSTextField(labelWithString: longest)
+            label.font = fingerprintFont
+            let width = ceil(label.intrinsicContentSize.width + 2 * cellInset)
+            fingerprintColumn.minWidth = max(110, width)
+            fingerprintColumn.width = fingerprintColumn.minWidth
+        }
         state = snapshot
         if reload {
             renderAssignments(snapshot)

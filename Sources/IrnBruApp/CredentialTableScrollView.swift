@@ -39,7 +39,8 @@ import AppKit
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if !hasVerticalScroller, let page = superview?.enclosingScrollView {
+        let horizontal = hasHorizontalScroller && abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+        if !horizontal, !hasVerticalScroller, let page = superview?.enclosingScrollView {
             page.scrollWheel(with: event)
         } else {
             super.scrollWheel(with: event)
