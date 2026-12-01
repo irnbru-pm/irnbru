@@ -1,15 +1,13 @@
-# Irn Scripts
+# Blessed Scripts
 
 | macOS packaging | Details |
 | --- | --- |
 | What IrnBru runs | The IrnBru-signed `bru` runner bundled with the app. |
-| Upstream signature | Irn Scripts is an IrnBru feature. Its signing identity comes from IrnBru. Individual reviewed scripts are bound by their content. |
+| Upstream signature | Blessed Scripts is an IrnBru feature. Its signing identity comes from IrnBru. Individual reviewed scripts are bound by their content. |
 | Why this integration | The runner and helper bind an execution to the reviewed script and its declared permissions. A shell interpreter’s signature alone identifies the shell, while the script can change independently. |
 
-Irn Scripts is IrnBru’s product name for the canonical
-[Blessed Script](../../../av/docs/domain-language.md#blessed-script) concept.
-Internal `ScriptBlessing` / `BlessedScript` names, stored records, and manifest
-keys retain their names. Use `bru bless`, `bru run`, and `bru unbless`.
+Use `bru bless`, `bru run`, and `bru unbless` to manage a
+[Blessed Script](../../../av/docs/domain-language.md#blessed-script).
 The bundled `av` path remains a compatibility alias for existing callers.
 
 Review a script once, then run its declared tool permissions through IrnBru:
@@ -29,7 +27,7 @@ changed script to endorse the invoking Verified Launcher. A run from an endorsed
 Verified Launcher can proceed automatically. A run that grants authority and
 has no endorsed launcher in its process chain prompts for approval unless a matching two-minute window is open.
 From that prompt, choose **More → Configure Gate…** to endorse the verified
-caller and run, or open the script’s settings. In **Irn Scripts**, select the
+caller and run, or open the script’s settings. In **Blessed Scripts**, select the
 script and choose **Add Verified Launcher…** or **Revoke Blessing…**.
 
 ## Optional re-exec with bru run

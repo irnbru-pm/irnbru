@@ -9,7 +9,7 @@ import Testing
     let target = try ProcessExecution.capture(getpid())
     let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
         ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
-    var summary = ApprovalSummary(id: UUID(), title: "Run Irn Script?", credential: "/work/release.sh",
+    var summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
         launcher: "Unverified Launcher", classification: "Script execution", details: "",
         remembersApproval: false, canDenyTwoMinutes: false)
     summary.approvalReason = "Allow this invocation."

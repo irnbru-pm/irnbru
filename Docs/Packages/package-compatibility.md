@@ -33,7 +33,7 @@ GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
 app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. Credential integrations currently cover
-gh, AWS CLI, SSH authentication and GPG signing; Irn Scripts carry explicitly
+gh, AWS CLI, SSH authentication and GPG signing; Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
 
 ## Files and supplied defaults

@@ -53,7 +53,7 @@ The selected key becomes its automatic signing key. Change the dropdown to move
 the launcher to another key, or remove the row to require approval again.
 Several launchers can use the same key. Renaming a key preserves its assignments.
 
-A verified running Irn Script with `gpg-signing: local-write` can sign with the
+A verified running Blessed Script with `gpg-signing: local-write` can sign with the
 selected key without a launcher assignment. The grant covers an explicitly
 requested fingerprint as well as the assigned or default key.
 

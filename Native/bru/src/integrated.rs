@@ -284,11 +284,11 @@ fn help() {
   outdated               List outdated Homebrew packages
   list [--all]           List installed packages
 
-Irn Scripts
-  bless [-e] PATH        Review an Irn Script
-  run PATH [ARGS...]     Run a reviewed Irn Script
-  secret NAME            Read a named secret from an authorized Irn Script
-  unbless PATH           Revoke an Irn Script
+Blessed Scripts
+  bless [-e] PATH        Review a script
+  run PATH [ARGS...]     Run a reviewed Blessed Script
+  secret NAME            Read a named secret from an authorized Blessed Script
+  unbless PATH           Revoke a Blessed Script
 
 execution
   exec [+FORMULA...] EXENAME [ARGS...]

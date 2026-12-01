@@ -346,7 +346,7 @@ struct GateHistory {
             entry.approvalReason = sshApprovalReason ?? evaluation.reason
             if sshApprovalReason == nil, scriptDecision == .approvalRequired {
                 entry.approvalReason = operation == .use && request.classification == .unknown
-                    ? "Irn Scripts require approval for unknown operations."
+                    ? "Blessed Scripts require approval for unknown operations."
                     : "This operation falls outside the permissions verified for this script execution."
             }
             pending[request.id] = entry

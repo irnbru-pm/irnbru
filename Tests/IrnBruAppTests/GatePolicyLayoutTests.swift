@@ -10,13 +10,13 @@ import Testing
     let saved = UserDefaults.standard.object(forKey: preference)
     defer { UserDefaults.standard.set(saved, forKey: preference) }
     let navigation = ToolNavigation(pages: [
-        ("Packages", "shippingbox", []), ("Irn Scripts", "scroll", []), ("General", "gearshape", [])
+        ("Packages", "shippingbox", []), ("Blessed Scripts", "scroll", []), ("General", "gearshape", [])
     ])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
                           styleMask: [.titled], backing: .buffered, defer: false)
     window.contentViewController = navigation
     navigation.selectTool("scripts")
-    #expect(window.title == "Irn Scripts")
+    #expect(window.title == "Blessed Scripts")
 }
 
 @Test(arguments: [GatePolicyTool.gh, .aws, .ssh])

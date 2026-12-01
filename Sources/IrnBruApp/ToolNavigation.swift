@@ -96,7 +96,7 @@ import IrnBruAuthorization
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
         table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("Packages, Irn Scripts, hardened tools, integrations and settings")
+        table.setAccessibilityLabel("Packages, Blessed Scripts, hardened tools, integrations and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
@@ -108,7 +108,7 @@ import IrnBruAuthorization
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if page.title == "Packages", let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "Irn Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "Blessed Scripts": "Reviewed scripts with explicit credential permissions.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
             let stack = NSStackView(views: (hasOwnHeader ? [] : [subtitle]) + page.views)
@@ -135,7 +135,7 @@ import IrnBruAuthorization
         }
         let storedSelection = UserDefaults.standard.string(forKey: "selectedNavigationPage")
         let selected = switch storedSelection {
-        case "Blessed Scripts": "Irn Scripts"
+        case "Irn Scripts": "Blessed Scripts"
         case "Credentials", "Secrets": "Keyring"
         default: storedSelection
         }
@@ -306,7 +306,7 @@ import IrnBruAuthorization
     }
 
     func selectTool(_ tool: String) {
-        guard let title = tool == "scripts" ? "Irn Scripts" : CredentialTool(rawValue: tool)?.title,
+        guard let title = tool == "scripts" ? "Blessed Scripts" : CredentialTool(rawValue: tool)?.title,
               let row = pages.firstIndex(where: { $0.title == title }) else { return }
         if table.hiddenRowIndexes.contains(row) { return }
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)

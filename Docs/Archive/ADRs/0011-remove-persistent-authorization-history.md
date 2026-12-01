@@ -17,7 +17,7 @@ needed for enforcement. Retain pending-request state, replay protection, timed
 grants and denials, live Secret Use tracking, and retained process provenance
 according to their own lifetimes. These are operational state, not a substitute
 historical request log. The approved reblessing diff still requires the previously reviewed
-Irn Script contents; that snapshot is part of the Blessing review state.
+Blessed Script contents; that snapshot is part of the Blessing review state.
 
 The trade-off is loss of retrospective activity inspection and historical evidence
 for debugging. History-backed controls must be removed or deliberately redesigned

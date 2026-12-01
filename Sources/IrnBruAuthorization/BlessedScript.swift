@@ -87,7 +87,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         interpreter = target
         var index = 1
         while index < lines.count && lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
-        guard index < lines.count, ["# --- irnbru", "# --- automic-vault"].contains(lines[index]) else { throw AuthorizationFailure("An Irn Script manifest is required immediately after the shebang and optional blank lines.") }
+        guard index < lines.count, ["# --- irnbru", "# --- automic-vault"].contains(lines[index]) else { throw AuthorizationFailure("A Blessed Script manifest is required immediately after the shebang and optional blank lines.") }
         index += 1
         guard index < lines.count else { throw AuthorizationFailure("Missing capabilities declaration.") }
         var capabilities: [String: SecretGateProtection] = [:]
@@ -101,7 +101,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
             guard sections.insert(section).inserted,
                   !legacy || sections.count == 1,
                   legacy || section != "# capabilities" else { throw AuthorizationFailure("Mixed or duplicate script manifest sections.") }
-            if section == "# tools" { throw AuthorizationFailure("Irn Script tool preparation is not supported yet.") }
+            if section == "# tools" { throw AuthorizationFailure("Blessed Script tool preparation is not supported yet.") }
             if header == "# secrets:" {
                 index += 1
                 while index < lines.count, lines[index].hasPrefix("#   - ") {
@@ -141,7 +141,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                     capabilities[gate] = level; index += 1
                 }
                 guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }
-            default: throw AuthorizationFailure("Unsupported Irn Script manifest field.")
+            default: throw AuthorizationFailure("Unsupported Blessed Script manifest field.")
             }
         }
         guard !sections.isEmpty, index < lines.count, lines[index] == "# ---",

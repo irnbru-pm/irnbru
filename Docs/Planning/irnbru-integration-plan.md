@@ -32,7 +32,7 @@ remains deferred.
   entry. Refresh checks updates and reloads inventory through one native toolbar action.
 - Homebrew update discovery is read-only, bounded, and reports per-package
   failures. gh/AWS discovery continues to use the app's reviewed catalogs.
-- Local gh, AWS, SSH Agent, GPG Signing, and Irn Script/reblessing flows are
+- Local gh, AWS, SSH Agent, GPG Signing, and Blessed Script/reblessing flows are
   implemented. Existing internal signing and Keychain identifiers are retained.
 - Development builds preserve an unchanged registered installer and request
   administrator access only when its inputs require replacement.
@@ -133,8 +133,8 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
 8. Ask for confirmation when the user chooses menu-bar Quit while a persistent
-   gate is running or an approval request is pending, including one from an
-   `irn` script. Name the active gate or pending approval so the user can see
+   gate is running or an approval request is pending, including one from a
+   Blessed Script. Name the active gate or pending approval so the user can see
    what quitting would interrupt. Make **Keep Running** the default and preserve
    the active work if selected. Verify that **Quit** stops the services and
    that quitting while idle skips the prompt.

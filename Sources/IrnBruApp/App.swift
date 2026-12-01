@@ -184,7 +184,7 @@ import ServiceManagement
         let keyringPage = CredentialToolPage(
             homepage: "https://keyring.readthedocs.io", source: "https://github.com/irnbru-pm/keyring/tree/irnbru",
             protections: ["Stores each service and account in the helper’s Keychain.",
-                          "Checks the exact entry before releasing a value to a launcher or Irn Script."],
+                          "Checks the exact entry before releasing a value to a launcher or Blessed Script."],
             credentials: [keyringCredentials.view], execution: keyringView,
             additionalToolbarItems: [keyringCredentials.addItem, keyringCredentials.refreshItem])
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
@@ -203,7 +203,7 @@ import ServiceManagement
         ]
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
-            ("Irn Scripts", "scroll", [scriptsView.view]),
+            ("Blessed Scripts", "scroll", [scriptsView.view]),
             ("HARDENED TOOLS", "", []),
         ] + hardenedTools.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } + [
             ("INTEGRATIONS", "", []),

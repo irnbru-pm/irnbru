@@ -17,7 +17,7 @@ records the sealed-catalog and publication boundary.
   candidate, and the helper applies the existing per-Mac authentication setting.
   The page offers installer enable/update when the old service is incompatible.
 - Initial publication uses `/opt/av/av5/bottles/<digest>` and exposes
-  `/opt/av/av5/bin/jq`. Existing gh, AWS, SSH, GPG and Irn Script behavior is
+  `/opt/av/av5/bin/jq`. Existing gh, AWS, SSH, GPG and Blessed Script behavior is
   retained. There is no new jq credential or Execution Gate.
 
 ## Evidence

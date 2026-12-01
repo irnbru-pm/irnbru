@@ -106,7 +106,7 @@ private final class ScriptPeer: @unchecked Sendable {
             try validateRequester()
             guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
-        let decision = try await review(title: "Revoke Irn Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Irn Script", revision: revision, validate: check)
+        let decision = try await review(title: "Revoke Blessed Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Blessed Script", revision: revision, validate: check)
         if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try store.delete(account(path))
         decision.record(using: authentication)
     }
@@ -264,7 +264,7 @@ private final class ScriptPeer: @unchecked Sendable {
             // The requesting CLI is a child of the script, not its controlling runner.
             let scope = try context(for: evidence, ancestorsOnly: true)
             guard scope.decision("secret/" + name, .secretDump) == .allow else {
-                throw AuthorizationFailure("A running Irn Script must declare full access to this named secret.")
+                throw AuthorizationFailure("A running Blessed Script must declare full access to this named secret.")
             }
             let value = try VaultStore().userSecret(name)
             try scope.validate(); try evidence.validate(); try peer.cancellation.validate()
@@ -321,23 +321,23 @@ private final class ScriptPeer: @unchecked Sendable {
             let encoded = try encode(blessing)
             let details = blessing.endorsedLaunchers.isEmpty ? "Runs that grant authority require approval until a Verified Launcher is endorsed."
                 : "The Verified Launchers listed below will be able to run this reviewed version automatically."
-            let decision = try await review(title: old == nil ? "Bless Irn Script?" : "Review Irn Script Changes?", details: details, blessing: blessing, evidence: evidence,
-                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Irn Script", revision: old?.revision, validate: check)
+            let decision = try await review(title: old == nil ? "Bless Script?" : "Review Blessed Script Changes?", details: details, blessing: blessing, evidence: evidence,
+                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", revision: old?.revision, validate: check)
             if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try blessing.validateFile()
             try store.write(encoded, account: account(request.path))
             decision.record(using: authentication)
             return Data()
         }
-        guard let old else { throw AuthorizationFailure("Irn Script is not blessed. Run bru bless PATH first.") }
-        guard old.contents == contents else { throw AuthorizationFailure("Irn Script changed. Run bru bless PATH to review the update.") }
+        guard let old else { throw AuthorizationFailure("Script has not been blessed. Run bru bless PATH first.") }
+        guard old.contents == contents else { throw AuthorizationFailure("Blessed Script changed. Run bru bless PATH to review the update.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         let needsApproval = grantsAuthority && !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
         var decision = ReviewDecision.automatic
         if needsApproval {
             let details = "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
-            decision = try await review(title: "Run Irn Script?", details: details, blessing: old, evidence: evidence,
-                                        confirm: "Run Irn Script", revision: old.revision, invocation: invocation, arguments: request.arguments, validate: check)
+            decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
+                                        confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, validate: check)
             if !decision.isAutomatic { try await authentication.authenticate() }
         }
         try check(); try validate(old)
@@ -418,7 +418,7 @@ private final class ScriptPeer: @unchecked Sendable {
             alert.informativeText = (warning.map { $0 + "\n\n" } ?? "") + "Endorsing lets this Verified Launcher run this script without approval.\n\n\(blessing.path)\n\(requester.requirement)\n\(runtime.title)"
             alert.addButton(withTitle: "Endorse and Run")
             alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Open Irn Scripts")
+            alert.addButton(withTitle: "Open Blessed Scripts")
             alert.buttons[0].keyEquivalent = ""
             alert.beginSheetModal(for: card) { response in
                 if response == .alertFirstButtonReturn { resolve(.endorse(requester, runtime)) }

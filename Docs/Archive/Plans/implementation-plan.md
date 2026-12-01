@@ -3,7 +3,7 @@
 Historical delivery plan. The active next steps are the
 [irnbru integration plan](../../Planning/irnbru-integration-plan.md), under
 [ADR 0022](../ADRs/0022-irnbru-package-manager.md). Remote approvals remain deferred
-until the single-Mac product is complete; local Irn Script review is already
+until the single-Mac product is complete; local Blessed Script review is already
 implemented. Homebrew publication, Packages UI, and update discovery are delivered;
 manual Homebrew upgrades are implemented and live-verified in the active plan. The stages below preserve their original scope and validation notes.
 

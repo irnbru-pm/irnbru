@@ -127,7 +127,7 @@ Turning off **Remember matching approvals for 2 minutes** closes open windows.
 
 > [docs/adr/0057-two-minute-approval-windows.md](./Docs/adr/0057-two-minute-approval-windows.md)
 
-## Irn Scripts
+## Blessed Scripts
 
 Add some YAML front matter to a script to:
 
@@ -140,10 +140,10 @@ Running the script shows an approval gate or you can automatically approve usage
 for specific apps or agent harnesses.
 
 > [!TIP]
-> ### Irn Scripts Should
+> ### Blessed Scripts Should
 > - Give agents well defined, temporary escalations for tool use.
 > - Make scripts for humans that help you keep your Terminal authorization gates at low-sensitivity.
-> ### Irn Scripts Should **NOT**
+> ### Blessed Scripts Should **NOT**
 > - Propagate sensitive policies to other Verified Launchers; *instead define authorization gates*.
 
 > [docs/irn-scripts.md](./Docs/Integrations/irn-scripts.md)
@@ -155,7 +155,7 @@ for specific apps or agent harnesses.
 
 - [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
 - [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
-- [Irn Scripts](Docs/Integrations/irn-scripts.md)
+- [Blessed Scripts](Docs/Integrations/irn-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
 - [Development](Docs/development.md) · [Current plan](Docs/Planning/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
 - [Architecture (ADRs)](Docs/adr/README.md)

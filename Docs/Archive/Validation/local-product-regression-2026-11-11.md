@@ -31,7 +31,7 @@ that every release/distribution or real-account scenario has been verified.
 
 ## Live local flows
 
-- Irn Scripts: temporary empty-capability script blessed; ordinary invocation,
+- Blessed Scripts: temporary empty-capability script blessed; ordinary invocation,
   optional AV_RUN re-exec, native av shebang and exact argument preservation passed.
   Changed script refused execution. Reblessing displayed the shebang diff and
   complete script. Revocation succeeded; later execution was refused. Temporary
@@ -50,7 +50,7 @@ that every release/distribution or real-account scenario has been verified.
 - SSH: malformed enumeration/signing and key-mutation packets were rejected.
   Existing user keys were not replaced or used for a signature in this pass.
 - Synthetic gh and GPG fixture credentials and fixture policies were removed.
-  Restarted the helper; GPG again showed no key and Irn Scripts showed no test
+  Restarted the helper; GPG again showed no key and Blessed Scripts showed no test
   entries. Existing user SSH/AWS/gh credentials and policies were preserved.
 
 ## UI finding and fix

@@ -63,7 +63,7 @@ import SwiftUI
                 loading = false
                 guard let data, data.count <= 4 * 1024 * 1024,
                       let records = try? JSONDecoder().decode([ScriptBlessingSummary].self, from: data) else {
-                    state.loadError = error ?? "Irn Scripts unavailable."
+                    state.loadError = error ?? "Blessed Scripts unavailable."
                     return
                 }
                 state.didLoad = true
@@ -164,7 +164,7 @@ private struct ScriptLauncherChoice: Identifiable {
             if !state.records.isEmpty { scriptList }
             if let record = state.selected { configuration(record).id(record.path) }
             else if state.didLoad { setup }
-            else if state.loadError == nil { ProgressView("Loading Irn Scripts…").controlSize(.small) }
+            else if state.loadError == nil { ProgressView("Loading Blessed Scripts…").controlSize(.small) }
             if let error = state.loadError { Text(error).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             if let message = state.message { Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
         }
