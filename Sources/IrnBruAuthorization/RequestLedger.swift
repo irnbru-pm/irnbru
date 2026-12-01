@@ -113,6 +113,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
                 throw AuthorizationFailure("AWS credential does not match its source profile.")
             }
         }
+        guard gitSSH == nil || tool == .ssh else { throw AuthorizationFailure("Git transport requires an SSH key gate.") }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }
         guard tool != .gpg || (operation == .use && evidence.kind == .gpg && sshContext != nil && isGPGSigningInvocation(evidence.arguments)) else { throw AuthorizationFailure("Invalid GPG signing request.") }
         if tool == .keyring {

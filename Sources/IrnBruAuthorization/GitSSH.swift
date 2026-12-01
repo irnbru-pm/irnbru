@@ -1,27 +1,5 @@
 import Foundation
 
-public enum GitSSHAccess: String, Codable, CaseIterable, Sendable {
-    case approvalRequired, deny, read, push
-
-    public var title: String {
-        switch self {
-        case .approvalRequired: "Approval Required"
-        case .deny: "Deny"
-        case .read: "Allow reads"
-        case .push: "Allow reads and pushes"
-        }
-    }
-
-    public func decision(for operation: GitSSHOperation) -> GateDecision {
-        switch self {
-        case .approvalRequired: .approvalRequired
-        case .deny: .deny
-        case .read: operation.classification == .readOnly ? .allow : .approvalRequired
-        case .push: .allow
-        }
-    }
-}
-
 public struct GitSSHOperation: Equatable, Sendable {
     // Ignore user/system SSH configuration, use a fresh session, and authenticate
     // exclusively through the managed agent. Git may append only the arguments below.
@@ -35,29 +13,8 @@ public struct GitSSHOperation: Equatable, Sendable {
     public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
     public var title: String { classification == .mutating ? "Git push" : "Git read" }
 
-    public func launcherDecision(_ launcher: VerifiedLauncher?, evidence: ExecutionEvidence,
-                                 scriptPermission: ScriptCapabilityDecision = .ordinaryPolicy) -> (decision: GateDecision, reason: String?) {
-        let access = launcher.flatMap { evidence.settings.launchers[$0.requirement]?.gitSSHAccess } ?? .approvalRequired
-        if access == .deny { return (.deny, nil) }
-        if scriptPermission == .allow { return (.allow, nil) }
-        guard let launcher else {
-            return (.approvalRequired, "IrnBru verified Apple Git but could not verify its launcher. Approve this \(title) once?")
-        }
-        let decision = access.decision(for: self)
-        if access == .read, decision == .approvalRequired {
-            return (decision, "\(launcher.name) has automatic approval for Git reads. This push needs your approval.")
-        }
-        if decision == .approvalRequired {
-            return (decision, "\(launcher.name) has no git + ssh rule. This \(title) needs your approval.")
-        }
-        if decision == .allow, let reason = evidence.launcherAdmissionFailure(launcher) {
-            return (.approvalRequired, reason)
-        }
-        return (decision, nil)
-    }
-
     static func parse(_ arguments: [String]) throws -> Self {
-        let invalid = AuthorizationFailure("Choose the supported transport in git + ssh settings.")
+        let invalid = AuthorizationFailure("Use the Git transport configured by SSH Agent.")
         guard arguments.starts(with: transport) else { throw invalid }
         var args = arguments.dropFirst(transport.count)
         if args.starts(with: ["-o", "SendEnv=GIT_PROTOCOL"]) { args = args.dropFirst(2) }

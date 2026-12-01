@@ -9,10 +9,7 @@ import Testing
         ])
         #expect(operation.destination == "git@example.org:2222")
         #expect(operation.repository == "/team/project.git")
-        #expect(GitSSHAccess.approvalRequired.decision(for: operation) == .approvalRequired)
-        #expect(GitSSHAccess.deny.decision(for: operation) == .deny)
-        #expect(GitSSHAccess.read.decision(for: operation) == (write ? .approvalRequired : .allow))
-        #expect(GitSSHAccess.push.decision(for: operation) == .allow)
+        #expect(operation.classification == (write ? .mutating : .readOnly))
     }
 }
 
@@ -30,45 +27,45 @@ import Testing
     }
 }
 
-@Test func legacyLaunchersHaveNoExplicitGitRule() throws {
-    let prefs = try JSONDecoder().decode(LauncherPreferences.self, from: Data(#"{"name":"Terminal","path":"","helpers":{}}"#.utf8))
-    #expect(prefs.gitSSHAccess == nil)
-    var settings = LauncherSettings()
-    var denied = prefs
-    denied.gitSSHAccess = .deny
-    settings.launchers["terminal"] = denied
-    settings.removeReference("terminal", from: "gh", hasOtherRule: false)
-    let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(settings))
-    #expect(saved.launchers["terminal"]?.gitSSHAccess == .deny)
-}
-
 @Test func verifiedGitPushNeedsReviewWithoutAnIdentifiedLauncher() throws {
     let target = try ProcessExecution.capture(getpid())
     let operation = try GitSSHOperation.parse(GitSSHOperation.transport + ["git@example.org", "git-receive-pack 'project.git'"])
     let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
                                      launchers: [], arguments: [], workingDirectory: "/")
-    let result = operation.launcherDecision(nil, evidence: evidence, scriptPermission: .ordinaryPolicy)
+    let request = try CredentialRequest(operation: .use, key: "BRU_SSH_CREDENTIAL_TEST", credentialRevision: nil,
+                                        evidence: evidence, tool: .ssh, gitSSH: operation, sshContext: "fixture")
+    let result = GateConfiguration(defaultAccess: .fullIncludingSecretDumps).evaluation(for: request)
     #expect(result.decision == .approvalRequired)
-    #expect(result.reason?.contains("could not verify its launcher") == true)
+    #expect(result.reason?.contains("could not verify a launcher") == true)
 }
 
 @Test func blessedGitPushUsesScriptPermissionAndRespectsLauncherDenial() throws {
     let process = try ProcessExecution.capture(getpid())
     let launcher = VerifiedLauncher(execution: process, identifier: "terminal", requirement: "terminal", runtime: .hardened, name: "Terminal")
     let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
-    var settings = LauncherSettings()
-    func decide(_ permission: ScriptCapabilityDecision) -> GateDecision {
-        let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
-                                         launchers: [launcher], arguments: [], workingDirectory: "/", settings: settings)
-        return push.launcherDecision(launcher, evidence: evidence, scriptPermission: permission).decision
+    let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [launcher], arguments: [], workingDirectory: "/")
+    let key = "BRU_SSH_CREDENTIAL_" + UUID().uuidString
+    func request(_ git: GitSSHOperation?) throws -> CredentialRequest {
+        try CredentialRequest(operation: .use, key: key, credentialRevision: nil, evidence: evidence, tool: .ssh, gitSSH: git, sshContext: "fixture")
     }
-    #expect(decide(.ordinaryPolicy) == .approvalRequired)
-    #expect(decide(.approvalRequired) == .approvalRequired)
-    #expect(decide(.allow) == .allow)
-    var prefs = LauncherPreferences(name: "Terminal", path: "")
-    prefs.gitSSHAccess = .deny
-    settings.launchers[launcher.requirement] = prefs
-    #expect(decide(.allow) == .deny)
+    var rule = LauncherRule(access: .noAccess, denial: .fullIncludingSecretDumps, runtime: .hardened)
+    func policy() throws -> GateConfiguration {
+        let gate = GateConfiguration(defaultAccess: .noAccess, launchers: ["terminal": rule])
+        return try JSONDecoder().decode(GateConfiguration.self, from: JSONEncoder().encode(gate))
+    }
+    #expect(try policy().decision(for: request(push)) == .approvalRequired)
+    #expect(try policy().evaluation(for: request(push), gitPermission: .allow).decision == .allow)
+    rule.access = .readOnly
+    let read = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-upload-pack 'repo'"])
+    #expect(try policy().decision(for: request(read)) == .allow)
+    #expect(try policy().decision(for: request(push)) == .approvalRequired)
+    rule.access = .fullExceptSecretDumps
+    #expect(try policy().decision(for: request(push)) == .allow)
+    #expect(try policy().decision(for: request(nil)) == .deny)
+    #expect(try GateConfiguration(defaultAccess: .noAccess).decision(for: request(push)) == .approvalRequired)
+    rule.denial = .fullExceptSecretDumps
+    #expect(try policy().evaluation(for: request(push), gitPermission: .allow).decision == .deny)
 }
 
 @Test func managedGitTransportRequiresVerifiedParent() throws {

@@ -73,7 +73,6 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
             if known[id] != nil && names.isEmpty { names.insert("Execution control") }
         }
         if let slot = prefs?.automaticSigningSlot { names.insert("GPG Signing (key \(slot))") }
-        if let access = prefs?.gitSSHAccess { names.insert("git + ssh (\(access.title))") }
         return names.sorted()
     }
     public var observedPaths: [String: String]?
@@ -144,7 +143,6 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var initialPolicies: [String: LauncherRule]?
     public var listedTools: Set<String>?
     public var toolReferences: Set<String> { listedTools ?? ["gh"] }
-    public var gitSSHAccess: GitSSHAccess?
     public var automaticSigningSlot: Int?
     public var detached: Bool?
     // Absent in settings that could grant library validation to the whole bundle.
@@ -269,7 +267,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
             prefs.initialPolicies?.removeValue(forKey: gate)
-            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && prefs.gitSSHAccess == nil && !hasOtherRule ? nil : prefs
+            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
     }

@@ -26,7 +26,6 @@ import IrnBruAuthorization
             }
         } catch { startupFailure = error; failure = error.localizedDescription }
     }
-    var gitSSHAvailable: Bool { configuration.enabled && socket != nil && !stopped }
 
     func snapshot() async throws -> Data {
         let current = configuration

@@ -83,7 +83,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         evaluation(for: request, launchers: resolved).decision
     }
 
-    public func evaluation(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil) -> (decision: GateDecision, reason: String?) {
+    public func evaluation(for request: CredentialRequest, launchers resolved: [VerifiedLauncher]? = nil, gitPermission: ScriptCapabilityDecision = .ordinaryPolicy) -> (decision: GateDecision, reason: String?) {
         guard request.operation == .use else {
             return (.approvalRequired, "Saving or deleting a credential always requires approval.")
         }
@@ -91,30 +91,41 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         let launcher = candidates.first
         let configured = launcher.flatMap { launchers[$0.requirement] }
         let rule = configured ?? defaultRule
-        if let denial = rule.denial, Self.denies(request.classification, threshold: denial) {
+        // SSH levels describe the transport's authority. The signing request itself
+        // keeps its authentication classification for script scopes and temporary denials.
+        let sshLevel = request.gitSSH.map { $0.classification == .readOnly ? 0 : 1 } ?? 2
+        func permits(_ access: SecretGateProtection) -> Bool {
+            guard request.tool == .ssh else { return access.allows(request.classification) }
+            return Self.sshLevels.firstIndex(of: access).map { sshLevel <= $0 } ?? false
+        }
+        func denies(_ threshold: SecretGateProtection) -> Bool {
+            guard request.tool == .ssh else { return Self.denies(request.classification, threshold: threshold) }
+            return Self.sshLevels.firstIndex(of: threshold).map { sshLevel >= $0 } ?? true
+        }
+        if let denial = rule.denial, denies(denial) {
             let row = configured == nil ? "Default Policy" : (launcher?.name ?? "Default Policy")
             return (.deny, Self.denialReason(request, threshold: denial, row: row))
         }
-        guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
-
-        if configured == nil, let legacy = legacyRule(for: launcher) {
-            if let denial = legacy.denial, Self.denies(request.classification, threshold: denial) {
+        if configured == nil, let launcher, let legacy = legacyRule(for: launcher) {
+            if let denial = legacy.denial, denies(denial) {
                 return (.deny, Self.denialReason(request, threshold: denial, row: "the saved signer rule for " + launcher.name))
             }
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }
+        if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
+        guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
 
         var reasons: [String] = []
         if let reason = request.evidence.launcherAdmissionFailure(launcher, legacyRule: rule) {
             reasons.append(reason)
         }
-        if !(rule.access ?? .noAccess).allows(request.classification) {
-            let operation = request.tool == .ssh ? "SSH Authentication" : operationClassificationTitle(request.classification)
+        if !permits(rule.access ?? .noAccess) {
+            let operation = request.tool == .ssh ? (request.gitSSH?.title ?? "Other SSH") : operationClassificationTitle(request.classification)
             if configured != nil {
                 reasons.append("The gate rule for \(launcher.name) (\(launcher.identifier)) requires approval for \(operation).")
             } else {
                 reasons.append("\(launcher.name) (\(launcher.identifier)) uses Default Policy, which requires approval for \(operation).")
-                if let parent = candidates.dropFirst().first(where: { request.evidence.launchers.contains($0) && launchers[$0.requirement]?.access?.allows(request.classification) == true }) {
+                if let parent = candidates.dropFirst().first(where: { request.evidence.launchers.contains($0) && launchers[$0.requirement]?.access.map(permits) == true }) {
                     let prefs = request.evidence.settings.launchers[parent.requirement]
                     if let prefs, prefs.selectedHelpers?[launcher.requirement] != nil,
                        let bundle = parent.bundlePath, !launcher.execution.path.hasPrefix(bundle + "/"),
@@ -133,6 +144,9 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
 
     private static func denialReason(_ request: CredentialRequest, threshold: SecretGateProtection, row: String) -> String {
+        if request.tool == .ssh {
+            return "The rule for " + row + " denies " + (request.gitSSH?.title ?? "Other SSH") + " with this key."
+        }
         let blocked: String
         switch threshold {
         case .noAccess, .readOnly: blocked = "all operations"
@@ -157,12 +171,14 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
 public enum GateDecision: Sendable { case allow, deny, approvalRequired }
 
 extension GateConfiguration {
+    public static let sshLevels: [SecretGateProtection] = [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
+
     public func validateSSH() throws {
         try validate()
-        let access: [SecretGateProtection] = [.noAccess, .fullExceptSecretDumps]
-        guard access.contains(defaultAccess), defaultDenial == nil || defaultDenial == .noAccess,
-              launchers.values.allSatisfy({ ($0.access.map(access.contains) ?? true) && ($0.denial == nil || $0.denial == .noAccess) && !$0.allowDetachedProcesses }) else {
-            throw AuthorizationFailure("SSH policies support Approval Required, Allow Authentication, or Deny, with live ancestry required.")
+        let access = [.noAccess] + Self.sshLevels
+        guard access.contains(defaultAccess), defaultDenial.map(access.contains) ?? true,
+              launchers.values.allSatisfy({ ($0.access.map(access.contains) ?? true) && ($0.denial.map(access.contains) ?? true) && !$0.allowDetachedProcesses }) else {
+            throw AuthorizationFailure("Choose a Git reads, Git pushes, or Other SSH boundary. SSH requires a live launcher.")
         }
     }
 }

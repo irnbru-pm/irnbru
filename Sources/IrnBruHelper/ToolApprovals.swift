@@ -250,16 +250,13 @@ struct GateHistory {
             guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
             let effectivePolicy = gatePolicy(in: evidence.settings)
             var sshApprovalReason = gitReviewReason
-            if gitReviewReason != nil, let launcher = launchers.first, evidence.settings.launchers[launcher.requirement]?.gitSSHAccess == .deny {
-                failure = .denied
-                ApprovalCounts.shared.record(.automaticDenial)
-                throw AuthorizationFailure("Git over SSH is set to Deny for \(launcher.name). Review its setting under git + ssh → Verified Launchers in IrnBru.")
-            }
             for launcher in launchers {
                 launcherNames[launcher.requirement] = launcher.name
                 launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
             }
             let task = try agentTaskContext(for: evidence.target)
+            let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
+            let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
             let evaluation: (decision: GateDecision, reason: String?)
             if tool == .gpg {
                 let signers = launchers.filter { $0.requirement == automaticSigner }
@@ -271,26 +268,11 @@ struct GateHistory {
                     evaluation = (.approvalRequired, "No verified launcher in this request is assigned to sign automatically with this key.")
                 }
             } else {
-                evaluation = effectivePolicy.evaluation(for: request, launchers: launchers)
+                let gitPermission = gitSSH.map { script.decision("git-ssh", $0.classification) } ?? .ordinaryPolicy
+                evaluation = effectivePolicy.evaluation(for: request, launchers: launchers, gitPermission: gitPermission)
+                if gitSSH != nil { sshApprovalReason = evaluation.reason }
             }
             let decision = evaluation.decision
-            let script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
-            let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
-            if let gitSSH {
-                guard tool == .ssh else {
-                    failure = .denied
-                    ApprovalCounts.shared.record(.automaticDenial)
-                    throw AuthorizationFailure("Git + SSH requires an SSH key gate.")
-                }
-                let gitPermission = operation == .use ? script.decision("git-ssh", gitSSH.classification) : .ordinaryPolicy
-                let evaluation = gitSSH.launcherDecision(launchers.first, evidence: evidence, scriptPermission: gitPermission)
-                if evaluation.decision == .deny {
-                    failure = .denied
-                    ApprovalCounts.shared.record(.automaticDenial)
-                    throw AuthorizationFailure("\(gitSSH.title) was denied. Review Git access for \(launchers.first?.name ?? "the launcher") under git + ssh → Verified Launchers in IrnBru.")
-                }
-                sshApprovalReason = evaluation.reason
-            }
             let validateCombined = { try validateContext(); try script.validate() }
             let denialReason = decision == .deny
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."

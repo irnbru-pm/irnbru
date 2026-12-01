@@ -23,9 +23,10 @@ import Testing
     #expect(request.classification == .mutating)
     #expect(GateConfiguration(defaultAccess: .noAccess).decision(for: request) == .approvalRequired)
     #expect(GateConfiguration(defaultAccess: .readOnly).decision(for: request) == .approvalRequired)
-    #expect(GateConfiguration(defaultAccess: .fullExceptSecretDumps).decision(for: request) == .allow)
+    #expect(GateConfiguration(defaultAccess: .fullExceptSecretDumps).decision(for: request) == .approvalRequired)
+    #expect(GateConfiguration(defaultAccess: .fullIncludingSecretDumps).decision(for: request) == .allow)
     #expect(GateConfiguration(defaultAccess: .fullExceptSecretDumps, defaultDenial: .noAccess).decision(for: request) == .deny)
-    for level in [SecretGateProtection.readOnly, .readOnlyAndLocalWrites, .fullIncludingSecretDumps] {
+    for level in [SecretGateProtection.readOnlyAndUpdates, .readOnlyAndLocalWrites, .unknownOnly] {
         #expect(throws: (any Error).self) { try GateConfiguration(defaultAccess: level).validateSSH() }
     }
     let detached = GateConfiguration(defaultAccess: .noAccess, launchers: ["test": LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened, allowDetachedProcesses: true)])
@@ -50,7 +51,7 @@ import Testing
     let chain = evidence([git, fork])
     #expect(chain.configurableParents.map(\.requirement) == ["git", "Fork"])
     let policy = GateConfiguration(defaultAccess: .noAccess)
-    let allow = LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened)
+    let allow = LauncherRule(access: .fullIncludingSecretDumps, runtime: .hardened)
     let edit = GateEdit(revision: policy.revision, launcher: "Fork", rule: allow)
     let updated = try edit.applying(to: policy, for: chain)
     #expect(updated.launchers == ["Fork": allow])

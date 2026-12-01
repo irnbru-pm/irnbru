@@ -13,7 +13,7 @@ import Foundation
             let input = try JSONDecoder().decode([String: String].self, from: data)
             let credential = SSHAgentCredential(id: id, name: "IrnBru disposable integration fixture", publicKey: input["public"]!)
             try secrets.write(JSONEncoder().encode(CredentialValue(value: input["credential"]!)), account: key)
-            let policy: [String: Any] = ["revision": UUID().uuidString, "defaultAccess": "fullExceptSecretDumps", "launchers": [:], "requireTouchID": false]
+            let policy: [String: Any] = ["revision": UUID().uuidString, "defaultAccess": "fullIncludingSecretDumps", "launchers": [:], "requireTouchID": false]
             try policies.write(JSONSerialization.data(withJSONObject: policy), account: gate)
             try store.write(JSONEncoder().encode(SSHAgentConfiguration(enabled: true, credentials: [credential])), account: "configuration")
         } else {
