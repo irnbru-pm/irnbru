@@ -2,6 +2,7 @@ import AppKit
 import IrnBruAuthorization
 import IrnBruCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor final class ScriptsView: NSObject, NSToolbarItemValidation {
     private let state = ScriptSettingsState()
@@ -9,6 +10,16 @@ import SwiftUI
     private var timer: Timer?
     private var loading = false
     private var generation = UUID()
+
+    lazy var openInEditorItem: NSToolbarItem = {
+        let item = NSToolbarItem(itemIdentifier: .init("OpenBlessedScriptInEditor"))
+        item.label = "Open in Editor"
+        item.toolTip = "Open the selected script in the default text editor"
+        item.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: item.label)
+        item.target = self
+        item.action = #selector(openSelectedInEditor)
+        return item
+    }()
 
     lazy var revokeItem: NSToolbarItem = {
         let item = NSToolbarItem(itemIdentifier: .init("RevokeScriptBlessing"))
@@ -21,7 +32,26 @@ import SwiftUI
     }()
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        state.selected != nil && !state.busy
+        guard let record = state.selected, !state.busy else { return false }
+        return item !== openInEditorItem || record.fileStatus != .unavailable
+    }
+
+    @objc private func openSelectedInEditor() {
+        guard let record = state.selected, validateToolbarItem(openInEditorItem) else { return }
+        let workspace = NSWorkspace.shared
+        guard let editor = workspace.urlForApplication(toOpen: .plainText)
+                ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+            state.message = "No text editor is available."
+            return
+        }
+        let file = URL(fileURLWithPath: record.path)
+        workspace.open([file], withApplicationAt: editor, configuration: .init()) { [weak self] _, error in
+            guard let error else { return }
+            Task { @MainActor in
+                guard let self, self.state.selectedPath == file.path else { return }
+                self.state.message = error.localizedDescription
+            }
+        }
     }
 
     @objc private func revokeSelected() {
