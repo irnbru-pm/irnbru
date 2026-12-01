@@ -3,10 +3,10 @@ import Testing
 @testable import IrnBruApp
 
 @Test func inspectorLinksToTheSameFormulaAsItsMetadata() throws {
-    let page = try #require(PackageInspectorMetadata.pageURL(for: "awscli"))
+    let page = try #require(PackageInspectorMetadata.Source.pkgSo.pageURL(for: "awscli"))
     #expect(page.absoluteString == "https://pkg.so/brew/awscli")
     #expect(page.appendingPathExtension("json").absoluteString == "https://pkg.so/brew/awscli.json")
-    #expect(PackageInspectorMetadata.pageURL(for: "../etc") == nil)
+    #expect(PackageInspectorMetadata.Source.pkgSo.pageURL(for: "../etc") == nil)
 }
 
 @Test func inspectorKeepsCompleteMetadataAndResolvesOnlyExistingConfigFiles() throws {
@@ -75,4 +75,31 @@ import Testing
     let isotope = prefix.appending(path: "pkg/gh/\(digest)", directoryHint: .isDirectory)
     try files.createDirectory(at: isotope, withIntermediateDirectories: true)
     #expect(PackageInspectorMetadata.installedFolder("gh", digest: digest, prefix: prefix)?.path == isotope.path)
+}
+
+@Test func inspectorFallsBackToHomebrewWhenPkgSoHasNoMetadata() async throws {
+    let metadata = try await PackageInspectorMetadata.fetch("python@3.13") { url in
+        switch url.absoluteString {
+        case "https://pkg.so/brew/python@3.13.json":
+            throw URLError(.badServerResponse)
+        case "https://formulae.brew.sh/api/formula/python@3.13.json":
+            return Data(#"{"desc":"Python interpreter","homepage":"https://www.python.org/","license":"Python-2.0"}"#.utf8)
+        default:
+            Issue.record("Unexpected request to \(url)")
+            throw URLError(.badURL)
+        }
+    }
+    #expect(metadata.summary == "Python interpreter")
+    #expect(metadata.homepage?.host == "www.python.org")
+    #expect(metadata.json.contains("Python-2.0"))
+    #expect(metadata.source.pageURL(for: "python@3.13")?.absoluteString == "https://formulae.brew.sh/formula/python@3.13")
+}
+
+@Test func inspectorPrefersPkgSoWhenMetadataExists() async throws {
+    let metadata = try await PackageInspectorMetadata.fetch("gh") { url in
+        #expect(url.host == "pkg.so")
+        return Data(#"{"summary":"GitHub CLI"}"#.utf8)
+    }
+    #expect(metadata.source == .pkgSo)
+    #expect(metadata.summary == "GitHub CLI")
 }

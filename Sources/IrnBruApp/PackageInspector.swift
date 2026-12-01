@@ -95,13 +95,13 @@ private struct PackageInspectorDetails: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 8)
                     } label: {
-                        Text("Full pkg.so Metadata").padding(.trailing, 24)
+                        Text("Full \(metadata.source.rawValue) Metadata").padding(.trailing, 24)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .topTrailing) {
-                        if let page = PackageInspectorMetadata.pageURL(for: row.name) {
+                        if let page = metadata.source.pageURL(for: row.name) {
                             Link(destination: page) {
-                                Label("Open Package on pkg.so", systemImage: "arrow.up.right")
+                                Label("Open Package on \(metadata.source.rawValue)", systemImage: "arrow.up.right")
                                     .labelStyle(.iconOnly)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
@@ -110,7 +110,7 @@ private struct PackageInspectorDetails: View {
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 3)
-                            .help("Open Package on pkg.so")
+                            .help("Open Package on \(metadata.source.rawValue)")
                         }
                     }
                 } else if unavailable {
@@ -203,18 +203,33 @@ struct OpenGraphPreview: View {
 }
 
 struct PackageInspectorMetadata {
+    enum Source: String {
+        case pkgSo = "pkg.so"
+        case homebrew = "Homebrew"
+
+        func pageURL(for name: String) -> URL? {
+            guard BottlePlan.validName(name) else { return nil }
+            let base = self == .pkgSo ? "https://pkg.so/brew/" : "https://formulae.brew.sh/formula/"
+            return URL(string: base)!.appending(component: name)
+        }
+    }
+
+    let source: Source
     let json: String
     let summary: String?
     let homepage: URL?
     let repository: URL?
     private let configPaths: [String]
 
-    init(data: Data) throws {
+    init(data: Data, source: Source = .pkgSo) throws {
         guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotDecodeContentData)
         }
+        guard !document.isEmpty, document["error"] == nil else { throw URLError(.cannotDecodeContentData) }
+        self.source = source
         let details = document["data"] as? [String: Any]
-        summary = document["summary"] as? String ?? details?["summary"] as? String
+        summary = source == .homebrew ? document["desc"] as? String
+            : document["summary"] as? String ?? details?["summary"] as? String
         homepage = Self.webURL(document["homepage"] as? String ?? details?["homepage"] as? String)
         repository = Self.webURL(document["repository"] as? String ?? details?["repository"] as? String)
         let locations = details?["configFileLocations"] as? [String: Any]
@@ -276,15 +291,17 @@ struct PackageInspectorMetadata {
         }
     }
 
-    static func pageURL(for name: String) -> URL? {
-        guard BottlePlan.validName(name) else { return nil }
-        return URL(string: "https://pkg.so/brew/")!.appending(component: name)
-    }
-
-    @concurrent static func fetch(_ name: String) async throws -> Self {
-        guard let page = pageURL(for: name) else { throw URLError(.badURL) }
-        let (data, _) = try await download(page.appendingPathExtension("json"), limit: 1_048_576, host: "pkg.so")
-        return try Self(data: data)
+    @concurrent static func fetch(_ name: String, load: @Sendable (URL) async throws -> Data = { url in
+        try await download(url, limit: 1_048_576, host: url.host).0
+    }) async throws -> Self {
+        guard let page = Source.pkgSo.pageURL(for: name) else { throw URLError(.badURL) }
+        do {
+            return try await Self(data: load(page.appendingPathExtension("json")))
+        } catch {
+            try Task.checkCancellation()
+            let formula = URL(string: "https://formulae.brew.sh/api/formula/")!.appending(component: name)
+            return try await Self(data: load(formula.appendingPathExtension("json")), source: .homebrew)
+        }
     }
 
     @concurrent static func preview(for homepage: URL) async -> CGImage? {
