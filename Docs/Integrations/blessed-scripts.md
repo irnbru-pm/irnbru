@@ -30,7 +30,7 @@ From that prompt, choose **More → Configure Gate…** to endorse the verified
 caller and run, or open the script’s settings. In **Blessed Scripts**, select the
 script and use **+** under **Verified Launchers** to endorse a launcher. Select an
 endorsed launcher and use **−** to remove its endorsement. To revoke the entire
-blessing, choose **Revoke Blessing…** in the toolbar.
+blessing, choose **Revoke Blessing** in the toolbar.
 
 ## Optional re-exec with bru run
 

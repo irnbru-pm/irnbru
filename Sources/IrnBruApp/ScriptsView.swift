@@ -34,9 +34,10 @@ import UniformTypeIdentifiers
 
     lazy var revokeItem: NSToolbarItem = {
         let item = NSToolbarItem(itemIdentifier: .init("RevokeScriptBlessing"))
-        item.label = "Revoke Blessing…"
+        item.title = "Revoke Blessing"
+        item.label = item.title
+        item.isBordered = true
         item.toolTip = "Revoke the selected script’s blessing"
-        item.image = NSImage(systemSymbolName: "trash", accessibilityDescription: item.label)
         item.target = self
         item.action = #selector(revokeSelected)
         return item
@@ -343,8 +344,12 @@ private struct ScriptLauncherChoice: Identifiable {
                         let permissions = record.declaration.capabilities.map {
                             PermissionRow(gate: $0.key, access: $0.value.title)
                         }.sorted { $0.gate < $1.gate }
+                        let gateWidth = (["Gate"] + permissions.map(\.gate)).map {
+                            ($0 as NSString).size(withAttributes: [.font: NSFont.preferredFont(forTextStyle: .body)]).width
+                        }.max() ?? 0
                         Table(permissions) {
                             TableColumn("Gate") { Text(verbatim: $0.gate).help($0.gate) }
+                                .width(ceil(gateWidth) + 24)
                             TableColumn("Access", value: \.access)
                         }
                         .accessibilityLabel("Declared permissions")
