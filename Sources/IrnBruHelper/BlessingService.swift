@@ -435,16 +435,20 @@ private final class ScriptPeer: @unchecked Sendable {
                 if response == .alertThirdButtonReturn { self?.openConfiguration(blessing.path) }
             }
         }
+        var requesterCancelled = false
         let monitor = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)); try validate() }
-                catch { resolve(.denied); return }
+                catch { requesterCancelled = true; resolve(.denied); return }
             }
         }
         defer { monitor.cancel(); window?.close(); card.close() }
         let decision = await withCheckedContinuation { continuation in
             finish = { continuation.resume(returning: $0) }
             card.present()
+        }
+        while requesterCancelled && !stopped && card.isConfiguring {
+            try await Task.sleep(for: .milliseconds(250))
         }
         if case .denied = decision { throw AuthorizationFailure("Denied or script review cancelled.") }
         try validate()

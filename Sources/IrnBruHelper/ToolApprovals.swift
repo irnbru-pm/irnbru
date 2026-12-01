@@ -464,12 +464,16 @@ struct GateHistory {
         return "\(client) command \(fingerprint)"
     }
 
-    private func takePending(_ id: UUID) -> Pending? {
+    private func takePending(_ id: UUID, preserveConfiguration: Bool = false) -> Pending? {
         guard let entry = pending.removeValue(forKey: id) else { return nil }
-        editors.removeValue(forKey: id)?.dismiss()
         order.removeAll { $0 == id }
-        cards.removeValue(forKey: id)?.close()
+        if !preserveConfiguration || cards[id]?.isConfiguring != true { closeCard(id) }
         return entry
+    }
+
+    private func closeCard(_ id: UUID) {
+        editors.removeValue(forKey: id)?.dismiss()
+        cards.removeValue(forKey: id)?.close()
     }
 
     private func approveWaitingSSHRequests(in scope: ApprovalWindowScope) async {
@@ -713,14 +717,21 @@ struct GateHistory {
     func cancel(_ execution: ProcessExecution) {
         for (id, entry) in pending where entry.request.evidence.target == execution { cancel(id, message: "Requester disconnected.") }
     }
-    func cancelAll() { stopped = true; closeApprovalWindows(); for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }; timer?.invalidate() }
+    func cancelAll() {
+        stopped = true
+        closeApprovalWindows()
+        for id in Array(pending.keys) { cancel(id, message: "Approval service stopped.") }
+        for id in Array(cards.keys) { closeCard(id) }
+        timer?.invalidate()
+    }
     private func cancel(_ id: UUID, outcome: GateEvent.Outcome = .cancelled, message: String) {
-        guard let entry = takePending(id) else { return }
+        guard let entry = takePending(id, preserveConfiguration: outcome == .cancelled && !stopped) else { return }
         record(outcome, entry: entry, message: message)
         entry.finish(.failure(AuthorizationFailure(message)), false)
         refreshCards()
     }
     private func expire() {
+        for (id, card) in cards where pending[id] == nil && !card.isConfiguring { closeCard(id) }
         refreshCards()
         publishWindows()
         for (id, entry) in pending {
@@ -744,11 +755,11 @@ struct GateHistory {
         guard data.count <= ((tool == .ssh || tool == .gpg) ? 2 * 1024 * 1024 : 128 * 1024) else { throw AuthorizationFailure("Oversized stored credential.") }
         return try JSONDecoder().decode(CredentialValue.self, from: data)
     }
-    private func configure(_ id: UUID) {
-        guard let entry = pending[id], let card = cards[id], card.attachedSheet == nil else { return }
-        let parents = entry.request.evidence.configurableParents
+    private func configure(_ id: UUID, evidence: ExecutionEvidence) {
+        guard let card = cards[id], card.attachedSheet == nil else { return }
+        let parents = evidence.configurableParents
         guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
-        let editor = GateEditor(policy: gatePolicy(in: entry.request.evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
+        let editor = GateEditor(policy: gatePolicy(in: evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }
@@ -758,8 +769,9 @@ struct GateHistory {
     private func refreshCards() {
         for id in order where cards[id] == nil {
             guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
-            let card = ApprovalCard(summary: summary(entry), evidence: entry.request.evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
-                if action == "configure" { self?.configure(id) }
+            let evidence = entry.request.evidence
+            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
+                if action == "configure" { self?.configure(id, evidence: evidence) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
             cards[id] = card
@@ -773,6 +785,12 @@ struct GateHistory {
     static var availableSlot: Int? { (0..<3).first { !occupied.contains($0) } }
     let slot: Int
     private var closed = false
+    private var trackingMoreMenu = false
+    var isConfiguring: Bool { trackingMoreMenu || attachedSheet != nil }
+
+    @objc private func moreMenuOpened(_ notification: Notification) { trackingMoreMenu = true }
+    @objc private func moreMenuClosed(_ notification: Notification) { trackingMoreMenu = false }
+
     var configure: ((ApprovalCard) -> Void)?
     override func close() {
         guard !closed else { return }
@@ -880,6 +898,10 @@ struct GateHistory {
         more.addItem(withTitle: "More ▾")
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if let menu = more.menu {
+            NotificationCenter.default.addObserver(self, selector: #selector(moreMenuOpened), name: NSMenu.didBeginTrackingNotification, object: menu)
+            NotificationCenter.default.addObserver(self, selector: #selector(moreMenuClosed), name: NSMenu.didEndTrackingNotification, object: menu)
+        }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = summary.signingKeyName != nil && !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")

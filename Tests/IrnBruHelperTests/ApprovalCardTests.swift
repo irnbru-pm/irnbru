@@ -14,11 +14,11 @@ import Testing
         remembersApproval: false, canDenyTwoMinutes: false)
     summary.approvalReason = "Allow this invocation."
     let slot = try #require(ApprovalCard.availableSlot)
-    var configured = false
+    let sheet = NSPanel()
     let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: "Allow Once",
                             canConfigure: true, details: {}, decide: { _ in })
     defer { card.close() }
-    card.configure = { _ in configured = true }
+    card.configure = { $0.beginSheet(sheet) }
 
     let layout = try #require(card.contentView?.subviews.first as? NSStackView)
     let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
@@ -32,9 +32,19 @@ import Testing
     #expect(buttonTitles.contains("Allow Once"))
     let more = try #require(actions.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
     #expect(more.itemTitles.contains("Configure Gate…"))
+    let menu = try #require(more.menu)
+    #expect(!card.isConfiguring)
+    NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+    #expect(card.isConfiguring)
+    NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+    #expect(!card.isConfiguring)
+
     more.selectItem(withTitle: "Configure Gate…")
     more.sendAction(more.action, to: more.target)
-    #expect(configured)
+    #expect(card.attachedSheet === sheet)
+    #expect(card.isConfiguring)
+    card.endSheet(sheet)
+    #expect(!card.isConfiguring)
 }
 
 @Test @MainActor func libraryValidationCardExplainsAndRoutesBothChoices() throws {
