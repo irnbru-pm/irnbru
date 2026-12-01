@@ -300,8 +300,10 @@ import Testing
         navigation.selectTool("gpg")
         navigation.view.layoutSubtreeIfNeeded()
         #expect(setup.bounds.height < window.contentLayoutRect.height / 2)
-        let keyActions = try #require(actions.arrangedSubviews.first as? NSSegmentedControl)
-        #expect(abs(keyActions.convert(keyActions.bounds, to: keys).minX - table.frame.minX) <= 1)
+        let keyActions = try #require(actions.arrangedSubviews.last as? NSSegmentedControl)
+        let guidance = try #require(actions.arrangedSubviews.first?.subviews.first as? NSTextField)
+        #expect(abs(guidance.alignmentRect(forFrame: guidance.frame).width - table.bounds.width / 2) <= 1)
+        #expect(abs(keyActions.convert(keyActions.bounds, to: keys).maxX - table.frame.maxX) <= 1)
         #expect(abs(actions.frame.maxX - table.frame.maxX) <= 1)
         #expect(abs(table.frame.minX - keys.edgeInsets.left) <= 1)
         #expect(abs(keys.bounds.width - table.frame.maxX - keys.edgeInsets.right) <= 1)
@@ -403,7 +405,8 @@ import Testing
         let label = try #require(cell.textField)
         #expect(label.stringValue == snapshot.fingerprints[row + 1])
         cell.layoutSubtreeIfNeeded()
-        #expect(label.frame.width >= label.intrinsicContentSize.width)
+        let textWidth = (label.stringValue as NSString).size(withAttributes: [.font: try #require(label.font)]).width
+        #expect(label.frame.width >= ceil(textWidth) + 4)
         #expect(abs(label.frame.midY - cell.bounds.midY) <= 1)
     }
     try snapshot.configuration.removeKey(1)

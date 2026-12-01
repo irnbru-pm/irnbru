@@ -75,8 +75,19 @@ import IrnBruAuthorization
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         view.addArrangedSubview(setup)
         setup.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
-        let actions = NSStackView(views: [keyActions, NSView(), rename, copy])
-        ToolLayout.addGroup("Signing Keys", [scroll, actions, keyGuidance, status], to: view)
+        let guidanceColumn = NSView()
+        guidanceColumn.addSubview(keyGuidance)
+        keyGuidance.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            keyGuidance.leadingAnchor.constraint(equalTo: guidanceColumn.leadingAnchor),
+            keyGuidance.trailingAnchor.constraint(equalTo: guidanceColumn.trailingAnchor),
+            keyGuidance.topAnchor.constraint(equalTo: guidanceColumn.topAnchor),
+            keyGuidance.bottomAnchor.constraint(equalTo: guidanceColumn.bottomAnchor),
+        ])
+        let actions = NSStackView(views: [guidanceColumn, NSView(), rename, copy, keyActions])
+        ToolLayout.addGroup("Signing Keys", [scroll, actions, status], to: view)
+        keyGuidance.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        guidanceColumn.widthAnchor.constraint(equalTo: scroll.widthAnchor, multiplier: 0.5).isActive = true
         actions.trailingAnchor.constraint(equalTo: scroll.trailingAnchor).isActive = true
         gateContainer.orientation = .vertical
         gateContainer.alignment = .leading
@@ -149,9 +160,8 @@ import IrnBruAuthorization
             || state?.storage != snapshot.storage || state?.launchers != snapshot.launchers || state?.fingerprints != snapshot.fingerprints || newlyAddedSlot != nil
         if state?.fingerprints != snapshot.fingerprints {
             let longest = snapshot.fingerprints.values.max { $0.count < $1.count } ?? "Unavailable"
-            let label = NSTextField(labelWithString: longest)
-            label.font = fingerprintFont
-            let width = ceil(label.intrinsicContentSize.width + 2 * cellInset)
+            let textWidth = (longest as NSString).size(withAttributes: [.font: fingerprintFont]).width
+            let width = ceil(textWidth) + 2 * cellInset + 4 // NSTextField adds two points on each side.
             fingerprintColumn.minWidth = max(110, width)
             fingerprintColumn.width = fingerprintColumn.minWidth
         }
