@@ -32,6 +32,7 @@ import SwiftUI
 
     func select(path: String) {
         if !state.busy { state.message = nil }
+        state.collapsedDirectories.remove(URL(fileURLWithPath: path).deletingLastPathComponent())
         state.selectedPath = path
         refresh()
     }
@@ -135,6 +136,7 @@ private struct ScriptLauncherChoice: Identifiable {
 
 @Observable @MainActor private final class ScriptSettingsState {
     var records: [ScriptBlessingSummary] = []
+    var collapsedDirectories: Set<URL> = []
     var selectedPath: String?
     var didLoad = false
     var busy = false
@@ -178,19 +180,36 @@ private struct ScriptLauncherChoice: Identifiable {
     }
 
     private var scriptList: some View {
-        List(selection: Binding(get: { state.selectedPath }, set: { selection in
+        let directories = Dictionary(grouping: state.records) {
+            URL(fileURLWithPath: $0.path).deletingLastPathComponent()
+        }
+        return List(selection: Binding(get: { state.selectedPath }, set: { selection in
             guard let selection else { return }
             state.selectedPath = selection
             state.message = nil
         })) {
-            ForEach(state.records, id: \.path) { record in
-                VStack(alignment: .leading, spacing: 4) {
-                    scriptPath(record.path)
+            ForEach(directories.sorted { $0.key.path < $1.key.path }, id: \.key) { directory, scripts in
+                DisclosureGroup(isExpanded: Binding(
+                    get: { !state.collapsedDirectories.contains(directory) },
+                    set: { expanded in
+                        if expanded { state.collapsedDirectories.remove(directory) }
+                        else { state.collapsedDirectories.insert(directory) }
+                    }
+                )) {
+                    ForEach(scripts, id: \.path) { record in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: URL(fileURLWithPath: record.path).lastPathComponent)
+                                .fixedSize(horizontal: false, vertical: true)
+                            status(for: record)
+                        }
+                        .padding(.vertical, 3)
+                        .tag(record.path)
+                    }
+                } label: {
+                    Label((directory.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder")
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    status(for: record)
                 }
-                .padding(.vertical, 3)
-                .tag(record.path)
             }
         }
         .listStyle(.inset)
