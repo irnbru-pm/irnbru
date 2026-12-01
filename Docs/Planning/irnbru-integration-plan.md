@@ -139,6 +139,46 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    the active work if selected. Verify that **Quit** stops the services and
    that quitting while idle skips the prompt.
 
+### Planned classification of nested Verified Launchers
+
+Codex's GitHub rule should cover a managed `gh` command that Codex launches.
+When Codex runs `npm i` and an install hook calls `gh`, the helper should
+apply Codex's rule only if the user has endorsed npm under Codex. Classify
+the route when a protected operation is requested. Starting npm or opening
+a shell should itself require no nesting prompt.
+
+| Observed route | How to evaluate the `gh` request |
+| --- | --- |
+| Codex → gh | Use Codex's GitHub rule for the requested operation. |
+| Codex → shell → gh | Treat a verified shell that simply dispatches the command as transparent. |
+| Codex → Python → gh | Treat a verified, fixed Python adapter that only forwards the invocation like the shell dispatcher. Inline Python, modules and repository scripts that can choose what to run require their own verified identity and endorsement to inherit. |
+| Codex → shell → npm i → lifecycle shell → gh | Attribute the hook to npm. Endorsing npm under Codex explicitly includes npm's lifecycle commands. Show that consequence when saving the endorsement. |
+| Codex → npm → another tool → gh | Require an endorsement for the additional nested tool too. A shell between those tools leaves the same boundary in place. |
+
+Start from the authenticated target and account for every intervening execution
+before applying a Verified Launcher's grants. For interpreted tools, verify the
+entry point as well as the runtime (for example, the installed npm CLI and its
+Node runtime). A transparent dispatcher must have verifiable launch evidence
+binding its input to the specific child invocation, including any startup code.
+A shell name, a signed Python binary or command-line text alone cannot establish
+that. Capture representative Codex shell and Python launches, including shell
+`exec`, to establish which routes the helper can prove. Where ancestry loses a
+hop, require a trusted launch record or evaluate the request without inherited
+grants.
+
+Store endorsements under the parent Verified Launcher and match the ordered
+chain of nested identities. At the first unendorsed or unidentifiable boundary,
+apply the gate's ordinary review or denial policy without the parent's grants.
+Show the tool responsible in the approval, with transparent wrappers collapsed.
+Endorsement permits the existing gate rule to apply only within its scope.
+Bind repeat approvals to the classified route and recheck endorsements on reuse.
+
+Verify the routes above with an actual npm lifecycle hook, both before and
+after endorsement. Repeat after revocation and from a different parent.
+Confirm that a direct Codex approval window cannot authorize the hook, and
+that a substituted script or ambiguous interpreter invocation requires review
+or denial even while a matching direct grant is active.
+
 ## Release gate for launcher and helper versions
 
 - [ ] Give each IrnBru-managed component its own monotonically increasing
