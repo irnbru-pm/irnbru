@@ -621,6 +621,13 @@ import ServiceManagement
 
 @main enum AppMain {
     static func main() {
+        if CommandLine.arguments.dropFirst() == ["--doctor-probe"] {
+            Task { @MainActor in
+                await InstallerUpdate.writeDoctorProbe()
+                exit(EXIT_SUCCESS)
+            }
+            dispatchMain()
+        }
         if CommandLine.arguments.dropFirst() == ["--refresh-installed-helper"] {
             Task { @MainActor in
                 let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")

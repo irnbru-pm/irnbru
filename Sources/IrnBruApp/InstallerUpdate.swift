@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import IrnBruAuthorization
 import IrnBruCore
+import IrnBruInstallation
 import ServiceManagement
 import Synchronization
 
@@ -170,6 +171,21 @@ private struct LifecycleError: LocalizedError {
         defer { publisher.close() }
         _ = try await publisher.request(.refreshCLI(expected))
         setupComplete = true
+    }
+
+    static func writeDoctorProbe() async {
+        let status = service.status
+        let live = await generation()
+        let result: [String: Any] = [
+            "registered": status == .enabled || status == .requiresApproval,
+            "enabled": status == .enabled,
+            "responding": live?.isEmpty == false,
+            "path": ProcessInfo.processInfo.environment["PATH"] ?? "",
+            "files": InstallationStore.cliSetupChecks()
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: result) {
+            FileHandle.standardOutput.write(data)
+        }
     }
 
     private static func generation() async -> String? {

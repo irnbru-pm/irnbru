@@ -105,6 +105,7 @@ pub fn run() -> Result<()> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     match args.as_slice() {
         [] => help(),
+        [command] if command == "doctor" => crate::doctor::run()?,
         [flag] if flag == "--help" || flag == "-h" => help(),
         [flag] if flag == "--version" || flag == "-v" => {
             println!("bru {} (IrnBru integration)", env!("CARGO_PKG_VERSION"))
@@ -284,6 +285,7 @@ fn help() {
   uninstall FORMULA...   Remove public links
   outdated               List outdated Homebrew packages
   list [--all]           List installed packages
+  doctor                 Check helper setup, command paths and Git signing
 
 Blessed Scripts
   bless [-e] PATH        Review a script

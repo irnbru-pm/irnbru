@@ -142,3 +142,33 @@ fn script_runner_is_linked_into_bru_and_validates_before_ipc() {
         assert!(String::from_utf8(output.stderr).unwrap().contains(message));
     }
 }
+
+#[test]
+fn doctor_reads_repository_signing_override_even_when_the_login_shell_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let status = Command::new("/usr/bin/git").current_dir(temp.path())
+            .args(args).status().unwrap();
+        assert!(status.success());
+    };
+    git(&["init", "--quiet"]);
+    let global = temp.path().join("gitconfig");
+    std::fs::write(&global, "[gpg]\nprogram = bru\n[user]\nsigningKey = GLOBAL\n").unwrap();
+    let doctor = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_bru")).arg("doctor")
+            .current_dir(temp.path()).env("GIT_CONFIG_GLOBAL", &global)
+            .env("GIT_CONFIG_NOSYSTEM", "1").env("SHELL", "/missing/shell")
+            .output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let report = doctor();
+    assert!(report.contains("GLOBAL (global, file:"));
+    assert!(report.contains("git config --global --unset user.signingKey"));
+    git(&["config", "--local", "user.signingKey", "LOCAL"]);
+    let report = doctor();
+    assert!(report.contains("LOCAL (local, file:.git/config)"));
+    assert!(!report.contains("--global --unset"));
+    git(&["config", "--local", "gpg.format", "ssh"]);
+    assert!(!doctor().contains("overrides automatic launcher key selection"));
+}

@@ -165,3 +165,15 @@ requires a separate click and any system approval macOS requires. Retry the CLI
 command after setup; IrnBru does not replay it automatically. Background update
 checks do not open this dialog. The `irnbru://setup-helper` URL only presents setup
 and accepts no command, package, credentials or authorization parameters.
+
+## Check a Homebrew migration
+
+Open a new Terminal window and run `/opt/bru/bin/bru doctor`. It checks helper
+registration and connectivity, the installed CLI, and the system path entry.
+It prints the paths for a sample of installed commands in a fresh login shell
+and a newly launched IrnBru app. Other apps may set their own PATH. Run doctor
+inside a Git repository to include its local signing settings.
+
+Doctor reports findings without changing your configuration. Exit status 1 means
+a setup or command lookup check failed or could not run. An explicit Git signing
+key is advisory because you may have selected it intentionally.

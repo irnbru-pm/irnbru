@@ -338,6 +338,7 @@ struct OnboardingDiscovery {
             }
         case .finish:
             add(OnboardingArt())
+            note("Open a new Terminal window and run /opt/bru/bin/bru doctor to check helper setup and see where your tools resolve.")
             note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
             if let commands = progress.defaults.stringArray(forKey: "onboardingProtectedCommands"), !commands.isEmpty {
                 note("Run " + commands.joined(separator: " or ") + " to use IrnBru’s protected tools. Your usual brew commands still manage the rest.")

@@ -56,6 +56,34 @@ extension InstallationStore {
         }
     }
 
+    /// Inspect the installed paths without creating directories or taking the install lock.
+    public static func cliSetupChecks() -> [String: Bool] {
+        func check(_ path: String, type: mode_t, inspect: (Int32, stat) throws -> Bool) -> Bool {
+            let fd = open(path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { return false }
+            defer { close(fd) }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == type, info.st_uid == 0,
+                  info.st_mode & 0o022 == 0, hasNoACL(fd) else { return false }
+            return (try? inspect(fd, info)) == true
+        }
+        let prefix = check("/opt/bru", type: S_IFDIR) { _, _ in true }
+        let paths = check("/private/etc/paths.d/bru", type: S_IFREG) { fd, info in
+            let expected = Data("/opt/bru/bin\n".utf8)
+            guard info.st_mode & 0o444 == 0o444, info.st_size == expected.count else { return false }
+            return try cliBytes(fd, size: info.st_size) == expected
+        }
+        let cli = "/opt/bru/bin/bru"
+        let current = check(cli, type: S_IFREG) { fd, info in
+            guard [0o555, 0o755].contains(info.st_mode & 0o7777),
+                  info.st_size > 0, info.st_size <= cliSizeLimit else { return false }
+            try verifyCLI(URL(fileURLWithPath: cli))
+            let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bru")
+            return try cliBytes(fd, size: info.st_size) == Data(contentsOf: bundled, options: .mappedIfSafe)
+        }
+        return ["prefix": prefix, "paths": paths, "cli": current]
+    }
+
     private static let cliSizeLimit = 64 * 1024 * 1024
 
     private func protectedCLI(_ fd: Int32, _ info: stat) -> Bool {

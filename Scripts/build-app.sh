@@ -65,7 +65,7 @@ for root, identifier, executable, title, agent in [
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL', CFBundleIconFile='AppIcon',
             CFBundleVersion=sys.argv[3], CFBundleShortVersionString=sys.argv[3],
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
-            **({} if agent else {'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
+            **({} if agent else {'IrnBruDoctor': True, 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',
