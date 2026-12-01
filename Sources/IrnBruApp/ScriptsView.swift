@@ -1,6 +1,7 @@
 import AppKit
 import IrnBruAuthorization
 import IrnBruCore
+import IrnBruUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -296,7 +297,7 @@ private struct ScriptLauncherChoice: Identifiable {
     }
 
     private var setup: some View {
-        GroupBox(state.selectedPath == nil ? "Bless a script" : "This script has no Blessing") {
+        GroupBox(state.selectedPath == nil ? "Bless a Script" : "This Script Has No Blessing") {
             VStack(alignment: .leading, spacing: 10) {
                 if let path = state.selectedPath { scriptPath(path).textSelection(.enabled) }
                 Text("Run this command in Terminal and review the script when IrnBru prompts you. After blessing, run it with bru run.")
@@ -308,8 +309,8 @@ private struct ScriptLauncherChoice: Identifiable {
     }
 
     private func configuration(_ record: ScriptBlessingSummary) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            GroupBox("Script details") {
+        VStack(alignment: .leading, spacing: 24) {
+            GroupBox("Script Details") {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent("File") { scriptPath(record.path).textSelection(.enabled) }
                     LabeledContent("Interpreter") { Text(record.declaration.interpreter).monospaced().textSelection(.enabled) }
@@ -326,13 +327,13 @@ private struct ScriptLauncherChoice: Identifiable {
                     if record.fileStatus == .changed {
                         TerminalSnippet(command: blessCommand(record.path), minHeight: 40)
                     }
-                    DisclosureGroup("Review fingerprint") {
+                    DisclosureGroup("Review Fingerprint") {
                         Text(record.digest).font(.caption.monospaced()).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
-            GroupBox("Declared permissions") {
+            GroupBox("Declared Permissions") {
                 VStack(alignment: .leading, spacing: 8) {
                     if record.declaration.inherit {
                         Text("Uses the caller’s tool gate policies.")
@@ -352,8 +353,23 @@ private struct ScriptLauncherChoice: Identifiable {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .groupBoxStyle(ScriptSectionStyle(isTable: !record.declaration.inherit && !record.declaration.capabilities.isEmpty))
             GroupBox("Verified Launchers") {
                 VStack(alignment: .leading, spacing: 8) {
+                    if !record.endorsedLaunchers.isEmpty {
+                        List(selection: $selectedLauncher) {
+                            ForEach(record.endorsedLaunchers.keys.sorted(), id: \.self) { requirement in
+                                ScriptLauncherIdentity(requirement: requirement, savedName: state.launcherNames[requirement])
+                                    .id(state.launcherNames[requirement])
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .tag(requirement)
+                                    .help(requirement)
+                            }
+                        }
+                        .listStyle(.inset)
+                        .accessibilityLabel("Endorsed launchers")
+                        .frame(height: CGFloat(min(record.endorsedLaunchers.count, 5)) * 52 + 8)
+                    }
                     HStack(spacing: 12) {
                         Text("Endorsed launchers can run this script without asking each time.")
                             .font(.caption)
@@ -377,18 +393,6 @@ private struct ScriptLauncherChoice: Identifiable {
                         .fixedSize()
                         .disabled(state.busy)
                         .popover(isPresented: $choosingLauncher, arrowEdge: .bottom) { launcherPicker(record) }
-                    }
-                    if !record.endorsedLaunchers.isEmpty {
-                        List(selection: $selectedLauncher) {
-                            ForEach(record.endorsedLaunchers.sorted { $0.key < $1.key }, id: \.key) { requirement, runtime in
-                                LabeledContent(state.launcherNames[requirement] ?? requirement, value: runtime.title)
-                                    .tag(requirement)
-                                    .help(requirement)
-                            }
-                        }
-                        .listStyle(.inset)
-                        .accessibilityLabel("Endorsed launchers")
-                        .frame(height: CGFloat(min(record.endorsedLaunchers.count, 5)) * 30 + 8)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -424,7 +428,7 @@ private struct ScriptLauncherChoice: Identifiable {
                     choosingLauncher = false
                     updateEndorsement(record, choice.requirement, choice.runtime)
                 } label: {
-                    LabeledContent(choice.name, value: choice.runtime.title)
+                    Text(verbatim: launcherDisplayName(choice.requirement, saved: choice.name))
                 }
                 .disabled(record.endorsedLaunchers[choice.requirement] == choice.runtime)
                 .help(choice.requirement)
@@ -448,6 +452,17 @@ private struct ScriptLauncherChoice: Identifiable {
     }
 }
 
+private struct ScriptLauncherIdentity: NSViewRepresentable {
+    let requirement: String
+    let savedName: String?
+
+    func makeNSView(context: Context) -> NSView {
+        launcherIdentityColumn(requirement, displayName: launcherDisplayName(requirement, saved: savedName)).0
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
 private struct PermissionRow: Identifiable {
     let gate: String
     let access: String
@@ -455,15 +470,24 @@ private struct PermissionRow: Identifiable {
 }
 
 private struct ScriptSectionStyle: GroupBoxStyle {
+    var isTable = false
+
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             configuration.label
                 .font(.system(size: 13, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            configuration.content
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
-                .background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+            if isTable {
+                let shape = RoundedRectangle(cornerRadius: 10)
+                configuration.content
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.separator, lineWidth: 0.5).allowsHitTesting(false) }
+            } else {
+                configuration.content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18)
+                    .background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+            }
         }
     }
 }
