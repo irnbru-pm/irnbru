@@ -1,6 +1,7 @@
-# IrnBru
+# IrnBru: Homebrew rebuilt for agents.
 
-IrnBru is Homebrew rebuilt for agents.
+When I created Homebrew the only intelligence using it was: you. That is no
+longer the case.
 
 - **Agents MUST NOT modify your stack**
   - Root owned installs gated by your fingerprint.
@@ -23,7 +24,7 @@ IrnBru is Homebrew rebuilt for agents.
 > [!TIP]
 > Manage and approve actions across all your Macs or even from your iPhone.
 
-> From the creator of Homebrew.
+
 
 &nbsp;
 
