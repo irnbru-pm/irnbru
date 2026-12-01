@@ -342,9 +342,9 @@ private struct GPGSetupCommands: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             row("git config --global gpg.program bru")
-                .padding(.bottom, 8)
-            row("git config --local user.signingKey <fingerprint>", comment: "Use a key from the table for this repository")
-            row("git commit --gpg-sign=<fingerprint>", comment: "Use a key for one commit")
+                .padding(.bottom, 16)
+            row("git commit --gpg-sign=<fingerprint>", comment: "commit with a specific key")
+            row("git config --local user.signingKey <fingerprint>", comment: "make it the repo default")
         }
         .font(.system(.body, design: .monospaced))
         .fixedSize()
