@@ -102,3 +102,41 @@ import Testing
         #expect(!summary.opensWindowByDefault)
     }
 }
+
+@Test @MainActor func approvalKeyboardFocusFollowsTheRequestingApp() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let parent = try ProcessExecution.capture(getppid())
+    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/")
+    let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
+        launcher: "Caller", classification: "Read Only", details: "",
+        remembersApproval: false, canDenyTwoMinutes: false)
+    for pid in [nil, pid_t.max, target.pid, parent.pid] as [pid_t?] {
+        var decisions: [String] = []
+        let slot = try #require(ApprovalCard.availableSlot)
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
+                                details: {}, decide: { decisions.append($0) })
+        defer { card.close() }
+        card.present(frontmostPID: pid)
+        let matches = pid == target.pid || pid == parent.pid
+        #expect((card.defaultButtonCell != nil) == matches)
+        guard matches else {
+            #expect(!card.isKeyWindow)
+            continue
+        }
+        let nextSlot = try #require(ApprovalCard.availableSlot)
+        let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
+        defer { next.close() }
+        next.present(frontmostPID: target.pid)
+        #expect(next.defaultButtonCell == nil)
+        try #require(card.isKeyWindow)
+        for (key, code, repeats) in [("\r", 36, true), ("\r", 36, false), ("\u{3}", 76, false), ("\u{1b}", 53, false)] {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: key,
+                charactersIgnoringModifiers: key, isARepeat: repeats, keyCode: UInt16(code)))
+            card.sendEvent(event)
+        }
+        #expect(decisions == ["allowOnce", "allowOnce", "deny"])
+    }
+}

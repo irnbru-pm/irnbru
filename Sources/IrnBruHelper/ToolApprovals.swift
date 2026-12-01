@@ -731,10 +731,40 @@ struct GateHistory {
         if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
         super.close()
     }
-    func present() {
-        orderFrontRegardless()
+    private let evidence: ExecutionEvidence
+    private let primaryButton: NSButton
+    private var keyboardDecisionsEnabled = false
+
+    private func matchesRequester(_ pid: pid_t?) -> Bool {
+        guard let pid, let frontmost = try? ProcessExecution.capture(pid) else { return false }
+        return evidence.target == frontmost || evidence.ancestors.contains(frontmost)
+    }
+
+    func present(frontmostPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier) {
+        // A second card must not take keyboard input intended for an existing review.
+        keyboardDecisionsEnabled = NSApp.keyWindow == nil &&
+            matchesRequester(frontmostPID)
+        if keyboardDecisionsEnabled {
+            defaultButtonCell = primaryButton.cell as? NSButtonCell
+            makeKeyAndOrderFront(nil)
+        } else {
+            orderFrontRegardless()
+        }
         ApprovalChime.play()
     }
+    override func sendEvent(_ event: NSEvent) {
+        if keyboardDecisionsEnabled, isKeyWindow, attachedSheet == nil, event.type == .keyDown,
+           event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+           let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", "\u{1b}"].contains(key) {
+            if !event.isARepeat {
+                if key == "\u{1b}" { denyRequest() }
+                else { primaryButton.performClick(nil) }
+            }
+            return
+        }
+        super.sendEvent(event)
+    }
+
     static func callerDetails(_ evidence: ExecutionEvidence, launcher: VerifiedLauncher?) -> String {
         let host = Host.current().localizedName ?? "This Mac"
         let identity = launcher.map { "Verified launcher: \($0.name)\n\($0.requirement)" }
@@ -748,6 +778,8 @@ struct GateHistory {
     init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, allowTitle: String? = nil,
          canConfigure: Bool = false, showsDetails: Bool = true,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
+        self.evidence = evidence
+        primaryButton = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: nil, action: nil)
         self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         let width = min(420, screen.width - 32)
@@ -785,7 +817,9 @@ struct GateHistory {
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
         let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
-        let allow = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: self, action: allowTitle == nil ? primaryAction : #selector(allowRequest))
+        let allow = primaryButton
+        allow.target = self
+        allow.action = allowTitle == nil ? primaryAction : #selector(allowRequest)
         let timed = NSButton(title: "Allow for 2 minutes", target: self, action: #selector(allowTimed))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
