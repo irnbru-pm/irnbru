@@ -4,7 +4,7 @@ import AppKit
 import IrnBruUI
 import Testing
 
-@Test @MainActor func configureScriptGateCanOpenTheIrnScriptsPage() {
+@Test @MainActor func configureScriptGateCanOpenTheBlessedScriptsPage() {
     _ = NSApplication.shared
     let preference = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: preference)

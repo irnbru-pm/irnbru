@@ -146,7 +146,7 @@ for specific apps or agent harnesses.
 > ### Blessed Scripts Should **NOT**
 > - Propagate sensitive policies to other Verified Launchers; *instead define authorization gates*.
 
-> [docs/irn-scripts.md](./Docs/Integrations/irn-scripts.md)
+> [docs/blessed-scripts.md](./Docs/Integrations/blessed-scripts.md)
 
 &nbsp;
 
@@ -155,7 +155,7 @@ for specific apps or agent harnesses.
 
 - [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
 - [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
-- [Blessed Scripts](Docs/Integrations/irn-scripts.md)
+- [Blessed Scripts](Docs/Integrations/blessed-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
 - [Development](Docs/development.md) · [Current plan](Docs/Planning/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
 - [Architecture (ADRs)](Docs/adr/README.md)

@@ -5,7 +5,7 @@
 | Install and update packages or troubleshoot a formula | [Package compatibility](Packages/package-compatibility.md) |
 | Set up a cloud CLI and understand which credentials it can use | [Isotope guides](Isotopes/README.md) |
 | Let Git sign commits or authenticate over SSH | [GPG signing](Integrations/gpg-signing.md) · [SSH agent](Integrations/ssh-agent.md) |
-| Give a reviewed script specific permissions | [Blessed Scripts](Integrations/irn-scripts.md) |
+| Give a reviewed script specific permissions | [Blessed Scripts](Integrations/blessed-scripts.md) |
 | Understand an approval or the protected installation boundary | [Architecture decisions for 1.0](adr/README.md) |
 | Build, sign and test the app | [Development](development.md) |
 | Check proposed work and outstanding validation | [Integration plan](Planning/irnbru-integration-plan.md) · [Cloud CLI rollout](Planning/cloud-cli-isotope-plan.md) |
