@@ -40,13 +40,12 @@ The shipped design uses Fly’s dispatcher and normal account login. The signed 
 
 ## Proposed launch cutoff
 
-AWS, Google Cloud, Cloudflare and Fly.io already have integrations. Finish their installed-product acceptance alongside the next seven provider CLIs. Keep Wrangler out of scope.
+AWS, Google Cloud, Cloudflare and Fly.io already have integrations. Finish their installed-product acceptance alongside the six provider CLIs below. Keep Wrangler out of scope.
 
 | Order | CLIs | Reason |
 | --- | --- | --- |
 | 1 | Azure `az`, DigitalOcean `doctl` | Signed integrations implemented. Disposable-account acceptance is outstanding. [Workflows and verification](../Isotopes/azure-and-digitalocean.md) |
 | 2 | Vercel `vercel`, Firebase `firebase`, Supabase `supabase`, Railway `railway` | Forks, packaged login adapters and sidebar integration are implemented. [Build and verification](../Isotopes/cloud-deployment-isotopes.md). Firebase has its own CLI and credential path even when the same developer uses gcloud. AV has precedent for Supabase and Railway. |
-| 3 | Oracle Cloud `oci` | Adds a widely installed infrastructure CLI with a distinct credential model. Review profile selection and signing-key use before choosing the integration. |
 
 This cutoff targets infrastructure and app deployment on developer Macs. Homebrew’s trailing-year install-on-request counts provide one signal. npm, vendor installers and taps have different coverage. Databricks leads the follow-on managed-data queue. Heroku, Netlify, Hetzner and Render stay in discovery. Use each provider’s normal login and command tree, with the smallest change that puts credential custody and release under IrnBru policy. [Homebrew analytics](https://formulae.brew.sh/analytics/install-on-request/365d/)
 
@@ -57,7 +56,7 @@ Use the following queue for discovery and sequencing. AWS CLI, named profiles an
 | Queue | Candidates | Implementation work |
 | --- | --- | --- |
 | Port AV hardeners | DigitalOcean doctl, Hetzner hcloud, Alibaba Cloud aliyun, Fastly, Railway, Supabase, Oxide | Start with doctl and hcloud for verified-target token delivery. Review aliyun's external credential provider, Fastly's named tokens, Railway's host-bound sessions, Supabase's companion executable and Oxide's host/profile binding separately. |
-| Other infrastructure and deployment providers | Azure az, Oracle oci, OpenStack, Vultr, Civo, Akamai, Fly-adjacent hosting tools such as Heroku, Netlify and Vercel, Firebase, RunPod, SORACOM, Alibaba ossutil and Cloudflare cloudflared | Inventory auth modes and destination selection at a pinned upstream commit. Distinguish an interactive user session from a tunnel, workload or service-account credential. Review independent CLIs such as Cloud Foundry cf and UAA under their own identities, including command-name conflicts. |
+| Other infrastructure and deployment providers | Azure az, OpenStack, Vultr, Civo, Akamai, Fly-adjacent hosting tools such as Heroku, Netlify and Vercel, Firebase, RunPod, SORACOM, Alibaba ossutil and Cloudflare cloudflared | Inventory auth modes and destination selection at a pinned upstream commit. Distinguish an interactive user session from a tunnel, workload or service-account credential. Review independent CLIs such as Cloud Foundry cf and UAA under their own identities, including command-name conflicts. |
 | Managed data and developer services | Databricks, Snowflake, MongoDB Atlas, Astra, Algolia, Hugging Face, Stripe, CircleCI, Grafana Cloud, Sentry, Cloudsmith and comparable hosted service CLIs | Prioritize a provider's own administrative client and a verifiable account or tenant boundary. Record whether AV has a fork, launcher, migration or detector for that exact tool. For clients that also target self-hosted endpoints, specify which destinations the integration can authorize. |
 
 Keep the inventory open to providers outside AV, including Linode/Akamai linode-cli, Scaleway, IBM Cloud and Render. Before each wave, enumerate the pinned AV detector, hardener, migration and tap directories, deduplicate executable aliases, and reconcile them against the IrnBru catalog. Give each cloud candidate a provider, executable names, source reference, current AV coverage, proposed route and next proof. Track newly discovered clients in the same queue. Terraform/OpenTofu, kubectl, rclone and general-purpose database clients have different multi-provider trust boundaries and fall outside this rollout.

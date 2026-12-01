@@ -94,29 +94,7 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 4. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
-5. Add a doctor step after Homebrew migration. Have `bru doctor` report each
-   helper setup check independently: the bundled privileged helper is registered,
-   enabled and responding; `/etc/paths.d/bru` is a protected, readable file
-   containing exactly `/opt/bru/bin` plus a newline; `/opt/bru` is a protected
-   root-owned directory; and `/opt/bru/bin/bru` is the verified, current bundled
-   CLI. Direct users to enable or repair the helper for missing setup.
-
-   Check that `/opt/bru/bin` comes
-   before Homebrew's bin directories and that representative migrated commands
-   resolve to IrnBru in a fresh login shell and in newly launched apps that run
-   those commands. Show the resolved paths and how to fix their order. Some apps
-   use their own PATH or absolute paths, so report which environments the doctor
-   was able to verify. Prompt users to restart affected apps and open new Terminal
-   sessions after changing PATH. Suggest uninstalling Homebrew as an optional
-   cleanup after users verify migrated tools and review any remaining Homebrew
-   packages, casks, and custom taps.
-
-   When Git uses IrnBru for OpenPGP signing, have `bru doctor` report an
-   effective `user.signingKey` that overrides automatic launcher key selection.
-   Show the value, scope, and source file. For a global setting, suggest
-   `git config --global --unset user.signingKey` to restore launcher selection,
-   or a repository-local full fingerprint where a specific key is intentional.
-   Explain that `commit.gpgsign` can stay enabled.
+5. Delivered [post-migration diagnostics](../Packages/package-compatibility.md#check-a-homebrew-migration) via `bru doctor` and the onboarding completion screen.
 6. Replace keg-local `etc.example` with a shared, IrnBru-managed `/opt/bru/etc`.
    Preserve each package's relative paths and always overwrite its supplied
    files on install or upgrade, including locally edited copies. Put this
@@ -385,13 +363,51 @@ Node installation and reviewed generation upgrade, npm/npx local-package smoke,
 registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
 See ADR 0038 for the exact validation scope and remaining native-addon coverage.
 
-### Planned Node support under “Delegate to ecosystems”
+### Delegate to ecosystems in 1.0
 
-Support Node installation through nvm only when IrnBru can verify a valid code
-signature on the `node` executable that nvm installs. With delegated Node,
-IrnBru provides no npm execution control. Users can run `npm install` without
-IrnBru approval. If we add mise, apply the same signing requirement and npm
-behavior. The initial release can ship without mise support.
+When a user enables **Delegate to ecosystems**, offer uv for a requested Python
+interpreter and rustup for a requested Rust toolchain. Show which manager will
+install the requested version and where the user can subsequently update or
+remove it. IrnBru manages the installation of the manager itself. The manager
+owns the runtimes it downloads and selects versions using its normal project
+and user settings. Keep formula dependencies bound to the versions and paths in
+their approved package graph, regardless of this preference.
+
+| User request | Planned behavior | Release check |
+| --- | --- | --- |
+| Install a Python version | Use uv's managed Python installation. Reuse an existing matching uv-managed interpreter and let projects select it with their Python version pin. | Install two Python minors, create a virtual environment with each, and verify the interpreter version and path from inside each environment. Repeat an install with the requested version already present. |
+| Install a Rust toolchain | Use rustup for toolchains, components and targets. Preserve the user's default toolchain when satisfying a project's toolchain file. | Install stable and a project-pinned toolchain. Verify which rustc and cargo run inside and outside the project, then update stable and confirm the project still selects its pin. |
+
+### npm self-update in 1.0
+
+Ship Node through IrnBru's existing package path. IrnBru installs npm's complete
+JavaScript distribution and exposes its npm and npx entry points. **Updating
+npm independently of Node is a 1.0 release requirement**, including for users
+with ecosystem delegation turned off.
+
+Support the ordinary npm self-update workflow, such as
+`npm install --global npm@<version>`, as the invoking user. Resolve the new npm
+version for the active Node runtime, stage the complete distribution, and
+activate npm and npx together through IrnBru's package update path. Keep the
+previous installation usable if the update fails. Ordinary project installs
+continue to use npm directly.
+
+Verify a self-update from an older npm to a compatible newer version, then open
+a fresh shell and check both entry points, run a local package with npx, and
+confirm that Node's version and executable path stayed the same. Exercise an
+incompatible npm version and an interrupted update. A subsequent Node upgrade
+should preserve the separately updated npm when the two versions are compatible.
+
+### Stage 2 after release: Node through nvm
+
+Add nvm as a delegated Node provider only after 1.0. Verify the code signature
+of the selected `node` executable on installation and when switching Node
+versions. That signature covers the executable. npm consists of separate
+JavaScript files, so IrnBru must install and update npm itself, even when nvm
+supplies Node. Before shipping this stage, switch between two nvm-managed Node
+versions in fresh shells and confirm that npm and npx use the intended
+IrnBru-managed distribution with a compatible, verified Node runtime. Evaluate
+mise separately if another Node provider is needed.
 
 ## Generic preparation and relocation
 
