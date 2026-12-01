@@ -287,9 +287,9 @@ private func capture(_ pattern: String, in string: String) -> String? {
 
 public let launcherIdentifiersPreference = "showLauncherIdentifiers"
 
-@MainActor public func launcherIdentityColumn(_ launcher: String?, displayName: String, accessory: NSView? = nil) -> (NSStackView, NSStackView) {
+@MainActor public func launcherIdentityColumn(_ launcher: String?, displayName: String, accessory: NSView? = nil) -> (NSView, NSStackView) {
     let title = label(displayName, size: 13, bold: true)
-    let identity = vertical([])
+    let identity = NSView()
     let iconSize: CGFloat = 24
     let iconToTitleSpacing: CGFloat = 8
     let identifier = launcher.flatMap(launcherBundleIdentifier)
@@ -319,15 +319,20 @@ public let launcherIdentifiersPreference = "showLauncherIdentifiers"
     heading.spacing = 0
     heading.setCustomSpacing(iconToTitleSpacing, after: icon)
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    identity.addArrangedSubview(heading)
-    heading.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor).isActive = true
+    heading.translatesAutoresizingMaskIntoConstraints = false
+    identity.addSubview(heading)
+    heading.leadingAnchor.constraint(equalTo: identity.leadingAnchor).isActive = true
+    heading.trailingAnchor.constraint(lessThanOrEqualTo: identity.trailingAnchor).isActive = true
+    let centered = heading.centerYAnchor.constraint(equalTo: identity.centerYAnchor)
     if let launcher {
         title.toolTip = launcher
         if let accessory { heading.addArrangedSubview(accessory) }
         let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
         let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
         if !details.isEmpty {
-            let subtitle = label(details.joined(separator: " "), secondary: true)
+            let subtitle = LauncherIdentifiersLabel(wrappingLabelWithString: details.joined(separator: " "))
+            subtitle.font = .systemFont(ofSize: 11)
+            subtitle.textColor = .secondaryLabelColor
             subtitle.lineBreakMode = .byWordWrapping
             if let team {
                 let text = NSMutableAttributedString(attributedString: subtitle.attributedStringValue)
@@ -335,11 +340,45 @@ public let launcherIdentifiersPreference = "showLauncherIdentifiers"
                 text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
                 subtitle.attributedStringValue = text
             }
+            // Keep the detailed height even while the heading is centered over the hidden IDs.
+            let headingSpace = NSLayoutGuide()
+            identity.addLayoutGuide(headingSpace)
+            subtitle.translatesAutoresizingMaskIntoConstraints = false
+            identity.addSubview(subtitle)
+            NSLayoutConstraint.activate([
+                headingSpace.topAnchor.constraint(equalTo: identity.topAnchor),
+                headingSpace.heightAnchor.constraint(equalTo: heading.heightAnchor),
+                subtitle.topAnchor.constraint(equalTo: headingSpace.bottomAnchor, constant: 6),
+                subtitle.leadingAnchor.constraint(equalTo: identity.leadingAnchor),
+                subtitle.trailingAnchor.constraint(equalTo: identity.trailingAnchor),
+                subtitle.bottomAnchor.constraint(equalTo: identity.bottomAnchor),
+            ])
+            subtitle.headingCentered = centered
+            subtitle.headingAtTop = heading.topAnchor.constraint(equalTo: identity.topAnchor)
+            subtitle.headingAtTop?.isActive = true
             subtitle.bind(.hidden, to: NSUserDefaultsController.shared, withKeyPath: "values." + launcherIdentifiersPreference,
                           options: [.valueTransformerName: NSValueTransformerName.negateBooleanTransformerName,
                                     .nullPlaceholder: true])
-            addFull(subtitle, to: identity)
+            return (identity, heading)
         }
     }
+    centered.isActive = true
+    identity.heightAnchor.constraint(equalTo: heading.heightAnchor).isActive = true
     return (identity, heading)
+}
+
+@MainActor private final class LauncherIdentifiersLabel: NSTextField {
+    var headingAtTop: NSLayoutConstraint?
+    var headingCentered: NSLayoutConstraint?
+    override var isHidden: Bool {
+        didSet {
+            if isHidden {
+                headingAtTop?.isActive = false
+                headingCentered?.isActive = true
+            } else {
+                headingCentered?.isActive = false
+                headingAtTop?.isActive = true
+            }
+        }
+    }
 }

@@ -49,10 +49,10 @@ import Testing
     #expect(abs(lastColumn.frame.maxX - columns.bounds.maxX) <= 2)
     let policyRows = rows.arrangedSubviews.compactMap { $0 as? NSStackView }
     #expect(policyRows.count == 3)
-    let launcherIdentity = try #require(policyRows[1].arrangedSubviews.first as? NSStackView)
-    let heading = try #require(launcherIdentity.arrangedSubviews.first as? NSStackView)
+    let launcherIdentity = try #require(policyRows[1].arrangedSubviews.first)
+    let heading = try #require(launcherIdentity.subviews.first as? NSStackView)
     let launcherTitle = try #require(heading.arrangedSubviews[1] as? NSTextField)
-    let subtitle = try #require(launcherIdentity.arrangedSubviews.last as? NSTextField)
+    let subtitle = try #require(launcherIdentity.subviews.last as? NSTextField)
     #expect(launcherTitle.stringValue == "Finder")
     #expect(subtitle.stringValue == "com.apple.finder Q6L2SF6YDW")
     let text = subtitle.attributedStringValue
@@ -65,8 +65,8 @@ import Testing
     #expect(!remove.isHidden)
     policyRows[1].mouseExited(with: NSEvent())
     #expect(remove.isHidden)
-    let defaultIdentity = try #require(policyRows.last?.arrangedSubviews.first as? NSStackView)
-    let defaultHeading = try #require(defaultIdentity.arrangedSubviews.first as? NSStackView)
+    let defaultIdentity = try #require(policyRows.last?.arrangedSubviews.first)
+    let defaultHeading = try #require(defaultIdentity.subviews.first as? NSStackView)
     let defaultIcon = try #require(defaultHeading.arrangedSubviews.first as? NSImageView)
     #expect(defaultIcon.image != nil)
     let defaultTitle = try #require(defaultHeading.arrangedSubviews.last as? NSTextField)
@@ -81,7 +81,8 @@ import Testing
     #expect(submitted.isEmpty)
 }
 
-@Test @MainActor func toolbarToggleControlsLauncherIdentifiers() throws {
+@Test(arguments: ["Example", "Example With A Long Name That Wraps Across Multiple Lines In This Column"])
+@MainActor func toolbarToggleControlsLauncherIdentifiers(displayName: String) throws {
     _ = NSApplication.shared
     let defaults = UserDefaults.standard
     let previous = defaults.object(forKey: launcherIdentifiersPreference)
@@ -92,9 +93,19 @@ import Testing
     }
     defaults.removeObject(forKey: launcherIdentifiersPreference)
     let launcher = #"identifier "com.example.app" and certificate leaf[subject.OU] = TEAM"#
-    let identity = launcherIdentityColumn(launcher, displayName: "Example").0
-    let subtitle = try #require(identity.arrangedSubviews.last as? NSTextField)
-    let navigation = ToolNavigation(pages: [("SSH Agent", "key", [identity]), ("General", "gearshape", [])])
+    let table = GatePolicyTable(tool: .ssh) { _, _ in }
+    let policy = GateConfiguration(launchers: [launcher: LauncherRule(access: .readOnly, runtime: .hardened)])
+    var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
+    snapshot.launcherNames = [launcher: displayName]
+    table.update(snapshot)
+    let rows = try #require(table.arrangedSubviews.first as? NSStackView)
+    let row = try #require(rows.arrangedSubviews[2] as? NSStackView)
+    let identity = try #require(row.arrangedSubviews.first)
+    let heading = try #require(identity.subviews.first as? NSStackView)
+    let subtitle = try #require(identity.subviews.last as? NSTextField)
+    let controls = try #require(row.arrangedSubviews.last as? NSStackView)
+    let track = try #require(controls.arrangedSubviews.first)
+    let navigation = ToolNavigation(pages: [("SSH Agent", "key", [table]), ("General", "gearshape", [])])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
                           styleMask: [.titled], backing: .buffered, defer: false)
     window.contentViewController = navigation
@@ -102,11 +113,21 @@ import Testing
     navigation.selectTool("ssh")
     let toolbar = try #require(window.toolbar)
     let toggle = try #require(toolbar.items.first { $0.label == "Show Bundle and Team IDs" }?.view as? NSButton)
+    window.contentView?.layoutSubtreeIfNeeded()
+    let hiddenHeight = row.frame.height
+    let barCenter = track.convert(track.bounds, to: row).midY
+    for view in heading.arrangedSubviews.prefix(2) {
+        #expect(abs(view.convert(view.bounds, to: row).midY - barCenter) <= 1)
+    }
+    if displayName != "Example" { #expect(heading.frame.height > 40) }
     #expect(toggle.state == .off)
     #expect(subtitle.isHidden)
     toggle.performClick(nil)
     #expect(defaults.bool(forKey: launcherIdentifiersPreference))
     #expect(!subtitle.isHidden)
+    window.contentView?.layoutSubtreeIfNeeded()
+    #expect(abs(row.frame.height - hiddenHeight) <= 1)
+    #expect(heading.convert(heading.bounds, to: row).midY != barCenter)
     navigation.selectGeneral()
     #expect(!toolbar.items.contains { $0.view === toggle })
     navigation.selectTool("ssh")
