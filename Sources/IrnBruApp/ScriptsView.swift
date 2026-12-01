@@ -353,7 +353,9 @@ private struct ScriptLauncherChoice: Identifiable {
                             TableColumn("Access", value: \.access)
                         }
                         .accessibilityLabel("Declared permissions")
-                        .frame(height: 30 + CGFloat(min(permissions.count, 8)) * 26)
+                        .scrollDisabled(true)
+                        // Include the native table header and inset rows in the outer scroll view.
+                        .frame(height: 43 + CGFloat(permissions.count) * 24)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,7 +375,8 @@ private struct ScriptLauncherChoice: Identifiable {
                         }
                         .listStyle(.inset)
                         .accessibilityLabel("Endorsed launchers")
-                        .frame(height: CGFloat(min(record.endorsedLaunchers.count, 5)) * 52 + 8)
+                        .scrollDisabled(true)
+                        .frame(height: 20 + CGFloat(record.endorsedLaunchers.count) * 52)
                     }
                     HStack(spacing: 12) {
                         Text("Endorsed launchers can run this script without asking each time.")
