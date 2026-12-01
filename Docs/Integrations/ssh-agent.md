@@ -70,11 +70,16 @@ Turning on **SSH Agent** configures the global Git SSH transport for existing
 repositories and new clones. Turning off the agent removes the managed global
 command. IrnBru keeps your launcher permissions for the next time you enable it.
 
-Open **Integrations → git + ssh** to set access for each Verified Launcher. **Approval Required** is the default for a launcher without a rule. You can approve one operation or deny it. An explicit **Deny** blocks the operation without prompting. **Allow reads**
-covers clone, fetch, pull, listing refs and remote archives. Pushes require approval with this setting. **Allow reads and
-pushes** also permits force pushes and ref deletion where the server allows them.
+In **SSH Agent**, select a key. Each Verified Launcher has one allow/deny track
+with three columns. **Git reads** covers clone, fetch, pull, listing refs and
+remote archives. **Git pushes** includes force pushes and ref deletion where
+the server permits them. **Other SSH** includes shell logins and file transfers.
+To let an editor fetch and push while blocking shell logins, move **Allow
+through** to Git pushes and **Deny from** to Other SSH, then save. Requests
+between the two handles need approval. The key’s **Default Policy** applies to
+verified launchers without a row.
 A verified running script’s matching `git-ssh` grant covers use of the selected
-key for that Git operation. Explicit Git and SSH key denials take precedence. Prompts show the
+key for that Git operation. An explicit Git denial on the selected key takes precedence. Prompts show the
 destination, repository and remote service. If IrnBru verifies Apple Git and its
 SSH transport but has neither a matching script grant nor a verified launching app, each operation requires
 one-time approval. This can happen when an app update moves a running helper. Ordinary SSH authentication

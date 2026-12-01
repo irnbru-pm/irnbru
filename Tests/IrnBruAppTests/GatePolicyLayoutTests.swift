@@ -123,7 +123,7 @@ import Testing
     #expect(!access.itemTitles.contains("Inherit default"))
     parent.selectItem(at: 1)
     parent.sendAction(parent.action, to: parent.target)
-    #expect(access.titleOfSelectedItem == "Allow Authentication")
+    #expect(access.titleOfSelectedItem == "Git pushes")
     #expect(denial.titleOfSelectedItem == "Deny all operations")
     denial.selectItem(at: 0)
     let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
@@ -134,12 +134,37 @@ import Testing
     #expect(saved?.rule.denial == nil)
 }
 
+@Test @MainActor func savingGitPushAccessPreservesOtherSSHDenial() throws {
+    _ = NSApplication.shared
+    let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
+    let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["editor": rule])
+    var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
+    snapshot.launcherNames = ["editor": "Editor"]
+    var saved: [GateEdit] = []
+    let table = GatePolicyTable(tool: .ssh) { edits, done in saved = edits; done(nil) }
+    table.update(snapshot)
+    func handle(_ name: String, in view: NSView) -> NSView? {
+        if view.accessibilityLabel() == name { return view }
+        return view.subviews.lazy.compactMap { handle(name, in: $0) }.first
+    }
+    for _ in 0..<2 {
+        #expect(try #require(handle("Allow through", in: table)).accessibilityPerformIncrement())
+        #expect(try #require(handle("Deny from", in: table)).accessibilityPerformIncrement())
+    }
+    let save = try #require(table.draftToolbarItems.last)
+    #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
+    let edit = try #require(saved.first)
+    #expect(edit.launcher == "editor")
+    #expect(edit.rule.access == .fullExceptSecretDumps)
+    #expect(edit.rule.denial == .fullIncludingSecretDumps)
+}
+
 @Test @MainActor func reducingFullSigningAccessRevealsDenialHandle() throws {
     _ = NSApplication.shared
     var submitted: [GateEdit] = []
     let table = GatePolicyTable(tool: .ssh) { edits, done in submitted = edits; done(nil) }
     table.update(ApprovalSnapshot(requests: [], credentials: [],
-        policy: GateConfiguration(defaultAccess: .fullExceptSecretDumps), error: nil))
+        policy: GateConfiguration(defaultAccess: .fullIncludingSecretDumps), error: nil))
 
     let pref = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: pref)

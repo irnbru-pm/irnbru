@@ -143,10 +143,7 @@ import IrnBruAuthorization
         let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
         let track = GatePolicyTrack(tool: tool, access: access, denial: rule.denial) { [weak self] allow, boundary in
             guard let self, !self.busy else { return }
-            let change: GatePolicyChange
-            if self.tool == .ssh {
-                change = allow ? .signing(access: regions.protection(at: boundary), deny: false) : .signing(access: access, deny: regions.denial(at: boundary) != nil)
-            } else { change = allow ? .access(regions.protection(at: boundary)) : .denial(regions.denial(at: boundary)) }
+            let change: GatePolicyChange = allow ? .access(regions.protection(at: boundary)) : .denial(regions.denial(at: boundary))
             self.focusBoundary = (launcher, allow)
             self.stage(change, launcher: launcher)
         }
@@ -154,9 +151,8 @@ import IrnBruAuthorization
         if let focusBoundary, focusBoundary.0 == launcher {
             track.restoreFocus(toAllow: focusBoundary.1)
         }
-        if tool != .ssh {
-            let regions = GatePolicyRegions(tool: tool, protection: access, denial: rule.denial)
-            if regions.allowEnd > regions.denyStart { addFull(label("Denial overrides overlapping allow levels.", secondary: true), to: controls) }
+        if regions.allowEnd > regions.denyStart {
+            addFull(label("Denial overrides overlapping allow levels.", secondary: true), to: controls)
         }
         return row(identity: identity, controls: controls)
     }

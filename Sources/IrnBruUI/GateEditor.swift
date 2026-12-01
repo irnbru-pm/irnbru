@@ -19,14 +19,17 @@ import IrnBruAuthorization
         let launcher = parents.first?.requirement ?? fixedLauncher
         self.onRemove = onRemove
         self.policy = policy; self.launcher = launcher; self.save = save
-        denialValues = tool == .ssh ? [nil, .noAccess] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
-        accessValues = tool == .ssh ? [.noAccess, .fullExceptSecretDumps] : GateConfiguration.levels
+        denialValues = tool == .ssh ? [nil, .noAccess, .fullExceptSecretDumps, .fullIncludingSecretDumps] : [nil] + GateConfiguration.levels.map(Optional.some) + [.unknownOnly]
+        accessValues = tool == .ssh ? [.noAccess] + GateConfiguration.sshLevels : GateConfiguration.levels
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 330), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.title = "\(tool.title) · Gate Settings"; window.isReleasedWhenClosed = false
-        access.addItems(withTitles: accessValues.map { tool == .ssh && $0 == .fullExceptSecretDumps ? "Allow Authentication" : $0.title })
+        access.addItems(withTitles: accessValues.map { tool == .ssh ? GatePolicyRegions.title($0, tool: .ssh) : $0.title })
         access.setAccessibilityLabel("Automatic access")
-        denial.addItems(withTitles: denialValues.map { $0.map(Self.denialTitle) ?? "No explicit denial" })
+        denial.addItems(withTitles: denialValues.map { $0.map { level in
+            if tool == .ssh, level != .noAccess { return "Deny from " + GatePolicyRegions.title(level, tool: .ssh) }
+            return Self.denialTitle(level)
+        } ?? "No explicit denial" })
         denial.setAccessibilityLabel("Denied operations")
         loadRule()
         let heading = NSTextField(wrappingLabelWithString: launcher == nil ? "Default policy for \(tool.title)" : "Rule for \(name)")

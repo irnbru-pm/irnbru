@@ -134,7 +134,7 @@ fetches from an SSH remote can declare just the Git operation:
 `write` also covers pushes, including force pushes and ref deletion where the
 server permits them. Both levels apply across repositories. For a verified Git operation, the running
 script’s grant covers authentication with the selected SSH key. An explicit
-Git or key denial still blocks the operation. Other SSH connections follow
+Git denial for that launcher and key still blocks the operation. Other SSH connections follow
 the ordinary SSH key policy.
 When a script declares both `git-ssh` and SSH agent access, the `git-ssh` level still limits which Git
 operations the script can perform automatically. A push outside the script’s

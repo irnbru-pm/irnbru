@@ -23,11 +23,18 @@ public struct GatePolicyRegions {
         case .keyring: [.fullIncludingSecretDumps]
         case .gh: [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps]
         case .aws, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud: [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps]
-        case .ssh: [.fullExceptSecretDumps]
+        case .ssh: GateConfiguration.sshLevels
         }
     }
     public static func title(_ level: SecretGateProtection, tool: GatePolicyTool) -> String {
-        if tool == .ssh && level == .fullExceptSecretDumps { return "Allow Authentication" }
+        if tool == .ssh {
+            switch level {
+            case .readOnly: return "Git reads"
+            case .fullExceptSecretDumps: return "Git pushes"
+            case .fullIncludingSecretDumps: return "Other SSH"
+            default: return level.title
+            }
+        }
         if level == .fullIncludingSecretDumps { return tool == .aws ? "Elevated Secret Application" : "Secret Disclosure" }
         return level == .unknownOnly ? "Unknown" : level.title
     }
@@ -49,13 +56,11 @@ public struct GatePolicyRegions {
 public enum GatePolicyChange: Equatable, Sendable {
     case access(SecretGateProtection)
     case denial(SecretGateProtection?)
-    case signing(access: SecretGateProtection, deny: Bool)
     public func applying(to original: LauncherRule) -> LauncherRule {
         var rule = original
         switch self {
         case .access(let value): rule.access = value
         case .denial(let value): rule.denial = value
-        case .signing(let access, let deny): rule.access = access; rule.denial = deny ? .noAccess : nil
         }
         return rule
     }

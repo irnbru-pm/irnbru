@@ -39,9 +39,9 @@ import Testing
     }
 }
 
-@Test func signingDraftsKeepToolSpecificAllowedValues() throws {
-    let original = LauncherRule(access: nil, runtime: .hardened)
-    let ssh = GatePolicyChange.signing(access: .fullExceptSecretDumps, deny: false).applying(to: original)
-    try GateConfiguration(defaultAccess: .noAccess, launchers: ["ssh": ssh]).validateSSH()
-    #expect(ssh.denial == nil)
+@Test func sshTrackOrdersGitReadsPushesAndOtherSSH() {
+    let regions = GatePolicyRegions(tool: .ssh, protection: .fullExceptSecretDumps, denial: .fullIncludingSecretDumps)
+    #expect(regions.levels.map { GatePolicyRegions.title($0, tool: .ssh) } == ["Git reads", "Git pushes", "Other SSH"])
+    #expect(regions.allowEnd == 2)
+    #expect(regions.denyStart == 2)
 }

@@ -43,7 +43,6 @@ import ServiceManagement
     private var awsCredentialView: AWSCredentialView!
     private var gpgView: GPGView!
     private var scriptsView: ScriptsView!
-    private var gitSSHView: GitSSHView!
     private var sshView: SSHView!
     private var githubView: GitHubView!
     private var onboarding: Onboarding?
@@ -111,7 +110,6 @@ import ServiceManagement
         gpgView = GPGView { [weak self] in self?.managementPeer() }
         scriptsView = ScriptsView { [weak self] in self?.managementPeer() }
         packagesView = PackagesView(peer: { [weak self] in self?.managementPeer() }, enableInstaller: { [weak self] in self?.enableInstaller() })
-        gitSSHView = GitSSHView { [weak self] in self?.managementPeer() }
         sshView = SSHView { [weak self] in self?.managementPeer() }
         // Keep the existing owners and callbacks while presenting machine-wide controls once.
         githubView.view.removeArrangedSubview(githubView.touchID); githubView.touchID.removeFromSuperview()
@@ -205,21 +203,15 @@ import ServiceManagement
         ] + hardenedTools.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } + [
             ("INTEGRATIONS", "", []),
             ("SSH Agent", "key", [sshView.view]),
-            ("git + ssh", "arrow.triangle.branch", [gitSSHView.view]),
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note]), ToolLayout.section("Installer", [installerButton, packageStatus])]),
         ])
-        sshView.availabilityChanged = { [weak self] available in
-            self?.navigation.setGitSSHAvailable(available)
-            if !available { self?.gitSSHView.invalidate() }
-        }
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
         packagesView.outdatedCountChanged = navigation.setOutdatedCount
         navigation.didSelectPage = { [weak self] page in
-            if page == "git + ssh" { self?.gitSSHView.refresh() }
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
@@ -500,8 +492,6 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
-        navigation.setGitSSHAvailable(false)
-        gitSSHView.invalidate()
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()

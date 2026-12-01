@@ -256,11 +256,6 @@ import Testing
     snapshot.settings.launchers["old"]?.listedTools = ["gpg", "ssh-agent/removed"]
     page.present(snapshot)
     #expect(list.arrangedSubviews.count == 1)
-    snapshot.settings.launchers["old"]?.gitSSHAccess = .deny
-    page.present(snapshot)
-    #expect(list.arrangedSubviews.count == 2)
-    #expect(snapshot.references(for: "old") == ["git + ssh (Deny)"])
-    snapshot.settings.launchers["old"]?.gitSSHAccess = nil
     snapshot.gateNamesByLauncher?["old"] = ["SSH Agent (work)"]
     snapshot.known["old"] = old.name
     page.present(snapshot)
