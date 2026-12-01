@@ -61,7 +61,7 @@ import IrnBruAuthorization
         view.addArrangedSubview(setup)
         setup.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         let actions = NSStackView(views: [NSView(), generate, add, rename, copy])
-        ToolLayout.addGroup("Signing keys", [scroll, actions, keyGuidance, status], to: view)
+        ToolLayout.addGroup("Signing Keys", [scroll, actions, keyGuidance, status], to: view)
         actions.trailingAnchor.constraint(equalTo: scroll.trailingAnchor).isActive = true
         gateContainer.orientation = .vertical
         gateContainer.alignment = .leading
