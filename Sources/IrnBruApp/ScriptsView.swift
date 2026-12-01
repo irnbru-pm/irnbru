@@ -294,17 +294,45 @@ private struct ScriptLauncherChoice: Identifiable {
                     } else if record.declaration.capabilities.isEmpty {
                         Text("Tool requests require approval.")
                     } else {
-                        ForEach(record.declaration.capabilities.keys.sorted(), id: \.self) { gate in
-                            LabeledContent(gate, value: record.declaration.capabilities[gate]?.title ?? "")
+                        let permissions = record.declaration.capabilities.map {
+                            PermissionRow(gate: $0.key, access: $0.value.title)
+                        }.sorted { $0.gate < $1.gate }
+                        Table(permissions) {
+                            TableColumn("Gate") { Text(verbatim: $0.gate).help($0.gate) }
+                            TableColumn("Access", value: \.access)
                         }
+                        .accessibilityLabel("Declared permissions")
+                        .frame(height: 30 + CGFloat(min(permissions.count, 8)) * 26)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             GroupBox("Verified Launchers") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Endorsed launchers can run this script without asking each time.")
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Text("Endorsed launchers can run this script without asking each time.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        ControlGroup {
+                            Button("Add Verified Launcher…", systemImage: "plus") {
+                                choosingLauncher = true
+                                loadLaunchers()
+                            }
+                            .disabled(record.fileStatus == .changed || record.fileStatus == .unavailable)
+                            .help("Add Verified Launcher…")
+                            Button("Remove Launcher Endorsement…", systemImage: "minus") {
+                                if let selectedLauncher { updateEndorsement(record, selectedLauncher, nil) }
+                            }
+                            .disabled(selectedLauncher.flatMap { record.endorsedLaunchers[$0] } == nil)
+                            .help("Remove the selected launcher’s endorsement")
+                        }
+                        .labelStyle(.iconOnly)
+                        .fixedSize()
+                        .disabled(state.busy)
+                        .popover(isPresented: $choosingLauncher, arrowEdge: .bottom) { launcherPicker(record) }
+                    }
                     if !record.endorsedLaunchers.isEmpty {
                         List(selection: $selectedLauncher) {
                             ForEach(record.endorsedLaunchers.sorted { $0.key < $1.key }, id: \.key) { requirement, runtime in
@@ -317,23 +345,6 @@ private struct ScriptLauncherChoice: Identifiable {
                         .accessibilityLabel("Endorsed launchers")
                         .frame(height: CGFloat(min(record.endorsedLaunchers.count, 5)) * 30 + 8)
                     }
-                    ControlGroup {
-                        Button("Add Verified Launcher…", systemImage: "plus") {
-                            choosingLauncher = true
-                            loadLaunchers()
-                        }
-                        .disabled(record.fileStatus == .changed || record.fileStatus == .unavailable)
-                        .help("Add Verified Launcher…")
-                        Button("Remove Launcher Endorsement…", systemImage: "minus") {
-                            if let selectedLauncher { updateEndorsement(record, selectedLauncher, nil) }
-                        }
-                        .disabled(selectedLauncher.flatMap { record.endorsedLaunchers[$0] } == nil)
-                        .help("Remove the selected launcher’s endorsement")
-                    }
-                    .labelStyle(.iconOnly)
-                    .fixedSize()
-                    .disabled(state.busy)
-                    .popover(isPresented: $choosingLauncher, arrowEdge: .bottom) { launcherPicker(record) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -390,6 +401,12 @@ private struct ScriptLauncherChoice: Identifiable {
     private func blessCommand(_ path: String) -> String {
         "bru bless '" + path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
     }
+}
+
+private struct PermissionRow: Identifiable {
+    let gate: String
+    let access: String
+    var id: String { gate }
 }
 
 private struct ScriptSectionStyle: GroupBoxStyle {
