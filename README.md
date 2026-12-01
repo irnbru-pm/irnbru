@@ -186,17 +186,27 @@ with an `opt` link that points to the active version.
   account prepares packages in a sandbox, and a privileged macOS helper
   publishes the approved files under `/opt/bru`. The files belong to root,
   so an agent running as you can’t overwrite an installed tool.
-- **What runs during installation?** We translate Homebrew’s install hooks
-  into deterministic file operations. Special cases get individually reviewed
-  exceptions, which we maintain daily. We install formulae from bottles and CLI casks that declare their
-  commands in a checksum-pinned archive. See [package compatibility](Docs/Packages/package-compatibility.md).
+- **What runs during installation?** We install Homebrew formulae from bottles
+  and translate their install hooks into deterministic file operations. Formula
+  scripts require an individually reviewed exception.
 - **What can an agent do?** You choose which apps and agents can install
   packages, including through `npm` and `uv`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read
   pull requests with `gh` and require your fingerprint before it can reveal
   the token. You can also approve requests from another Mac or your iPhone.
 
-> [docs/package-compatibility.md](./Docs/Packages/package-compatibility.md)
+### Can I install Homebrew casks?
+
+Yes, for CLI tools like Codex. Use `bru install codex`. A supported cask
+declares a fixed version, a SHA-256 checksum for your Mac’s `.tar.gz` archive,
+and the commands to expose with `binary`. IrnBru keeps the archive together
+and links only those commands into `/opt/bru/bin`.
+
+Every cask follows the same rules. If a new release adds an install hook or
+a package dependency, `bru upgrade codex` explains why it can’t proceed and
+keeps the installed version active.
+
+> [Binary cask compatibility](Docs/Packages/package-compatibility.md#binary-casks)
 
 ## How about Linux & Windows?
 
