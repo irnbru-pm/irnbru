@@ -45,11 +45,12 @@ import IrnBruAuthorization
     override func draw(_ dirtyRect: NSRect) {
         let effective = min(regions.allowEnd, regions.denyStart)
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let approvalOpacity: CGFloat = dark ? 0.16 : 0.08
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: track, xRadius: 5, yRadius: 5).addClip()
         for (start, end, title, symbol, color) in [(0, effective, "Allow", "checkmark", NSColor.systemGreen), (effective, regions.denyStart, "Approval Required", "hand.raised", NSColor.secondaryLabelColor), (regions.denyStart, regions.columnCount, "Deny", "nosign", NSColor.systemRed)] where end > start {
             let rect = NSRect(x: track.minX + track.width * CGFloat(start) / CGFloat(regions.columnCount), y: 10, width: track.width * CGFloat(end - start) / CGFloat(regions.columnCount), height: 40)
-            color.withAlphaComponent(color == .secondaryLabelColor ? 0.16 : dark ? 0.30 : 0.25).setFill(); rect.fill()
+            color.withAlphaComponent(color == .secondaryLabelColor ? approvalOpacity : dark ? 0.30 : 0.25).setFill(); rect.fill()
             let font = NSFont.systemFont(ofSize: 11)
             let textWidth = min((title as NSString).size(withAttributes: [.font: font]).width, max(0, rect.width - 26))
             let startX = rect.midX - (textWidth + 20) / 2
