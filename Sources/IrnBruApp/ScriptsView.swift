@@ -10,17 +10,14 @@ import SwiftUI
     private var loading = false
     private var generation = UUID()
 
-    lazy var view: NSStackView = {
+    lazy var view: NSView = {
         let content = NSHostingView(rootView: ScriptSettings(state: state,
             refresh: { [weak self] in self?.refresh() },
             loadLaunchers: { [weak self] in self?.loadLaunchers() },
             endorse: { [weak self] record, choice in self?.endorse(record, choice: choice) },
             revoke: { [weak self] record in self?.revoke(record) }))
-        let stack = NSStackView(views: [content])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        content.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        return stack
+        content.sizingOptions = []
+        return content
     }()
 
     init(peer: @escaping () -> EngineService?) {
@@ -160,56 +157,59 @@ private struct ScriptLauncherChoice: Identifiable {
     @State private var choosingLauncher = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if !state.records.isEmpty { scriptList }
-            if let record = state.selected { configuration(record).id(record.path) }
-            else if state.didLoad { setup }
-            else if state.loadError == nil { ProgressView("Loading Blessed Scripts…").controlSize(.small) }
-            if let error = state.loadError { Text(error).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
-            if let message = state.message { Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+        HSplitView {
+            scriptList
+                .frame(minWidth: 190, idealWidth: 280, maxWidth: .infinity)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let record = state.selected { configuration(record).id(record.path) }
+                    else if state.didLoad { setup }
+                    else if state.loadError == nil { ProgressView("Loading Blessed Scripts…").controlSize(.small) }
+                    if let error = state.loadError { Text(error).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+                    if let message = state.message { Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { refresh(); loadLaunchers() }
         .onChange(of: state.selectedPath) { choosingLauncher = false }
     }
 
     private var scriptList: some View {
-        GroupBox("Reviewed scripts") {
-            VStack(spacing: 2) {
-                ForEach(state.records, id: \.path) { record in
-                    let isSelected = record.path == state.selectedPath
-                    Button {
-                        state.selectedPath = record.path
-                        state.message = nil
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "scroll").foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(URL(fileURLWithPath: record.path).lastPathComponent).fontWeight(.medium)
-                                Text(URL(fileURLWithPath: record.path).deletingLastPathComponent().path)
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                            }
-                            Spacer(minLength: 6)
-                            status(for: record)
-                        }
-                        .padding(7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(isSelected ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+        List(selection: Binding(get: { state.selectedPath }, set: { selection in
+            guard let selection else { return }
+            state.selectedPath = selection
+            state.message = nil
+        })) {
+            ForEach(state.records, id: \.path) { record in
+                VStack(alignment: .leading, spacing: 4) {
+                    scriptPath(record.path)
+                        .fixedSize(horizontal: false, vertical: true)
+                    status(for: record)
                 }
+                .padding(.vertical, 3)
+                .tag(record.path)
             }
-            .padding(.vertical, 3)
         }
+        .listStyle(.inset)
+        .accessibilityLabel("Blessed Scripts")
         .disabled(state.busy)
+    }
+
+    private func scriptPath(_ path: String) -> Text {
+        let abbreviated = (path as NSString).abbreviatingWithTildeInPath
+        let filenameStart = abbreviated.lastIndex(of: "/").map { abbreviated.index(after: $0) } ?? abbreviated.startIndex
+        let directory = Text(verbatim: String(abbreviated[..<filenameStart])).foregroundStyle(.secondary)
+        let filename = Text(verbatim: String(abbreviated[filenameStart...])).foregroundStyle(.primary)
+        return Text("\(directory)\(filename)")
     }
 
     private var setup: some View {
         GroupBox(state.selectedPath == nil ? "Bless a script" : "This script has no Blessing") {
             VStack(alignment: .leading, spacing: 10) {
-                if let path = state.selectedPath { Text(path).textSelection(.enabled) }
+                if let path = state.selectedPath { scriptPath(path).textSelection(.enabled) }
                 Text("Run this command in Terminal and review the script when IrnBru prompts you. After blessing, run it with bru run.")
                     .foregroundStyle(.secondary)
                 TerminalSnippet(command: state.selectedPath.map(blessCommand) ?? "bru bless ./script.sh", minHeight: 40)
@@ -223,7 +223,7 @@ private struct ScriptLauncherChoice: Identifiable {
         VStack(alignment: .leading, spacing: 14) {
             GroupBox("Script details") {
                 VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent("File") { Text(record.path).textSelection(.enabled) }
+                    LabeledContent("File") { scriptPath(record.path).textSelection(.enabled) }
                     LabeledContent("Interpreter") { Text(record.declaration.interpreter).monospaced().textSelection(.enabled) }
                     if let warning = record.declaration.interpreterWarning {
                         Label("Interpreter can run unreviewed code", systemImage: "exclamationmark.triangle.fill")
