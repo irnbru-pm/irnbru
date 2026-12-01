@@ -236,6 +236,19 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     }
 }
 
+@Test @MainActor func repeatedInventoryRefreshReplacesDelegatedPythonRows() {
+    let view = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"uv-python@3.15","version":"3.15.2","source":"astral/uv"}]}"#.utf8)
+    for _ in 0..<3 {
+        view.apply(snapshot)
+        #expect(view.rows.map(\.name) == ["uv-python@3.15"])
+    }
+    snapshot.inventory = Data(#"{"packages":[]}"#.utf8)
+    view.apply(snapshot)
+    #expect(view.rows.isEmpty)
+}
+
 @Test @MainActor func dependencyFilterDefaultsOnAndKeepsUpgradeAll() throws {
     let view = makePackagesView()
     let inventory = Data(#"{"packages":[{"name":"node","version":"1"},{"name":"libuv","version":"1"},{"name":"unknown","version":"1"}],"dependencies":["libuv"]}"#.utf8)

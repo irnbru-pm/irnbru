@@ -25,6 +25,7 @@ import SwiftUI
         var license: String = ""
         var latestVersion: String = ""
         var installedDigest: String? = nil
+        var isManagedTool = false
 
         var installReason: String? {
             switch installType {
@@ -505,7 +506,7 @@ import SwiftUI
             let dependencyNames = inventory.explicit.map { Set(inventory.packages.map(\.name)).subtracting($0) }
                 ?? inventory.dependencies.map { Set($0) }
             dependencies = dependencyNames ?? []
-            next.removeAll { ["Homebrew core", "Homebrew cask"].contains($0.source) }
+            next.removeAll { !$0.isManagedTool }
             let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
@@ -530,7 +531,7 @@ import SwiftUI
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
             let name = tool == "aws" ? "awscli" : tool
-            next.removeAll { $0.name == name && $0.source != "Homebrew core" }
+            next.removeAll { $0.name == name && $0.isManagedTool }
             if let installed = state.installed {
                 let update = state.updateAvailable
                     ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
@@ -544,7 +545,7 @@ import SwiftUI
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
-                    latestVersion: state.candidate.version, installedDigest: installed.digest))
+                    latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true))
             }
         }
         let now = Date.now
