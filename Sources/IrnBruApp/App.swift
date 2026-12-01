@@ -223,6 +223,7 @@ import ServiceManagement
         let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
         window.contentViewController = navigation
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
+        navigation.scriptToolbarItems = [scriptsView.revokeItem]
         navigation.packageToolbarItems = packagesView.toolbarItems
         navigation.installToolbar(on: window)
         installMenus()

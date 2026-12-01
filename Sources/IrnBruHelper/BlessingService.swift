@@ -110,7 +110,7 @@ private final class ScriptPeer: @unchecked Sendable {
         if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try store.delete(account(path))
         decision.record(using: authentication)
     }
-    func endorse(path: String, revision: UUID, launcher: String, name: String, runtime: LauncherRuntimeRequirement,
+    func updateEndorsement(path: String, revision: UUID, launcher: String, name: String, runtime: LauncherRuntimeRequirement?,
                  evidence: ExecutionEvidence,
                  validateRequester: @escaping () throws -> Void) async throws {
         guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else {
@@ -123,13 +123,23 @@ private final class ScriptPeer: @unchecked Sendable {
             guard authentication.currentRevision == authRevision else {
                 throw AuthorizationFailure("Authentication settings changed during script review.")
             }
-            try validate(old)
+            guard !stopped, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed or was revoked.") }
+            if runtime != nil { try old.validateFile() }
         }
         try check()
-        let updated = try old.endorsing(launcher, runtime: runtime)
+        let updated: ScriptBlessing
+        let details: String
+        if let runtime {
+            updated = try old.endorsing(launcher, runtime: runtime)
+            details = "Allow \(name) to run this exact script automatically.\n\(launcher)\nRequired runtime: \(runtime.rawValue)"
+        } else {
+            updated = try old.removingEndorsement(launcher)
+            details = "Remove this launcher’s endorsement for the selected script.\n\(launcher)"
+        }
         let encoded = try encode(updated)
-        let details = "Allow \(name) to run this exact script automatically.\n\(launcher)\nRequired runtime: \(runtime.rawValue)"
-        let decision = try await review(title: "Endorse Verified Launcher?", details: details, blessing: updated, evidence: evidence, confirm: "Endorse Launcher", revision: revision, validate: check)
+        let decision = try await review(title: runtime == nil ? "Remove Launcher Endorsement?" : "Endorse Verified Launcher?",
+            details: details, blessing: updated, evidence: evidence, confirm: runtime == nil ? "Remove Endorsement" : "Endorse Launcher",
+            revision: revision, validate: check)
         if !decision.isAutomatic { try await authentication.authenticate() }
         try check()
         try store.write(encoded, account: account(path))

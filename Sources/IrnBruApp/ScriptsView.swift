@@ -3,25 +3,45 @@ import IrnBruAuthorization
 import IrnBruCore
 import SwiftUI
 
-@MainActor final class ScriptsView {
+@MainActor final class ScriptsView: NSObject, NSToolbarItemValidation {
     private let state = ScriptSettingsState()
     private let peer: () -> EngineService?
     private var timer: Timer?
     private var loading = false
     private var generation = UUID()
 
+    lazy var revokeItem: NSToolbarItem = {
+        let item = NSToolbarItem(itemIdentifier: .init("RevokeScriptBlessing"))
+        item.label = "Revoke Blessing…"
+        item.toolTip = "Revoke the selected script’s blessing"
+        item.image = NSImage(systemSymbolName: "trash", accessibilityDescription: item.label)
+        item.target = self
+        item.action = #selector(revokeSelected)
+        return item
+    }()
+
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        state.selected != nil && !state.busy
+    }
+
+    @objc private func revokeSelected() {
+        if let record = state.selected { revoke(record) }
+    }
+
     lazy var view: NSView = {
         let content = NSHostingView(rootView: ScriptSettings(state: state,
             refresh: { [weak self] in self?.refresh() },
             loadLaunchers: { [weak self] in self?.loadLaunchers() },
-            endorse: { [weak self] record, choice in self?.endorse(record, choice: choice) },
-            revoke: { [weak self] record in self?.revoke(record) }))
+            updateEndorsement: { [weak self] record, launcher, runtime in
+                self?.updateEndorsement(record, launcher: launcher, runtime: runtime)
+            }))
         content.sizingOptions = []
         return content
     }()
 
     init(peer: @escaping () -> EngineService?) {
         self.peer = peer
+        super.init()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { [weak self] in
                 guard let self, view.window?.isVisible == true, !view.isHiddenOrHasHiddenAncestor else { return }
@@ -94,19 +114,23 @@ import SwiftUI
         }
     }
 
-    private func endorse(_ record: ScriptBlessingSummary, choice: ScriptLauncherChoice) {
+    private func updateEndorsement(_ record: ScriptBlessingSummary, launcher: String, runtime: LauncherRuntimeRequirement?) {
         guard !state.busy, let peer = peer(), state.selected?.revision == record.revision else { return }
         state.busy = true
         state.message = "Waiting for endorsement approval…"
         let token = generation
-        peer.endorseScript(record.path, revision: record.revision.uuidString, launcher: choice.requirement,
-                           runtime: choice.runtime.rawValue) { [weak self] error in
+        let reply: @Sendable (String?) -> Void = { [weak self] error in
             Task { @MainActor [weak self] in
                 guard let self, generation == token else { return }
                 state.busy = false
-                state.message = error ?? "\(choice.name) is endorsed."
+                state.message = error ?? (runtime == nil ? "Launcher endorsement removed." : "Launcher endorsed.")
                 refresh()
             }
+        }
+        if let runtime {
+            peer.endorseScript(record.path, revision: record.revision.uuidString, launcher: launcher, runtime: runtime.rawValue, reply: reply)
+        } else {
+            peer.removeScriptEndorsement(record.path, revision: record.revision.uuidString, launcher: launcher, reply: reply)
         }
     }
 
@@ -154,8 +178,8 @@ private struct ScriptLauncherChoice: Identifiable {
     let state: ScriptSettingsState
     let refresh: () -> Void
     let loadLaunchers: () -> Void
-    let endorse: (ScriptBlessingSummary, ScriptLauncherChoice) -> Void
-    let revoke: (ScriptBlessingSummary) -> Void
+    let updateEndorsement: (ScriptBlessingSummary, String, LauncherRuntimeRequirement?) -> Void
+    @State private var selectedLauncher: String?
     @State private var choosingLauncher = false
 
     var body: some View {
@@ -175,8 +199,9 @@ private struct ScriptLauncherChoice: Identifiable {
             }
             .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
+        .groupBoxStyle(ScriptSectionStyle())
         .onAppear { refresh(); loadLaunchers() }
-        .onChange(of: state.selectedPath) { choosingLauncher = false }
+        .onChange(of: state.selectedPath) { choosingLauncher = false; selectedLauncher = nil }
     }
 
     private var scriptList: some View {
@@ -234,7 +259,6 @@ private struct ScriptLauncherChoice: Identifiable {
                 TerminalSnippet(command: state.selectedPath.map(blessCommand) ?? "bru bless ./script.sh", minHeight: 40)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
         }
     }
 
@@ -262,7 +286,6 @@ private struct ScriptLauncherChoice: Identifiable {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(.vertical, 4)
             }
             GroupBox("Declared permissions") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -277,28 +300,43 @@ private struct ScriptLauncherChoice: Identifiable {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
             }
             GroupBox("Verified Launchers") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Endorsed launchers can run this script without asking each time.")
                         .foregroundStyle(.secondary)
-                    ForEach(record.endorsedLaunchers.sorted { $0.key < $1.key }, id: \.key) { requirement, runtime in
-                        LabeledContent(state.launcherNames[requirement] ?? requirement, value: runtime.title)
-                            .help(requirement)
+                    if !record.endorsedLaunchers.isEmpty {
+                        List(selection: $selectedLauncher) {
+                            ForEach(record.endorsedLaunchers.sorted { $0.key < $1.key }, id: \.key) { requirement, runtime in
+                                LabeledContent(state.launcherNames[requirement] ?? requirement, value: runtime.title)
+                                    .tag(requirement)
+                                    .help(requirement)
+                            }
+                        }
+                        .listStyle(.inset)
+                        .accessibilityLabel("Endorsed launchers")
+                        .frame(height: CGFloat(min(record.endorsedLaunchers.count, 5)) * 30 + 8)
                     }
-                    Button("Add Verified Launcher…") {
-                        choosingLauncher = true
-                        loadLaunchers()
+                    ControlGroup {
+                        Button("Add Verified Launcher…", systemImage: "plus") {
+                            choosingLauncher = true
+                            loadLaunchers()
+                        }
+                        .disabled(record.fileStatus == .changed || record.fileStatus == .unavailable)
+                        .help("Add Verified Launcher…")
+                        Button("Remove Launcher Endorsement…", systemImage: "minus") {
+                            if let selectedLauncher { updateEndorsement(record, selectedLauncher, nil) }
+                        }
+                        .disabled(selectedLauncher.flatMap { record.endorsedLaunchers[$0] } == nil)
+                        .help("Remove the selected launcher’s endorsement")
                     }
-                    .disabled(state.busy || record.fileStatus == .changed || record.fileStatus == .unavailable)
+                    .labelStyle(.iconOnly)
+                    .fixedSize()
+                    .disabled(state.busy)
                     .popover(isPresented: $choosingLauncher, arrowEdge: .bottom) { launcherPicker(record) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
             }
-            Button("Revoke Blessing…", role: .destructive) { revoke(record) }
-                .disabled(state.busy)
         }
     }
 
@@ -328,7 +366,7 @@ private struct ScriptLauncherChoice: Identifiable {
             ForEach(state.launchers) { choice in
                 Button {
                     choosingLauncher = false
-                    endorse(record, choice)
+                    updateEndorsement(record, choice.requirement, choice.runtime)
                 } label: {
                     LabeledContent(choice.name, value: choice.runtime.title)
                 }
@@ -351,5 +389,19 @@ private struct ScriptLauncherChoice: Identifiable {
 
     private func blessCommand(_ path: String) -> String {
         "bru bless '" + path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+    }
+}
+
+private struct ScriptSectionStyle: GroupBoxStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            configuration.content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+        }
     }
 }

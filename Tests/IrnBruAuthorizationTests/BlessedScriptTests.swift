@@ -143,6 +143,16 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(updated.endorsedLaunchers == ["terminal": .hardened, "editor": .hardened])
 }
 
+@Test func removingScriptLauncherPreservesOtherEndorsementsAndReviewedBytes() throws {
+    let original = try ScriptBlessing(path: "/script", contents: script("# capabilities: {}"),
+                                      endorsedLaunchers: ["terminal": .hardened, "editor": .hardened])
+    let updated = try original.removingEndorsement("editor")
+    #expect(updated.revision != original.revision)
+    #expect(updated.endorsedLaunchers == ["terminal": .hardened])
+    #expect(updated.contents == original.contents)
+    #expect(throws: AuthorizationFailure.self) { try updated.removingEndorsement("editor") }
+}
+
 @Test func endorsementRequiresTheReviewedRuntimeProtection() throws {
     let blessing = try ScriptBlessing(path: "/script", contents: script("# capabilities: {}"), endorsedLaunchers: ["launcher": .hardened])
     #expect(blessing.endorses(requirement: "launcher", runtime: .hardened))

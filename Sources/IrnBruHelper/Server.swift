@@ -169,6 +169,18 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         } catch { reply(nil, error.localizedDescription) } }
     }
 
+    func removeScriptEndorsement(_ path: String, revision: String, launcher: String, reply: @escaping @Sendable (String?) -> Void) {
+        let requester = Result { try scriptRequester() }
+        Task { @MainActor in do {
+            guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
+            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: launcher,
+                                                              runtime: nil, evidence: requester.get()) {
+                guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
+            }
+            reply(nil)
+        } catch { reply(error.localizedDescription) } }
+    }
+
     func endorseScript(_ path: String, revision: String, launcher: String, runtime: String, reply: @escaping @Sendable (String?) -> Void) {
         let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
@@ -178,7 +190,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntime(for: launcher) == runtime else {
                 throw AuthorizationFailure("Choose an available Verified Launcher.")
             }
-            try await BlessingService.shared.endorse(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: requester.get()) {
+            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: requester.get()) {
                 let current = try self.launcherSnapshot()
                 guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
                       current.launcherNames[launcher] == name, current.scriptRuntime(for: launcher) == runtime else {

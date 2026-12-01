@@ -219,6 +219,12 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
         return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
     }
 
+    public func removingEndorsement(_ launcher: String) throws -> Self {
+        var launchers = endorsedLaunchers
+        guard launchers.removeValue(forKey: launcher) != nil else { throw AuthorizationFailure("Launcher endorsement is unavailable.") }
+        return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
+    }
+
     /// A Blessing updates only after review of new bytes. Launcher changes for an
     /// existing revision go through the separate endorsement operation.
     public static func replacement(at path: String, contents: Data, existing: Self?,
