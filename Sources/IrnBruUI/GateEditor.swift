@@ -49,7 +49,15 @@ import IrnBruAuthorization
         let confirm = NSButton(title: combined ? "Save Settings and Approve" : "Save Settings", target: self, action: #selector(commit))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
-        var views: [NSView] = [heading, NSTextField(labelWithString: "Automatic access"), access, NSTextField(labelWithString: "Explicit denial"), denial]
+        let fields = NSGridView(views: [
+            [NSTextField(labelWithString: "Automatic access"), access],
+            [NSTextField(labelWithString: "Explicit denial"), denial]
+        ])
+        fields.xPlacement = .leading
+        fields.yPlacement = .center
+        fields.columnSpacing = 12
+        fields.rowSpacing = 8
+        var views: [NSView] = [heading, fields]
         if combined { views.insert(parentPicker, at: 1) }
         if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
         let buttons = NSStackView(views: [cancel, confirm])
@@ -60,13 +68,15 @@ import IrnBruAuthorization
             buttons.insertArrangedSubview(remove, at: 0)
             buttons.insertArrangedSubview(NSView(), at: 1)
         }
+        let contentBeforeButtons = views.last!
         views.append(buttons)
         let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.setCustomSpacing(20, after: contentBeforeButtons)
         if onRemove != nil { buttons.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
-        window.setContentSize(NSSize(width: 540, height: combined ? 360 : 260))
+        window.setContentSize(NSSize(width: 540, height: combined ? 290 : 190))
     }
     @objc private func selectParent() {
         guard let requirement = parentPicker.selectedItem?.representedObject as? String else { return }

@@ -114,7 +114,8 @@ import Testing
     var saved: GateEdit?
     let editor = GateEditor(policy: policy, tool: .ssh, parents: parents) { saved = $0 }
     let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
-    let menus = stack.arrangedSubviews.compactMap { $0 as? NSPopUpButton }
+    let fields = try #require(stack.arrangedSubviews.compactMap { $0 as? NSGridView }.first)
+    let menus = (stack.arrangedSubviews + fields.subviews).compactMap { $0 as? NSPopUpButton }
     let parent = try #require(menus.first { $0.accessibilityLabel() == "Verified parent" })
     let access = try #require(menus.first { $0.accessibilityLabel() == "Automatic access" })
     let denial = try #require(menus.first { $0.accessibilityLabel() == "Denied operations" })
