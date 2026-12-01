@@ -125,10 +125,22 @@ impl Catalog {
         release["updatedAt"].as_str().map(str::to_owned)
     }
 
-    pub async fn find_cask(&self, name: &str) -> Result<Option<Package>, String> {
+    async fn cask_metadata(&self, name: &str) -> Result<Option<Value>, String> {
         policy::core_name(name)?;
         let url = format!("{}/cask/{name}.json", self.base_url.trim_end_matches("/formula"));
-        self.json(&url, MAX_METADATA_BYTES).await?.map(|data|
+        self.json(&url, MAX_METADATA_BYTES).await
+    }
+
+    pub async fn cask_for_update(&self, name: &str) -> Result<(String, Value), String> {
+        let data = self.cask_metadata(name).await?.ok_or("installed cask is unavailable")?;
+        let metadata = cask::platform_metadata(name, data, cask::host_platform()?)?;
+        let version = metadata["version"].as_str().ok_or("missing cask version")?;
+        component(version)?;
+        Ok((version.to_owned(), metadata))
+    }
+
+    pub async fn find_cask(&self, name: &str) -> Result<Option<Package>, String> {
+        self.cask_metadata(name).await?.map(|data|
             cask::parse(name, data, cask::host_platform()?)
         ).transpose()
     }

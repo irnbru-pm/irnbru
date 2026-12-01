@@ -369,14 +369,15 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
             let installed = package["version"].as_str().ok_or("invalid installed version")?;
             let is_cask = package["source"] == "homebrew/cask";
             let latest = if is_cask {
-                catalog.find_cask(name).await.and_then(|p| p.ok_or("installed cask is unavailable".into()))
-            } else { catalog.fetch_for_update(name).await };
+                catalog.cask_for_update(name).await
+            } else {
+                catalog.fetch_for_update(name).await.map(|package| (package.formula.effective_version(), package.metadata))
+            };
             let result = match latest {
-                Ok(latest) if latest.source != PackageSource::Isotope => {
-                    let version = latest.formula.effective_version();
+                Ok((version, metadata)) => {
                     let state = update_status(installed, &version,
-                        latest.metadata["version_scheme"].as_u64().unwrap_or(0),
-                        latest.metadata["disabled"].as_bool().unwrap_or(false));
+                        metadata["version_scheme"].as_u64().unwrap_or(0),
+                        metadata["disabled"].as_bool().unwrap_or(false));
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
@@ -386,10 +387,9 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                         Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, timestamp.as_ptr()) })
                     } else { None };
                     serde_json::json!({"name":name,"installed":installed,"latest":version,"status":state,"majorUpgradeDeadline":deadline,
-                        "description":latest.metadata["desc"].as_str(),
-                        "license":license_text(&latest.metadata["license"])})
+                        "description":metadata["desc"].as_str(),
+                        "license":license_text(&metadata["license"])})
                 }
-                Ok(_) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":"Package source changed"}),
                 Err(error) => serde_json::json!({"name":name,"installed":installed,"status":"failed","error":error}),
             };
             Ok::<Value, Box<dyn std::error::Error>>(result)

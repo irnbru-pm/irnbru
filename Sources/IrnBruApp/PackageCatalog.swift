@@ -74,7 +74,16 @@ enum PackageCatalog {
         async let caskData = download(URL(string: "https://formulae.brew.sh/api/cask.json")!, limit: 32 * 1024 * 1024)
         var packages = try await decode(formulaData)
         let formulaNames = Set(packages.map(\.name))
-        packages += try await binaryCasks(caskData).filter { !formulaNames.contains($0.name) }
+        let casks: [Package]
+        do {
+            casks = try await binaryCasks(caskData)
+        } catch {
+            let previous = try? local(cacheURL: cacheURL).packages
+            casks = previous?.filter { $0.isCask == true } ?? []
+            try Task.checkCancellation()
+            return packages + casks.filter { !formulaNames.contains($0.name) }
+        }
+        packages += casks.filter { !formulaNames.contains($0.name) }
         try Task.checkCancellation()
         try save(packages, to: cacheURL)
         return packages

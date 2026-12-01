@@ -61,7 +61,7 @@ pub struct Downloader {
 
 impl Downloader {
     pub fn new(blob_cache: BlobCache) -> Self {
-        let client = http_client();
+        let client = http_client(false);
 
         Self {
             client,
@@ -358,8 +358,9 @@ async fn download_response_internal(
     Ok(blob)
 }
 
-pub(super) fn http_client() -> reqwest::Client {
+pub(super) fn http_client(https_only: bool) -> reqwest::Client {
     reqwest::Client::builder()
+        .https_only(https_only)
         .user_agent("zerobrew/0.1")
         .use_preconfigured_tls((*shared_tls_config()).clone())
         .pool_max_idle_per_host(GLOBAL_DOWNLOAD_CONCURRENCY)

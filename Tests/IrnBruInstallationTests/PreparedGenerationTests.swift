@@ -117,7 +117,7 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_PREPARED_TEST_ROOT"] != nil))
 func sealsRustPreparedBottleArtifacts() throws {
     let input = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_PREPARED_TEST_ROOT"]))
-    try generationFixture { _, store, _, _ in
+    try generationFixture { root, store, _, _ in
         let metadata = try JSONSerialization.jsonObject(with: Data(contentsOf: input.appendingPathComponent("plan.json"))) as! [String: Any]
         let directories = try #require(metadata["generations"] as? [String: String])
         let manifests = directories.map { input.appendingPathComponent("pkg/\($0.key)/\($0.value).json") }
@@ -131,6 +131,11 @@ func sealsRustPreparedBottleArtifacts() throws {
             #expect(try decoded.directory == path.deletingPathExtension().lastPathComponent)
             let result = try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data)
             #expect(try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data) == result)
+        }
+        _ = try store.publishBottle(plan, source: input, expectedState: store.bottleState(for: plan)) { true }
+        for (path, target) in plan.links {
+            let published = root.appendingPathComponent("store").appendingPathComponent(path)
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: published.path) == target)
         }
     }
 }

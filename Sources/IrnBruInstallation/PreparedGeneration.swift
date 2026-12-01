@@ -5,6 +5,7 @@ import CProcessInfo
 public struct PreparedGeneration: Codable, Sendable {
     public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
     public struct Identity: Codable, Sendable {
+        var isVersioned: Bool { recipe == "full-bottle-v7" || recipe == "binary-cask-v1" }
         let recipe: String
         let name: String
         let version: String
@@ -35,7 +36,7 @@ public struct PreparedGeneration: Codable, Sendable {
     var directory: String {
         get throws {
             let value = try descriptor()
-            return value.recipe == "full-bottle-v7" ? value.version : generation
+            return value.isVersioned ? value.version : generation
         }
     }
 
@@ -46,16 +47,16 @@ public struct PreparedGeneration: Codable, Sendable {
               !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
         let identity = try value.descriptor()
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
-        if identity.recipe == "full-bottle-v7" {
+        if identity.isVersioned {
             guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
         }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
-              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) else { throw invalid() }
-        if ["full-bottle-v6", "full-bottle-v7"].contains(identity.recipe) {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1"].contains(identity.recipe) else { throw invalid() }
+        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
         } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
@@ -70,9 +71,10 @@ public struct PreparedGeneration: Codable, Sendable {
                 guard identity.preparation_digest == nil else { throw invalid() }
             }
         } else if identity.preparation_digest != nil { throw invalid() }
+        guard (identity.recipe == "binary-cask-v1") == (identity.cask_binaries != nil) else { throw invalid() }
         if let commands = identity.cask_binaries {
-            guard identity.recipe == "full-bottle-v7", identity.keg_only == false,
-                  identity.dependencies.isEmpty, validCask(commands, url: identity.bottle_url) else { throw invalid() }
+            guard identity.keg_only == false,
+                  identity.dependencies.isEmpty, validCask(commands, name: identity.name, url: identity.bottle_url) else { throw invalid() }
         } else {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + identity.bottle_digest
             guard identity.bottle_url.hasPrefix(prefix), identity.bottle_url.hasSuffix(suffix) else { throw invalid() }
@@ -121,7 +123,7 @@ public struct PreparedGeneration: Codable, Sendable {
             guard var receipt = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let encoded = receipt["identity"] as? String,
                   var identity = try JSONSerialization.jsonObject(with: Data(encoded.utf8)) as? [String: Any],
-                  identity["recipe"] as? String == "full-bottle-v7",
+                  let recipe = identity["recipe"] as? String, ["full-bottle-v7", "binary-cask-v1"].contains(recipe),
                   let digest = identity.removeValue(forKey: "metadata_digest") as? String,
                   Catalog.validDigest(digest) else { return nil }
             receipt["identity"] = identity
@@ -155,8 +157,9 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         return resolved.joined(separator: "/")
     }
-    static func validCask(_ commands: [String: String], url: String) -> Bool {
-        guard let archive = URLComponents(string: url), archive.scheme == "https",
+    static func validCask(_ commands: [String: String], name: String, url: String) -> Bool {
+        guard !BottlePlan.managesVariantCommands(name), !PixbufCache.providers.contains(name),
+              let archive = URLComponents(string: url), archive.scheme == "https",
               archive.host?.isEmpty == false, archive.user == nil, archive.password == nil,
               archive.path.hasSuffix(".tar.gz"), !commands.isEmpty, commands.count <= 128 else { return false }
         return commands.allSatisfy { name, path in

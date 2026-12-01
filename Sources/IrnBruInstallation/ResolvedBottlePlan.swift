@@ -25,7 +25,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             if let commands = package.cask_binaries {
                 guard package.dependencies.isEmpty, !package.keg_only,
-                      PreparedGeneration.validCask(commands, url: package.bottle_url) else { throw BottlePlan.invalid() }
+                      PreparedGeneration.validCask(commands, name: package.name, url: package.bottle_url) else { throw BottlePlan.invalid() }
             } else {
                 guard package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
                       package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }) else { throw BottlePlan.invalid() }
@@ -83,7 +83,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
-            guard let actual = prepared[package.name], actual.recipe == "full-bottle-v7", actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
+            guard let actual = prepared[package.name], actual.recipe == (package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest,

@@ -7,6 +7,12 @@ impl Catalog {
         &self,
         roots: &[String],
     ) -> Result<BTreeMap<String, String>, String> {
+        self.resolution_failures(roots, &BTreeMap::new()).await
+    }
+
+    pub(crate) async fn resolution_failures(
+        &self, roots: &[String], installed: &BTreeMap<String, String>,
+    ) -> Result<BTreeMap<String, String>, String> {
         if roots.is_empty() || roots.len() > 2048 {
             return Err("Check between 1 and 2048 selected packages at a time.".into());
         }
@@ -24,13 +30,17 @@ impl Catalog {
                     policy::core_name(&name)?;
                     // Transport errors abort the check. Only package-specific rejections
                     // belong in the list that the user can deselect.
-                    let bytes = self
-                        .text(
-                            &format!("{}/{name}.json", self.base_url),
-                            MAX_METADATA_BYTES,
-                        )
-                        .await?;
-                    let result = migration_formula(&name, bytes.as_deref());
+                    let source = installed.get(&name).map(String::as_str);
+                    let formula = if source == Some("homebrew/cask") { None } else {
+                        self.text(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
+                    };
+                    let result = if formula.is_none() && roots.contains(&name) && source != Some("homebrew/core") {
+                        match self.cask_metadata(&name).await? {
+                            Some(data) => cask::host_platform().and_then(|platform|
+                                cask::parse(&name, data, platform)).map(|p| p.formula),
+                            None => Err("formula unavailable".into()),
+                        }
+                    } else { migration_formula(&name, formula.as_deref()) };
                     Ok::<_, String>((name, result))
                 })
                 .buffer_unordered(CONCURRENCY);

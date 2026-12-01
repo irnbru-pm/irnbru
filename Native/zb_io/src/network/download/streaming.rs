@@ -17,6 +17,7 @@ use zb_core::Error;
 #[derive(Clone)]
 pub struct StreamingDownloader {
     client: reqwest::Client,
+    public_archive: bool,
     tokens: TokenCache,
     mirror: Option<String>,
     cancelled: fn() -> bool,
@@ -26,7 +27,8 @@ pub struct StreamingDownloader {
 impl Default for StreamingDownloader {
     fn default() -> Self {
         Self {
-            client: http_client(),
+            client: http_client(false),
+            public_archive: false,
             tokens: Arc::new(RwLock::new(HashMap::new())),
             mirror: None,
             limits: None,
@@ -36,6 +38,12 @@ impl Default for StreamingDownloader {
     }
 }
 impl StreamingDownloader {
+    /// Vendor archives use anonymous HTTPS, including redirects. A cask origin
+    /// cannot initiate the container registry's bearer-token exchange.
+    pub fn public_archive() -> Self {
+        Self { public_archive: true, client: http_client(true), ..Self::default() }
+    }
+
     /// Fail closed on oversized or unsupported integrated bottles during extraction.
     pub fn with_bottle_limits(mut self) -> Self {
         self.limits = Some(Default::default());
@@ -141,7 +149,17 @@ impl StreamingDownloader {
         let response = tokio::select! {
             biased;
             _ = self.cancellation() => return Err(Self::cancelled_error()),
-            result = fetch_download_response_internal(&self.client, &self.tokens, url) => result?,
+            result = async {
+                if self.public_archive {
+                    self.client.get(url).send().await.and_then(reqwest::Response::error_for_status)
+                        .map_err(|error| DownloadError {
+                            transient: error.status().is_none_or(|status| status.is_server_error()),
+                            error: Error::NetworkFailure { message: error.to_string() },
+                        })
+                } else {
+                    fetch_download_response_internal(&self.client, &self.tokens, url).await
+                }
+            } => result?,
         };
         let total_bytes = response.content_length();
         if self

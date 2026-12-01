@@ -116,7 +116,12 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         let inventory: Inventory = serde_json::from_reader(fs::File::open(output.with_file_name("inventory.json"))?)?;
         sources.extend(inventory.packages.into_iter().map(|p| (p.name, p.source)));
     }
-    let packages = match catalog.resolve_installed(names, &sources).await.and_then(|mut packages| {
+    prepare_using(&catalog, names, &sources, output).await
+}
+
+pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
+                                  output: &Path) -> Result<()> {
+    let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
         for package in &mut packages {
             validate_package(package).map_err(|error| error.to_string())?;
         }
@@ -127,7 +132,7 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
             // Diagnose rejected roots only on a failed bulk resolution. All clients
             // get the same report, and successful installs resolve exactly once.
             if names.len() > 1
-                && let Ok(failures) = catalog.migration_failures(names).await
+                && let Ok(failures) = catalog.resolution_failures(names, sources).await
                 && !failures.is_empty()
             {
                 let roots = failures.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -228,7 +233,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             .collect::<Result<Vec<_>>>()?;
         let (cask_binaries, preparation_notices) = declarations(package)?;
         let mut identity = Identity {
-            recipe: "full-bottle-v7".into(),
+            recipe: if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url.clone(),
@@ -263,7 +268,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             }
         }
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
-        let extracted = zb_io::network::download::StreamingDownloader::default()
+        let downloader = if identity.cask_binaries.is_some() {
+            zb_io::network::download::StreamingDownloader::public_archive()
+        } else {
+            zb_io::network::download::StreamingDownloader::default()
+        };
+        let extracted = downloader
             .with_bottle_limits()
             .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
             .extract(

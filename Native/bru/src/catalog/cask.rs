@@ -33,7 +33,7 @@ pub fn host_platform() -> Result<&'static str, String> {
     Err("unsupported host platform for binary casks".into())
 }
 
-pub fn parse(name: &str, mut data: Value, platform: &str) -> Result<Package, String> {
+pub fn platform_metadata(name: &str, mut data: Value, platform: &str) -> Result<Value, String> {
     if data["token"] != name || data["tap"] != "homebrew/cask" {
         return Err("unexpected Homebrew cask identity".into());
     }
@@ -43,6 +43,9 @@ pub fn parse(name: &str, mut data: Value, platform: &str) -> Result<Package, Str
     {
         return Err(format!("{name}: cask does not support {platform}"));
     }
+    if !data["variations"].is_null() && !data["variations"].is_object() {
+        return Err("invalid cask platform variations".into());
+    }
     if let Some(changes) = data["variations"].get(platform).cloned() {
         for (key, value) in changes
             .as_object()
@@ -51,13 +54,19 @@ pub fn parse(name: &str, mut data: Value, platform: &str) -> Result<Package, Str
             data[key] = value.clone();
         }
     }
+    if data["token"] != name || data["tap"] != "homebrew/cask" {
+        return Err("unexpected Homebrew cask variation identity".into());
+    }
+    Ok(data)
+}
+
+pub fn parse(name: &str, data: Value, platform: &str) -> Result<Package, String> {
+    let data = platform_metadata(name, data, platform)?;
     let version = data["version"].as_str().ok_or("missing cask version")?;
     component(version)?;
     if version == "latest"
         || data["disabled"] != false
         || data["ruby_source_required"] == true
-        || data["token"] != name
-        || data["tap"] != "homebrew/cask"
         || !data["depends_on"].as_object().is_some_and(|v| v.is_empty())
         || !data["container"].is_null()
         || !data["conflicts_with"].is_null()
@@ -165,6 +174,7 @@ mod tests {
                 {"zap":[{"rmdir":"~/.codex"}]}]})
     }
 
+    #[cfg(feature = "integrated")]
     #[tokio::test]
     async fn codex_install_and_pinned_upgrade_rejecting_a_new_install_hook() {
         let server = MockServer::start().await;
@@ -193,7 +203,7 @@ mod tests {
             .push(json!({"postflight":null}));
         Mock::given(path("/cask/codex.json"))
             .respond_with(ResponseTemplate::new(200).set_body_json(upgrade))
-            .expect(1)
+            .expect(2)
             .mount(&server)
             .await;
         Mock::given(path("/codex.json"))
@@ -202,7 +212,17 @@ mod tests {
             .mount(&server)
             .await;
         let pins = BTreeMap::from([("codex".into(), "homebrew/cask".into())]);
-        let error = catalog.resolve_installed(&names, &pins).await.unwrap_err();
+        assert_eq!(catalog.cask_for_update("codex").await.unwrap().0, "2.0");
+        let job = tempfile::tempdir().unwrap();
+        let output = job.path().join("output");
+        let error = crate::preparation::prepare_using(&catalog, &names, &pins, &output)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            !output.exists(),
+            "rejected upgrade produced a publishable tree"
+        );
         assert!(
             error.contains("codex: unsupported cask artifact postflight"),
             "{error}"

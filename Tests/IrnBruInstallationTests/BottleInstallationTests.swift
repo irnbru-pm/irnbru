@@ -993,7 +993,7 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
             try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
         }
         var identity = package
-        identity["recipe"] = "full-bottle-v7"
+        identity["recipe"] = "binary-cask-v1"
         identity["preparation_notices"] = identity.removeValue(forKey: "notices")
         identity["preparation_digest"] = TreeManifest.hash(bytes)
         let fileNames = ["codex", "codex-exec-server"]
