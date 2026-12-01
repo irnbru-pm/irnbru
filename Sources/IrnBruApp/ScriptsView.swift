@@ -469,6 +469,7 @@ private struct ScriptLauncherChoice: Identifiable {
         let permissions = record.declaration.capabilities.count
         let launchers = record.endorsedLaunchers.count
         let permissionText = permissions == 1 ? "1 Declared Permission" : "\(permissions) Declared Permissions"
+        guard launchers > 0 else { return permissionText }
         let launcherText = launchers == 1 ? "1 Verified Launcher" : "\(launchers) Verified Launchers"
         return "\(permissionText) · \(launcherText)"
     }
