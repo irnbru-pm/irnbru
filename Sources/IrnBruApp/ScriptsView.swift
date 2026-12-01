@@ -21,6 +21,16 @@ import UniformTypeIdentifiers
         return item
     }()
 
+    lazy var revealInFinderItem: NSToolbarItem = {
+        let item = NSToolbarItem(itemIdentifier: .init("RevealBlessedScriptInFinder"))
+        item.label = "Reveal in Finder"
+        item.toolTip = "Show the selected script in Finder"
+        item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: item.label)
+        item.target = self
+        item.action = #selector(revealSelectedInFinder)
+        return item
+    }()
+
     lazy var revokeItem: NSToolbarItem = {
         let item = NSToolbarItem(itemIdentifier: .init("RevokeScriptBlessing"))
         item.label = "Revoke Blessing…"
@@ -33,7 +43,7 @@ import UniformTypeIdentifiers
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         guard let record = state.selected, !state.busy else { return false }
-        return item !== openInEditorItem || record.fileStatus != .unavailable
+        return item === revokeItem || record.fileStatus != .unavailable
     }
 
     @objc private func openSelectedInEditor() {
@@ -52,6 +62,11 @@ import UniformTypeIdentifiers
                 self.state.message = error.localizedDescription
             }
         }
+    }
+
+    @objc private func revealSelectedInFinder() {
+        guard let record = state.selected, validateToolbarItem(revealInFinderItem) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: record.path)])
     }
 
     @objc private func revokeSelected() {
