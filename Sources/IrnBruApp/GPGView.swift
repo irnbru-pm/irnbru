@@ -31,7 +31,7 @@ import IrnBruAuthorization
         table.dataSource = self; table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
         table.setAccessibilityLabel("GPG signing keys")
-        for title in ["Signing key", "Verified Launchers", "Fingerprint", "iCloud Sync", "Available When Locked"] {
+        for title in ["Signing Key", "Verified Launchers", "Fingerprint", "iCloud Sync", "Available When Locked"] {
             let column = title == "Fingerprint" ? fingerprintColumn : NSTableColumn(identifier: .init(title))
             column.title = title == "Verified Launchers" ? "№ Verified Launchers" : title
             column.width = title == "Fingerprint" ? 110 : title == "Verified Launchers" ? 150 : 220
@@ -84,7 +84,7 @@ import IrnBruAuthorization
         let slot = row + 1
         let text: String
         switch column.identifier.rawValue {
-        case "Signing key": text = state.configuration.displayName(for: slot)
+        case "Signing Key": text = state.configuration.displayName(for: slot)
         case "Verified Launchers": text = String(state.configuration.launcherSlots.values.count { $0 == slot })
         case "iCloud Sync": text = state.storage?[slot]?.iCloudSync ?? "—"
         case "Available When Locked": text = state.storage?[slot]?.availableWhenLocked ?? "—"
