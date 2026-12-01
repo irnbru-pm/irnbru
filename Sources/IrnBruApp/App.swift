@@ -211,6 +211,7 @@ import ServiceManagement
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
         packagesView.outdatedCountChanged = navigation.setOutdatedCount
+        navigation.revealLauncher = verifiedLaunchers.reveal
         navigation.didSelectPage = { [weak self] page in
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }

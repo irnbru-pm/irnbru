@@ -2,6 +2,10 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 import IrnBruAuthorization
 
+@MainActor @objc public protocol VerifiedLauncherNavigation {
+    func showVerifiedLauncher(_ sender: NSButton)
+}
+
 @MainActor public final class GatePolicyTable: NSStackView {
     private struct Draft {
         let launcher: String?
@@ -14,8 +18,8 @@ import IrnBruAuthorization
     private var snapshot: ApprovalSnapshot?
     private var drafts: [Draft] = []
     private var expected: GateConfiguration?
-    private var removeButtons: [NSButton] = []
-    private weak var hoveredButton: NSButton?
+    private var rowActions: [NSStackView] = []
+    private weak var hoveredActions: NSStackView?
     private var hoverArea: NSTrackingArea?
     private var busy = false
     private var focusBoundary: (String?, Bool)?
@@ -95,19 +99,19 @@ import IrnBruAuthorization
     }
 
     @objc private func refreshHover() {
-        let button = window.flatMap { window -> NSButton? in
+        let actions = window.flatMap { window -> NSStackView? in
             guard window.isKeyWindow, !isHiddenOrHasHiddenAncestor else { return nil }
             let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
             guard visibleRect.contains(point) else { return nil }
-            return removeButtons.first { button in
-                guard let row = button.superview else { return false }
+            return rowActions.first { actions in
+                guard let row = actions.superview else { return false }
                 return row.bounds.contains(row.convert(point, from: self))
             }
         }
-        guard button !== hoveredButton else { return }
-        hoveredButton?.isHidden = true
-        button?.isHidden = false
-        hoveredButton = button
+        guard actions !== hoveredActions else { return }
+        hoveredActions?.isHidden = true
+        actions?.isHidden = false
+        hoveredActions = actions
     }
 
     public override func mouseEntered(with event: NSEvent) { refreshHover() }
@@ -121,7 +125,7 @@ import IrnBruAuthorization
     }
     private func render() {
         clear(self)
-        removeButtons.removeAll()
+        rowActions.removeAll()
         let table = vertical([], spacing: 0)
         let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool != .ssh) ? ["Unknown"] : [])
         let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
@@ -148,17 +152,17 @@ import IrnBruAuthorization
         controls.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -206).isActive = true
         return row
     }
-    private func removeButton(for launcher: String) -> NSButton {
-        let title = "Remove rule for \(name(launcher))"
-        let control = NSButton(title: title, target: self, action: #selector(removeReference(_:)))
+    private func rowButton(_ title: String, symbol: String, launcher: String, action: Selector) -> NSButton {
+        let control = NSButton(title: title, target: self, action: action)
         control.identifier = .init(launcher)
-        control.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         control.imagePosition = .imageOnly
         control.controlSize = .small
         control.bezelStyle = .glass
         control.toolTip = title
         control.setAccessibilityLabel(title)
-        control.isEnabled = !busy && drafts.isEmpty
+        control.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        control.heightAnchor.constraint(equalToConstant: 28).isActive = true
         return control
     }
     private func policyRow(_ launcher: String?) -> NSView {
@@ -190,17 +194,21 @@ import IrnBruAuthorization
         }
         let line = row(identity: identity, controls: controls)
         if let launcher {
-            let button = removeButton(for: launcher)
-            button.isHidden = true
-            button.translatesAutoresizingMaskIntoConstraints = false
-            line.addSubview(button, positioned: .above, relativeTo: nil)
+            let show = rowButton("Show \(name(launcher)) in Verified Launchers", symbol: "arrow.right.circle",
+                                 launcher: launcher, action: #selector(revealLauncher(_:)))
+            let remove = rowButton("Remove rule for \(name(launcher))", symbol: "trash", launcher: launcher,
+                                   action: #selector(removeReference(_:)))
+            remove.isEnabled = !busy && drafts.isEmpty
+            let actions = NSStackView(views: [show, remove])
+            actions.spacing = 4
+            actions.isHidden = true
+            actions.translatesAutoresizingMaskIntoConstraints = false
+            line.addSubview(actions, positioned: .above, relativeTo: nil)
             NSLayoutConstraint.activate([
-                button.centerYAnchor.constraint(equalTo: track.centerYAnchor),
-                button.trailingAnchor.constraint(equalTo: track.leadingAnchor, constant: -4),
-                button.widthAnchor.constraint(equalToConstant: 28),
-                button.heightAnchor.constraint(equalToConstant: 28),
+                actions.centerYAnchor.constraint(equalTo: track.centerYAnchor),
+                actions.trailingAnchor.constraint(equalTo: track.leadingAnchor, constant: -4),
             ])
-            removeButtons.append(button)
+            rowActions.append(actions)
         }
         return line
     }
@@ -211,6 +219,10 @@ import IrnBruAuthorization
         if change.applying(to: baseRule(launcher)) != baseRule(launcher) { drafts.append(draft) }
         render()
     }
+    @objc private func revealLauncher(_ sender: NSButton) {
+        nextResponder?.tryToPerform(#selector(VerifiedLauncherNavigation.showVerifiedLauncher(_:)), with: sender)
+    }
+
     @objc private func removeReference(_ sender: NSButton) {
         guard !busy, drafts.isEmpty, let launcher = sender.identifier?.rawValue,
               let snapshot, let window, window.attachedSheet == nil else { return }

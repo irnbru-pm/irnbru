@@ -2,7 +2,7 @@ import AppKit
 import IrnBruUI
 import IrnBruAuthorization
 
-@MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate {
+@MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate, VerifiedLauncherNavigation {
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
@@ -296,6 +296,15 @@ import IrnBruAuthorization
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
+    var revealLauncher: ((String) -> Void)?
+
+    func showVerifiedLauncher(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue,
+              let row = pages.firstIndex(where: { $0.title == "Verified Launchers" }) else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        revealLauncher?(id)
+    }
+
     func selectTool(_ tool: String) {
         guard let title = tool == "scripts" ? "Irn Scripts" : CredentialTool(rawValue: tool)?.title,
               let row = pages.firstIndex(where: { $0.title == title }) else { return }

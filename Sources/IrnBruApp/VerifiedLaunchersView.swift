@@ -18,6 +18,7 @@ import IrnBruUI
     private var scan: Task<Void, Never>?
     private var generation = UUID()
     private var rescanRequested = false
+    private var pendingReveal: String?
     private var loading = false
     private var saving = false
 
@@ -55,6 +56,7 @@ import IrnBruUI
     }
 
     func invalidate() {
+        pendingReveal = nil
         generation = UUID(); scan?.cancel(); rescanRequested = false; loading = false; saving = false; snapshot = nil
         for row in rows.values { row.removeFromSuperview() }
         rows.removeAll(); save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false
@@ -102,6 +104,19 @@ import IrnBruUI
         for row in rows.values { row.isEditable = true }
         updateSaveButton()
         if previous == nil || rows.isEmpty { message(rows.isEmpty ? "Add an application or executable to configure its launcher settings." : "") }
+        if let id = pendingReveal {
+            pendingReveal = nil
+            if view.window != nil {
+                if let row = rows[id] { row.reveal() }
+                else { message("This launcher is no longer listed.") }
+            }
+        }
+    }
+
+    func reveal(_ id: String) {
+        pendingReveal = nil
+        if let row = rows[id] { row.reveal() }
+        else { pendingReveal = id }
     }
 
     @discardableResult private func install(_ id: String, _ prefs: LauncherPreferences) -> LauncherSettingsRow {
@@ -457,6 +472,13 @@ import IrnBruUI
         renderHelpers(); updateControls()
     }
     required init?(coder: NSCoder) { nil }
+
+    func reveal() {
+        guard let window else { return }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(detached)
+        scrollToVisible(bounds)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

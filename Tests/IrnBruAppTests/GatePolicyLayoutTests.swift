@@ -58,26 +58,32 @@ import Testing
     let text = subtitle.attributedStringValue
     let teamStart = try #require(text.string.range(of: "Q6L2SF6YDW"))
     #expect(text.attribute(.foregroundColor, at: NSRange(teamStart, in: text.string).location, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
-    let remove = try #require(policyRows[1].subviews.compactMap { $0 as? NSButton }.first)
+    let actions = try #require(policyRows[1].subviews.compactMap { $0 as? NSStackView }.first { $0.arrangedSubviews.last is NSButton })
+    let show = try #require(actions.arrangedSubviews.first as? NSButton)
+    let remove = try #require(actions.arrangedSubviews.last as? NSButton)
+    #expect(show.toolTip == "Show Finder in Verified Launchers")
+    #expect(show.identifier?.rawValue == launcher)
     #expect(remove.toolTip == "Remove rule for Finder")
-    #expect(remove.isHidden)
+    #expect(remove.isHiddenOrHasHiddenAncestor)
     let titleFrame = launcherTitle.convert(launcherTitle.bounds, to: view)
     window.pointer = launcherTitle.convert(.zero as NSPoint, to: nil)
     view.mouseMoved(with: NSEvent())
-    #expect(!remove.isHidden)
+    #expect(!remove.isHiddenOrHasHiddenAncestor)
+    #expect(!show.isHiddenOrHasHiddenAncestor)
     view.layoutSubtreeIfNeeded()
     #expect(launcherTitle.convert(launcherTitle.bounds, to: view) == titleFrame)
     let controls = try #require(policyRows[1].arrangedSubviews.last as? NSStackView)
     let track = try #require(controls.arrangedSubviews.first)
     let buttonFrame = remove.convert(remove.bounds, to: view)
     let trackFrame = track.convert(track.bounds, to: view)
+    #expect(show.convert(show.bounds, to: view).maxX < buttonFrame.minX)
     #expect(buttonFrame.maxX < trackFrame.minX)
     #expect(abs(buttonFrame.midY - trackFrame.midY) <= 1)
     #expect(remove.bezelStyle == .glass)
     #expect(!policyRows[1].arrangedSubviews.contains(remove))
     window.pointer = NSPoint(x: -1, y: -1)
     view.mouseExited(with: NSEvent())
-    #expect(remove.isHidden)
+    #expect(remove.isHiddenOrHasHiddenAncestor)
     let defaultIdentity = try #require(policyRows.last?.arrangedSubviews.first)
     let defaultHeading = try #require(defaultIdentity.subviews.first as? NSStackView)
     let defaultIcon = try #require(defaultHeading.arrangedSubviews.first as? NSImageView)
@@ -115,7 +121,9 @@ import Testing
     scroll.documentView = table
     table.layoutSubtreeIfNeeded()
     let rows = try #require(table.arrangedSubviews.first as? NSStackView)
-    let buttons = rows.arrangedSubviews.flatMap { $0.subviews.compactMap { $0 as? NSButton } }
+    let buttons = rows.arrangedSubviews.flatMap { row in
+        row.subviews.compactMap { $0 as? NSStackView }.filter { $0.arrangedSubviews.last is NSButton }
+    }
     #expect(buttons.count == 3)
     let clip = scroll.contentView
     window.pointer = clip.convert(NSPoint(x: 50, y: clip.bounds.midY), to: nil)
@@ -124,6 +132,44 @@ import Testing
         clip.scroll(to: NSPoint(x: 0, y: center - clip.bounds.height / 2))
         #expect(buttons.filter { !$0.isHidden } == [button])
     }
+}
+
+@Test @MainActor func launcherShortcutRevealsItsEntryAfterLoading() throws {
+    _ = NSApplication.shared
+    let previous = UserDefaults.standard.object(forKey: "selectedNavigationPage")
+    defer { UserDefaults.standard.set(previous, forKey: "selectedNavigationPage") }
+    let id = "target"
+    let table = GatePolicyTable(tool: .ssh) { _, _ in }
+    table.update(ApprovalSnapshot(requests: [], credentials: [],
+        policy: GateConfiguration(launchers: [id: LauncherRule(access: .readOnly, runtime: .hardened)]), error: nil))
+    let page = VerifiedLaunchersView { nil }
+    let navigation = ToolNavigation(pages: [("SSH Agent", "key", [table]), ("Verified Launchers", "checkmark.shield", [page.view])])
+    navigation.revealLauncher = page.reveal
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 320),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    navigation.selectTool("ssh")
+    window.setContentSize(NSSize(width: 900, height: 320))
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil) }
+    window.contentView?.layoutSubtreeIfNeeded()
+
+    func shortcut(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.toolTip?.hasSuffix("in Verified Launchers") == true { return button }
+        return view.subviews.lazy.compactMap { shortcut(in: $0) }.first
+    }
+    let button = try #require(shortcut(in: table))
+    button.performClick(nil)
+    #expect(window.title == "Verified Launchers")
+    var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
+    for key in ["first", "second", id] {
+        snapshot.settings.launchers[key] = LauncherPreferences(name: key, path: "")
+    }
+    page.present(snapshot)
+    let list = try #require(page.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
+    let target = try #require(list.arrangedSubviews.compactMap { $0 as? LauncherSettingsRow }.first { $0.name == id })
+    #expect(!target.visibleRect.isEmpty)
+    #expect((window.firstResponder as? NSView)?.isDescendant(of: target) == true)
 }
 
 @Test(arguments: ["Example", "Example With A Long Name That Wraps Across Multiple Lines In This Column"])
