@@ -525,7 +525,8 @@ import SwiftUI
                     latestVersion: checked[package.name]?.latest ?? "")
             }
         }
-        for tool in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"] {
+        for package in ManagedPackage.allCases where package != .jq {
+            let tool = package.rawValue
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
             let name = tool == "aws" ? "awscli" : tool
@@ -535,7 +536,7 @@ import SwiftUI
                     ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
                     : "Up to date in reviewed catalog"
                 next.append(Row(name: name, version: installed.version,
-                    source: tool == "aws" ? "AWS + IrnBru" : "IrnBru Isotope", updates: update,
+                    source: package.source, updates: update,
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
                     majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
                         candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
