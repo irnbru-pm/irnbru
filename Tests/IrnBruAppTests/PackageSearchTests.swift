@@ -189,11 +189,11 @@ import Testing
 
 @Test @MainActor func rustSearchResultUsesInstallRouteOrExistingSource() throws {
     _ = NSApplication.shared
-    for (delegate, installed, expected) in [
-        (true, nil, "rustup"), (false, nil, "Homebrew core"),
-        (true, "Homebrew core", "Homebrew core · Installed"), (false, "rustup", "rustup · Installed")
+    for (installed, expected) in [
+        (nil, "Homebrew core"),
+        ("Homebrew core", "Homebrew core · Installed"), ("rustup", "rustup · Installed")
     ] {
-        let picker = PackageSearchView(installedSources: installed.map { ["rust": $0] } ?? [:], delegateToEcosystems: delegate)
+        let picker = PackageSearchView(installedSources: installed.map { ["rust": $0] } ?? [:])
         picker.search.stringValue = "rust"
         picker.show(packages: ["rust", "rust-analyzer"].map { .init(name: $0, desc: nil, homepage: nil) })
         func title(_ row: Int) throws -> String? {

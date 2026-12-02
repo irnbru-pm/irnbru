@@ -141,7 +141,6 @@ struct OnboardingDiscovery {
     init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
         self.peer = peer; self.enableHelper = enableHelper; self.finished = finished
-        defaults.register(defaults: ["preferEcosystemPackageManagers": true])
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         github = PackageInstallView(package: .gh, compact: true, peer: peer, enableInstaller: enableHelper)
         gcloud = PackageInstallView(package: .gcloud, compact: true, peer: peer, enableInstaller: enableHelper)
@@ -291,7 +290,6 @@ struct OnboardingDiscovery {
                 (OnboardingSettingsView.flashTitle, OnboardingSettingsView.flashExplanation),
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
-                ("Prefer vendor’d packages and ecosystem package managers", "When appropriate, prefer codesigned, vendor’d binaries & delegate to their ecosystem package managers."),
                 (OnboardingSettingsView.majorUpgradeTitle, OnboardingSettingsView.majorUpgradeExplanation)
             ] {
                 let title = NSTextField(wrappingLabelWithString: title)
@@ -553,7 +551,6 @@ struct OnboardingDiscovery {
                 if configuring {
                     self.settingsBusy = false; self.updateMigrationControls()
                     let choices = OnboardingSettingsView(current: current,
-                        delegate: self.progress.defaults.bool(forKey: "preferEcosystemPackageManagers"),
                         deferMajorUpgrades: MajorUpgradePolicy.enabled)
                     let alert = NSAlert()
                     alert.messageText = "Customize IrnBru"
@@ -562,16 +559,16 @@ struct OnboardingDiscovery {
                     alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
                     alert.beginSheetModal(for: self.window) { [weak self] response in
                         guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
-                        self.saveSettings(choices.configuration, delegate: choices.ecosystem.state == .on,
+                        self.saveSettings(choices.configuration,
                                           deferMajorUpgrades: choices.deferMajors.state == .on, flash: choices.flash.state == .on)
                     }
                 } else {
-                    self.saveSettings(KeychainDefaults(revision: current.revision), delegate: true, deferMajorUpgrades: true, flash: true)
+                    self.saveSettings(KeychainDefaults(revision: current.revision), deferMajorUpgrades: true, flash: true)
                 }
             }
         }
     }
-    private func saveSettings(_ settings: KeychainDefaults, delegate: Bool, deferMajorUpgrades: Bool, flash: Bool) {
+    private func saveSettings(_ settings: KeychainDefaults, deferMajorUpgrades: Bool, flash: Bool) {
         guard let peer = peer(), let data = try? JSONEncoder().encode(settings) else {
             settingsFailed("Reconnect to the helper to save your settings."); return
         }
@@ -583,7 +580,6 @@ struct OnboardingDiscovery {
                 if let error { self.settingsFailed(error); return }
                 AppPreferences.flashAutomaticApprovals = flash
                 MajorUpgradePolicy.enabled = deferMajorUpgrades
-                self.progress.defaults.set(delegate, forKey: "preferEcosystemPackageManagers")
                 self.settingsBusy = false
                 self.advance()
             }

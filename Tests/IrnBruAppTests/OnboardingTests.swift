@@ -184,19 +184,6 @@ import Testing
     #expect(enabled == 1)
 }
 
-@Test @MainActor func onboardingDefaultsDelegationOnAndPreservesExplicitOptOut() throws {
-    _ = NSApplication.shared
-    let suite = "onboarding-delegation-\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let discovery = OnboardingDiscovery(tools: [], formulae: [], notes: [])
-    _ = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults, discovery: discovery, finished: {})
-    #expect(defaults.bool(forKey: "preferEcosystemPackageManagers"))
-    defaults.set(false, forKey: "preferEcosystemPackageManagers")
-    _ = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults, discovery: discovery, finished: {})
-    #expect(!defaults.bool(forKey: "preferEcosystemPackageManagers"))
-}
-
 @Test(arguments: [0, 1, 137]) @MainActor
 func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws {
     _ = NSApplication.shared
@@ -327,16 +314,15 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 @Test(arguments: [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool) {
     _ = NSApplication.shared
     let revision = UUID()
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), delegate: false, deferMajorUpgrades: deferMajorUpgrades)
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades)
     #expect(view.sync.state == .off)
     #expect(view.unlocked.state == .off)
-    #expect(view.ecosystem.state == .off)
     #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
     #expect(view.remember.state == .on)
     view.remember.state = .off
     view.sync.state = .on
     #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, rememberApprovals: false, revision: revision))
-    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 6)
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 5)
 }
 
 @Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {
@@ -345,7 +331,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     defaults.set("ecosystems", forKey: "onboardingStep")
-    defaults.set(false, forKey: "preferEcosystemPackageManagers")
     let progress = OnboardingProgress(defaults: defaults)
     #expect(progress.step == .keychain)
     let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
@@ -357,7 +342,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let next = try #require(buttons.first { $0.title == "Use IrnBru Defaults" })
     next.performClick(nil)
     #expect(progress.step == .keychain)
-    #expect(!defaults.bool(forKey: "preferEcosystemPackageManagers"))
     #expect(next.isEnabled)
     let error = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(error)

@@ -14,10 +14,9 @@ import IrnBruAuthorization
     let deferMajors = NSButton(checkboxWithTitle: OnboardingSettingsView.majorUpgradeTitle, target: nil, action: nil)
     let sync = NSButton(checkboxWithTitle: "Sync with iCloud Keychain", target: nil, action: nil)
     let unlocked = NSButton(checkboxWithTitle: "Allow access while locked", target: nil, action: nil)
-    let ecosystem = NSButton(checkboxWithTitle: "Prefer ecosystem package managers", target: nil, action: nil)
     private let current: KeychainDefaults
 
-    init(current: KeychainDefaults, delegate: Bool, deferMajorUpgrades: Bool) {
+    init(current: KeychainDefaults, deferMajorUpgrades: Bool) {
         self.current = current
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 0))
         orientation = .vertical; alignment = .leading; spacing = 4
@@ -26,14 +25,12 @@ import IrnBruAuthorization
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         sync.state = current.syncEnabled ? .on : .off
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
-        self.ecosystem.state = delegate ? .on : .off
         deferMajors.state = deferMajorUpgrades ? .on : .off
         for (button, text) in [
             (remember, Self.rememberExplanation),
             (flash, Self.flashExplanation),
             (sync, "Sync new credentials across your devices using iCloud Keychain."),
             (unlocked, "Keep new credentials available after the first unlock, even when this Mac is locked."),
-            (self.ecosystem, "Use tools such as rustup, uv, and npm where supported."),
             (deferMajors, Self.majorUpgradeExplanation)
         ] {
             addArrangedSubview(button)

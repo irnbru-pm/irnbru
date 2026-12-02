@@ -18,8 +18,6 @@ import ServiceManagement
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
     private let flash = NSButton(checkboxWithTitle: OnboardingSettingsView.flashTitle, target: nil, action: nil)
     private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
-    private let preferVendoredBinaries = NSButton(checkboxWithTitle: "Prefer codesigned vendor’d binaries over Homebrew core when applicable", target: nil, action: nil)
-    private let preferEcosystemPackageManagers = NSButton(checkboxWithTitle: "Prefer ecosystem package managers", target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
     private var azView: GitHubView!
@@ -56,7 +54,6 @@ import ServiceManagement
         login.target = self
         login.action = #selector(changeLogin)
         login.isEnabled = false
-        UserDefaults.standard.register(defaults: ["preferVendoredBinariesWhenCodesigned": true, "preferEcosystemPackageManagers": true])
         let approvalSound = NSButton(checkboxWithTitle: "Play a sound for approval requests", target: self, action: #selector(changeApprovalSound))
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         flash.target = self; flash.action = #selector(changeFlash)
@@ -79,15 +76,6 @@ import ServiceManagement
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
         deferMajors.action = #selector(changeMajorUpgradePreference)
-        preferVendoredBinaries.state = UserDefaults.standard.bool(forKey: "preferVendoredBinariesWhenCodesigned") ? .on : .off
-        preferVendoredBinaries.target = self
-        preferVendoredBinaries.action = #selector(changePreferVendoredBinaries)
-        preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
-        preferEcosystemPackageManagers.target = self
-        preferEcosystemPackageManagers.action = #selector(changePreferEcosystemPackageManagers)
-        let ecosystemNote = NSTextField(wrappingLabelWithString: "Use rustup for Rust toolchains, uv for Python versions, and npm for Node packages instead of Homebrew where supported.")
-        ecosystemNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        ecosystemNote.textColor = .secondaryLabelColor
         let reconnect = NSButton(title: "Reconnect / Recover Helper", target: self, action: #selector(recover))
         let note = NSTextField(wrappingLabelWithString: "Closing this window or pressing ⌘Q leaves the menu helper running. Use its menu to quit both.")
         note.textColor = .secondaryLabelColor
@@ -211,7 +199,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow, preferVendoredBinaries, preferEcosystemPackageManagers, ecosystemNote]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -291,7 +279,6 @@ import ServiceManagement
             let deferMajorUpgrades = MajorUpgradePolicy.enabled
             self.deferMajors.state = deferMajorUpgrades ? .on : .off
             self.packagesView.majorUpgradePreferenceChanged(enabled: deferMajorUpgrades)
-            self.preferEcosystemPackageManagers.state = UserDefaults.standard.bool(forKey: "preferEcosystemPackageManagers") ? .on : .off
             self.flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
             self.keychainSettings.refresh()
             self.packagesView.refresh()
@@ -414,12 +401,6 @@ import ServiceManagement
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on
         packagesView.majorUpgradePreferenceChanged(enabled: deferMajors.state == .on)
-    }
-    @objc private func changePreferVendoredBinaries() {
-        UserDefaults.standard.set(preferVendoredBinaries.state == .on, forKey: "preferVendoredBinariesWhenCodesigned")
-    }
-    @objc private func changePreferEcosystemPackageManagers() {
-        UserDefaults.standard.set(preferEcosystemPackageManagers.state == .on, forKey: "preferEcosystemPackageManagers")
     }
     @objc private func recover() { start(recover: true) }
 
