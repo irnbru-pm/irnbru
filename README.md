@@ -11,9 +11,9 @@ Things have changed. We need a new kind of Package Manager.
 - **Agents MUST NOT modify your stack**
   - Root owned installs gated by your fingerprint.
 - **Agents MUST NOT read your credentials**
-  - Hardened tools like `gh`, `aws`, `gcloud`, `az`, and `doctl` are patched to 
-    stop storing secrets in plaintext and route protected credential
-    operations through IrnBru.
+  - IrnBru hardens `aws`, `az`, `cf`, `doctl`, `firebase`, `fly`, `gcloud`,
+    `gh`, `keyring`, `railway`, `supabase`, and `vercel` to keep secrets out of
+    plaintext storage and route protected credential operations through IrnBru.
 - **Agents MUST obtain human approval**
   - Application of secrets is almost as important as the secret itself.
   - All sensitive secret usage requires Human Approval gated by
