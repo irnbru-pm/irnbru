@@ -225,10 +225,12 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     let liveSigning = liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(launcherAnchor))
     guard let live = liveSigning, live.matchesRequirement else {
         let path = execution.path
-        let key = ProtectedLauncher.key(for: path)
         let url = URL(fileURLWithPath: path)
+        let pathKey = ProtectedLauncher.key(for: path)
+        let tool = ToolLauncher.bottle(at: url)
+        let key = tool.flatMap { settings.launchers[$0.key]?.protectedToolPath == path ? $0.key : nil } ?? pathKey
         guard path.hasPrefix("/opt/bru/"), let selected = settings.launchers[key],
-              selected.path.utf8.elementsEqual(path.utf8), ProtectedLauncher.accepts(url),
+              (key == pathKey ? selected.path : selected.protectedToolPath)?.utf8.elementsEqual(path.utf8) == true, ProtectedLauncher.accepts(url),
               isLauncherHelperExecutable(at: url) else { return [] }
         try execution.validate()
         return [VerifiedLauncher(execution: execution, identifier: key, requirement: key,
@@ -248,6 +250,13 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
     let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    if let signer = ToolLauncher.signer(identifier: identifier), settings.launchers[signer.tool.key] != nil,
+       let verified = liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(signer.requirement)),
+       verified.matchesRequirement, verified.information[kSecCodeInfoUnique] as? Data == liveHash {
+        try execution.validate()
+        return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: signer.tool.key,
+                                            runtime: runtime, name: signer.tool.rawValue)]
+    }
     // Keep the independent identity for explicit helper rules, including denials.
     guard runtime.allowsSecretGateAccess || !parents.isEmpty else { return [] }
     let bundlePath = live.bundleURL.flatMap { $0.pathExtension == "app" ? $0.path : nil }

@@ -223,9 +223,14 @@ extension ExecutionEvidence {
         }
         if launcher.runtime == .protectedInstallation {
             let path = launcher.execution.path
-            return launcher.requirement == ProtectedLauncher.key(for: path) && settings.launchers[launcher.requirement]?.path == path
+            let tool = ToolLauncher.bottle(at: URL(fileURLWithPath: path))
+            let prefs = settings.launchers[launcher.requirement]
+            let matches = (launcher.requirement == ProtectedLauncher.key(for: path) && prefs?.path == path)
+                || (launcher.requirement == tool?.key && prefs?.protectedToolPath == path)
+            return matches
                 ? nil : "The executable path does not match the protected installation registered for \(launcher.name)."
         }
+        guard launcher.runtime.allowsSecretGateAccess else { return launcher.runtime.exposureDescription }
         let requirement: LauncherRuntimeRequirement
         if let allowed = settings.launchers[launcher.requirement]?.allowLibraryValidationDisabled {
             requirement = allowed ? .hardenedAllowingLibraryValidationDisabled : .hardened

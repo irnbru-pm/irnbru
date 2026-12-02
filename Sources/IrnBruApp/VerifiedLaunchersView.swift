@@ -498,6 +498,7 @@ import IrnBruUI
     }
     func show(_ scanned: LauncherPreferences, preset: String? = nil) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
+        if let path = scanned.protectedToolPath { draft.protectedToolPath = path }
         draft.path = scanned.path
         draft.bundleIdentifier = scanned.bundleIdentifier
         draft.parentSigner = scanned.parentSigner

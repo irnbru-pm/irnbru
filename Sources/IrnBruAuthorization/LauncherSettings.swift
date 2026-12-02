@@ -84,7 +84,7 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
 
     public func scriptRuntime(for id: String) -> LauncherRuntimeRequirement? {
         guard settings.launchers[id] != nil || known[id] != nil else { return nil }
-        if id.hasPrefix(ProtectedLauncher.key(for: "/opt/bru/")) { return .protectedInstallation }
+        if settings.launchers[id]?.protectedToolPath != nil || id.hasPrefix(ProtectedLauncher.key(for: "/opt/bru/")) { return .protectedInstallation }
         let allowsLibraries = settings.launchers[id]?.allowLibraryValidationDisabled ?? (legacyLibraries?.contains(id) == true)
         return allowsLibraries ? .hardenedAllowingLibraryValidationDisabled : .hardened
     }
@@ -130,6 +130,7 @@ package enum ClaudeCodeHelper {
 public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var name: String
     public var path: String
+    public var protectedToolPath: String?
     // Relative locations are transient scan results, or input from the legacy settings format.
     public var helpers: [String: String] = [:]
     public var scannedExceptions: [String: LauncherRuntimeProtection]?
@@ -341,14 +342,24 @@ public struct LauncherScan: Sendable {
                         && FileManager.default.isExecutableFile(atPath: url.path) && isLauncherHelperExecutable(at: url)) else {
             throw AuthorizationFailure("Choose a signed application or a native executable.")
         }
-        guard let parent = identity(at: url) else {
+        let candidate = identity(at: url, nested: true)
+        if let parent = candidate, let signer = ToolLauncher.signer(identifier: parent.identifier),
+           SecStaticCodeCheckValidity(parent.code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures),
+                                      try IrnBruAuthorization.requirement(signer.requirement)) == errSecSuccess {
+            var prefs = LauncherPreferences(name: signer.tool.rawValue, path: url.path)
+            prefs.parentSigner = HelperSigner(identifier: parent.identifier, team: parent.team)
+            return Self(requirement: signer.tool.key, preferences: prefs)
+        }
+        guard let parent = candidate, parent.runtime.allowsSecretGateAccess else {
             // Keep the existing exclusions and runtime requirements for vendor-signed code.
             var code: SecStaticCode?
             if !isApp, ProtectedLauncher.accepts(url),
                SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
                SecStaticCodeCheckValidity(code, [], try IrnBruAuthorization.requirement(launcherAnchor)) != errSecSuccess {
-                return Self(requirement: ProtectedLauncher.key(for: url.path),
-                            preferences: LauncherPreferences(name: url.lastPathComponent, path: url.path))
+                let tool = ToolLauncher.bottle(at: url)
+                var prefs = LauncherPreferences(name: tool?.rawValue ?? url.lastPathComponent, path: url.path)
+                if tool != nil { prefs.protectedToolPath = url.path }
+                return Self(requirement: tool?.key ?? ProtectedLauncher.key(for: url.path), preferences: prefs)
             }
             throw AuthorizationFailure("Choose an eligible signed launcher or a protected executable installed under /opt/bru.")
         }
