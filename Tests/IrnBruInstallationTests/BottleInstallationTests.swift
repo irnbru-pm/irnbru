@@ -208,6 +208,10 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
         for (name, value) in [("unchanged", "new"), ("edited", "mine"), ("edited.default", "new")] {
             #expect(try Data(contentsOf: live.appendingPathComponent(name)) == Data(value.utf8))
         }
+        try Data("old".utf8).write(to: live.appendingPathComponent("edited"))
+        let third = try addDefaults(upgradeFixture(second, source: source, version: "3.0"), "latest")
+        _ = try store.publishBottle(third, source: source, expectedState: store.bottleState(for: third)) { true }
+        #expect(try Data(contentsOf: live.appendingPathComponent("edited")) == Data("latest".utf8))
     }
 }
 

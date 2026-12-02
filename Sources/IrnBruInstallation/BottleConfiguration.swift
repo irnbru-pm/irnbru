@@ -12,6 +12,8 @@ struct BottleConfiguration {
     let size: Int?
     let executable: Bool
 
+    var value: String? { target.map { "link:" + $0 } ?? digest }
+
     func matches(_ other: Self) -> Bool {
         kind == other.kind && digest == other.digest && target == other.target
     }
@@ -116,8 +118,28 @@ extension InstallationStore {
         }
     }
 
+    // Brew also recognizes defaults from older versions that are still installed.
+    private func retainedDefaults(for package: String, excluding current: String) throws -> [String: Set<String>] {
+        let rack = base.appendingPathComponent("pkg/" + package)
+        var defaults: [String: Set<String>] = [:]
+        for version in try FileManager.default.contentsOfDirectory(atPath: rack.path)
+            where version != current && PreparedGeneration.component(version) {
+            let fd = try treeParent(["pkg", package, version, "unused"], root: root, create: false, protected: true)
+            defer { close(fd) }
+            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+            let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
+            guard identity.name == package, try manifest.directory == version else { throw BottlePlan.invalid() }
+            let generation = BottlePlan.Generation(data: data, manifest: manifest, identity: identity)
+            for (path, file) in try BottlePlan.configuration(for: [generation], validateReferences: false) {
+                if let value = file.value { defaults[path, default: []].insert(value) }
+            }
+        }
+        return defaults
+    }
+
     func installConfiguration(_ plan: BottlePlan, previous: [BottlePlan.Generation], publish: Bool) throws {
         let old = try BottlePlan.configuration(for: previous, validateReferences: false)
+        var history: [String: [String: Set<String>]] = [:]
         for (path, file) in plan.configuration.sorted(by: { $0.key < $1.key }) {
             let parts = path.components(separatedBy: "/")
             guard let parent = try configurationParent(parts, create: publish) else { continue }
@@ -129,13 +151,19 @@ extension InstallationStore {
                 if publish && live == nil { close(try directory(name, at: parent)) }
                 continue
             }
-            let desired = file.target.map { "link:" + $0 } ?? file.digest!
+            guard let desired = file.value else { throw BottlePlan.invalid() }
             if live == desired { continue }
             let prior = old[path]
-            let original = prior?.target.map { "link:" + $0 } ?? prior?.digest
-            let destination = live == nil || (prior?.owner == file.owner && live == original) ? name : name + ".default"
+            var replace = live == nil || (prior?.owner == file.owner && live == prior?.value)
+            if !replace, let live, prior?.owner == file.owner {
+                if history[file.owner] == nil {
+                    history[file.owner] = try retainedDefaults(for: file.owner, excluding: file.source[2])
+                }
+                replace = history[file.owner]?[path]?.contains(live) == true
+            }
+            let destination = replace ? name : name + ".default"
             if destination != name {
-                guard plan.configuration[path + ".default"] == nil else { throw InstallError.message("Conflicting configuration default at \(path).default") }
+                guard destination.utf8.count <= 255, plan.configuration[path + ".default"] == nil else { throw InstallError.message("Conflicting configuration default at \(path).default") }
                 let existing = try configValue(destination, parent: parent)
                 if existing == desired { continue }
                 guard existing != "directory" else { throw InstallError.message("Expected configuration file: \(path).default") }
