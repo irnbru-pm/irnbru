@@ -597,16 +597,6 @@ fn relocate_with(keg_path: &Path, relocation: &Relocation) -> Result<(), Error> 
         })
         .collect();
 
-    let to_sign: Vec<&Path> = changed
-        .iter()
-        .filter(|(_, sign)| *sign)
-        .map(|(writable, _)| writable.path.as_path())
-        .collect();
-    sign(&to_sign)?;
-    for (writable, _) in &changed {
-        writable.restore()?;
-    }
-
     if let Some(Err(first)) = failures.first() {
         return Err(Error::StoreCorruption {
             message: format!(
@@ -623,6 +613,21 @@ fn relocate_with(keg_path: &Path, relocation: &Relocation) -> Result<(), Error> 
             .map(|_| ())
             .map_err(Error::store("failed to relocate text file"))
     })?;
+
+    let mut to_sign: Vec<&Path> = changed
+        .iter()
+        .filter(|(_, sign)| *sign)
+        .map(|(writable, _)| writable.path.as_path())
+        .collect();
+    // A framework executable seals its siblings and descendants as resources.
+    // Finish text relocation and sign deeper binaries before their enclosing seal.
+    to_sign.sort_by_cached_key(|path| std::cmp::Reverse(path.components().count()));
+    for level in to_sign.chunk_by(|a, b| a.components().count() == b.components().count()) {
+        sign(level)?;
+    }
+    for (writable, _) in &changed {
+        writable.restore()?;
+    }
 
     Ok(())
 }
