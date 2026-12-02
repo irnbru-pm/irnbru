@@ -130,7 +130,7 @@ import IrnBruUI
         return packages.compactMap { package -> (name: String, rank: Int)? in
             let name = package.name.lowercased()
             let executables = (package.executables ?? []).map { $0.lowercased() }
-            if name == query { return (package.name, 0) }
+            if name == query || package.matchingAlias(query) != nil { return (package.name, 0) }
             if executables.contains(query) { return (package.name, 1) }
             if name.hasPrefix(query) || executables.contains(where: { $0.hasPrefix(query) }) {
                 return (package.name, 2)
@@ -175,7 +175,9 @@ import IrnBruUI
         let name = results[row]
         let source = ManagedPackage(installName: name)?.source ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
         let title = NSMutableAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
-        let detail = "  " + source + (installed.contains(name) ? " · Installed" : "")
+        let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let alias = packages[name]?.matchingAlias(query)
+        let detail = (alias.map { "  alias " + $0 + " · " } ?? "  ") + source + (installed.contains(name) ? " · Installed" : "")
         title.append(NSAttributedString(string: detail, attributes: [
             .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor
         ]))

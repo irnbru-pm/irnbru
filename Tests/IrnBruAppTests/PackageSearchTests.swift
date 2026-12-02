@@ -171,3 +171,18 @@ import Testing
     picker.show(suggestions: ["firebase-cli", "firebase"])
     #expect(picker.results == ["firebase"])
 }
+
+@Test @MainActor func pythonAliasRanksFirstAndInstallsCanonicalFormula() throws {
+    _ = NSApplication.shared
+    let cache = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let packages = try PackageCatalog.local(cacheURL: cache).packages
+    let python = try #require(packages.first { $0.aliases?.contains("python") == true })
+    let picker = PackageSearchView()
+    picker.search.stringValue = " PYTHON "
+    picker.show(packages: packages + [.init(name: "another-provider", desc: nil, homepage: nil, executables: ["python"])])
+    #expect(picker.results.first == python.name)
+    let cell = try #require(picker.tableView(picker.table, viewFor: picker.table.tableColumns[0], row: 0) as? NSTableCellView)
+    #expect(cell.textField?.stringValue.contains("alias python ·") == true)
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(picker.packageToInstall == python.name)
+}

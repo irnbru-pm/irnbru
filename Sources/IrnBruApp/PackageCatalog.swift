@@ -9,8 +9,13 @@ enum PackageCatalog {
         let homepage: String?
         var isCask: Bool? = nil
         var executables: [String]? = nil
+        var aliases: [String]? = nil
+
+        func matchingAlias(_ normalizedQuery: String) -> String? {
+            aliases?.first { $0.lowercased() == normalizedQuery }
+        }
     }
-    static let cacheURL = URL.cachesDirectory.appending(path: "dev.mxcl.irnbru/PackageCatalog.json")
+    static let cacheURL = URL.cachesDirectory.appending(path: "dev.mxcl.irnbru/PackageCatalog-v2.json")
 
     static func decode(_ data: Data) throws -> [Package] {
         let packages = try JSONDecoder().decode([Package].self, from: data)
