@@ -96,6 +96,23 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
         #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
     }
 }
+@Test func sealAndVerifyExplicitOwnerWrite() throws {
+    try generationFixture { _, store, source, _ in
+        let receipt = try preparedData { entries in
+            entries[1]["owner_writable"] = true
+            entries[4]["owner_writable"] = true
+        }
+        let result = try store.sealPreparedGeneration(source: source, manifest: receipt).directory
+        for (path, mode) in [("bin/tool", 0o755), ("share/manual", 0o644)] {
+            let attributes = try FileManager.default.attributesOfItem(atPath: result.appendingPathComponent(path).path)
+            #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == mode)
+        }
+        #expect(try store.sealPreparedGeneration(source: source, manifest: receipt).directory == result)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: result.appendingPathComponent("share/manual").path)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: receipt) }
+    }
+}
+
 @Test func generationSubstitutionDoesNotPublishAndRetryWorks() throws {
     try generationFixture { root, store, source, data in
         try Data("wrong".utf8).write(to: source.appendingPathComponent("bin/tool"))

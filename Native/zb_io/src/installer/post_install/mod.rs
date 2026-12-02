@@ -20,7 +20,7 @@ mod ca_bundle;
 pub use ca_bundle::build_reviewed_ca_bundle;
 pub use ca_bundle::known_ca_bundle_script;
 mod isolated;
-pub use isolated::{isolated_link_sources, run_isolated_steps, validate_isolated_steps};
+pub use isolated::{isolated_link_sources, run_isolated_steps, run_isolated_steps_tracking_modes, validate_isolated_steps};
 mod clang;
 mod paths;
 mod steps;

@@ -1,8 +1,9 @@
 //! Declarative file preparation confined to one unpublished keg. Never executes commands.
 use super::{PostInstallContext, StepError, StepFailure, guard_holds, paths, steps, template};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Component, Path, PathBuf},
 };
 use zb_core::{Guard, PathBase, PathSpec, PostInstallStep, StepAction, Sudo};
@@ -118,6 +119,13 @@ fn normalize(
             normalize_path(ctx, source, *source_glob)?;
             path(ctx, target)?;
         }
+        StepAction::SetPermissions {
+            paths, permissions, ..
+        } if permissions == "u+w" => {
+            for p in paths {
+                normalize_path(ctx, p, true)?;
+            }
+        }
         StepAction::Warn { .. } => {}
         _ => return Err(unsupported()),
     }
@@ -180,6 +188,16 @@ pub fn run_isolated_steps(
     ctx: &PostInstallContext,
     input: &[PostInstallStep],
 ) -> Result<Vec<String>, StepFailure> {
+    run_isolated_steps_tracking_modes(ctx, input, &mut HashSet::new())
+}
+
+/// Record the individual files explicitly selected by a recipe, even when they
+/// already had u+w in staging. File identities survive keg-local renames.
+pub fn run_isolated_steps_tracking_modes(
+    ctx: &PostInstallContext,
+    input: &[PostInstallStep],
+    writable: &mut HashSet<(u64, u64)>,
+) -> Result<Vec<String>, StepFailure> {
     validate_isolated_steps(ctx, input)?;
     let mut guards = HashMap::new();
     let mut notices = Vec::new();
@@ -205,6 +223,50 @@ pub fn run_isolated_steps(
             applies &= holds;
         }
         if !applies {
+            continue;
+        }
+        if let StepAction::SetPermissions {
+            paths,
+            non_recursive,
+            ..
+        } = &step.action
+        {
+            for spec in paths {
+                let ancestor = Path::new(&spec.path)
+                    .components()
+                    .take_while(|c| {
+                        !c.as_os_str()
+                            .to_string_lossy()
+                            .contains(['*', '?', '[', '{'])
+                    })
+                    .collect::<PathBuf>();
+                check_path(&ctx.keg, &ancestor).map_err(fail)?;
+                for matched in paths::expand_glob(ctx, spec).map_err(fail)? {
+                    check_path(&ctx.keg, &matched).map_err(fail)?;
+                    if !matched.exists() {
+                        continue;
+                    }
+                    let mut walk = walkdir::WalkDir::new(matched).follow_links(false);
+                    if *non_recursive {
+                        walk = walk.max_depth(0);
+                    }
+                    for entry in walk {
+                        let entry = entry.map_err(|e| fail(StepError::Failed(e.to_string())))?;
+                        let info = fs::symlink_metadata(entry.path())
+                            .map_err(|e| fail(StepError::io("checking mode target")(e)))?;
+                        if info.is_file() && info.nlink() == 1 {
+                            writable.insert((info.dev(), info.ino()));
+                        } else if !info.is_dir() {
+                            return Err(fail(unsupported()));
+                        }
+                        fs::set_permissions(
+                            entry.path(),
+                            fs::Permissions::from_mode(info.mode() | 0o200),
+                        )
+                        .map_err(|e| fail(StepError::io("setting owner-write permission")(e)))?;
+                    }
+                }
+            }
             continue;
         }
         if let StepAction::Symlink {
@@ -380,6 +442,35 @@ mod tests {
     fn steps(value: serde_json::Value) -> Vec<PostInstallStep> {
         serde_json::from_value(value).unwrap()
     }
+    #[test]
+    fn owner_write_tracks_only_matching_files_and_respects_guards() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("share/templates/nested");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("activate");
+        fs::write(&file, "template").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+        fs::write(root.join("share/other"), "untouched").unwrap();
+        let ctx = context(&root);
+        let recipe = steps(
+            serde_json::json!([{"type":"set_permissions","paths":[{"base":"share","path":"templates/**/*"}],"permissions":"u+w","non_recursive":true}]),
+        );
+        let mut writable = HashSet::new();
+        run_isolated_steps_tracking_modes(&ctx, &recipe, &mut writable).unwrap();
+        let info = file.metadata().unwrap();
+        assert_eq!(info.mode() & 0o777, 0o644);
+        assert_eq!(writable, HashSet::from([(info.dev(), info.ino())]));
+        let guarded = steps(
+            serde_json::json!([{"type":"set_permissions","paths":[{"base":"share","path":"other"}],"permissions":"u+w","guards":[{"condition":"on","value":"linux","id":"1"}]}]),
+        );
+        #[cfg(target_os = "macos")]
+        run_isolated_steps_tracking_modes(&ctx, &guarded, &mut writable).unwrap();
+        assert_eq!(writable.len(), 1);
+        std::os::unix::fs::symlink(root.join("share/other"), dir.join("link")).unwrap();
+        assert!(run_isolated_steps(&ctx, &recipe).is_err());
+    }
+
     #[test]
     fn links_and_globs_are_confined_and_survive_moving_the_keg() {
         let tmp = tempfile::tempdir().unwrap();

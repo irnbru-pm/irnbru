@@ -98,7 +98,8 @@ pub(super) fn prepare_files(
     version: &str,
     root: &Path,
     steps: &[PostInstallStep],
-) -> Result<()> {
+) -> Result<std::collections::HashSet<(u64, u64)>> {
+    let mut writable = std::collections::HashSet::new();
     let ctx = context(name, version, root);
     // Check every exemption's bytes before any step executes.
     for step in steps {
@@ -110,15 +111,15 @@ pub(super) fn prepare_files(
     let mut start = 0;
     for (index, step) in steps.iter().enumerate() {
         if matches!(step.action, StepAction::Run { .. }) {
-            zb_io::installer::post_install::run_isolated_steps(&ctx, &steps[start..index])
+            zb_io::installer::post_install::run_isolated_steps_tracking_modes(&ctx, &steps[start..index], &mut writable)
                 .map_err(|e| e.to_string())?;
             super::script_exemptions::find(name, step)?.run(root)?;
             start = index + 1;
         }
     }
-    zb_io::installer::post_install::run_isolated_steps(&ctx, &steps[start..])
+    zb_io::installer::post_install::run_isolated_steps_tracking_modes(&ctx, &steps[start..], &mut writable)
         .map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(writable)
 }
 
 /// Resolve shared configuration inputs from declared dependency snapshots, without modifying them.
@@ -222,8 +223,7 @@ pub(super) fn order_ca_bundle(root: &Path, version: &str) -> Result<()> {
 }
 
 /// Bind generated file contents, including machine trust inputs, into generation identity.
-pub(super) fn digest(root: &Path) -> Result<String> {
-    let mut tree = super::manifest(root, "{}")?;
+pub(super) fn digest(root: &Path, mut tree: super::Manifest) -> Result<String> {
     let path = regex::bytes::Regex::new(&regex::escape(root.to_str().ok_or("invalid staging path")?))?;
     for entry in &mut tree.entries {
         if entry.kind == "file" {

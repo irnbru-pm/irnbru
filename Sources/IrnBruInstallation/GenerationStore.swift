@@ -48,7 +48,7 @@ extension InstallationStore {
                 case "file":
                     let bytes = try treeRead(name, parent: from, size: entry.size!, mode: nil)
                     guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Prepared file changed: \(entry.path)") }
-                    try treeWrite(name, parent: to, bytes: bytes, mode: entry.executable! ? 0o555 : 0o444)
+                    try treeWrite(name, parent: to, bytes: bytes, mode: entry.sealedMode)
                 case "symlink":
                     guard try generationLink(name, parent: from, protected: false) == entry.target else { throw InstallError.message("Prepared symlink changed.") }
                     guard symlinkat(entry.target!, to, name) == 0 else { throw Self.failure() }
@@ -79,7 +79,7 @@ extension InstallationStore {
             defer { close(parent) }
             switch entry.kind {
             case "file":
-                let bytes = try treeRead(name, parent: parent, size: entry.size!, mode: entry.executable! ? 0o555 : 0o444)
+                let bytes = try treeRead(name, parent: parent, size: entry.size!, mode: entry.sealedMode)
                 guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Installed generation changed.") }
             case "directory":
                 let directory = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

@@ -25,6 +25,8 @@ public struct PreparedGeneration: Codable, Sendable {
         let digest: String?
         let size: Int?
         let executable: Bool?
+        var owner_writable: Bool? = nil
+        var sealedMode: mode_t { (executable == true ? 0o555 : 0o444) | (owner_writable == true ? 0o200 : 0) }
         let target: String?
     }
     let format: Int
@@ -97,10 +99,10 @@ public struct PreparedGeneration: Codable, Sendable {
                 total += size
                 guard total <= 2 * 1024 * 1024 * 1024 else { throw invalid() }
             case "directory":
-                guard entry.size == nil, entry.digest == nil, entry.executable == nil, entry.target == nil else { throw invalid() }
+                guard entry.size == nil, entry.digest == nil, entry.owner_writable == nil, entry.executable == nil, entry.target == nil else { throw invalid() }
             case "symlink":
                 guard let target = entry.target, !target.isEmpty, target.utf8.count <= 1024,
-                      target.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }), entry.size == nil, entry.digest == nil, entry.executable == nil else { throw invalid() }
+                      target.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }), entry.size == nil, entry.digest == nil, entry.owner_writable == nil, entry.executable == nil else { throw invalid() }
             default: throw invalid()
             }
             paths[entry.path] = entry

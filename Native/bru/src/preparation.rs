@@ -50,6 +50,8 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub executable: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_writable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -214,6 +216,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     let output = output.canonicalize()?;
     let mut identities = BTreeMap::new();
     let mut reused = BTreeMap::new();
+    let mut writable_paths = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut prepared_bytes = 0u64;
     for package in packages {
@@ -285,6 +288,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             )
             .await?;
         let staged = output.join(format!("prepare-{}", package.formula.name));
+        let mut writable = std::collections::HashSet::new();
         if let Some(commands) = &identity.cask_binaries {
             fs::rename(extracted.path(), &staged)?;
             for source in commands.values() {
@@ -315,7 +319,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     .map(|d| reused.get(&d.name).cloned().unwrap_or_else(|| output.join(format!("prepare-{}", d.name))))
                     .collect::<Vec<_>>(),
             )?;
-            hooks::prepare_files(
+            writable = hooks::prepare_files(
                 &package.formula.name,
                 &package.formula.effective_version(),
                 &staged,
@@ -326,7 +330,19 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;
             }
         }
-        let prepared = manifest(&staged, "{}")?;
+        let mut prepared = manifest(&staged, "{}")?;
+        let mut selected = std::collections::HashSet::new();
+        if !writable.is_empty() {
+            for entry in &mut prepared.entries {
+                if entry.kind != "file" { continue; }
+                let info = fs::symlink_metadata(staged.join(&entry.path))?;
+                if writable.contains(&(info.dev(), info.ino())) {
+                    entry.owner_writable = Some(true);
+                    selected.insert(entry.path.clone());
+                }
+            }
+        }
+        writable_paths.insert(identity.name.clone(), selected);
         prepared_bytes += prepared
             .entries
             .iter()
@@ -335,7 +351,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if prepared_bytes > 4 * 1024 * 1024 * 1024 {
             return Err("preparation job exceeds storage budget".into());
         }
-        identity.preparation_digest = Some(if identity.cask_binaries.is_some() { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged)? });
+        identity.preparation_digest = Some(if identity.cask_binaries.is_some() { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
             return Err("generation identity exceeds size limit".into());
@@ -388,7 +404,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             )?;
             reject_build_paths(&destination, &mappings, bottle.build_prefix())?;
         }
-        let prepared = manifest(&destination, &serialized[name])?;
+        let mut prepared = manifest(&destination, &serialized[name])?;
+        for entry in &mut prepared.entries {
+            if entry.kind == "file" && writable_paths[name].contains(&entry.path) {
+                entry.owner_writable = Some(true);
+            }
+        }
         prepared_bytes += prepared
             .entries
             .iter()
@@ -518,6 +539,7 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
             digest: None,
             size: None,
             executable: None,
+            owner_writable: None,
             target: None,
         };
         if info.is_symlink() {
