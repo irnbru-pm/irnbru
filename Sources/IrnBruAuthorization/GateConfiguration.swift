@@ -65,10 +65,10 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         // An endorsed parent identity and the helper's own identity describe
         // the same live execution. Only an explicit helper row overrides it.
         guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
-              let index = candidates.firstIndex(where: { $0.execution == parent.execution && $0.requirement == helperID })
+              let index = candidates.firstIndex(where: { $0.execution == parent.execution && ($0.requirement == helperID || $0.individualToolKey == helperID) })
         else { return candidates }
         let legacy = legacyRule(for: candidates[index])
-        guard launchers[helperID] != nil || legacy != nil else { return candidates }
+        guard launchers[helperID] != nil || launchers[candidates[index].requirement] != nil || legacy != nil else { return candidates }
         var ordered = candidates
         ordered.insert(ordered.remove(at: index), at: 0)
         return ordered
@@ -105,6 +105,14 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         if let denial = rule.denial, denies(denial) {
             let row = configured == nil ? "Default Policy" : (launcher?.name ?? "Default Policy")
             return (.deny, Self.denialReason(request, threshold: denial, row: row))
+        }
+        if let launcher, let key = launcher.individualToolKey, let individual = launchers[key] {
+            if let denial = individual.denial, denies(denial) {
+                return (.deny, Self.denialReason(request, threshold: denial, row: launcher.name))
+            }
+            if !permits(individual.access ?? defaultAccess) {
+                return (.approvalRequired, "The saved rule for this individual executable requires approval.")
+            }
         }
         if configured == nil, let launcher, let legacy = legacyRule(for: launcher) {
             if let denial = legacy.denial, denies(denial) {

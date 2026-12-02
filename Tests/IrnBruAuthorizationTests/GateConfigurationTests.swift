@@ -210,3 +210,18 @@ import Testing
         #expect(!message.contains("private-"))
     }
 }
+
+@Test func sharedToolPolicyPreservesIndividualDenial() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "node", requirement: "bru-tool:node",
+        runtime: .hardened, name: "node", individualToolKey: "original signer")
+    let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
+                                    launchers: [launcher], arguments: ["pr", "list"], workingDirectory: "/")
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    var gate = GateConfiguration()
+    gate.launchers[launcher.requirement] = LauncherRule(access: .readOnly, runtime: .hardened)
+    gate.launchers["original signer"] = LauncherRule(access: .noAccess, runtime: .hardened)
+    #expect(gate.decision(for: request) == .approvalRequired)
+    gate.launchers["original signer"]?.denial = .noAccess
+    #expect(gate.decision(for: request) == .deny)
+}

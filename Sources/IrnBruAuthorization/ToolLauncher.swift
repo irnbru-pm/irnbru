@@ -3,14 +3,18 @@ import Foundation
 // Signing identifiers are only a lookup hint. Both the picker and live ancestry
 // verifier must check the returned requirement against the executable itself.
 enum ToolLauncher: String {
-    case node, python, uv, uvx
+    case node, python, uv, uvx, bun, deno
 
     var key: String { "bru-tool:" + rawValue }
 
+    // Checked against nodejs.org 22.15.0 and 26.14.0, python.org 3.13.3,
+    // Xcode's Python3.framework, and upstream uv 0.13.12, Bun 1.3.3 and Deno 2.5.6.
     static func signer(identifier: String) -> (tool: Self, requirement: String)? {
         let tool: Self
         let team: String
         switch identifier {
+        case "bun": (tool, team) = (.bun, "7FRXF46ZSN")
+        case "deno": (tool, team) = (.deno, "2H4KBF436B")
         case "node": (tool, team) = (.node, "HX7739G8FX")
         case "python3", "org.python.python": (tool, team) = (.python, "BMM5U3QVKW")
         case "com.apple.python3": return (.python, #"anchor apple and identifier "com.apple.python3""#)
@@ -29,6 +33,7 @@ enum ToolLauncher: String {
         let binary = parts[parts.count - 1]
         if parts.count == 8, parts[6] == "bin" {
             if formula == "node" || formula.wholeMatch(of: /node@[0-9]+/) != nil, binary == "node" { return .node }
+            if formula == binary, binary == "bun" || binary == "deno" { return Self(rawValue: binary) }
             if formula == "uv", binary == "uv" || binary == "uvx" { return Self(rawValue: binary) }
         }
         // Homebrew framework builds resolve bin/python3 to a versioned binary.

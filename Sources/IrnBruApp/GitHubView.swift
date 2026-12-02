@@ -123,6 +123,8 @@ import IrnBruAuthorization
                         }
                         preferences.listedTools = []
                         next.launchers[id] = preferences.forStorage()
+                    } else if let path = scan.preferences.protectedToolPath {
+                        next.launchers[id]?.protectedToolPath = path
                     }
                 }
                 if isGPG {

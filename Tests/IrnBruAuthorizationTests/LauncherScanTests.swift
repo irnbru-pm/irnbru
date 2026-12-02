@@ -189,3 +189,91 @@ func protectedBottleLauncherRequiresExactEnrollment() async throws {
     prefs.migrateLibraryValidation(from: scan)
     #expect(prefs.selectedHelpers?["safe"]?.approvedException == nil)
 }
+
+@Test func appleToolShimIsNotPython() async {
+    await #expect(throws: AuthorizationFailure.self) {
+        try await LauncherScan.inspect(URL(fileURLWithPath: "/usr/bin/python3"))
+    }
+}
+
+@Test func onlyReviewedBottleExecutablesCanShareToolIdentity() {
+    func tool(_ suffix: String) -> ToolLauncher? {
+        ToolLauncher.bottle(at: URL(fileURLWithPath: "/opt/bru/pkg/" + suffix))
+    }
+    #expect(tool("node/22/bin/node") == .node)
+    #expect(tool("other/22/bin/node") == nil)
+    #expect(tool("uv/1/bin/python") == nil)
+    #expect(tool("uv/1/bin/uvx") == .uvx)
+    #expect(tool("python@3.13/3.13.3/Frameworks/Python.framework/Versions/3.13/bin/python3.13") == .python)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_VENDOR_NODE"] != nil))
+func signedNodeAndEnrolledBottleUseSamePolicyWithTheirOwnRuntime() async throws {
+    let vendor = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_TEST_VENDOR_NODE"]))
+    let scan = try await LauncherScan.inspect(vendor)
+    #expect(scan.requirement == ToolLauncher.node.key)
+    let bottle = URL(fileURLWithPath: "/opt/bru/bin/node")
+    let enrolled = try await LauncherScan.inspect(bottle)
+    #expect(enrolled.requirement == scan.requirement)
+    var settings = LauncherSettings()
+    settings.launchers[enrolled.requirement] = enrolled.preferences.forStorage()
+    for url in [vendor, bottle] {
+        let process = Process()
+        process.executableURL = url
+        process.arguments = ["-e", "setInterval(() => {}, 10000)"]
+        try process.run()
+        defer { process.terminate(); process.waitUntilExit() }
+        let execution = try ProcessExecution.capture(process.processIdentifier)
+        let launcher = try #require(verifiedLaunchers(execution, settings: settings).first)
+        #expect(launcher.requirement == scan.requirement)
+        #expect((launcher.runtime == .protectedInstallation) == (url == bottle))
+        var evidence = ExecutionEvidence(kind: .github, target: execution, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [launcher], arguments: [], workingDirectory: "/")
+        evidence.settings = settings
+        #expect(evidence.admitsLauncher(launcher) == (launcher.runtime == .protectedInstallation || launcher.runtime == .hardened))
+    }
+}
+
+@Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/Applications/Xcode.app/Contents/Developer/usr/bin/python3")))
+func xcodePythonScanMatchesRunningInterpreter() async throws {
+    let url = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer/usr/bin/python3")
+    let scan = try await LauncherScan.inspect(url)
+    #expect(scan.requirement == ToolLauncher.python.key)
+    var settings = LauncherSettings()
+    settings.launchers[scan.requirement] = scan.preferences.forStorage()
+    let process = Process()
+    process.executableURL = url
+    process.arguments = ["-c", "import time; print(1, flush=True); time.sleep(30)"]
+    let ready = Pipe()
+    process.standardOutput = ready
+    try process.run()
+    defer { process.terminate(); process.waitUntilExit() }
+    #expect(ready.fileHandleForReading.availableData == Data("1\n".utf8))
+    let execution = try ProcessExecution.capture(process.processIdentifier)
+    #expect(try verifiedLaunchers(execution, settings: settings).first?.requirement == scan.requirement)
+}
+
+// Point these at unpacked official macOS release artifacts to exercise Security.framework.
+@Test(arguments: ["python", "uv", "uvx", "deno", "bun"].filter {
+    ProcessInfo.processInfo.environment["IRNBRU_TEST_VENDOR_" + $0.uppercased()] != nil
+})
+func vendorReleaseScansAsExpectedTool(tool: String) async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["IRNBRU_TEST_VENDOR_" + tool.uppercased()])
+    let launcher = try await LauncherScan.inspect(URL(fileURLWithPath: path))
+    #expect(launcher.requirement == ToolLauncher(rawValue: tool)?.key)
+}
+
+@Test func adHocPythonWithMatchingIdentifierCannotEnroll() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let executable = directory.appendingPathComponent("python3")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: executable)
+    let sign = Process()
+    sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    sign.arguments = ["--force", "--sign", "-", "--identifier", "python3", executable.path]
+    try sign.run()
+    sign.waitUntilExit()
+    try #require(sign.terminationStatus == 0)
+    await #expect(throws: AuthorizationFailure.self) { try await LauncherScan.inspect(executable) }
+}

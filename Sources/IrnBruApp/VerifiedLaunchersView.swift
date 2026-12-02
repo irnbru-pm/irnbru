@@ -276,6 +276,7 @@ import IrnBruUI
     static func presetDefaults(_ preset: String?, from scanned: LauncherPreferences) -> LauncherPreferences {
         if preset == "ChatGPT" { return chatGPTDefaults(from: scanned) }
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
+        defaults.protectedToolPath = scanned.protectedToolPath
         defaults.parentSigner = scanned.parentSigner
         defaults.bundleIdentifier = scanned.bundleIdentifier
         if preset == "Claude" && isClaudeDesktop(scanned) {

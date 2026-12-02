@@ -41,6 +41,8 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public internal(set) var legacyRequirement: String? = nil
     public internal(set) var endorsedHelperRequirement: String? = nil
     public internal(set) var bundlePath: String? = nil
+    // Preserve gate restrictions saved for this individual executable before tool enrollment.
+    var individualToolKey: String? = nil
 }
 
 public enum ManagedTarget: String, Sendable {
@@ -234,7 +236,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
               isLauncherHelperExecutable(at: url) else { return [] }
         try execution.validate()
         return [VerifiedLauncher(execution: execution, identifier: key, requirement: key,
-                                 runtime: .protectedInstallation, name: selected.name)]
+                                 runtime: .protectedInstallation, name: selected.name, individualToolKey: key == pathKey ? nil : pathKey)]
     }
     let info = live.information
     let runtime = launcherRuntimeProtection(signingInformation: info)
@@ -255,7 +257,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
        verified.matchesRequirement, verified.information[kSecCodeInfoUnique] as? Data == liveHash {
         try execution.validate()
         return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: signer.tool.key,
-                                            runtime: runtime, name: signer.tool.rawValue)]
+                                            runtime: runtime, name: signer.tool.rawValue, individualToolKey: identity.key)]
     }
     // Keep the independent identity for explicit helper rules, including denials.
     guard runtime.allowsSecretGateAccess || !parents.isEmpty else { return [] }
