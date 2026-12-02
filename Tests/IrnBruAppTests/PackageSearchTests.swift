@@ -48,7 +48,7 @@ import Testing
 
 @Test @MainActor func packageSearchResultsFillAvailableWidth() throws {
     _ = NSApplication.shared
-    let picker = PackageSearchView(installed: ["node"])
+    let picker = PackageSearchView(installedSources: ["node": "Homebrew core"])
     let window = NSWindow(contentRect: picker.bounds, styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = picker
     picker.search.stringValue = "node"
@@ -75,7 +75,7 @@ import Testing
 
 @Test @MainActor func installedSearchResultsCannotBeReviewed() throws {
     _ = NSApplication.shared
-    let picker = PackageSearchView(installed: ["node"])
+    let picker = PackageSearchView(installedSources: ["node": "Homebrew core"])
     picker.search.stringValue = "node"
     picker.show(packages: ["node", "node-build"].map { .init(name: $0, desc: "Description", homepage: "https://example.com") })
     let review = NSButton()
@@ -116,7 +116,7 @@ import Testing
 
 @Test @MainActor func installedAWSCLICannotBeSelectedForInstallation() {
     _ = NSApplication.shared
-    let picker = PackageSearchView(installed: ["awscli"])
+    let picker = PackageSearchView(installedSources: ["awscli": "IrnBru Isotope"])
     picker.search.stringValue = "awscli"
     picker.show(packages: [.init(name: "awscli", desc: "AWS CLI", homepage: nil)])
     picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
@@ -136,7 +136,7 @@ import Testing
         """.utf8)
     let names = try PackageDiscovery.names(in: feed)
     #expect(names == ["new", "node", "missing"])
-    let picker = PackageSearchView(installed: ["new"])
+    let picker = PackageSearchView(installedSources: ["new": "Homebrew core"])
     picker.show(suggestions: names)
     picker.show(packages: ["node", "new", "python"].map { .init(name: $0, desc: nil, homepage: nil) })
     #expect(picker.results == ["new", "node"])
@@ -156,7 +156,7 @@ import Testing
 
 @Test @MainActor func firebaseInstallAliasesShareOneResult() {
     _ = NSApplication.shared
-    let picker = PackageSearchView(installed: ["firebase-cli"])
+    let picker = PackageSearchView(installedSources: ["firebase-cli": "IrnBru Isotope"])
     picker.show(packages: [.init(name: "firebase-cli", desc: nil, homepage: nil),
                            .init(name: "firebase-helper", desc: nil, homepage: nil)])
     for query in ["firebase", "firebase-cli", "firebase-tools"] {
@@ -185,4 +185,22 @@ import Testing
     #expect(cell.textField?.stringValue.contains("alias python ·") == true)
     picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     #expect(picker.packageToInstall == python.name)
+}
+
+@Test @MainActor func rustSearchResultUsesInstallRouteOrExistingSource() throws {
+    _ = NSApplication.shared
+    for (delegate, installed, expected) in [
+        (true, nil, "rustup"), (false, nil, "Homebrew core"),
+        (true, "Homebrew core", "Homebrew core · Installed"), (false, "rustup", "rustup · Installed")
+    ] {
+        let picker = PackageSearchView(installedSources: installed.map { ["rust": $0] } ?? [:], delegateToEcosystems: delegate)
+        picker.search.stringValue = "rust"
+        picker.show(packages: ["rust", "rust-analyzer"].map { .init(name: $0, desc: nil, homepage: nil) })
+        func title(_ row: Int) throws -> String? {
+            let cell = try #require(picker.tableView(picker.table, viewFor: picker.table.tableColumns[0], row: row) as? NSTableCellView)
+            return cell.textField?.stringValue
+        }
+        #expect(try title(0) == "rust  " + expected)
+        #expect(try title(1) == "rust-analyzer  Homebrew core")
+    }
 }

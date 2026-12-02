@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruCore
 import IrnBruInstallation
 import IrnBruUI
 
@@ -7,7 +8,8 @@ import IrnBruUI
     let table: NSTableView = PackageResultsTable()
     private let status = NSTextField(labelWithString: "Loading package catalog…")
     private var packages: [String: PackageCatalog.Package] = [:]
-    private let installed: Set<String>
+    private let installedSources: [String: String]
+    private let delegateToEcosystems: Bool
     private var catalogStatus: String? = "Loading package catalog…"
     private(set) var results: [String] = []
     private var task: Task<Void, Never>?
@@ -20,12 +22,14 @@ import IrnBruUI
     }
 
     var packageToInstall: String? {
-        guard let name = selectedPackage, !installed.contains(name) else { return nil }
+        guard let name = selectedPackage, installedSources[name] == nil else { return nil }
         return name
     }
 
-    init(installed: Set<String> = []) {
-        self.installed = Set(installed.map(Self.installRowName))
+    init(installedSources: [String: String] = [:], delegateToEcosystems: Bool = AppPreferences.delegateToEcosystems) {
+        self.installedSources = Dictionary(installedSources.map { (Self.installRowName($0.key), $0.value) },
+                                           uniquingKeysWith: { first, _ in first })
+        self.delegateToEcosystems = delegateToEcosystems
         super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 430))
         search.frame = NSRect(x: 0, y: 400, width: 520, height: 28)
         search.autoresizingMask = [.width]
@@ -173,11 +177,13 @@ import IrnBruUI
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PackageSearchCell ?? PackageSearchCell()
         cell.identifier = identifier
         let name = results[row]
-        let source = ManagedPackage(installName: name)?.source ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
+        let provider = delegateToEcosystems ? EcosystemProvider(package: name) : nil
+        let source = installedSources[name] ?? ManagedPackage(installName: name)?.source
+            ?? provider?.rawValue ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
         let title = NSMutableAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let alias = packages[name]?.matchingAlias(query)
-        let detail = (alias.map { "  alias " + $0 + " · " } ?? "  ") + source + (installed.contains(name) ? " · Installed" : "")
+        let detail = (alias.map { "  alias " + $0 + " · " } ?? "  ") + source + (installedSources[name] != nil ? " · Installed" : "")
         title.append(NSAttributedString(string: detail, attributes: [
             .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor
         ]))

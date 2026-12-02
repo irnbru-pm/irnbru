@@ -392,7 +392,8 @@ import SwiftUI
         alert.informativeText = "Find a package, then review its installation."
         alert.addButton(withTitle: "Review Installation…")
         alert.addButton(withTitle: "Cancel")
-        let picker = PackageSearchView(installed: Set(rows.map(\.name)))
+        let installedSources = Dictionary(rows.map { ($0.name, $0.source) }, uniquingKeysWith: { first, _ in first })
+        let picker = PackageSearchView(installedSources: installedSources)
         alert.accessoryView = picker
         alert.window.initialFirstResponder = picker.search
         alert.buttons[0].isEnabled = false
