@@ -14,7 +14,7 @@ public final class BottleWorker {
     private var lock: Int32 = -1
     private var approval: Int32 = -1
     private let store: InstallationStore
-    public init(executable: URL, formula: String, inventory: Data) throws {
+    public init(executable: URL, formula: String, inventory: Data, npm: NpmPackage? = nil) throws {
         _ = try BottlePlan.requestedNames(formula)
         guard geteuid() == 0 else { throw BottlePlan.invalid() }
         guard let user = getpwnam("_irnbru_prepare"), user.pointee.pw_uid > 0, user.pointee.pw_uid < 500,
@@ -61,6 +61,11 @@ public final class BottleWorker {
         let work = openat(job, "work", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard work >= 0 else { throw InstallationStore.failure() }; defer { close(work) }
         try store.treeWrite("inventory.json", parent: work, bytes: inventory, mode: 0o444)
+        if let npm {
+            guard formula == npm.storeName else { throw BottlePlan.invalid() }
+            let request = try JSONEncoder().encode(["name": npm.name, "spec": npm.spec])
+            try store.treeWrite("npm-request.json", parent: work, bytes: request, mode: 0o444)
+        }
         guard fchown(work, account, group) == 0 else { throw InstallationStore.failure() }
         // Copy first, then verify in root-owned storage: mutable app paths cannot
         // substitute the worker between signature verification and execution.

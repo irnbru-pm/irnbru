@@ -57,7 +57,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -125,7 +125,9 @@ public struct BottlePlan: Sendable {
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.keg_only == true { continue }
             let exports: [(String, String)]
-            if let binaries = item.identity.cask_binaries {
+            if item.identity.recipe == "npm-global-v1" {
+                exports = try NpmPackage.fromStoreName(item.identity.name).exports(item.manifest)
+            } else if let binaries = item.identity.cask_binaries {
                 exports = binaries.map { ("bin/" + $0.key, $0.value) }
             } else {
                 exports = item.manifest.entries.compactMap { entry in
@@ -166,6 +168,9 @@ public struct BottlePlan: Sendable {
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
+        if generations.contains(where: { $0.identity.recipe == "npm-global-v1" && $0.identity.name == "npm.npm" }) {
+            destinations += ["/opt/bru/bin/npm", "/opt/bru/bin/npx"]
+        }
         if addingPythonAlias { destinations.append("/opt/bru/bin/python → python3") }
         for (path, winner) in selectedCommands.sorted(by: { $0.key < $1.key }) {
             destinations.removeAll { $0 == "/opt/bru/" + path }

@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod npm;
 pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
@@ -107,6 +108,12 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
 pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
+    }
+    if crate::preparation_sandbox::active() {
+        let request = output.with_file_name("npm-request.json");
+        if request.exists() {
+            return npm::prepare(serde_json::from_slice(&fs::read(request)?)?, names, output);
+        }
     }
     let catalog = Catalog::new()?;
     let mut sources = BTreeMap::new();

@@ -82,7 +82,7 @@ import IrnBruAuthorization
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
         details.addArrangedSubview(content); details.isHidden = false
         window.setContentSize(NSSize(width: 660, height: content.frame.height + 220))
-        status.stringValue = review?.removing == true ? "Review the public links to remove. Protected files will be retained." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
+        status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         spinner.stopAnimation(nil); spinner.isHidden = true
         if confirmButton.title == "Install" {
             let subject = total > 1 ? "\(total) packages" : managed.first?.name ?? review?.requested ?? ""
@@ -101,6 +101,16 @@ import IrnBruAuthorization
                 if alreadyInstalled > 0 { counts.append("\(alreadyInstalled) already installed") }
                 status.stringValue = "\(counts.joined(separator: ", ")). Downloads begin after approval. No credential access is granted."
             }
+        }
+        if let name = review?.npmPackageName {
+            let removing = review?.removing == true
+            let version = review?.packages.first?.version ?? ""
+            let action = removing ? "Uninstall" : "Install"
+            window.title = "\(action) \(name)@\(version)"
+            title.stringValue = window.title
+            status.stringValue = removing ? "Remove this global npm package for all users." :
+                (name == "npm" ? "Activate this prepared version of npm and npx for all users." :
+                 "Publish this prepared npm package under /opt/bru for all users.")
         }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault

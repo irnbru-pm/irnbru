@@ -82,7 +82,7 @@ pub fn run() -> Result<()> {
     if let Some(tool @ ("npm" | "npx")) = std::path::Path::new(&program).file_name().and_then(|name| name.to_str()) {
         use std::os::unix::process::CommandExt;
         let error = std::process::Command::new("/opt/bru/opt/node/bin/node")
-            .args(["--input-type=commonjs", "-e", include_str!("integrated/npm.cjs"), "--", tool])
+            .args(["--input-type=commonjs", "-e", concat!(include_str!("integrated/npm-selection.cjs"), "\n", include_str!("integrated/npm.cjs")), "--", tool])
             .args(argv)
             .exec();
         return Err(format!("cannot launch Node for {tool}: {error}").into());
@@ -114,6 +114,17 @@ pub fn run() -> Result<()> {
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     match args.as_slice() {
+        [route, action, specs @ ..] if route == "__npm" && !specs.is_empty() => {
+            for spec in specs {
+                let (op, name) = match action.as_str() {
+                    "install" => ("bottle-install", format!("npm:{spec}")),
+                    "uninstall" => ("uninstall", format!("npm.{}", spec.replace('/', "+"))),
+                    _ => return Err("invalid npm operation".into()),
+                };
+                let reply = request(op, &name)?;
+                println!("{}", reply["result"].as_str().ok_or("invalid npm publication reply")?);
+            }
+        }
         [] => help(),
         [command] if command == "doctor" => crate::doctor::run()?,
         [flag] if flag == "--help" || flag == "-h" => help(),
@@ -377,7 +388,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     if packages.len() > 512 {
         return Err("too many packages for one update check".into());
     }
-    let mut results = stream::iter(packages.iter().map(|package| {
+    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm").map(|package| {
         let catalog = &catalog;
         async move {
             let name = package["name"].as_str().ok_or("invalid package name")?;

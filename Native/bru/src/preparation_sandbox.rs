@@ -43,9 +43,18 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
     unsafe {
         std::env::set_var("TMPDIR", path);
     }
+    let npm_rules = if job.join("npm-request.json").is_file() {
+        let node = Path::new("/opt/bru/opt/node/bin/node").canonicalize()?;
+        let version = node.strip_prefix("/opt/bru/pkg/node").ok().and_then(|p| p.parent()?.parent()?.to_str()).ok_or_else(fail)?;
+        if version.is_empty() || !version.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+            || node != Path::new("/opt/bru/pkg/node").join(version).join("bin/node") { return Err(fail()); }
+        format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg") (literal "/opt/bru/etc/ca-certificates/cert.pem"))
+(allow process-exec (literal "{}"))"#, node.display())
+    } else { String::new() };
     let profile = CString::new(format!(
         r#"(version 1)
 (deny default)
+{npm_rules}
 (allow sysctl-read)
 (allow file-read-metadata)
 (allow file-read-data (regex #"^/opt/bru/pkg/[-a-z0-9+._@]+/[-a-zA-Z0-9+._@]+/(\.irnbru-receipt\.json$|etc(\.example)?/)"))

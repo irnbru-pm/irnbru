@@ -22,6 +22,14 @@ actor Installer {
         var approval: BottleApproval
     }
     private var pending: [UUID: Pending] = [:]
+    private struct PendingNpm {
+        let worker: BottleWorker
+        let plan: BottlePlan
+        let inventory: Data
+        let review: BottleReview
+        var approval: BottleApproval
+    }
+    private var npmJobs: [UUID: PendingNpm] = [:]
     private struct PendingRemoval {
         let plan: RemovalPlan
         var approval: BottleApproval
@@ -35,7 +43,7 @@ actor Installer {
         retirement = id
         // Synchronous package work has already left this actor. Approved and
         // pending reviews can still finish or disconnect while new work waits.
-        while preparing || !pending.isEmpty || !removals.isEmpty {
+        while preparing || !pending.isEmpty || !removals.isEmpty || !npmJobs.isEmpty {
             guard connected() else { throw InstallError.message("Installer update canceled.") }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -45,13 +53,16 @@ actor Installer {
         if retirement == id { retirement = nil }
     }
 
-    func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id) }
+    func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id); npmJobs.removeValue(forKey: connection.id) }
     func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
-        let requested = try BottlePlan.requestedNames(name)
-        guard !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
+        guard !preparing, pending.isEmpty, removals.isEmpty, npmJobs.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         try setupStore()
+        if name.hasPrefix("npm:"), !upgrading {
+            return try await prepareNpm(NpmPackage(String(name.dropFirst(4))), connection: connection)
+        }
+        let requested = try BottlePlan.requestedNames(name)
         let missing = upgrading ? requested : try store!.missingBottles(requested, keepingInstalledListed: false)
         if missing.isEmpty {
             guard try store!.missingBottles(requested, keepingInstalledListed: true).isEmpty else {
@@ -89,8 +100,31 @@ actor Installer {
         retained = true
         return try JSONEncoder().encode(review)
     }
+    private func prepareNpm(_ npm: NpmPackage, connection: InstallerConnection) async throws -> Data {
+        guard let store else { throw InstallError.message("Installer unavailable.") }
+        preparing = true; defer { preparing = false }
+        try store.ensurePreparationAccount()
+        let key = npm.storeName
+        let inventory = try store.bottleInventory()
+        let upgrading = try store.missingBottles([key], keepingInstalledListed: false).isEmpty
+        let executable = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
+        connection.progress("Preparing " + npm.spec + " with npm…")
+        let worker = try BottleWorker(executable: executable, formula: key, inventory: inventory, npm: npm)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
+        while try !worker.completed() {
+            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("npm preparation canceled or timed out.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let plan = try worker.plan(requested: key, upgrading: upgrading)
+        guard try store.bottleInventory() == inventory else { throw InstallError.message("Installed packages changed during npm preparation. Retry the command.") }
+        try plan.validateNpmRequest(npm)
+        let review = try store.bottleReview(plan, job: worker.id)
+        npmJobs[connection.id] = PendingNpm(worker: worker, plan: plan, inventory: inventory, review: review,
+            approval: BottleApproval(review: review, connection: connection.id))
+        return try JSONEncoder().encode(review)
+    }
     func prepareUninstall(_ names: String, connection: InstallerConnection) throws -> Data {
-        guard names.utf8.count <= 8192, !preparing, pending.isEmpty, removals.isEmpty, connection.connected else {
+        guard names.utf8.count <= 8192, !preparing, pending.isEmpty, removals.isEmpty, npmJobs.isEmpty, connection.connected else {
             throw InstallError.message("Installer is busy or uninstall request is invalid.")
         }
         try setupStore()
@@ -102,6 +136,12 @@ actor Installer {
         return try JSONEncoder().encode(review)
     }
     func approveBottle(_ job: String, digest: String, connection: InstallerConnection) async throws -> String {
+        if var npm = npmJobs.removeValue(forKey: connection.id) {
+            try npm.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
+            guard let store else { throw InstallError.message("Installer unavailable.") }
+            guard try store.bottleInventory() == npm.inventory else { throw InstallError.message("Installed packages changed since npm approval. Retry the command.") }
+            return try store.publishBottle(npm.plan, source: npm.worker.source, expectedState: npm.review.state) { connection.connected }
+        }
         if var removal = removals.removeValue(forKey: connection.id) {
             try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
