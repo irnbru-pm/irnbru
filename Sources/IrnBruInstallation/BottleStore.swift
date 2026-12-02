@@ -26,7 +26,8 @@ extension InstallationStore {
                 }
                 for (path, target) in try BottlePlan.publicLinks([.init(data: data, manifest: manifest, identity: identity)]) {
                     if CommandFamily.allCases.contains(where: { $0.variants.contains(name) && $0.paths.contains(path) }) { continue }
-                    guard try publicLink(path) == target else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
+                    let existing = try publicLink(path)
+                    guard existing == target || existing == BottlePlan.publishedTarget(target) else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
                 }
                 guard av_process_running_under(base.appendingPathComponent("pkg/" + name).path) == 0 else {
                     throw InstallError.message("\(name) is running or its processes cannot be inspected; upgrade deferred.")
@@ -147,13 +148,14 @@ extension InstallationStore {
         }
         let adding = Set(plan.generations.map(\.identity.name))
         let selections = try commandSelections(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
-        let oldLinks = try BottlePlan.publicLinks(previous)
+        var oldLinks = try BottlePlan.publicLinks(previous)
         var snapshot: [String: String] = [:]
         for path in Set(plan.links.keys).union(oldLinks.keys) {
             if selections.contains(where: { $0.family.paths.contains(path) }) { continue }
             let existing = try publicLink(path)
             if let old = oldLinks[path] {
-                guard existing == old else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
+                guard existing == old || existing == BottlePlan.publishedTarget(old) else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
+                oldLinks[path] = existing
             } else {
                 guard existing == nil || (!plan.upgrading && existing == plan.links[path]) else {
                     throw InstallError.message("Installation conflicts with /opt/bru/\(path). Use bru upgrade for installed packages.")
@@ -236,7 +238,7 @@ extension InstallationStore {
         let data = try treeRead(".bottle-activation.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
         let journal = try JSONDecoder().decode(Activation.self, from: data)
         let plan = try BottlePlan(requested: journal.requested, manifests: journal.manifests, upgrading: journal.upgrading ?? false)
-        guard [1, 2, 3].contains(journal.format), journal.links == plan.links,
+        guard [1, 2, 3].contains(journal.format), try (journal.links == plan.links || journal.links == BottlePlan.publicLinks(plan.generations)),
               (journal.format == 3) == !(journal.selections ?? []).isEmpty,
               journal.format >= 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
         let selections = try CommandSelection.restoring(journal.selections, legacy: journal.magick)
@@ -262,20 +264,20 @@ extension InstallationStore {
             let parent = try treeParent(parts, root: root, create: true, protected: true); defer { close(parent) }
             guard symlinkat(target, parent, parts.last!) == 0, fsync(parent) == 0 else { throw Self.failure() }
         }
-        let paths = Set(plan.links.keys).union(oldLinks.keys).filter { path in !selections.contains(where: { $0.family.paths.contains(path) }) }.sorted()
+        let paths = Set(journal.links.keys).union(oldLinks.keys).filter { path in !selections.contains(where: { $0.family.paths.contains(path) }) }.sorted()
         // Recovery accepts only the approved old target or the exact committed new one.
         for path in paths {
             let existing = try publicLink(path)
-            guard existing == oldLinks[path] || existing == plan.links[path] else { throw BottlePlan.invalid() }
+            guard existing == oldLinks[path] || existing == oldLinks[path].map(BottlePlan.publishedTarget) || existing == journal.links[path] else { throw BottlePlan.invalid() }
         }
         for path in paths {
-            let target = plan.links[path]
+            let target = journal.links[path]
             if try publicLink(path) == target { continue }
             try replacePublicLink(path, target: target)
         }
         if let enabled = journal.pythonAlias {
-            guard plan.links["bin/python"] == nil,
-                  enabled ? plan.links["bin/python3"] != nil : oldLinks["bin/python3"] != nil && plan.links["bin/python3"] == nil else { throw BottlePlan.invalid() }
+            guard journal.links["bin/python"] == nil,
+                  enabled ? journal.links["bin/python3"] != nil : oldLinks["bin/python3"] != nil && journal.links["bin/python3"] == nil else { throw BottlePlan.invalid() }
             try publishPythonAlias(enabled)
         }
         try publishCommands(selections)

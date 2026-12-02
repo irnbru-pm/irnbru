@@ -1120,3 +1120,32 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         #expect(!FileManager.default.fileExists(atPath: active.path))
     }
 }
+
+@Test func nodeUpgradeAdoptsLegacyNpmLinkAndRemovesDispatcherOnUninstall() throws {
+    try fixture { root, store, source, _ in
+        let data = try bottle("node", command: "npm")
+        let plan = try BottlePlan(requested: "node", manifests: [data])
+        let generation = plan.generations[0].manifest.generation
+        let directory = source.appendingPathComponent("pkg/node/\(generation)/bin")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: directory.appendingPathComponent("npm"))
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let path = root.appendingPathComponent("store/bin/npm").path
+        let files = FileManager.default
+        #expect(try files.destinationOfSymbolicLink(atPath: path) == "bru")
+
+        let upgrade = try BottlePlan(requested: "node", manifests: [data], upgrading: true)
+        try files.removeItem(atPath: path)
+        try files.createSymbolicLink(atPath: path, withDestinationPath: "unmanaged")
+        #expect(throws: (any Error).self) { try store.bottleState(for: upgrade) }
+        try files.removeItem(atPath: path)
+        try files.createSymbolicLink(atPath: path, withDestinationPath: "../pkg/node/\(generation)/bin/npm")
+        let review = try store.bottleReview(upgrade, job: UUID())
+        #expect(!review.current)
+        _ = try store.publishBottle(upgrade, source: source, expectedState: review.state) { true }
+        #expect(try files.destinationOfSymbolicLink(atPath: path) == "bru")
+        #expect(try store.bottleReview(upgrade, job: UUID()).current)
+        _ = try store.uninstall(store.removalPlan(["node"]), connected: { true }, isRunning: { _ in false })
+        #expect(throws: (any Error).self) { try files.destinationOfSymbolicLink(atPath: path) }
+    }
+}

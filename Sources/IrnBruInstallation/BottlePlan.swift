@@ -79,7 +79,7 @@ public struct BottlePlan: Sendable {
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
         configuration = try Self.configuration(for: ordered)
-        self.links = try Self.publicLinks(ordered)
+        self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)
         var aliases: [String: String] = [:]
         for item in ordered {
             var allowed: Set<String> = [item.identity.name]
@@ -104,6 +104,14 @@ public struct BottlePlan: Sendable {
     // Match the preparation resolver in bru/src/catalog.rs.
     static let maximumResolvedPackages = 2048
     static let maximumManifestBytes = 32 * 1024 * 1024
+    // Older Node receipts point npm and npx directly into the keg. Keep the
+    // receipt-derived targets recognizable through upgrade and uninstall.
+    static func publishedTarget(_ target: String) -> String {
+        let parts = target.components(separatedBy: "/")
+        if parts.count == 6, parts.prefix(3).elementsEqual(["..", "pkg", "node"]),
+           parts[4] == "bin", ["npm", "npx"].contains(parts[5]) { return "bru" }
+        return target
+    }
     static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Live configuration is published separately from ordinary public links.

@@ -119,7 +119,8 @@ extension InstallationStore {
         let format = selections.isEmpty ? 1 : 2
         let provisional = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: "")
         for (path, target) in try provisional.links {
-            guard try publicLink(path) == target else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
+            let existing = try publicLink(path)
+            guard existing == target || existing == BottlePlan.publishedTarget(target) else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         var plan = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: TreeManifest.hash(try encoder.encode(all)))
@@ -190,7 +191,7 @@ extension InstallationStore {
         let links = try plan.links
         for (path, target) in links {
             let existing = try publicLink(path)
-            guard existing == nil || existing == target else { throw InstallError.message("Uninstall recovery found a replaced link: \(path)") }
+            guard existing == nil || existing == target || existing == BottlePlan.publishedTarget(target) else { throw InstallError.message("Uninstall recovery found a replaced link: \(path)") }
         }
         if plan.removePythonAlias != nil {
             guard links["bin/python3"] != nil else { throw BottlePlan.invalid() }

@@ -79,6 +79,14 @@ pub fn run() -> Result<()> {
     require_normal_user()?;
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
+    if let Some(tool @ ("npm" | "npx")) = std::path::Path::new(&program).file_name().and_then(|name| name.to_str()) {
+        use std::os::unix::process::CommandExt;
+        let error = std::process::Command::new("/opt/bru/opt/node/bin/node")
+            .args(["--input-type=commonjs", "-e", include_str!("integrated/npm.cjs"), "--", tool])
+            .args(argv)
+            .exec();
+        return Err(format!("cannot launch Node for {tool}: {error}").into());
+    }
     let (_, args) = cli::invocation(&program, argv.collect())?;
     // Git invokes its OpenPGP program directly for both signing and verification.
     let git_openpgp = match args.as_slice() {
