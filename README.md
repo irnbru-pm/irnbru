@@ -10,7 +10,6 @@ Things have changed. We need a new kind of Package Manager.
 
 - **Agents MUST NOT modify your stack**
   - Root owned installs gated by your fingerprint.
-  - Unified, consistent install control for `npm`, `uv` and beyond.
 - **Agents MUST NOT read your credentials**
   - Hardened tools like `gh`, `aws`, `gcloud`, `az`, and `doctl` are patched to 
     stop storing secrets in plaintext and route protected credential
@@ -38,13 +37,9 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 
 ## Execution Control
 
-- Approve package installs across ecosystems from `bru` to `npm` to `uv`.
+- Review the packages and dependencies requested by `bru install`.
 - Configure automatic approval per app or agent harness
-- Allow or denial approvals for specific apps for short durations
-- Approve across Macs or from your iPhone
-
-> [!TIP]
-> Manage and approve actions across all your Macs or even from your iPhone.
+- Remember matching approvals for specific apps for short durations
 
 > [docs/adr/0010-helper-owned-engine-and-mac-approvals.md](./Docs/adr/0010-helper-owned-engine-and-mac-approvals.md)
 
@@ -102,8 +97,6 @@ file and its parent directories for root ownership and write protection. If a
 package upgrade points the command at a new versioned path, select it again.
 
 A process running as root can replace the executable at an enrolled path.
-For stronger publisher identity, enable **Prefer codesigned vendor’d binaries
-over Homebrew core when applicable** in General settings.
 
 > [!IMPORTANT]
 > We bring modern macOS security primitives to the command line: codesigning &,
@@ -191,10 +184,10 @@ with an `opt` link that points to the active version.
   and translate their install hooks into deterministic file operations. Formula
   scripts require an individually reviewed exception.
 - **What can an agent do?** You choose which apps and agents can install
-  packages, including through `npm` and `uv`. Installing a tool grants no
+  packages through `bru`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read
   pull requests with `gh` and require your fingerprint before it can reveal
-  the token. You can also approve requests from another Mac or your iPhone.
+  the token.
 
 ### Can I install Homebrew casks?
 

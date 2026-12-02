@@ -294,11 +294,12 @@ locally. Deliver the daily invocation after the checker passes its recovery test
   Verify one consistent report for the pinned inputs and that failed or
   unvisited cases cannot produce a clean result.
 
-## Casks are permanently out of scope
+## Binary casks
 
-IrnBru manages formulae, including the formulae we plan to support from
-third-party taps. Casks have a different installation and update lifecycle.
-A separate tool named `cask` could manage them independently.
+IrnBru supports official Homebrew casks whose binary artifacts can be installed
+inside the protected prefix. See the [binary cask criteria](../Packages/package-compatibility.md#binary-casks)
+for supported archives, artifacts and declarations. General cask support remains
+out of scope.
 
 ## Deferred
 
@@ -363,27 +364,11 @@ Node installation and reviewed generation upgrade, npm/npx local-package smoke,
 registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
 See ADR 0038 for the exact validation scope and remaining native-addon coverage.
 
-### Delegate to ecosystems in 1.0
-
-When a user enables **Delegate to ecosystems**, offer uv for a requested Python
-interpreter and rustup for a requested Rust toolchain. Show which manager will
-install the requested version and where the user can subsequently update or
-remove it. IrnBru manages the installation of the manager itself. The manager
-owns the runtimes it downloads and selects versions using its normal project
-and user settings. Keep formula dependencies bound to the versions and paths in
-their approved package graph, regardless of this preference.
-
-| User request | Planned behavior | Release check |
-| --- | --- | --- |
-| Install a Python version | Use uv's managed Python installation. Reuse an existing matching uv-managed interpreter and let projects select it with their Python version pin. | Install two Python minors, create a virtual environment with each, and verify the interpreter version and path from inside each environment. Repeat an install with the requested version already present. |
-| Install a Rust toolchain | Use rustup for toolchains, components and targets. Preserve the user's default toolchain when satisfying a project's toolchain file. | Install stable and a project-pinned toolchain. Verify which rustc and cargo run inside and outside the project, then update stable and confirm the project still selects its pin. |
-
 ### npm self-update in 1.0
 
 Ship Node through IrnBru's existing package path. IrnBru installs npm's complete
 JavaScript distribution and exposes its npm and npx entry points. **Updating
-npm independently of Node is a 1.0 release requirement**, including for users
-with ecosystem delegation turned off.
+npm independently of Node is a 1.0 release requirement**.
 
 Support the ordinary npm self-update workflow, such as
 `npm install --global npm@<version>`, as the invoking user. Resolve the new npm
@@ -398,9 +383,28 @@ confirm that Node's version and executable path stayed the same. Exercise an
 incompatible npm version and an interrupted update. A subsequent Node upgrade
 should preserve the separately updated npm when the two versions are compatible.
 
-### Stage 2 after release: Node through nvm
+## v2: Prefer signed vendor packages and delegate to ecosystems
 
-Add nvm as a delegated Node provider only after 1.0. Verify the code signature
+Offer a preference for a verified, codesigned vendor distribution when one is
+available for a requested Homebrew formula. Show the selected source before
+approval. In 1.0, each reviewed Isotope already specifies its distribution.
+
+When the user opts into ecosystem delegation, offer uv for a requested Python
+interpreter and rustup for a requested Rust toolchain. Show which manager will
+install the requested version and where the user can subsequently update or
+remove it. IrnBru manages the installation of the manager itself. The manager
+owns the runtimes it downloads and selects versions using its normal project
+and user settings. Keep formula dependencies bound to the versions and paths in
+their approved package graph, regardless of this preference.
+
+| User request | Planned behavior | Release check |
+| --- | --- | --- |
+| Install a Python version | Use uv's managed Python installation. Reuse an existing matching uv-managed interpreter and let projects select it with their Python version pin. | Install two Python minors, create a virtual environment with each, and verify the interpreter version and path from inside each environment. Repeat an install with the requested version already present. |
+| Install a Rust toolchain | Use rustup for toolchains, components and targets. Preserve the user's default toolchain when satisfying a project's toolchain file. | Install stable and a project-pinned toolchain. Verify which rustc and cargo run inside and outside the project, then update stable and confirm the project still selects its pin. |
+
+### Node through nvm
+
+Add nvm as a delegated Node provider. Verify the code signature
 of the selected `node` executable on installation and when switching Node
 versions. That signature covers the executable. npm consists of separate
 JavaScript files, so IrnBru must install and update npm itself, even when nvm
