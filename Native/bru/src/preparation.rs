@@ -198,7 +198,11 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
     let encoded = receipt["identity"].as_str().ok_or("missing installed identity")?;
     let mut identity: serde_json::Value = serde_json::from_str(encoded)?;
     let mut wanted = serde_json::to_value(expected)?;
-    wanted["preparation_digest"] = identity["preparation_digest"].clone();
+    // Before preparation the caller has only the immutable bottle inputs. After
+    // running the hooks, require the computed preparation digest to match too.
+    if expected.preparation_digest.is_none() {
+        wanted["preparation_digest"] = identity["preparation_digest"].clone();
+    }
     if !require_same_metadata { wanted["metadata_digest"] = identity["metadata_digest"].clone(); }
     if identity != wanted || !identity["preparation_digest"].is_string() { return Ok(None); }
     if identity["metadata_digest"] != expected.metadata_digest {
@@ -369,6 +373,19 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let identity = &identities[name];
         let version = &identity.version;
         let bottle = package.archive()?;
+        // Catalog drift can require rerunning a recipe. Once its output is known,
+        // reuse the verified retained generation rather than producing a second
+        // set of machine-code signatures for the same prepared input.
+        if let Some(store) = installed
+            && let Some(bytes) = reusable_manifest(&store.join(name).join(version), identity, false)?
+        {
+            let rack = output.join("pkg").join(name);
+            fs::create_dir_all(&rack)?;
+            fs::write(rack.join(format!("{version}.json")), bytes)?;
+            fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
+            progress(&output, &format!("Using verified preparation of {name} {version}"));
+            continue;
+        }
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
@@ -695,6 +712,15 @@ mod tests {
             let receipt = json!({"format":1, "identity":identity.to_string(), "entries":[]});
             fs::write(dir.join(".irnbru-receipt.json"), receipt.to_string()).unwrap();
             let mut mismatch: Identity = serde_json::from_value(identity).unwrap();
+            mismatch.metadata_digest = "d".repeat(64);
+            assert!(reusable_manifest(&dir, &mismatch, true).unwrap().is_none());
+            let approved = reusable_manifest(&dir, &mismatch, false).unwrap().unwrap();
+            let updated: Manifest = serde_json::from_slice(&approved).unwrap();
+            let updated: Identity = serde_json::from_str(&updated.identity).unwrap();
+            assert_eq!(updated.metadata_digest, mismatch.metadata_digest);
+            mismatch.preparation_digest = Some("e".repeat(64));
+            assert!(reusable_manifest(&dir, &mismatch, false).unwrap().is_none());
+            mismatch.preparation_digest = Some(digest.clone());
             mismatch.bottle_digest = "c".repeat(64);
             assert!(reusable_manifest(&dir, &mismatch, false).unwrap().is_none());
             packages.push(crate::catalog::Package { formula: serde_json::from_value(metadata.clone()).unwrap(),
