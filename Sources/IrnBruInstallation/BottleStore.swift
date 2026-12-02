@@ -83,6 +83,7 @@ extension InstallationStore {
         var previous: [Data]? = nil
         var pixbufCache: Data? = nil
         var upgrading: Bool? = nil
+        var sharedEtc: Bool? = nil
     }
     // A snapshot binds all relevant links. Existing links are reusable only when
     // they select the same generation. Reviewed dependency transitions may replace
@@ -196,8 +197,9 @@ extension InstallationStore {
             }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
+            try installConfiguration(installed, previous: transition.previous, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading)
+                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading, sharedEtc: true)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -241,6 +243,7 @@ extension InstallationStore {
         var explicit = try explicitPackages()
         let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
+        if journal.sharedEtc == true { try installConfiguration(plan, previous: previous, publish: true) }
         // Relocation aliases are immutable and retained with their generations, never upgraded in place.
         for (path, target) in plan.aliases.sorted(by: { $0.key < $1.key }) {
             let existing = try publicLink(path)

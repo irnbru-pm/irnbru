@@ -33,6 +33,7 @@ public struct BottlePlan: Sendable {
     let generations: [Generation]
     let links: [String: String]
     let aliases: [String: String]
+    let configuration: [String: BottleConfiguration]
     public static func managesVariantCommands(_ name: String) -> Bool { CommandFamily.allCases.contains { $0.variants.contains(name) } }
 
     public static func validName(_ name: String) -> Bool {
@@ -77,6 +78,7 @@ public struct BottlePlan: Sendable {
         for name in requestedNames { try visit(name) }
         guard visited.count == values.count else { throw Self.invalid() }
         generations = ordered
+        configuration = try Self.configuration(for: ordered)
         self.links = try Self.publicLinks(ordered)
         var aliases: [String: String] = [:]
         for item in ordered {
@@ -104,7 +106,7 @@ public struct BottlePlan: Sendable {
     static let maximumManifestBytes = 32 * 1024 * 1024
     static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
-        // Supplied defaults stay in keg-local etc.example/var.example directories.
+        // Live configuration is published separately from ordinary public links.
         let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
         for item in ordered {
             try CommandFamily.allCases.first { $0.variants.contains(item.identity.name) }?.validate(item.manifest)
@@ -152,7 +154,7 @@ public struct BottlePlan: Sendable {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
-        var destinations = (Array(links.keys) + Array(aliases.keys)).sorted().map { "/opt/bru/" + $0 }
+        var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
         for (path, winner) in selectedCommands.sorted(by: { $0.key < $1.key }) {
             destinations.removeAll { $0 == "/opt/bru/" + path }
             destinations.append("/opt/bru/\(path) → /opt/bru/opt/\(winner)/\(path)")

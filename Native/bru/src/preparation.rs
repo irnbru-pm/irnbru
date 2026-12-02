@@ -383,7 +383,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 ),
                 (
                     destination.join("etc").to_string_lossy().into_owned(),
-                    "/etc".into(),
+                    "/opt/bru/etc".into(),
                 ),
                 (
                     destination.join("var").to_string_lossy().into_owned(),
@@ -435,7 +435,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     Ok(())
 }
 
-// Supplied defaults are keg-local examples, never writable runtime state.
+// Collect bottle defaults before post-install steps run.
 fn stage_defaults(root: &Path) -> Result<()> {
     fn merge(source: &Path, target: &Path) -> Result<()> {
         if !fs::symlink_metadata(source)?.is_dir() {
@@ -484,7 +484,7 @@ fn normalize_examples(root: &Path) -> Result<()> {
             return Err("bottle metadata directory is redirected".into());
         }
     }
-    for name in ["etc", "var"] {
+    for name in ["var"] {
         let destination = root.join(format!("{name}.example"));
         for source in [root.join(name), bottle.join(name)] {
             match fs::symlink_metadata(&source) {
@@ -713,25 +713,26 @@ mod tests {
     }
 
     #[test]
-    fn bottle_defaults_become_keg_local_examples() {
+    fn bottle_defaults_preserve_etc_and_stage_var_examples() {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir_all(root.path().join(".bottle/etc/tool")).unwrap();
         fs::create_dir_all(root.path().join(".bottle/var/run/tool")).unwrap();
         fs::write(root.path().join(".bottle/etc/tool/config"), "defaults").unwrap();
+        stage_defaults(root.path()).unwrap();
         normalize_examples(root.path()).unwrap();
         assert_eq!(
-            fs::read_to_string(root.path().join("etc.example/tool/config")).unwrap(),
+            fs::read_to_string(root.path().join("etc/tool/config")).unwrap(),
             "defaults"
         );
         assert!(root.path().join("var.example/run/tool").is_dir());
         assert!(!root.path().join(".bottle/etc").exists());
-        assert!(!root.path().join("etc").exists());
+        assert!(root.path().join("etc").is_dir());
     }
     #[test]
     fn examples_reject_conflicts_and_redirected_roots() {
-        for conflicting in ["etc.example", ".bottle/etc"] {
+        for conflicting in ["var.example", ".bottle/var"] {
             let root = tempfile::tempdir().unwrap();
-            fs::create_dir_all(root.path().join("etc")).unwrap();
+            fs::create_dir_all(root.path().join("var")).unwrap();
             fs::create_dir_all(root.path().join(conflicting)).unwrap();
             assert!(normalize_examples(root.path()).is_err());
         }

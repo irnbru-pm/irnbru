@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(manifests.len(), 1);
         let bundle = manifests[0]
             .with_extension("")
-            .join("etc.example/ca-certificates/cert.pem");
+            .join("etc/ca-certificates/cert.pem");
         assert!(std::fs::read_to_string(bundle)?.contains("BEGIN CERTIFICATE"));
         println!("PASS: reviewed CA script ran under the job sandbox as the isolated account.");
     }

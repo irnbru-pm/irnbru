@@ -48,7 +48,7 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 (deny default)
 (allow sysctl-read)
 (allow file-read-metadata)
-(allow file-read-data (regex #"^/opt/bru/pkg/[-a-z0-9+._@]+/[-a-zA-Z0-9+._@]+/(\.irnbru-receipt\.json$|etc\.example/)"))
+(allow file-read-data (regex #"^/opt/bru/pkg/[-a-z0-9+._@]+/[-a-zA-Z0-9+._@]+/(\.irnbru-receipt\.json$|etc(\.example)?/)"))
 (allow file-read* file-map-executable
     (literal "/")
     (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")

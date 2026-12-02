@@ -43,7 +43,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         return Ok(vec![PostInstallStep {
             guards: vec![],
             action: StepAction::Warn {
-                message: "Font cache creation is deferred until first use. To use the supplied configuration, set FONTCONFIG_PATH=/opt/bru/opt/fontconfig/etc.example/fonts.".into(),
+                message: "Font cache creation is deferred until first use. To use the supplied configuration, set FONTCONFIG_PATH=/opt/bru/etc/fonts.".into(),
             },
         }]);
     }
@@ -149,7 +149,8 @@ pub(super) fn dependency_inputs(
         };
         let mut sources = Vec::new();
         for dependency in dependencies {
-            let candidate = dependency.join("etc.example").join(relative);
+            let defaults = if dependency.join("etc").is_dir() { "etc" } else { "etc.example" };
+            let candidate = dependency.join(defaults).join(relative);
             if candidate.is_file() {
                 if candidate.canonicalize()? != candidate {
                     return Err("redirected dependency configuration".into());
@@ -205,13 +206,14 @@ fn ordered_ca_bundle(fresh: &str, installed: Option<&str>) -> Result<String> {
 }
 
 pub(super) fn order_ca_bundle(root: &Path, version: &str) -> Result<()> {
-    const BUNDLE: &str = "etc.example/ca-certificates/cert.pem";
+    const BUNDLE: &str = "etc/ca-certificates/cert.pem";
     let output = root.join(BUNDLE);
     if output.canonicalize()? != output || !output.is_file() {
         return Err("invalid generated CA bundle path".into());
     }
     let fresh = fs::read_to_string(&output)?;
     let installed = Path::new("/opt/bru/pkg/ca-certificates").join(version).join(BUNDLE);
+    let installed = if installed.exists() { installed } else { Path::new("/opt/bru/pkg/ca-certificates").join(version).join("etc.example/ca-certificates/cert.pem") };
     let previous = if fs::symlink_metadata(&installed)
         .is_ok_and(|m| m.is_file() && m.len() == fresh.len() as u64) {
         Some(fs::read_to_string(installed)?)

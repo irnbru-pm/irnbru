@@ -88,7 +88,6 @@ impl Relocation {
         let mut system_paths = Vec::new();
         if cfg!(feature = "system-config") {
             for base in ["@@HOMEBREW_PREFIX@@", build_prefix, prefix.as_str()] {
-                system_paths.push((format!("{base}/etc"), "/etc"));
                 system_paths.push((format!("{base}/var"), "/var"));
             }
         }
@@ -1408,7 +1407,7 @@ mod system_config_tests {
         let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "test", "1", "/opt/homebrew");
         assert_eq!(
             relocation.load_path("@@HOMEBREW_PREFIX@@/etc/x"),
-            Some("/etc/x".into())
+            Some("/opt/bru/etc/x".into())
         );
         assert_eq!(
             relocation.load_path("/opt/homebrew/var/lib/x"),
@@ -1424,7 +1423,7 @@ mod system_config_tests {
         text::rewrite_text(&file, &relocation.text_replacements()).unwrap();
         assert_eq!(
             fs::read_to_string(file).unwrap(),
-            "a=/etc\nb=/var/lib/x\nc=/opt/bru/etcetera\nd=/opt/bru/bin/x\n"
+            "a=/opt/bru/etc\nb=/var/lib/x\nc=/opt/bru/etcetera\nd=/opt/bru/bin/x\n"
         );
     }
     #[test]

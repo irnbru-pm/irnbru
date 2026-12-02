@@ -147,7 +147,7 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
     }
 }
 
-@Test func keepsSuppliedExamplesInsideKegWithoutPublicLinks() throws {
+@Test func publishesLegacyConfigurationAndKeepsVariableDataInKeg() throws {
     try fixture { root, store, source, original in
         let generation = original.generations[0]
         var json = try #require(JSONSerialization.jsonObject(with: generation.data) as? [String: Any])
@@ -166,10 +166,10 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
         json["entries"] = entries
         let plan = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: json)])
         let review = try plan.review(job: UUID(), state: "state")
-        #expect(!review.destinations.contains { $0.contains("/etc") || $0.contains("/var") })
+        #expect(review.destinations.contains("/opt/bru/etc/example.conf"))
         #expect(review.destinations.allSatisfy { $0.hasPrefix("/opt/bru/") })
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/etc").path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/etc/example.conf")) == content)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/var").path))
         for path in ["etc.example/example.conf", "var.example/example/seed"] {
             let published = root.appendingPathComponent("store/pkg/example/\(generation.manifest.generation)/" + path)
@@ -177,6 +177,36 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
             var info = stat()
             #expect(stat(published.path, &info) == 0)
             #expect(info.st_mode & 0o777 == 0o444)
+        }
+    }
+}
+
+@Test func sharedConfigurationUpgradePreservesEdits() throws {
+    try fixture { root, store, source, original in
+        func addDefaults(_ plan: BottlePlan, _ defaults: String) throws -> BottlePlan {
+            let generation = plan.generations[0]
+            var object = try #require(JSONSerialization.jsonObject(with: generation.data) as? [String: Any])
+            var entries = try #require(object["entries"] as? [[String: Any]])
+            let directory = source.appendingPathComponent("pkg/example/\(generation.manifest.generation)/etc")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            entries.append(["path": "etc", "kind": "directory"])
+            let bytes = Data(defaults.utf8)
+            for name in ["unchanged", "edited"] {
+                try bytes.write(to: directory.appendingPathComponent(name))
+                entries.append(["path": "etc/" + name, "kind": "file", "digest": TreeManifest.hash(bytes),
+                                "executable": false, "size": bytes.count])
+            }
+            object["entries"] = entries
+            return try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: object)], upgrading: plan.upgrading)
+        }
+        let first = try addDefaults(original, "old")
+        _ = try store.publishBottle(first, source: source, expectedState: store.bottleState(for: first)) { true }
+        let live = root.appendingPathComponent("store/etc")
+        try Data("mine".utf8).write(to: live.appendingPathComponent("edited"))
+        let second = try addDefaults(upgradeFixture(first, source: source), "new")
+        _ = try store.publishBottle(second, source: source, expectedState: store.bottleState(for: second)) { true }
+        for (name, value) in [("unchanged", "new"), ("edited", "mine"), ("edited.default", "new")] {
+            #expect(try Data(contentsOf: live.appendingPathComponent(name)) == Data(value.utf8))
         }
     }
 }

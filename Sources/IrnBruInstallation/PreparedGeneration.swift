@@ -135,14 +135,19 @@ public struct PreparedGeneration: Codable, Sendable {
         return try existing == comparisonData(approved)
     }
     func descriptor() throws -> Identity { try JSONDecoder().decode(Identity.self, from: Data(identity.utf8)) }
-    private func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
+    func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
         var pending = path.components(separatedBy: "/"), resolved: [String] = [], links = 0
         let prefix = "/opt/bru/pkg/\(name)/\(try directory)/"
         while !pending.isEmpty {
             let part = pending.removeFirst()
             if part == "." || part.isEmpty { continue }
             if part == ".." {
-                guard !resolved.isEmpty else { throw Self.invalid() }
+                if resolved.isEmpty {
+                    guard pending.starts(with: ["..", "..", "etc"]) else { throw Self.invalid() }
+                    let suffix = pending.dropFirst(3).joined(separator: "/")
+                    guard Self.safePath(suffix) else { throw Self.invalid() }
+                    return "/opt/bru/etc/" + suffix
+                }
                 resolved.removeLast(); continue
             }
             resolved.append(part)
@@ -152,6 +157,11 @@ public struct PreparedGeneration: Codable, Sendable {
                 guard links <= 40 else { throw Self.invalid() }
                 resolved.removeLast()
                 if target.hasPrefix("/") {
+                    if target.hasPrefix("/opt/bru/etc/") {
+                        let suffix = ([String(target.dropFirst("/opt/bru/etc/".count))] + pending).joined(separator: "/")
+                        guard Self.safePath(suffix) else { throw Self.invalid() }
+                        return "/opt/bru/etc/" + suffix
+                    }
                     guard target.hasPrefix(prefix) else { throw Self.invalid() }
                     resolved = []; pending = String(target.dropFirst(prefix.count)).components(separatedBy: "/") + pending
                 } else { pending = target.components(separatedBy: "/") + pending }
