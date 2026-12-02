@@ -172,6 +172,18 @@ import Testing
     #expect(picker.results == ["firebase"])
 }
 
+@Test @MainActor func versionedPackagesFollowExactAliasInDescendingVersionOrder() {
+    let packages: [PackageCatalog.Package] = [
+        .init(name: "python@3.9", desc: nil, homepage: nil),
+        .init(name: "pyenv", desc: nil, homepage: nil, executables: ["python"]),
+        .init(name: "python@3.14", desc: nil, homepage: nil),
+        .init(name: "python-build", desc: nil, homepage: nil),
+        .init(name: "python@3.13", desc: nil, homepage: nil, aliases: ["python"]),
+    ]
+    #expect(PackageSearchView.matches(packages, query: " PYTHON ") ==
+        ["python@3.13", "python@3.14", "python@3.9", "pyenv", "python-build"])
+}
+
 @Test @MainActor func pythonAliasRanksFirstAndInstallsCanonicalFormula() throws {
     _ = NSApplication.shared
     let cache = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

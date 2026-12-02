@@ -133,16 +133,19 @@ import IrnBruUI
             let name = package.name.lowercased()
             let executables = (package.executables ?? []).map { $0.lowercased() }
             if name == query || package.matchingAlias(query) != nil { return (package.name, 0) }
-            if executables.contains(query) { return (package.name, 1) }
+            if name.hasPrefix(query + "@") { return (package.name, 1) }
+            if executables.contains(query) { return (package.name, 2) }
             if name.hasPrefix(query) || executables.contains(where: { $0.hasPrefix(query) }) {
-                return (package.name, 2)
+                return (package.name, 3)
             }
             if name.contains(query) || executables.contains(where: { $0.contains(query) }) {
-                return (package.name, 3)
+                return (package.name, 4)
             }
             return nil
         }.sorted {
-            $0.rank == $1.rank ? $0.name < $1.name : $0.rank < $1.rank
+            guard $0.rank == $1.rank else { return $0.rank < $1.rank }
+            if $0.rank == 1 { return $0.name.compare($1.name, options: .numeric) == .orderedDescending }
+            return $0.name < $1.name
         }.map(\.name)
     }
 
