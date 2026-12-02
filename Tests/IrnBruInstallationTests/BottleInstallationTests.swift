@@ -264,6 +264,44 @@ private func upgradeFixture(_ original: BottlePlan, source: URL, name: String = 
     return plan
 }
 
+@Test(arguments: ["managed", "existing-file", "existing-link", "replaced-link"])
+func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) throws {
+    try fixture { root, store, source, original in
+        let name = "python3"
+        let plan = try BottlePlan(requested: name, manifests: [bottle(name)])
+        let directory = source.appendingPathComponent("pkg/python3/\(plan.generations[0].manifest.generation)/bin")
+        let bin = root.appendingPathComponent("store/bin")
+        let alias = bin.appendingPathComponent("python")
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try files.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: directory.appendingPathComponent(name))
+        if scenario == "existing-file" { try Data("local".utf8).write(to: alias) }
+        if scenario == "existing-link" { try files.createSymbolicLink(atPath: alias.path, withDestinationPath: name) }
+
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        if scenario == "replaced-link" {
+            try files.removeItem(at: alias)
+            try files.createSymbolicLink(atPath: alias.path, withDestinationPath: name)
+        }
+        if scenario != "existing-file" {
+            #expect(try files.destinationOfSymbolicLink(atPath: alias.path) == "python3")
+            #expect(try Data(contentsOf: alias) == Data("hello".utf8))
+        }
+        let upgrade = try upgradeFixture(original, source: source, name: name)
+        _ = try store.publishBottle(upgrade, source: source, expectedState: store.bottleState(for: upgrade)) { true }
+        #expect(try Data(contentsOf: alias) == Data((scenario == "existing-file" ? "local" : "new contents").utf8))
+        let removal = try store.removalPlan([name])
+        #expect(try removal.review(job: UUID()).removedDestinations.contains("/opt/bru/bin/python") == (scenario == "managed"))
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        let remaining = try files.contentsOfDirectory(atPath: bin.path)
+        #expect(!remaining.contains(name))
+        #expect(remaining.contains("python") == (scenario != "managed"))
+        if scenario == "existing-file" { #expect(try Data(contentsOf: alias) == Data("local".utf8)) }
+        if scenario.hasSuffix("-link") { #expect(try files.destinationOfSymbolicLink(atPath: alias.path) == name) }
+    }
+}
+
 @Test func upgradeReplacesOnlyOwnedLinksAndRetainsOldGeneration() throws {
     try fixture { root, store, source, original in
         _ = try store.publishBottle(original, source: source, expectedState: store.bottleState(for: original)) { true }

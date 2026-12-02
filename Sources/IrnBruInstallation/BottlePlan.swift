@@ -150,11 +150,12 @@ public struct BottlePlan: Sendable {
         }
         return links
     }
-    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
+    public func review(job: UUID, state: String, previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
+        if addingPythonAlias { destinations.append("/opt/bru/bin/python → python3") }
         for (path, winner) in selectedCommands.sorted(by: { $0.key < $1.key }) {
             destinations.removeAll { $0 == "/opt/bru/" + path }
             destinations.append("/opt/bru/\(path) → /opt/bru/opt/\(winner)/\(path)")

@@ -16,6 +16,7 @@ public struct RemovalPlan: Codable, Sendable {
     var magick: LegacyMagickSelection? = nil
     var selections: [CommandSelection]? = nil
     var commandChanges: [CommandSelection] { get throws { try CommandSelection.restoring(selections, legacy: magick) } }
+    var removePythonAlias: Bool? = nil
     var pixbufCache: Data? = nil
     let state: String
     var links: [String: String] {
@@ -49,6 +50,7 @@ public struct RemovalPlan: Codable, Sendable {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         struct Binding: Encodable { let operation = "uninstall"; let job: UUID; let plan: RemovalPlan }
         var removed = try links.keys.sorted().map { "/opt/bru/" + $0 }
+        if removePythonAlias == true { removed.append("/opt/bru/bin/python") }
         var destinations: [String] = []
         for selection in try commandChanges where selection.changed {
             if let winner = selection.winner { destinations += selection.family.destinations(winner) }
@@ -120,7 +122,9 @@ extension InstallationStore {
             guard try publicLink(path) == target else { throw InstallError.message("Managed links changed; refresh before uninstalling.") }
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return RemovalPlan(format: format, names: names, items: selected, selections: selections, state: TreeManifest.hash(try encoder.encode(all)))
+        var plan = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: TreeManifest.hash(try encoder.encode(all)))
+        if try provisional.links["bin/python3"] != nil { plan.removePythonAlias = try pythonAliasState() == .managed }
+        return plan
     }
     public func uninstall(_ plan: RemovalPlan, connected: () -> Bool) throws -> String {
         try uninstall(plan, connected: connected, isRunning: { name in
@@ -131,7 +135,7 @@ extension InstallationStore {
                    afterUnlink: () throws -> Void = {}) throws -> String {
         try locked {
             let fresh = try removalSnapshot(plan.names)
-            guard connected(), fresh.state == plan.state, try fresh.commandChanges == plan.commandChanges, try fresh.links == plan.links else {
+            guard connected(), fresh.state == plan.state, fresh.removePythonAlias == plan.removePythonAlias, try fresh.commandChanges == plan.commandChanges, try fresh.links == plan.links else {
                 throw InstallError.message("Uninstall state changed or requester disconnected; review again.")
             }
             if fresh.items.isEmpty { return "Already uninstalled." }
@@ -187,6 +191,10 @@ extension InstallationStore {
         for (path, target) in links {
             let existing = try publicLink(path)
             guard existing == nil || existing == target else { throw InstallError.message("Uninstall recovery found a replaced link: \(path)") }
+        }
+        if plan.removePythonAlias != nil {
+            guard links["bin/python3"] != nil else { throw BottlePlan.invalid() }
+            try publishPythonAlias(false)
         }
         try publishCommands(plan.commandChanges)
         // opt entries disappear last; the journal repairs partial removals before inventory reads.

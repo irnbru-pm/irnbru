@@ -84,6 +84,7 @@ extension InstallationStore {
         var pixbufCache: Data? = nil
         var upgrading: Bool? = nil
         var sharedEtc: Bool? = nil
+        var pythonAlias: Bool? = nil
     }
     // A snapshot binds all relevant links. Existing links are reusable only when
     // they select the same generation. Reviewed dependency transitions may replace
@@ -97,6 +98,7 @@ extension InstallationStore {
     private struct Transition {
         let previous: [BottlePlan.Generation]
         let selections: [CommandSelection]
+        let pythonAlias: Bool?
         let oldLinks: [String: String]
         let state: String
     }
@@ -104,7 +106,7 @@ extension InstallationStore {
         try locked {
             try recoverBottles()
             let transition = try bottleTransition(plan)
-            let current = plan.upgrading && transition.oldLinks == plan.links && !transition.selections.contains(where: \.changed)
+            let current = plan.upgrading && transition.oldLinks == plan.links && transition.pythonAlias == nil && !transition.selections.contains(where: \.changed)
             if current {
                 guard try plan.generations.allSatisfy({ item in
                     guard let old = transition.previous.first(where: { $0.identity.name == item.identity.name }) else { return false }
@@ -116,7 +118,7 @@ extension InstallationStore {
             return try plan.review(job: job, state: transition.state, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
-            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, selectedCommands: transition.selections.selectedCommands)
+            }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, addingPythonAlias: transition.pythonAlias == true, selectedCommands: transition.selections.selectedCommands)
         }
     }
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }
@@ -171,8 +173,15 @@ extension InstallationStore {
         if !PixbufCache.providers.isDisjoint(with: plan.generations.map(\.identity.name)) {
             for name in PixbufCache.providers { snapshot["opt/" + name] = try publicLink("opt/" + name) ?? "absent" }
         }
+        var pythonAlias: Bool?
+        if plan.links["bin/python"] == nil && (plan.links["bin/python3"] != nil || oldLinks["bin/python3"] != nil) {
+            let alias = try pythonAliasState()
+            snapshot["python-alias"] = alias.rawValue
+            if plan.links["bin/python3"] != nil && alias == .absent { pythonAlias = true }
+            if plan.links["bin/python3"] == nil { pythonAlias = false }
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return Transition(previous: previous, selections: selections, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
+        return Transition(previous: previous, selections: selections, pythonAlias: pythonAlias, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
     }
     public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
@@ -199,7 +208,7 @@ extension InstallationStore {
             let cache = try pixbufCache(installing: installed.generations, removing: [])
             try installConfiguration(installed, previous: transition.previous, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading, sharedEtc: true)
+                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -263,6 +272,11 @@ extension InstallationStore {
             let target = plan.links[path]
             if try publicLink(path) == target { continue }
             try replacePublicLink(path, target: target)
+        }
+        if let enabled = journal.pythonAlias {
+            guard plan.links["bin/python"] == nil,
+                  enabled ? plan.links["bin/python3"] != nil : oldLinks["bin/python3"] != nil && plan.links["bin/python3"] == nil else { throw BottlePlan.invalid() }
+            try publishPythonAlias(enabled)
         }
         try publishCommands(selections)
         try publishPixbufCache(journal.pixbufCache)
