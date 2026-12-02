@@ -1,6 +1,6 @@
 # IrnBru integration plan
 
-Current delivery plan, reconciled November 11, 2026. The original AV5 stages are
+Current delivery plan, updated December 2, 2026. The original AV5 stages are
 retained in [the historical plan](../Archive/Plans/implementation-plan.md). Their validation files
 record what was tested at that time; their old “remaining” lists are not the
 current backlog.
@@ -96,9 +96,11 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    and policies.
 5. Delivered [post-migration diagnostics](../Packages/package-compatibility.md#check-a-homebrew-migration) via `bru doctor` and the onboarding completion screen.
 6. Delivered shared live configuration under `/opt/bru/etc`, including upgrade
-   comparison with the previous sealed package default and publication from legacy
+   comparison with retained sealed package defaults and publication from legacy
    receipts. New bottles relocate prefix configuration references to that directory.
    The activation journal covers configuration publication alongside package links.
+   Verified untouched and edited upgrades, including `.default`, and replayed the
+   complete Python 3.15.2 bottle installation into a temporary store.
 
 7. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
    executable and explain that a process running as root can replace it. Use the
