@@ -117,6 +117,17 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    the active work if selected. Verify that **Quit** stops the services and
    that quitting while idle skips the prompt.
 
+### Approval window UI polish before 1.0
+
+- [ ] Give package and authorization approvals a consistent layout, typography,
+  spacing and button placement. Make the requested action, its requester and the
+  scope of approval easy to read at a glance. Keep commands, paths and other
+  details available for inspection before the user decides.
+- [ ] Review a short request and a request with long commands, paths or package
+  lists in light and dark appearances. Verify that the decision buttons stay
+  visible, keyboard focus follows the reading order, and VoiceOver announces
+  the request and available actions clearly.
+
 ### Planned classification of nested Verified Launchers
 
 Codex's GitHub rule should cover a managed `gh` command that Codex launches.
