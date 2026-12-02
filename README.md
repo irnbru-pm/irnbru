@@ -91,7 +91,13 @@ configuration. IrnBru brings just-works to approval policy for *all* tools.
 ### Verified Launchers
 
 IrnBru normally identifies a launcher by its code signature. In **Verified
-Launchers**, you can also use **Add Launcher** to select a native executable
+Launchers**, Node.js Foundation builds (including those installed by mise or nvm)
+share the Node identity with an enrolled IrnBru Node. Python Software Foundation
+and Xcode interpreters likewise share the Python identity. IrnBru checks each
+executable’s own signature. Builds with unsafe runtime entitlements still require
+approval. A signed uv grants no identity to the Python it downloads.
+
+You can also use **Add Launcher** to select a native executable
 installed under `/opt/bru`, then **Save Changes**. IrnBru checks the resolved
 file and its parent directories for root ownership and write protection. If a
 package upgrade points the command at a new versioned path, select it again.
