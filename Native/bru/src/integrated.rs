@@ -1,4 +1,6 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
+mod install_names;
+
 use crate::{
     Result,
     catalog::{Catalog, PackageSource},
@@ -146,10 +148,7 @@ pub fn run() -> Result<()> {
         [command] if command == "list" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
         [command, names @ ..] if command == "install" && !names.is_empty() => {
-            // Validate the complete request before any package can be published.
-            for name in names {
-                policy::core_name(name)?;
-            }
+            let names = install_names::resolve(names)?;
             eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
             let reply = request("bottle-install", &names.join("\n"))?;
             println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
@@ -193,14 +192,9 @@ pub fn run() -> Result<()> {
             }
             for name in names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
-                let reply = match name.as_str() {
-                    "firebase-cli" | "firebase-tools" => request("managed-upgrade", "firebase"),
-                    "vercel-cli" | "vc" => request("managed-upgrade", "vercel"),
-                    "azure-cli" => request("managed-upgrade", "az"),
-                    "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "supabase" | "railway" | "keyring" | "cf" | "fly" => request("managed-upgrade", name),
-                    "flyctl" => request("managed-upgrade", "fly"),
-                    "aws" | "awscli" => request("managed-upgrade", "aws"),
-                    _ => request("bottle-upgrade", name),
+                let reply = match managed_tool(name) {
+                    Some(tool) => request("managed-upgrade", tool),
+                    None => request("bottle-upgrade", name),
                 }?;
                 println!(
                     "{}",
@@ -211,6 +205,18 @@ pub fn run() -> Result<()> {
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
     Ok(())
+}
+
+fn managed_tool(name: &str) -> Option<&str> {
+    Some(match name {
+        "firebase-cli" | "firebase-tools" => "firebase",
+        "vercel-cli" | "vc" => "vercel",
+        "azure-cli" => "az",
+        "flyctl" => "fly",
+        "aws" | "awscli" => "aws",
+        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "supabase" | "railway" | "keyring" | "cf" | "fly" => name,
+        _ => return None,
+    })
 }
 
 fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Result<Vec<(String, String)>> {
