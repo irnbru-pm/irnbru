@@ -22,7 +22,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0034 · Package-supplied configuration](0034-keg-local-supplied-examples.md) | Installing a formula gives the user examples without changing live configuration. |
 | [0055 · Versioned kegs and active dependencies](0055-versioned-homebrew-kegs.md) | The installer retains old contents. A consumer following an active dependency link can see its new version. |
 | [0046 · Installation intent](0046-package-installation-intent.md) | A requested package stays visible even when another formula also depends on it. |
-| [0043 · Reviewed uninstall](0043-reviewed-package-uninstall.md) | Removal unlinks owned public paths, checks active dependents and preserves files and credentials. |
+| [0043 · Reviewed uninstall](0043-reviewed-package-uninstall.md) | Removal checks active dependents, deletes package files and public links, and preserves credentials. |
 
 ## How do credentials reach a tool?
 
@@ -36,7 +36,7 @@ For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes
 
 ## Boundaries to settle for 1.0
 
-The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The current installer handles supported Homebrew core bottles, eligible binary casks and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Uninstall retains old kegs. Disk reclamation would need a rule for files that running programs can still use. Whether these additional controls or disk reclamation belong in 1.0 remains open.
+The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The current installer handles supported Homebrew core bottles, eligible binary casks and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Whether these additional controls belong in 1.0 remains open.
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 

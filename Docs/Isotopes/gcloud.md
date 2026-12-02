@@ -67,7 +67,7 @@ The adapter intercepts the SDK's store, SQLite access-token cache, legacy creden
 
 ## Updates, removal and validation
 
-Use `bru upgrade gcloud` after updating IrnBru to a build with a new candidate. The helper authorizes the active generation matching its own pin. Use `bru uninstall gcloud` to remove the public command. The package store retains old generations, and uninstall preserves Keychain records. Revoke sessions before uninstalling if you want to remove the corresponding credentials.
+Use `bru upgrade gcloud` after updating IrnBru to a build with a new candidate. The helper authorizes the active generation matching its own pin. Use `bru uninstall gcloud` to remove the public command and all installed gcloud versions. Uninstall preserves Keychain records. Revoke sessions before uninstalling if you want to remove the corresponding credentials.
 
 Maintainers can build and check the integration from the repository root:
 

@@ -296,7 +296,7 @@ fn help() {
 
   install FORMULA...     Review installation
   upgrade [FORMULA...]   Upgrade named packages or all outdated packages
-  uninstall FORMULA...   Remove public links
+  uninstall FORMULA...   Remove installed package files and links
   outdated               List outdated Homebrew packages
   list [--all]           List installed packages
   doctor                 Check helper setup, command paths and Git signing

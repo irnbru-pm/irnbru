@@ -139,9 +139,8 @@ See [ADR 0042](../adr/0042-generic-preparation-and-reviewed-script-exemptions.md
 ## Uninstall
 
 Use `bru uninstall FORMULA...` (or `bru un`) or select a package and choose
-Uninstall in Packages. Review removes only public links, including the active
-`opt` link. Protected payloads and relocation aliases remain on disk, so this
-will not reclaim their space or prevent direct execution. Credentials, policies,
+Uninstall in Packages. Approval covers public links, relocation aliases and all installed versions
+of each selected package under `/opt/bru/pkg`. Credentials, policies,
 dependency installations and user configuration are preserved. Active dependents
 must be included explicitly in the same batch; bru itself cannot be removed here.
 

@@ -92,8 +92,7 @@ public struct BottlePlan: Sendable {
                 guard parts.count >= 6, Array(parts.prefix(4)) == ["", "opt", "bru", "pkg"],
                       allowed.contains(parts[4]), let owner = values[parts[4]], owner.manifest.generation == parts[5],
                       parts.count == 6 || owner.manifest.entries.contains(where: { $0.path == parts.dropFirst(6).joined(separator: "/") }) else { throw Self.invalid() }
-                let token = Data(SHA256.hash(data: Data(target.utf8)).prefix(8)).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-                let path = "pkg/." + token
+                let path = Self.relocationAlias(target)
                 let relative = parts.dropFirst(4).joined(separator: "/")
                 guard aliases[path] == nil || aliases[path] == relative else { throw Self.invalid() }
                 aliases[path] = relative
@@ -111,6 +110,10 @@ public struct BottlePlan: Sendable {
         if parts.count == 6, parts.prefix(3).elementsEqual(["..", "pkg", "node"]),
            parts[4] == "bin", ["npm", "npx"].contains(parts[5]) { return "bru" }
         return target
+    }
+    static func relocationAlias(_ target: String) -> String {
+        let token = Data(SHA256.hash(data: Data(target.utf8)).prefix(8)).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return "pkg/." + token
     }
     static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()

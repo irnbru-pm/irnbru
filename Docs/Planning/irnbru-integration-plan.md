@@ -492,9 +492,9 @@ requires review. Unsupported recipes continue to fail preflight.
 Implemented reviewed `bru uninstall FORMULA...` / `bru un` following
 [ADR 0043](../adr/0043-reviewed-package-uninstall.md). Homebrew bottles and
 gh/AWS use their existing receipt formats. Remove verified public
-links and active inventory entries; retain protected generations and relocation
+links, active inventory entries, package generations and their relocation
 aliases. Refuse active dependents outside the requested set. Keep credentials,
-policies and user configuration. This is not disk cleanup or credential revocation.
+policies and user configuration.
 
 The transactional store, signed IPC/Approval, CLI and Packages toolbar are wired.
 71 Swift installation tests and 53 Rust library tests pass. Signed live checks passed for absent-package success, dependent refusal and

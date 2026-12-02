@@ -324,14 +324,14 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
     }
 }
 
-@Test func reviewedGHUninstallPreservesGenerationAndReinstalls() throws {
+@Test func reviewedGHUninstallDeletesGenerationAndReinstalls() throws {
     try fixture { root, store in
         _ = try store.install(payload, digest: catalog.digest)
         let plan = try store.removalPlan(["gh"])
         #expect(plan.items.count == 1)
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
         #expect(try store.state().installed == nil)
-        #expect(try Data(contentsOf: root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)/gh")) == payload)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)").path))
         _ = try store.install(payload, digest: catalog.digest)
         #expect(try store.state().installed == catalog)
     }

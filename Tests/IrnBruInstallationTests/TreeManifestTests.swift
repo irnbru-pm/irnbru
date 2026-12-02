@@ -73,7 +73,7 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(removal.items.count == 1)
     _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
     #expect(try store.awsState().installed == nil)
-    #expect(try Data(contentsOf: installed) == resource)
+    #expect(!FileManager.default.fileExists(atPath: installed.path))
     _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
     #expect(try store.awsState().installed?.digest == generation)
     let mode = try FileManager.default.attributesOfItem(atPath: installed.path)[.posixPermissions] as? NSNumber

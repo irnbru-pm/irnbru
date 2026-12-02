@@ -493,16 +493,22 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
         _ = try store.bottleInventory() // Rolls the committed upgrade forward.
         if removing {
-            // Model a launch racing the last running-tool check; retained files are the safety boundary.
+            // Model a launch racing the last running-tool check.
             _ = try store.uninstall(store.removalPlan(["example", "dependency"]), connected: { true }, isRunning: { _ in false })
         }
         try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
         try input.fileHandleForWriting.close()
         process.waitUntilExit()
+        if removing {
+            // The old process can lose its executable mapping or fail the later dlopen.
+            #expect(process.terminationReason == .uncaughtSignal || process.terminationStatus == 2)
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example").path))
+            return
+        }
         #expect(process.terminationStatus == 0)
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "1")
         let current = Process(), currentOutput = Pipe()
-        current.executableURL = root.appendingPathComponent(removing ? "store/pkg/example/\(newer.generations.last!.manifest.generation)/bin/example" : "store/bin/example")
+        current.executableURL = root.appendingPathComponent("store/bin/example")
         current.standardInput = FileHandle.nullDevice; current.standardOutput = currentOutput
         try current.run(); current.waitUntilExit()
         #expect(current.terminationStatus == 0)
@@ -654,14 +660,13 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasURL.path) == alias.value)
         #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
         _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
-        #expect(try Data(contentsOf: aliasURL) == Data("hello".utf8))
-        try FileManager.default.removeItem(at: aliasURL)
+        #expect(try store.publicLink(alias.key) == nil)
         try FileManager.default.createSymbolicLink(atPath: aliasURL.path, withDestinationPath: "../wrong")
         #expect(throws: (any Error).self) { try store.bottleState(for: first) }
     }
 }
 
-@Test func uninstallRetainsPayloadAndCanReinstall() throws {
+@Test func uninstallDeletesPayloadAndCanReinstall() throws {
     try fixture { root, store, source, plan in
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
         let removal = try store.removalPlan(["example", "example", "absent"])
@@ -675,7 +680,7 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/example")) == Data("hello".utf8))
         _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
-        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(plan.generations[0].manifest.generation)/bin/example")) == Data("hello".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example").path))
         #expect(try store.removalPlan(["example"]).review(job: UUID()).current)
         #expect(throws: (any Error).self) { try store.removalPlan(["bru"]) }
         #expect(throws: (any Error).self) { try store.removalPlan(["../example"]) }
@@ -708,6 +713,29 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
             #expect(try store.locked { try store.explicitPackages() } == ["example"])
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall.json").path))
         }
+    }
+}
+
+@Test func uninstallRecoversDeletionWithoutThePackageReceipt() throws {
+    try fixture { root, store, source, plan in
+        _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        let rack = root.appendingPathComponent("store/pkg/example")
+        let other = root.appendingPathComponent("keep")
+        try Data("keep".utf8).write(to: other)
+        // A link inside an older version must be unlinked without following it.
+        try FileManager.default.createSymbolicLink(at: rack.appendingPathComponent("older"), withDestinationURL: other)
+        let removal = try store.removalPlan(["example"])
+        #expect(try removal.review(job: UUID()).removedDestinations.contains("/opt/bru/pkg/example"))
+        #expect(throws: (any Error).self) {
+            try store.uninstall(removal, connected: { true }, isRunning: { _ in false }, afterUnlink: {
+                if !FileManager.default.fileExists(atPath: rack.path) { throw InstallError.message("interrupted cleanup") }
+            })
+        }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall-files.json").path))
+        _ = try store.bottleInventory()
+        #expect(!FileManager.default.fileExists(atPath: rack.path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.uninstall-files.json").path))
+        #expect(try Data(contentsOf: other) == Data("keep".utf8))
     }
 }
 
@@ -750,7 +778,7 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         #expect(try store.removalPlan(["absent"]).items.isEmpty)
         _ = try store.uninstall(store.removalPlan(["example"]), connected: { true }, isRunning: { _ in false })
         #expect(try store.removalPlan(["example"]).items.isEmpty)
-        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/\(manifest.generation)/bin/example")) == Data("hello".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example").path))
     }
 }
 
@@ -835,7 +863,7 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         let removal = try store.removalPlan(["example"])
         _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
-        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/example/2.0/bin/example")) == Data("second".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/pkg/example").path))
     }
 }
 

@@ -13,6 +13,7 @@ public struct RemovalPlan: Codable, Sendable {
     let format: Int
     let names: [String]
     let items: [Item]
+    var relocationAliases: [String: String]? = nil
     var magick: LegacyMagickSelection? = nil
     var selections: [CommandSelection]? = nil
     var commandChanges: [CommandSelection] { get throws { try CommandSelection.restoring(selections, legacy: magick) } }
@@ -50,6 +51,10 @@ public struct RemovalPlan: Codable, Sendable {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         struct Binding: Encodable { let operation = "uninstall"; let job: UUID; let plan: RemovalPlan }
         var removed = try links.keys.sorted().map { "/opt/bru/" + $0 }
+        if format == 3 {
+            removed += items.map { "/opt/bru/pkg/" + $0.name }
+            removed += (relocationAliases ?? [:]).keys.sorted().map { "/opt/bru/" + $0 }
+        }
         if removePythonAlias == true { removed.append("/opt/bru/bin/python") }
         var destinations: [String] = []
         for selection in try commandChanges where selection.changed {
@@ -59,7 +64,7 @@ public struct RemovalPlan: Codable, Sendable {
         return BottleReview(removalPlanDigest: TreeManifest.hash(try encoder.encode(self)), removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
                 .init(name: $0.name, version: $0.version, generation: $0.generation, bottleDigest: $0.generation)
-            }, preparationNotices: ["Public command links are updated. Protected files and dependency generations remain on disk and can still run by absolute path. Credentials, policies and configuration are unchanged. Services are not stopped and lifecycle scripts are not run."],
+            }, preparationNotices: ["All installed versions of the selected packages and their public links will be removed. Separately installed dependencies, shared configuration and credentials are kept."],
             removedDestinations: removed, destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, plan: self))))
     }
@@ -116,7 +121,7 @@ extension InstallationStore {
         }
         let selected = all.filter { names.contains($0.name) }
         let selections = try commandSelections(adding: [], requesting: [], removing: Set(selected.map(\.name)))
-        let format = selections.isEmpty ? 1 : 2
+        let format = 3
         let provisional = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: "")
         for (path, target) in try provisional.links {
             let existing = try publicLink(path)
@@ -125,6 +130,18 @@ extension InstallationStore {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         var plan = RemovalPlan(format: format, names: names, items: selected, selections: selections, state: TreeManifest.hash(try encoder.encode(all)))
         if try provisional.links["bin/python3"] != nil { plan.removePythonAlias = try pythonAliasState() == .managed }
+        let selectedNames = Set(selected.map(\.name))
+        if !selectedNames.isEmpty {
+            let paths = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("pkg").path)
+            var aliases: [String: String] = [:]
+            for name in paths where name.hasPrefix(".") && name.utf8.count == 12 {
+                let path = "pkg/" + name
+                guard let target = try? publicLink(path), let owner = target.split(separator: "/").first,
+                      selectedNames.contains(String(owner)), BottlePlan.relocationAlias("/opt/bru/pkg/" + target) == path else { continue }
+                aliases[path] = target
+            }
+            plan.relocationAliases = aliases
+        }
         return plan
     }
     public func uninstall(_ plan: RemovalPlan, connected: () -> Bool) throws -> String {
@@ -136,7 +153,7 @@ extension InstallationStore {
                    afterUnlink: () throws -> Void = {}) throws -> String {
         try locked {
             let fresh = try removalSnapshot(plan.names)
-            guard connected(), fresh.state == plan.state, fresh.removePythonAlias == plan.removePythonAlias, try fresh.commandChanges == plan.commandChanges, try fresh.links == plan.links else {
+            guard connected(), fresh.format == plan.format, fresh.relocationAliases == plan.relocationAliases, fresh.state == plan.state, fresh.removePythonAlias == plan.removePythonAlias, try fresh.commandChanges == plan.commandChanges, try fresh.links == plan.links else {
                 throw InstallError.message("Uninstall state changed or requester disconnected; review again.")
             }
             if fresh.items.isEmpty { return "Already uninstalled." }
@@ -153,11 +170,11 @@ extension InstallationStore {
             try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
             guard renameat(root, temporary, root, ".uninstall.json") == 0, fsync(root) == 0 else { throw Self.failure() }
             try recoverRemoval(afterUnlink: afterUnlink)
-            return "Uninstalled \(fresh.items.map(\.name).joined(separator: ", ")). Protected files retained; credentials and policies unchanged."
+            return "Uninstalled \(fresh.items.map(\.name).joined(separator: ", "))."
         }
     }
     private func verifyRemoval(_ plan: RemovalPlan) throws {
-        guard [1, 2].contains(plan.format), (plan.format == 2) == !(plan.selections ?? []).isEmpty,
+        guard [1, 2, 3].contains(plan.format), plan.format == 3 || (plan.format == 2) == !(plan.selections ?? []).isEmpty,
               !plan.items.isEmpty, plan.items.count <= 32, plan.names.count <= 32,
               Set(plan.items.map(\.name)).count == plan.items.count,
               plan.names.allSatisfy(BottlePlan.validName), !plan.names.contains("bru") else { throw BottlePlan.invalid() }
@@ -180,6 +197,7 @@ extension InstallationStore {
         _ = try plan.links
     }
     func recoverRemoval(afterUnlink: () throws -> Void = {}) throws {
+        try finishPackageDeletion(afterRemoval: afterUnlink)
         var info = stat()
         if fstatat(root, ".uninstall.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return
@@ -210,6 +228,49 @@ extension InstallationStore {
         try publishPixbufCache(plan.pixbufCache)
         explicit.subtract(plan.names)
         try saveExplicitPackages(explicit)
-        guard unlinkat(root, ".uninstall.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
+        if plan.format == 3 {
+            // After this durable boundary recovery no longer needs the receipts
+            // inside the directories it is about to remove.
+            guard renameat(root, ".uninstall.json", root, ".uninstall-files.json") == 0,
+                  fsync(root) == 0 else { throw Self.failure() }
+            try finishPackageDeletion(afterRemoval: afterUnlink)
+        } else {
+            // Older approvals authorized unlinking only.
+            guard unlinkat(root, ".uninstall.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
+        }
+    }
+
+    private func finishPackageDeletion(afterRemoval: () throws -> Void) throws {
+        let journal = ".uninstall-files.json"
+        var info = stat()
+        if fstatat(root, journal, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            guard errno == ENOENT else { throw Self.failure() }
+            return
+        }
+        let data = try treeRead(journal, parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
+        let plan = try JSONDecoder().decode(RemovalPlan.self, from: data)
+        let names = Set(plan.items.map(\.name))
+        guard plan.format == 3, !names.isEmpty, names.isSubset(of: plan.names),
+              names.allSatisfy(BottlePlan.validName), !names.contains("bru") else { throw BottlePlan.invalid() }
+        let pkg = try treeParent(["pkg", "entry"], root: root, create: false, protected: true)
+        defer { close(pkg) }
+        for (path, target) in plan.relocationAliases ?? [:] {
+            guard path == BottlePlan.relocationAlias("/opt/bru/pkg/" + target),
+                  let name = target.split(separator: "/").first, names.contains(String(name)) else { throw BottlePlan.invalid() }
+            if let existing = try publicLink(path) {
+                guard existing == target else { throw BottlePlan.invalid() }
+                try replacePublicLink(path, target: nil)
+            }
+        }
+        for name in names.sorted() {
+            if fstatat(pkg, name, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+                guard errno == ENOENT else { throw Self.failure() }
+                continue
+            }
+            guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFDIR,
+                  removefileat(pkg, name, nil, UInt32(REMOVEFILE_RECURSIVE)) == 0 else { throw Self.failure() }
+            try afterRemoval()
+        }
+        guard fsync(pkg) == 0, unlinkat(root, journal, 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }
 }
