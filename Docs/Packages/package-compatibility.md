@@ -67,13 +67,13 @@ Ordinary dependency references can follow the active version. Updating a depende
 can affect existing consumers, including running processes. Activation recovers after
 interruption but does not switch the whole public namespace atomically.
 
-Supplied configuration and data remain **inside the keg only**, under
-`etc.example` and `var.example`. IrnBru creates no public links for those
-directories and writes nothing into system `/etc` or `/var`. Use the package path
-from `bru list` to inspect them. If the tool needs them, review and copy the
-required files yourself, preserving any existing configuration.
+Bottle configurations live in **`/opt/bru/etc`** across package versions. On upgrade,
+IrnBru replaces an untouched default. If you edited the file, IrnBru preserves your
+copy and writes the incoming version next to it with the suffix `.default`.
+Configuration files are owned by root. Variable-data examples remain in the keg
+under `var.example`; runtime variable-data references use `/var`.
 
-Relocated runtime references use `/etc` and `/var`. Some tools compute paths at
+Some tools compute paths at
 runtime instead of using relocatable references; others need a formula's setup
 hook or writable runtime directories. Such packages may install successfully
 but need manual configuration or a compatibility fix. Report the formula,
@@ -86,12 +86,11 @@ Preparation uses formula JSON through a generic confined file-operation runner.
 Unsupported steps abort before publication. Script execution requires a reviewed
 exact-content and exact-invocation exemption; the CA bundle script is the first.
 It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
-configuration is supplied under `etc.example`; there are no package-specific TLS
-launchers. Review and install needed live configuration yourself.
+configuration is published under `/opt/bru/etc`.
 
 For fontconfig, the install review reports that font cache creation is deferred
 until first use. To use the bottle's supplied font directories and matching
-rules, set `FONTCONFIG_PATH=/opt/bru/opt/fontconfig/etc.example/fonts` in the
+rules, set `FONTCONFIG_PATH=/opt/bru/etc/fonts` in the
 environment of the application using fontconfig. The first font lookup can
 then populate the user's cache. Only Homebrew's exact cache-warming recipe
 is handled this way.

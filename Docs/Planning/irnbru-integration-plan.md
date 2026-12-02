@@ -24,9 +24,9 @@ remains deferred.
   public/opt runtime references. gh, AWS CLI and bru retain digest-based stores.
   Receipts bind exact contents; published payloads remain protected and retained.
   See [ADR 0055](../adr/0055-versioned-homebrew-kegs.md) for activation tradeoffs.
-- Supplied configuration/data live only in keg-local `etc.example` and
-  `var.example`. Runtime references target system `/etc` and `/var`; users copy
-  defaults themselves. No system config/data publication or setup hooks.
+- Bottle installs publish live configuration into `/opt/bru/etc`. Unedited files
+  advance on upgrade. Edited files keep their contents and receive the incoming
+  default alongside them as `*.default`. Variable data remains in `var.example`.
 - Packages lists all installations and versions. Separate tool pages contain
   credential and Authorization Gate controls. There is no jq-specific sidebar
   entry. Refresh checks updates and reloads inventory through one native toolbar action.
@@ -95,16 +95,10 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
 5. Delivered [post-migration diagnostics](../Packages/package-compatibility.md#check-a-homebrew-migration) via `bru doctor` and the onboarding completion screen.
-6. Replace keg-local `etc.example` with a shared, IrnBru-managed `/opt/bru/etc`.
-   Preserve each package's relative paths and always overwrite its supplied
-   files on install or upgrade, including locally edited copies. Put this
-   guidance in `/opt/bru/etc/README-1st.md`:
-
-   > IrnBru overwrites the templates here when it installs or upgrades a package.
-   > Copy the configuration files you need to the same relative paths under
-   > `/etc` and edit your copies there. IrnBru rewrites packages to read their
-   > configuration from `/etc`. For shell completions, you can configure Bash
-   > or another shell to load its completion scripts directly from `/opt/bru/etc`.
+6. Delivered shared live configuration under `/opt/bru/etc`, including upgrade
+   comparison with the previous sealed package default and publication from legacy
+   receipts. New bottles relocate prefix configuration references to that directory.
+   The activation journal covers configuration publication alongside package links.
 
 7. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
    executable and explain that a process running as root can replace it. Use the

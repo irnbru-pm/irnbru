@@ -13,9 +13,7 @@ bounded source globs, checks ancestors and each resolved operand, replaces only
 an explicitly permitted leaf, and emits relative targets. It never follows a
 symlink to write. Configuration link inputs may be copied from an unambiguous
 regular file in a declared dependency's prepared configuration examples; this
-copies a snapshot rather than granting writes to another keg. Supplied defaults
-remain keg-local etc.example/var.example, with no live system configuration
-publication. Unknown or ambiguous inputs fail.
+copies a snapshot rather than granting writes to another keg. Activation publishes prepared configuration in `/opt/bru/etc`. Variable data stays in `var.example`. Unknown or ambiguous inputs fail.
 
 ## Script exemptions
 

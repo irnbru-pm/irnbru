@@ -174,10 +174,9 @@ be installed at their standard location.
 then presents one concrete review in IrnBru. Canceling publishes no command links.
 Approving uses the existing per-Mac authentication setting. `bru list` includes
 general installed generations (including jq) alongside the existing gh publisher.
-Supplied configuration and data remain protected inside each package generation
-as `etc.example` and `var.example`, without public prefix links. Copy them to `/etc` or `/var`
-yourself if a tool needs them there; installation never populates those system
-locations. Runtime path relocation still targets `/etc` and `/var`.
+Configuration is published to `/opt/bru/etc`. Upgrades preserve local edits and
+write incoming defaults beside edited files as `*.default`. Variable data stays
+in `var.example` and runtime variable-data references target `/var`.
 Initial general installs reject hooks, conflicts and unsupported relocation
 rather than falling back to the standalone manager.
 

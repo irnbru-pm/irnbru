@@ -1,5 +1,7 @@
 # Keg-local supplied examples
 
+> Superseded for configuration by shared live `/opt/bru/etc` publication. The variable-data decision still applies.
+
 Normalize Homebrew's
 `.bottle/etc` and `.bottle/var` (or top-level `etc` and `var`) into `etc.example`
 and `var.example` inside the protected package generation. Preserve empty
