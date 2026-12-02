@@ -41,8 +41,12 @@ pass the gate’s denial checks. Additional matching rules depend on the operati
 
 - SSH binds the enrolled key. The managed Git transport also binds the destination,
   repository and service, so a read window covers another fetch from that same
-  repository. Ordinary SSH binds the client path and arguments. The agent protocol
-  does not independently attest the remote destination.
+  repository. Ordinary SSH always offers a one-time choice alongside any eligible
+  timed approval. A timed approval covers the same key across SSH commands and
+  hosts for the same verified launcher process and task. Requests without a task
+  label can share a window with other unlabeled requests from that process.
+  The agent protocol does not independently attest the remote destination.
+  Established connections can outlive the window.
 - GPG binds the signing key and configuration generation. Each signature covers
   its own payload. The window can authorize signing a different payload.
 - Credential use, save and delete have distinct windows. Unknown and elevated

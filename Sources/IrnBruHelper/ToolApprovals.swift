@@ -324,14 +324,10 @@ struct GateHistory {
                     machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
                     task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
                     awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
-                scope.operation = operation
-                scope.gitSSH = gitSSH
+                try scope.bindOperation(request)
                 scope.serviceGeneration = serviceGeneration
                 scope.scriptProcesses = script.processes
                 scope.scriptRevisions = script.revisions
-                if request.classification == .unknown || request.classification == .secretDump || (tool == .ssh && gitSSH == nil) {
-                    scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode([evidence.target.path] + evidence.arguments)))
-                }
                 entry.windowScope = scope
                 if windows.allows(scope) {
                     let result = try fulfill(entry, verification: verification)
@@ -433,18 +429,21 @@ struct GateHistory {
         let title = tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
         let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
-        var gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
-        if let label = sshCommandLabel(entry) {
-            let scopeNotice = "This window matches the exact command. A different client path or different arguments require another approval."
-            gitDetails = [gitDetails, [sshKeyName, label].compactMap { $0 }.joined(separator: " · "), scopeNotice]
-                .compactMap { $0 }.joined(separator: "\n")
-        }
+        let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.launchers.first?.name ?? "Unverified Launcher",
             classification: Self.operationTitle(r),
             details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         if tool != .cf { summary.command = tool.rawValue + " " + command }
+        if tool == .ssh, r.gitSSH == nil, let scope = entry.windowScope {
+            let caller = scope.task.map { "\($0.provider.taskLabel) \($0.abbreviatedID) in \(scope.launcher.name)" } ?? scope.launcher.name
+            var notice = "For 2 minutes, \(caller) can use \(sshKeyName ?? r.key) to authenticate to any host that accepts this key. Connections can stay open afterward."
+            if scope.task == nil {
+                notice += " Other chats using this launcher process without a task ID can share this approval."
+            }
+            summary.sshKeyWindowNotice = notice
+        }
         summary.gitSSHDetails = gitDetails
         if r.operation == .use && r.classification == .unknown {
             summary.approvalReason = [r.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: " ")
@@ -457,13 +456,6 @@ struct GateHistory {
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
-    private func sshCommandLabel(_ entry: Pending) -> String? {
-        guard tool == .ssh, entry.request.gitSSH == nil, let digest = entry.windowScope?.commandDigest else { return nil }
-        let client = URL(fileURLWithPath: entry.request.evidence.target.path).lastPathComponent
-        let fingerprint = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
-        return "\(client) command \(fingerprint)"
-    }
-
     private func takePending(_ id: UUID, preserveConfiguration: Bool = false) -> Pending? {
         guard let entry = pending.removeValue(forKey: id) else { return nil }
         order.removeAll { $0 == id }
@@ -541,7 +533,7 @@ struct GateHistory {
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
                 let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
                 var parts = [launcher, tool.title, profile, access]
-                if let label = sshCommandLabel(entry) { parts.append(label) }
+                if tool == .ssh, scope.gitSSH == nil { parts.append("Any host") }
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()

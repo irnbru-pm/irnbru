@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum AgentProvider: String, Hashable, Sendable {
@@ -77,6 +78,17 @@ package struct ApprovalWindowScope: Equatable {
     package var scriptProcesses: [ProcessExecution] = []
     package var scriptRevisions: [UUID] = []
     package var serviceGeneration: UUID?
+
+    package mutating func bindOperation(_ request: CredentialRequest) throws {
+        operation = request.operation
+        gitSSH = request.gitSSH
+        if request.classification == .unknown || request.classification == .secretDump {
+            let command = [request.evidence.target.path] + request.evidence.arguments
+            commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(command)))
+        } else {
+            commandDigest = nil
+        }
+    }
 
     package init(launcher: VerifiedLauncher, gate: String, policyRevision: UUID, machineRevision: UUID?,
                   launcherSettingsRevision: UUID?, task: AgentTaskContext?, classification: SecretGateRequestClassification,

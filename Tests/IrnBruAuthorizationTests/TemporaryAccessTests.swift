@@ -124,3 +124,45 @@ import Testing
     #expect(defaults.revision == revision)
     #expect(!defaults.syncEnabled)
 }
+
+@Test func ordinarySSHWindowCoversDifferentCommandsButKeepsTaskKeyAndGitBoundaries() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
+    let key = sshCredentialSecretName
+    let revision = UUID()
+    let policy = UUID()
+    func scope(_ arguments: [String], git: GitSSHOperation? = nil) throws -> ApprovalWindowScope {
+        let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+            launchers: [launcher], arguments: arguments, workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: key, credentialRevision: revision,
+            evidence: evidence, tool: .ssh, gitSSH: git, sshContext: "fixture")
+        var scope = ApprovalWindowScope(launcher: launcher, gate: "ssh-agent/test", policyRevision: policy,
+            machineRevision: nil, launcherSettingsRevision: nil, task: nil, classification: request.classification,
+            credential: key, credentialRevision: revision, awsChain: nil, destinations: [])
+        try scope.bindOperation(request)
+        return scope
+    }
+    var windows = ApprovalWindows()
+    windows.open(try scope(["build-host", "uname"]), title: "Test")
+    var other = try scope(["-p", "2222", "deploy-host", "uptime"])
+    #expect(windows.allows(other))
+    other.task = AgentTaskContext(provider: .codex, id: UUID())
+    #expect(!windows.allows(other))
+    other.task = nil
+    other.credential = "another-key"
+    #expect(!windows.allows(other))
+    let git = GitSSHOperation(service: "git-receive-pack", destination: "git@deploy-host", repository: "work")
+    #expect(try !windows.allows(scope(["deploy-host"], git: git)))
+}
+
+@Test func ordinarySSHWindowAlwaysOffersAnExplicitDuration() {
+    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "key", launcher: "Test",
+        classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: false)
+    summary.sshKeyWindowNotice = "Any host accepting this key"
+    for runtime in [LauncherRuntimeRequirement.hardened, .hardenedAllowingLibraryValidationDisabled, .protectedInstallation] {
+        summary.launcherRuntime = runtime
+        #expect(summary.primaryAllowAction == "allowOnce")
+        #expect(summary.offersWindowChoice)
+        #expect(summary.windowNotice?.contains("Any host accepting this key") == true)
+    }
+}

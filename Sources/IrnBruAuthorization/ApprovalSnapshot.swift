@@ -31,21 +31,34 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
-    public var opensWindowByDefault: Bool { remembersApproval && launcherRuntime == .hardened }
+    public var sshKeyWindowNotice: String?
+    public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
     public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTwoMinutes" : "allowOnce" }
 
     public var windowNotice: String? {
+        if let sshKeyWindowNotice {
+            if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
+                return sshKeyWindowNotice + "\n\n" + libraryValidationNotice
+            }
+            if launcherRuntime == .protectedInstallation {
+                return sshKeyWindowNotice + "\n\nIrnBru verified this launcher by its protected installation path."
+            }
+            return sshKeyWindowNotice
+        }
         if opensWindowByDefault { return "Allow remembers matching requests from this launcher process for 2 minutes." }
         if offersWindowChoice, launcherRuntime == .protectedInstallation {
             return "IrnBru verified this launcher by its protected installation path. Choose whether to allow one request or matching requests for 2 minutes."
         }
         if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
-            let caveat = "\(launcher) has library validation disabled. Code loaded into this process could use the approved credential access."
+            let caveat = libraryValidationNotice
             return remembersApproval ? caveat + " A 2-minute approval lets it repeat matching requests until the window expires." : caveat
         }
         return remembersApproval ? "A 2-minute approval covers matching requests from this launcher process." : nil
+    }
+    private var libraryValidationNotice: String {
+        "\(launcher) has library validation disabled. Code loaded into this process could use the approved credential access."
     }
     public let remembersApproval: Bool
     public let canDenyTwoMinutes: Bool
