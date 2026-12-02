@@ -215,6 +215,23 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
     }
 }
 
+@Test func bottledLinkCanUseConfigurationSuppliedByDependency() throws {
+    func append(_ entries: [[String: Any]], to data: Data) throws -> Data {
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["entries"] = try #require(object["entries"] as? [[String: Any]]) + entries
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+    let dependency = try bottle("certs")
+    let supplied = try append([["kind": "directory", "path": "etc"],
+                               ["kind": "file", "path": "etc/cert.pem", "size": 0,
+                                "digest": TreeManifest.hash(Data()), "executable": false]], to: dependency)
+    let consumer = try bottle(dependency: ("certs", PreparedGeneration.decode(supplied).generation))
+    let linked = try append([["kind": "symlink", "path": "bin/cacert.pem", "target": "../../../../etc/cert.pem"]], to: consumer)
+    let plan = try BottlePlan(requested: "example", manifests: [supplied, linked])
+    #expect(plan.configuration["etc/cert.pem"]?.owner == "certs")
+    #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [dependency, linked]) }
+}
+
 @Test func jqUsesOrdinaryBottlePlan() throws {
     let plan = try BottlePlan(requested: "jq", manifests: [bottle("jq")])
     #expect(plan.links["bin/jq"] == "../pkg/jq/\(plan.generations[0].manifest.generation)/bin/jq")
