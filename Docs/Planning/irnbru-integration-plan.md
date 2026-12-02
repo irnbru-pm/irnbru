@@ -100,7 +100,11 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
    receipts. New bottles relocate prefix configuration references to that directory.
    The activation journal covers configuration publication alongside package links.
    Verified untouched and edited upgrades, including `.default`, and replayed the
-   complete Python 3.15.2 bottle installation into a temporary store.
+   complete Python 3.15.2 bottle installation into a temporary store. On the live
+   helper, `bru i python` installed 3.15.2 and pip’s certificate link resolved to
+   `/opt/bru/etc/ca-certificates/cert.pem`. In a fresh shell, pip downloaded
+   `six==1.17.0` from PyPI with its cache disabled. Recreating the venv in place
+   without `--clear` preserved the import, and `pip check` passed.
 
 7. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
    executable and explain that a process running as root can replace it. Use the
