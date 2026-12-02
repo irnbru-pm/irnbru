@@ -377,17 +377,13 @@ See ADR 0038 for the exact validation scope and remaining native-addon coverage.
 
 ### npm self-update in 1.0
 
-Node ships through the Homebrew bottle path. Its public npm and npx launchers
-select a compatible per-user npm distribution. A standalone global self-install
-stages npm under the invoking account and switches both launchers with one
-rename. Ordinary global packages use a writable per-user prefix. Node upgrades
-retain the selection and fall back to bundled npm when its engine range requires it.
-
-Verified with the built CLI in a temporary home: a registry self-update, both
-commands in a fresh shell, local npx execution, global install and uninstall,
-failure and interruption before activation, and selection across two Node
-generations. The installation-store regression covers upgrading legacy public
-links and removing the dispatchers. See the [Node & npm guide](../Integrations/node.md).
+Node ships through the Homebrew bottle path. Global registry installs use npm
+in an isolated worker. The ordinary installation approval binds the resulting
+tree and public paths before the helper seals and publishes the package. A
+global npm self-update selects a single protected distribution for both npm
+and npx. Node upgrades retain compatible selections and use the bundled npm as
+a fallback. Global uninstall uses reviewed package removal.
+See the [Node & npm guide](../Integrations/node.md).
 
 ## v2: Prefer signed vendor packages and delegate to ecosystems
 
