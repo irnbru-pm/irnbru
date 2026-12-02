@@ -24,9 +24,18 @@ tsc --version
 npm uninstall -g typescript
 ```
 
-The default global prefix is `~/.local/share/irnbru/npm-global`. To find its
-commands in new shells, add the following line to `~/.zshrc`. If you have
-configured a different npm prefix, use the directory from `npm prefix -g`.
+The default global prefix is `~/.local/share/irnbru/npm-global`. For an account
+whose home is `/Users/alex`, `npm install -g typescript` creates the following paths.
+
+| What | Full example path |
+| --- | --- |
+| Package directory | `/Users/alex/.local/share/irnbru/npm-global/lib/node_modules/typescript` |
+| Shell command | `/Users/alex/.local/share/irnbru/npm-global/bin/tsc` |
+| File the command links to | `/Users/alex/.local/share/irnbru/npm-global/lib/node_modules/typescript/bin/tsc` |
+
+Run `npm root -g` to see the package directory for global installs on your Mac.
+To find their commands in new shells, add the following line to `~/.zshrc`.
+If you configured a different prefix, append its `bin` directory to `PATH`.
 
 ```sh
 export PATH="$PATH:$HOME/.local/share/irnbru/npm-global/bin"
