@@ -32,8 +32,10 @@ struct CloudCommandPolicy: Sendable {
     }
 
     private let modifiers: [Modifiers]
+    private let disclosureFamilies: Set<String>
 
-    init(read: String, write: String, disclosure: String, modifiers: [Modifiers] = []) {
+    init(read: String, write: String, disclosure: String, modifiers: [Modifiers] = [], disclosureFamilies: Set<String> = []) {
+        self.disclosureFamilies = disclosureFamilies
         self.modifiers = modifiers
         let groups: [(String, SecretGateRequestClassification)] = [
             (disclosure, .secretDump), (write, .mutating), (read, .readOnly)
@@ -44,6 +46,7 @@ struct CloudCommandPolicy: Sendable {
     }
 
     func classify(_ args: [String]) -> SecretGateRequestClassification {
+        if let command = args.first, disclosureFamilies.contains(command) { return .secretDump }
         let applicable = modifiers.filter { group in
             group.commands.contains { args.starts(with: $0, by: { $0 == $1 }) }
         }
@@ -82,6 +85,9 @@ struct CloudCommandPolicy: Sendable {
         }
         if token.contains("|") { return token.split(separator: "|").contains(Substring(arg)) }
         switch token {
+        case "<id-name-columns>":
+            let columns = arg.split(separator: ",", omittingEmptySubsequences: false)
+            return columns.allSatisfy { $0 == "ID" || $0 == "Name" } && !arg.isEmpty
         case "<zone>":
             return arg.wholeMatch(of: /[a-fA-F0-9]{32}/) != nil
         case "<profile>":
@@ -125,12 +131,12 @@ struct CloudCommandPolicy: Sendable {
         compute droplet delete <id>, compute droplet create <id> --region <id> --size <id> --image <id>
         kubernetes cluster create <id>, kubernetes cluster delete <id>, kubernetes cluster upgrade <id>
         """, disclosure: """
-        auth token, auth t, kubernetes cluster kubeconfig show <id>, kubernetes cluster kubeconfig save <id>
+        auth token, auth t, auth init, kubernetes cluster kubeconfig show <id>, kubernetes cluster kubeconfig save <id>
         databases connection <id>, registry docker-config, registry docker-config <id>, registries docker-config <id>
         """, modifiers: [
         Modifiers("account get, projects list, compute droplet list, compute droplet ls, compute domain, compute region list, compute size list, auth token, registry docker-config", "--output|-o json|text, --context <id>"),
-        Modifiers("account get, projects list, compute droplet list", "--no-header"),
-        Modifiers("projects list, compute droplet list", "--format ID|Name"),
+        Modifiers("account get, projects list, compute droplet list, compute droplet ls", "--no-header"),
+        Modifiers("projects list, compute droplet list, compute droplet ls", "--format <id-name-columns>"),
         Modifiers("account get", "--format Email|UUID|Status"),
         Modifiers("databases connection, kubernetes cluster kubeconfig show", "--show, --context <id>"),
     ])
@@ -164,24 +170,29 @@ struct CloudCommandPolicy: Sendable {
     ])
 
     static let railway = Self(read: """
-        whoami, list, status, status --json, usage, metrics, service list, service ls, service status, service status --json, list --json, logs, logs --json
-        deployment list, volume list
+        whoami, list, status, status --json, usage, metrics, list --json, logs, logs --json
+        deployment list
         """, write: """
-        up, down, redeploy, restart, init, link, unlink, service restart, service redeploy
-        variable set <assignment>, variables set <assignment>, variable delete <id>, variables delete <id>
+        up, down, deploy, redeploy, restart, init, link, unlink, login, logout, delete
+        service list, service ls, service status, service status --json, service restart, service redeploy, service link <id>, service delete|rm|remove <id>
+        domain, domain <id>, volume list, volume ls, environment link <id>, environment new|create|add <id>, environment delete|rm|remove <id>
+        var|vars|variable|variables set <assignment>, var|vars|variable|variables delete|rm|remove <id>
         """, disclosure: """
         variables, variable, vars, var, variables list, variable list, vars list, var list
-        variables ls, variable ls, variables --json, variables --kv, variables list --json
-        variable list --json, variables list --kv, variable list --kv, variable edit, variables edit, shell, run <id>
+        variables --json, variables --kv, variables list --json
+        variable list --json, variables list --kv, variable list --kv, var|vars|variable|variables edit, var|vars|variable|variables ls
         """, modifiers: [
         Modifiers("whoami, list, status, service list, service status, deployment list, variables, variable, vars, var", "--json"),
         Modifiers("deployment list", "--limit <number>"),
+        Modifiers("deploy", "--template|-t <id>, --variable|-v <assignment>"),
         Modifiers("deployment list, service status", "--project|-p <id>, --service|-s <id>, --environment|-e <id>"),
-    ])
+    ], disclosureFamilies: ["run", "shell", "local"])
 
     static let supabase = Self(read: """
         projects list, orgs list, functions list, functions list --project-ref <id>, functions list --remote=<id>
         secrets list, secrets list --project-ref <id>, branches list, migration list, inspect db table-sizes, inspect db index-usage, inspect db db-stats
+        inspect db index-stats, inspect db table-stats, inspect db index-sizes, inspect db bloat
+        inspect db vacuum-stats, inspect db toast-sizes, inspect db table-record-counts, inspect db cache-hit
         """, write: """
         link --project-ref <id>, unlink, db push, db reset, migration up, functions deploy, functions deploy <id>
         functions delete <id>, functions deploy <id> --project-ref <id>, secrets set <assignment>, secrets unset <id>, projects delete <id>
@@ -192,6 +203,7 @@ struct CloudCommandPolicy: Sendable {
         Modifiers("projects list, orgs list, functions list, branches list, projects api-keys", "--output-format json|text|stream-json, --output|-o pretty|json|yaml|table|csv"),
         Modifiers("functions list, branches list, projects api-keys", "--project-ref <id>"),
         Modifiers("projects api-keys", "--reveal"),
+        Modifiers("inspect db", "--remote, --remote=<id>, --output-format json|text|stream-json"),
     ])
 
     static let cloudflare = Self(read: """
@@ -213,8 +225,9 @@ struct CloudCommandPolicy: Sendable {
         releases, volumes list, regions list
         """, write: """
         deploy, apps create <id>, apps destroy <id>, machine destroy <id>, machine start <id>
-        machine stop <id>, scale count <number>, secrets set <assignment>, secrets unset <id>, auth logout
+        machine stop <id>, machine run <id>, scale count <number>, scale memory <number>, scale vm <id>, scale show, secrets set <assignment>, secrets unset <id>, secrets import, auth logout
         """, disclosure: "auth token, tokens create org, tokens create deploy, tokens create readonly, tokens create ssh, tokens create wireguard", modifiers: [
+        Modifiers("secrets import", "--stage, --detach"),
         Modifiers("status, apps list, machine list, machines list, machine ls, machines ls, volumes list, releases", "--json|-j, --app|-a <app>"),
     ])
 
@@ -243,11 +256,12 @@ extension CloudCommandPolicy {
     // Use literal words from the reviewed policy. An operand can be a password,
     // a query, or a request body, even when the invocation was classified.
     func diagnosticCommand(_ arguments: [String], executable: String) -> String? {
-        var longest: ArraySlice<Substring> = []
+        if let command = arguments.first, disclosureFamilies.contains(command) { return executable + " " + command }
+        var longest: ArraySlice<String> = []
         for (pattern, _) in patterns {
             let path = pattern.prefix { !$0.hasPrefix("-") && !$0.contains("<") }
-            if path.count > longest.count && arguments.starts(with: path, by: { $0 == $1 }) {
-                longest = path
+            if path.count > longest.count && arguments.starts(with: path, by: { Self.matches($1, $0) }) {
+                longest = arguments.prefix(path.count)
             }
         }
         return longest.isEmpty ? nil : executable + " " + longest.joined(separator: " ")

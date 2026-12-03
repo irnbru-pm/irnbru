@@ -17,19 +17,24 @@ The public GitHub hostname is recognized in both option positions. Explicit cust
 
 **Why the fallback differs.** Automic Vault inferred a GET when there were no fields or explicit method, then generally accepted a single REST endpoint as read-only. Its outer classifier treated remaining `gh api` requests as mutations. For example, that grants ordinary Write Access to a POST that creates an Actions runner registration token. IrnBru classifies the token as disclosure. Method alone also tells us little about what a GET returns. GitHub’s artifact download GET returns a temporary URL for the archive. IrnBru keeps route checks, arbitrary headers, verbose tracing, and unreviewed requests behind the applicable review boundary. Ordinary REST filters beyond the reviewed pagination parameters can still reach Unknown when expressed in the URL. [Automic Vault dispatcher and parser](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/menu-helper/Sources/MenubarHelper/main.swift#L11480-L11630) · [GitHub artifact download response](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact)
 
-## Remaining gaps in shared Isotopes
+## December 3 gate verification
 
-These are concrete differences after the GitHub change. The Railway, Fly and DigitalOcean examples reached IrnBru’s classifier with synthetic operands. They are coverage gaps to review separately.
+The earlier audit compared the inventory of all 12 Isotopes. Its command replay covered GitHub fixtures and 25 AWS examples. A byte-identical read-operation catalog could still give a different gate decision when a required argument such as SSM’s `--target` reached IrnBru’s separate option check.
 
-| Priority | Invocation | Automic Vault 4.25.3 | IrnBru | Product consequence |
-| --- | --- | --- | --- | --- |
-| High | `railway run npm test` | Disclosure for the `run` command family | Unknown. The one-word child `railway run env` is classified as disclosure. | Railway supplies service variables to the child. With no arguments, the standard `env` program prints their values to stdout, potentially including database passwords or API keys. A test process can read the same variables. The managed Railway login credential channel stays with the worker. The child’s argument count currently changes which policy applies. [Railway credential handling](../Isotopes/railway.md) |
-| High | `railway variables rm KEY` | Write | Unknown. The `delete` spelling is recognized. | The installed CLI advertises `rm` and `remove` as aliases. A documented spelling triggers a different decision. |
-| Medium | `railway deploy` | Write | Unknown | This command provisions a template in the installed CLI. It is a distinct operation from `railway up`, which IrnBru recognizes. |
-| Medium | `doctl compute droplet list --format ID,Name` | Read at the command-policy layer | Unknown | Single-column formats have coverage, but a combination of two ordinary columns loses it. AV also had a separate positive-token-routing layer, so end-to-end access also depends on the wrapper. |
-| Medium | `fly secrets import` | Write at the command-policy layer | Unknown | Importing secrets and setting them reach different policy outcomes. The sealed Fly worker’s credential request and command binding should be checked before porting the rule. |
+The regular Swift tests now replay AV 4.25.3’s GitHub and AWS command fixtures. A second suite constructs credential-use requests for every packaged credential tool and checks their classifications and launcher allow, approval and deny decisions. Adding a packaged tool without adding a fixture fails the coverage check. All requests use synthetic evidence. [AV fixture replay](../../Tests/IrnBruAuthorizationTests/AutomicVaultFixtureTests.swift) · [Isotope gate tests](../../Tests/IrnBruAuthorizationTests/IsotopeGateBoundaryTests.swift)
 
-Automic Vault’s generic matcher takes the longest recognized prefix of up to three command words. Copying that matcher would also accept trailing options whose effects have never been checked. Port the specific effects and supported spellings above. [AV generic policies](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/menu-helper/Sources/MenubarHelperCore/SecretGateCommandPolicy.swift) · [AV Railway classifier](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/menu-helper/Sources/MenubarHelper/main.swift#L11022-L11044) · [IrnBru cloud policies](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)
+| Command or family | Verified gate |
+| --- | --- |
+| `aws ssm get-connection-status --target ID` | Read Only. Required scalar resource identifiers for catalogued reads are generated from the digest-checked AWS CLI 2.39.3 service models. The generator runs at development time. The helper consults the checked-in operation-specific rules. |
+| `railway run npm test` | Secret Disclosure for child commands passed to run, shell and local. |
+| `railway variables rm KEY`, `railway deploy -t postgres` | Write Access, including the documented variable-delete aliases and template selector. The AV service and volume family write boundary also applies to their recognized list/status forms. |
+| `doctl compute droplet list --format ID,Name` | Read Only for combinations of reviewed columns. Auth init takes Secret Disclosure. |
+| `fly secrets import -a APP` | Write Access with matching worker command context. A mismatched worker command goes to review. |
+| `supabase inspect db index-stats --remote` | Read Only. A custom URL still goes to review. |
+
+Keep the stronger credential boundary where AV’s prefix or default classification omits a material effect. Supabase status and AWS secret-returning reads require disclosure. GitHub API token issuance requires disclosure and API response caching requires local write. File-backed AWS inputs, custom endpoints, tracing, and unreviewed flags or command tails can require approval. The fixtures cover the shipped credential gate and selected invocations. A provider’s CLI can have other options with different effects.
+
+To regenerate the AWS resource selectors, run `python3 Scripts/internal/aws-read-selectors.py /path/to/aws/vendor` using the pinned vendor tree. Run `swift test` to verify the resulting gates. [Selector generator](../../Scripts/internal/aws-read-selectors.py) · [AWS tests](../../Tests/IrnBruAuthorizationTests/AWSInvocationTests.swift)
 
 ## Other differences across the shipped integrations
 
@@ -54,7 +59,7 @@ AV registers 30 named hardeners and another 40 environment-wrapper hardeners aft
 
 Three named hardeners (codex, sudo and emudhra) are registered as ungated in AV. Those three hardeners protect software through other mechanisms. IrnBru’s cloud rollout already distinguishes package hardeners, detectors and signed integrations. Its integration plan also explicitly defers remote Mac/iPhone approvals. [AV hardener registry](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/isotopes/hardeners/mod.rs#L337-L386) · [AV wrapper registry](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/isotopes/hardeners/env_wrapper.rs#L8162) · [IrnBru cloud rollout](cloud-cli-isotope-plan.md) · [IrnBru integration plan](irnbru-integration-plan.md)
 
-## Verification and limits
+## Earlier audit verification and limits
 
 The replay used the six argument arrays in AV’s `runGhReadOnlySelfCheck` against IrnBru’s real classifier. They contain 55 reads, 9 writes, 8 local writes, 10 disclosures, 18 unknowns and 28 cases that must qualify for neither read nor local write. All **128 classification expectations passed** after the change. Counts are assertions, so a command can occur in more than one group. The old self-check’s separate UI and temporary-grant assertions were outside this replay. The AWS replay used the two arrays in `runAwsReadOnlySelfCheck` and a synthetic default profile. Neither replay contacted a provider.
 

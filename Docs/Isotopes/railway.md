@@ -24,8 +24,8 @@ Project processes launched by Railway do not inherit its credential channel. [Fo
 
 | Level | Examples |
 | --- | --- |
-| Read Only | Inspect identity, project status, services, deployments, and usage. |
-| Write Access | Deploy or restart a service, link a project, or set or delete a variable. |
-| Secret Disclosure | List variable values or open a shell with the project environment. |
+| Read Only | Inspect identity, project status, deployment lists, and usage. |
+| Write Access | Deploy a template, restart a service, link a project, or set or delete a variable. The Automic Vault service and volume boundaries also cover service status and service or volume lists. |
+| Secret Disclosure | List variable values or pass the project environment to a shell or child command such as `railway run npm test`. |
 
 Unclassified requests use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift)
