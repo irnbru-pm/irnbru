@@ -21,3 +21,21 @@ Reviewed the same 380 [pinned recipes](tap-parser-survey-2026-11-23.tsv) as the 
 All 172 Bun recipes, all eleven Flux CLI recipes and the sampled Stripe recipe execute the installed tool to generate completions. Flux's remaining gotk recipe supplies an Intel Mac binary. Heroku edits its bundled launcher with inreplace before installing the tree and links. The osx-cross recipes build from source on the archive path and belong in the separate bottle analysis.
 
 Of the 47 copy/template candidates, the inherited parser returned a source URL for ten. Six of those ten returned version 0. Four returned both an archive URL and a nonzero version: copywrite, codecatalyst-runner-cli, eksdemo and railway. No end-to-end installation is implied by those fields.
+
+## Shipping DSL sample, December 3
+
+Run `Scripts/check-tap-dsl --suite taps` on Apple Silicon. The daily `--suite all` includes the same selection. Each link below pins the formula that was checked. The checker compares modeled metadata and installed files with Homebrew using a stand-in binary for simple copies. The install behavior column comes from reading the recipe, including code after its first rejection. Only Terraform has a production install path.
+
+| Formula | DSL result | Install behavior on macOS arm64 |
+|---|---|---|
+| [hashicorp/tap/terraform-ls](https://github.com/hashicorp/homebrew-tap/blob/2ff7b5689710d69253c25f3a8d81abf68e37ec7f/Formula/terraform-ls.rb) | Match | Copies one binary. |
+| [hashicorp/tap/packer](https://github.com/hashicorp/homebrew-tap/blob/2ff7b5689710d69253c25f3a8d81abf68e37ec7f/Formula/packer.rb) | Drift in all three completion files | Copies one binary and writes static completions. IrnBru expands opt_bin to Terraform’s directory. |
+| [railwayapp/railway/railway](https://github.com/railwayapp/homebrew-railway/blob/7cc7a28971ef33b043bb8105cf5a63c721e0d969/railway.rb) | Unsupported on_macos | Copies one binary from a tar.gz on arm64. |
+| [aws/tap/eksdemo](https://github.com/aws/homebrew-tap/blob/3072b7a2daaac962100928cbd17cab166c668fe6/Formula/eksdemo.rb) | Unsupported license | Copies the binary and supplied completions, including two renames. Depends on weaveworks/tap/eksctl. |
+| [aws/tap/ec2-instance-selector](https://github.com/aws/homebrew-tap/blob/3072b7a2daaac962100928cbd17cab166c668fe6/Formula/ec2-instance-selector.rb) | Missing require_relative provider | Copies one binary. The tap-local provider supplies its name, version, URL components and digest. |
+| [mongodb/brew/mongodb-database-tools](https://github.com/mongodb/homebrew-brew/blob/4e444dc0996df74808e8e4b61c475c25bb673a24/Formula/mongodb-database-tools.rb) | Unsupported prefix | Copies the extracted tree with a glob. |
+| [dart-lang/dart/dart](https://github.com/dart-lang/homebrew-dart/blob/47abf1913597410b8d4dc083fb7664bf5ed377a8/Formula/dart.rb) | Unsupported head | Copies the SDK into libexec, symlinks dart and emits wrappers for executable files. |
+| [hashicorp/tap/enos](https://github.com/hashicorp/homebrew-tap/blob/2ff7b5689710d69253c25f3a8d81abf68e37ec7f/Formula/enos.rb) | Unsupported completion generator | Invokes the binary to generate completions. |
+| [oven-sh/bun/bun](https://github.com/oven-sh/homebrew-bun/blob/4225f9924d9c92085e77034362f3b7216b56760d/Formula/bun.rb) | Unsupported license | Sets BUN_INSTALL and invokes Bun to generate completions. |
+| [stripe/stripe-cli/stripe](https://github.com/stripe/homebrew-stripe-cli/blob/d64ee1e66ae91ad9da6a551ca6fa69de0330689c/stripe.rb) | Ruby source encoding error | A heart in the caveats triggers US-ASCII decoding. The install method invokes Stripe three times to generate completions. |
+| [mongodb/brew/mongodb-community](https://github.com/mongodb/homebrew-brew/blob/4e444dc0996df74808e8e4b61c475c25bb673a24/Formula/mongodb-community.rb) | Unsupported option | Edits a plist, copies files and creates a symlink. Its post_install creates data and log directories and conditionally writes mongod.conf. |

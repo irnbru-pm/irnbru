@@ -34,9 +34,9 @@ model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256
          "desc" => formula.desc, "homepage" => formula.homepage}
 if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
-  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.hashicorp.terraform") }
-  File.write("terraform", "archive member\n")
-  File.chmod(0755, "terraform")
+  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
+  File.write(name, "archive member\n")
+  File.chmod(0755, name)
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
   formula.install
   model["files"] = Dir.glob("**/*", base: formula.prefix).filter_map do |path|

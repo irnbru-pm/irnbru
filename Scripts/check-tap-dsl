@@ -22,6 +22,18 @@ TAP = "https://github.com/hashicorp/homebrew-tap.git"
 CORE = "https://github.com/Homebrew/homebrew-core.git"
 
 
+# Keep a cross-section of install behaviors in the daily run.
+SAMPLES = {
+    "hashicorp/homebrew-tap": ["Formula/terraform-ls.rb", "Formula/packer.rb", "Formula/enos.rb"],
+    "aws/homebrew-tap": ["Formula/ec2-instance-selector.rb", "Formula/eksdemo.rb"],
+    "dart-lang/homebrew-dart": ["Formula/dart.rb"],
+    "mongodb/homebrew-brew": ["Formula/mongodb-database-tools.rb", "Formula/mongodb-community.rb"],
+    "oven-sh/homebrew-bun": ["Formula/bun.rb"],
+    "railwayapp/homebrew-railway": ["railway.rb"],
+    "stripe/homebrew-stripe-cli": ["stripe.rb"],
+}
+
+
 def command(*args, **kwargs):
     return subprocess.check_output(args, text=True, timeout=120, **kwargs).strip()
 
@@ -76,7 +88,8 @@ def compare(case, source, brew):
         return {"status": "unsupported", "reason": diagnostic[:1800].replace("Formula/terraform.rb", f"Formula/{name}.rb")}
     model = json.loads(output)
     with tempfile.TemporaryDirectory() as temp:
-        request = json.dumps(dict(name=name, work=temp, source=source, install=not case.startswith("core/")))
+        owner = case.split("/")[0] if case.count("/") == 2 else "hashicorp"
+        request = json.dumps(dict(name=name, work=temp, source=source, owner=owner, install=not case.startswith("core/")))
         code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
         if code:
             raise RuntimeError(f"reference evaluation ({code}): {diagnostic}")
@@ -84,7 +97,7 @@ def compare(case, source, brew):
     if "files" in reference:
         files = {}
         for op in model.pop("operations"):
-            if "copy" in op and op["copy"] != "terraform":
+            if "copy" in op and op["copy"] != name:
                 return {"status": "drift", "field": "archive member", "actual": op["copy"]}
             files[op["to"]] = {"bytes": op.get("write", "archive member\n"), "executable": "copy" in op}
         model["files"] = files
@@ -97,7 +110,7 @@ def compare(case, source, brew):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
-    parser.add_argument("--suite", choices=["terraform", "core", "all"], default="terraform")
+    parser.add_argument("--suite", choices=["terraform", "taps", "core", "all"], default="terraform")
     parser.add_argument("--replay", help="run ID to inspect or resume")
     parser.add_argument("--case", help="recheck one case from a pinned run")
     args = parser.parse_args()
@@ -136,6 +149,17 @@ def main():
             repos["tap"] = snapshot(state, TAP)
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
+        if suite in ("taps", "all"):
+            for slug, paths in SAMPLES.items():
+                owner, tap = slug.split("/")
+                if slug == "hashicorp/homebrew-tap":
+                    repos[slug] = repos.get("tap") or snapshot(state, TAP)
+                else:
+                    cache = state/owner
+                    cache.mkdir(exist_ok=True)
+                    repos[slug] = snapshot(cache, f"https://github.com/{slug}.git")
+                for path in paths:
+                    cases[f"{owner}/{tap.removeprefix('homebrew-')}/{Path(path).stem}"] = [slug, path]
         if suite in ("core", "all"):
             repo, rev = repos["core"] = snapshot(state, CORE)
             for path in command("git", "-C", repo, "ls-tree", "-r", "--name-only", rev, "Formula").splitlines():
