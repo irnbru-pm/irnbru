@@ -49,6 +49,7 @@ formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{na
 model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
          "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
+model["service_declared"] = true if formula.class.service?
 model["license"] = formula.license if formula.license
 requirements = formula.requirements.map do |req|
   if req.is_a?(MacOSRequirement)
@@ -92,6 +93,7 @@ if request.fetch("install")
     end
   end.to_h
 end
+formula.define_singleton_method(:etc) { Pathname("/opt/bru/etc") }
 caveats = formula.caveats
 model["caveats"] = caveats if caveats
 puts JSON.generate(model)

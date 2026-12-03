@@ -112,7 +112,7 @@ def compare(case, source, brew, inputs=None):
         owner = "aws"
     if case == "shipped/mongodb-database-tools":
         owner = "mongodb"
-    if case in ("shipped/orchard", "shipped/tart", "shipped/tart-guest-agent", "shipped/softnet"):
+    if case in ("shipped/tunnel-client", "shipped/orchard", "shipped/tart", "shipped/tart-guest-agent", "shipped/softnet"):
         owner = "openai"
     store = name if case.startswith("core/") else f"tap.{owner}.{name}"
     ruby = ["/usr/bin/ruby", "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
@@ -147,6 +147,8 @@ def compare(case, source, brew, inputs=None):
             members["._" + doc] = {"bytes": "metadata", "executable": False}
     if owner == "openai" and name == "tart":
         members = {"tart.app/Contents/MacOS/tart": {"bytes": "archive member\n", "executable": True}}
+    if owner == "openai" and name == "tunnel-client":
+        members.update({"cloudflared": members[name], "cloudflared-manifest.json": {"bytes": "{}", "executable": False}})
     if case == "aws/tap/eksdemo":
         for ext in ("bash", "zsh", "fish"):
             path = f"completions/eksdemo.{ext}"
@@ -199,7 +201,7 @@ def main():
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"tart.rb", DSL/"orchard.rb", DSL/"tart-guest-agent.rb", DSL/"softnet.rb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"tart.rb", DSL/"orchard.rb", DSL/"tunnel-client.rb", DSL/"tart-guest-agent.rb", DSL/"softnet.rb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
                                *(DSL/"aws"/path for path in SELECTOR_FILES), REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
@@ -227,7 +229,7 @@ def main():
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
         if suite in ("taps", "all"):
-            for name in (SELECTOR, "orchard", "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
+            for name in (SELECTOR, "tunnel-client", "orchard", "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
             for slug, paths in SAMPLES.items():
                 owner, tap = slug.split("/")

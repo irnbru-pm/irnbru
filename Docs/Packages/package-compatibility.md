@@ -93,6 +93,12 @@ lists `orchard completion bash`, `orchard completion zsh`, and `orchard completi
 The signed helper and worker use the same enrollment record for the release
 and the same per-shell sandbox as Tart. Run `orchard --version` to verify it.
 
+`bru install openai/tools/tunnel-client` installs the CLI and generates Bash,
+Zsh and Fish completions. The bundled `cloudflared` and its manifest live
+in the private keg alongside the client. The install review identifies the
+upstream service declaration. Service registration and profile configuration
+are separate from CLI installation.
+
 ## Binary casks
 
 For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and

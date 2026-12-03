@@ -88,7 +88,7 @@ passes to each shell invocation and checks where it writes stdout. The signed
 worker integration test runs the real release executable and compares all three
 files byte for byte with Homebrew. Tart also installs Softnet and retains the
 signed app bundle in its private libexec directory. Orchard uses the single-binary tarball installer and runs its
-`completion` subcommand. Cirrus, mtell and tunnel-client also generate completions; sshpass builds from source. [OpenAI tap snapshot](https://github.com/openai/homebrew-tools/tree/759ebc58d02ea86a07763335ff1a800ebf4411f6/Formula) · [Cirrus Labs snapshot and tap migrations](https://github.com/cirruslabs/homebrew-cli/tree/2ff5eda824175c48ae0057f764ca38d8ed72dc84)
+`completion` subcommand. Tunnel-client uses the same subprocess runner after copying three selected ZIP members into libexec and writing its public launcher. Cirrus and mtell also generate completions; sshpass builds from source. [OpenAI tap snapshot](https://github.com/openai/homebrew-tools/tree/759ebc58d02ea86a07763335ff1a800ebf4411f6/Formula) · [Cirrus Labs snapshot and tap migrations](https://github.com/cirruslabs/homebrew-cli/tree/2ff5eda824175c48ae0057f764ca38d8ed72dc84)
 
 Run `Tests/Integration/test-tart-tap.py /path/to/IrnBru.app` against a signed
 build to compare actual release files with Homebrew, execute the published

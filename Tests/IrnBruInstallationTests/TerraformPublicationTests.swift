@@ -55,6 +55,11 @@ func publishesPreparedOrchard() throws {
     try checkPublication("IRNBRU_ORCHARD_OUTPUT", formulae: [.orchard])
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TUNNEL_OUTPUT"] != nil))
+func publishesPreparedTunnelClient() throws {
+    try checkPublication("IRNBRU_TUNNEL_OUTPUT", formulae: [.tunnelClient])
+}
+
 private func preparedTapPlan(_ variable: String, formulae: [TapFormula], upgrading: Bool) throws -> (URL, BottlePlan) {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
@@ -107,12 +112,17 @@ private func checkPublication(_ variable: String, formulae: [TapFormula], previo
         for command in formula.executables.sorted() {
             let process = Process()
             process.executableURL = base.appendingPathComponent("bin/" + command)
-            if formula == .tart {
+            if formula == .tunnelClient {
+                #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("libexec/cloudflared").path))
+                #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("bin/cloudflared").path))
+            }
+            if formula == .tart || formula == .tunnelClient {
+                let target = formula == .tart ? TapFormula.tartBinary : "libexec/tunnel-client"
                 // Its public launcher embeds the production prefix. Check the launcher
                 // here and execute the sealed binary in this disposable prefix.
                 let script = try String(contentsOf: process.executableURL!, encoding: .utf8)
-                #expect(script == "#!/bin/bash\nexec \"/opt/bru/opt/tap.openai.tart/\(TapFormula.tartBinary)\" \"$@\"\n")
-                process.executableURL = keg.appendingPathComponent(TapFormula.tartBinary)
+                #expect(script == "#!/bin/bash\nexec \"/opt/bru/opt/\(formula.storeName)/\(target)\" \"$@\"\n")
+                process.executableURL = keg.appendingPathComponent(target)
             }
             process.arguments = ["--version"]
             process.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]

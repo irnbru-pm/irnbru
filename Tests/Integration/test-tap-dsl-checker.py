@@ -121,3 +121,6 @@ with tempfile.TemporaryDirectory() as tmp:
     # A different formula with the same layout must use the same interpreter path.
     renamed = orchard.replace("Orchard", "Example").replace("orchard", "example")
     assert checker["compare"]("other/tap/example", renamed, brew) == {"status": "match"}
+
+    tunnel = (FORMULA.parent/"tunnel-client.rb").read_text()
+    assert checker["compare"]("shipped/tunnel-client", tunnel, brew) == {"status": "match"}
