@@ -5,6 +5,7 @@ require "fiddle/import"
 require "json"
 require "tmpdir"
 require "fileutils"
+require "digest/sha2"
 
 module Seatbelt
   extend Fiddle::Importer
@@ -33,6 +34,14 @@ model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256
          "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
 model["license"] = formula.license if formula.license
+requirements = formula.requirements.map do |req|
+  if req.is_a?(MacOSRequirement)
+    req.version ? "macos #{req.comparator} #{req.version.to_sym}" : "macos"
+  else
+    req.name
+  end
+end
+model["requirements"] = requirements unless requirements.empty?
 if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
@@ -45,15 +54,29 @@ if request.fetch("install")
     File.chmod(member.fetch("executable") ? 0755 : 0644, path)
   end
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
+  if request["probe_completion"]
+    # Observe the call on the real Homebrew install path, before the helper spawns anything.
+    formula.define_singleton_method(:generate_completions_from_executable) do |tool, *args, **options|
+      throw :completion, { "executable" => Pathname(tool).relative_path_from(prefix).to_s,
+                           "arguments" => args, "options" => options }
+    end
+    model["completion"] = catch(:completion) { formula.install; nil }
+    puts JSON.generate(model)
+    exit
+  end
   formula.install
   model["files"] = Dir.glob("**/*", File::FNM_DOTMATCH, base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
     next if file.directory?
     if file.symlink?
       [path, {"symlink" => file.readlink.to_s}]
+    elsif request["digest_files"]
+      [path, {"sha256" => Digest::SHA256.file(file).hexdigest, "executable" => (file.stat.mode & 0111) != 0}]
     else
       [path, {"bytes" => File.read(file), "executable" => (file.stat.mode & 0111) != 0}]
     end
   end.to_h
 end
+caveats = formula.caveats
+model["caveats"] = caveats if caveats
 puts JSON.generate(model)

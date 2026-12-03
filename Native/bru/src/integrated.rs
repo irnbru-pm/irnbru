@@ -525,6 +525,16 @@ mod update_tests {
             "libffi  3.8.0      3.8.1\nnode    26.13.0_2  26.13.1\n");
     }
 
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[tokio::test]
+    async fn outdated_uses_the_enrolled_tap_for_a_prior_guest_agent() {
+        let inventory = serde_json::json!({"packages":[{"source":"openai/tools","name":"tap.openai.tart-guest-agent","version":"0.14.1"}]});
+        let updates = check_updates(inventory).await.unwrap();
+        let guest = &updates["packages"][0];
+        assert_eq!(guest["status"], "available");
+        assert_eq!(guest["latest"], crate::tap::by_qualified("openai/tools/tart-guest-agent").unwrap().resolve().unwrap()["version"]);
+    }
+
     #[tokio::test]
     async fn failed_formula_does_not_hide_successful_checks() {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};

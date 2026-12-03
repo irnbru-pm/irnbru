@@ -29,7 +29,23 @@ func publishesEc2InstanceSelector() throws {
     try checkPublication("IRNBRU_EC2_SELECTOR_OUTPUT", formulae: [.awsSelector])
 }
 
-private func checkPublication(_ variable: String, formulae: [TapFormula]) throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TART_GUEST_OUTPUT"] != nil))
+func publishesTartGuestAgent() throws {
+    try checkPublication("IRNBRU_TART_GUEST_OUTPUT", formulae: [.tartGuest])
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_SOFTNET_OUTPUT"] != nil))
+func publishesSoftnet() throws {
+    try checkPublication("IRNBRU_SOFTNET_OUTPUT", formulae: [.softnet])
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TART_GUEST_PREVIOUS"] != nil &&
+                   ProcessInfo.processInfo.environment["IRNBRU_TART_GUEST_OUTPUT"] != nil))
+func upgradesTartGuestAcrossTapPins() throws {
+    try checkPublication("IRNBRU_TART_GUEST_OUTPUT", formulae: [.tartGuest], previous: "IRNBRU_TART_GUEST_PREVIOUS")
+}
+
+private func preparedTapPlan(_ variable: String, formulae: [TapFormula], upgrading: Bool) throws -> (URL, BottlePlan) {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
     defer { free(resolved) }
@@ -40,12 +56,27 @@ private func checkPublication(_ variable: String, formulae: [TapFormula]) throws
             .filter { $0.pathExtension == "json" }
         return try Data(contentsOf: #require(files.count == 1 ? files.first : nil))
     }
-    let plan = try BottlePlan(requested: formulae.map(\.storeName).joined(separator: "\n"), manifests: receipts)
+    return (source, try BottlePlan(requested: formulae.map(\.storeName).joined(separator: "\n"),
+                                   manifests: receipts, upgrading: upgrading))
+}
+
+private func checkPublication(_ variable: String, formulae: [TapFormula], previous: String? = nil) throws {
+    let (source, plan) = try preparedTapPlan(variable, formulae: formulae, upgrading: previous != nil)
     let parent = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
     defer { free(parent) }
     let base = URL(fileURLWithPath: String(cString: parent)).appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: base) }
     let store = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+    if let previous {
+        let (oldSource, oldPlan) = try preparedTapPlan(previous, formulae: formulae, upgrading: false)
+        let old = try #require(oldPlan.generations.first)
+        let new = try #require(plan.generations.first)
+        #expect(old.identity.bottle_tag != new.identity.bottle_tag)
+        #expect(old.identity.version != new.identity.version)
+        let review = try store.bottleReview(oldPlan, job: UUID())
+        _ = try store.publishBottle(oldPlan, source: oldSource, expectedState: review.state) { true }
+        #expect(base.appendingPathComponent("opt/" + old.identity.name).resolvingSymlinksInPath().lastPathComponent == old.identity.version)
+    }
     let review = try store.bottleReview(plan, job: UUID())
     _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
     let inventory = try #require(JSONSerialization.jsonObject(with: store.bottleInventory()) as? [String: Any])
@@ -77,4 +108,13 @@ private func checkPublication(_ variable: String, formulae: [TapFormula]) throws
             #expect(text.contains(version))
         }
     }
+    let removal = try store.removalPlan(formulae.map(\.storeName))
+    _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+    for formula in formulae {
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("opt/" + formula.storeName).path))
+        for command in formula.executables {
+            #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("bin/" + command).path))
+        }
+    }
+
 }

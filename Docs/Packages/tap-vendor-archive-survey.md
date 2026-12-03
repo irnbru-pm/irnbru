@@ -69,3 +69,30 @@ files. The checker runs Homebrew with separate source and keg directories and co
 the copied files and executable bits. The installation test exercises all eight
 public commands with `--version` using the worker’s real output.
 [Pinned formula](https://github.com/mongodb/homebrew-brew/blob/4e444dc0996df74808e8e4b61c475c25bb673a24/Formula/mongodb-database-tools.rb)
+
+### Tart and Cirrus Labs
+
+The daily checker discovers all formulae under `Formula/` in `openai/tools` and
+all root-level formulae in `cirruslabs/cli`. At the tested commits the DSL
+matched seven of thirteen upstream recipes on Apple Silicon.
+
+| Tap | Matched Homebrew’s install method and modeled metadata | Rejected |
+|---|---|---|
+| openai/tools | softnet, tart-guest-agent | orchard, tart, tunnel-client |
+| cirruslabs/cli | chacha, gitlab-tart-executor, omni-cache, otelcol-contrib, setup-info-generator | cirrus, mtell, sshpass |
+
+Softnet and the guest agent are enrolled. Both release archives include a
+binary, LICENSE and README.md; each install method selects just the binary.
+`gitlab-tart-executor` matches in isolation but depends on Tart. For Tart the
+reference sandbox observes the call to generate completions from
+`libexec/tart.app/Contents/MacOS/tart --generate-completion-script` and stops
+before execution. Its plan also needs Softnet, macOS Ventura or later, the
+app bundle and its launcher. Orchard, Cirrus, mtell and tunnel-client also
+generate completions; sshpass builds from source. [OpenAI tap snapshot](https://github.com/openai/homebrew-tools/tree/759ebc58d02ea86a07763335ff1a800ebf4411f6/Formula) · [Cirrus Labs snapshot and tap migrations](https://github.com/cirruslabs/homebrew-cli/tree/2ff5eda824175c48ae0057f764ca38d8ed72dc84)
+
+Run `Tests/Integration/test-tart-tap.py /path/to/IrnBru.app` against a signed
+build to compare actual release files with Homebrew, execute the published
+commands and exercise removal in a disposable prefix. Set
+`IRNBRU_TART_GUEST_PREVIOUS` to a worker output directory prepared with the
+0.14.1 recipe to also test upgrade from that tap revision. The historical
+upgrade check used [the 0.14.1 pin](https://github.com/openai/homebrew-tools/blob/71cfe3968a917aff0d7fdf0a706c5c099d69a13f/Formula/tart-guest-agent.rb).

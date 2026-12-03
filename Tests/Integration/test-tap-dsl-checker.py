@@ -80,3 +80,40 @@ with tempfile.TemporaryDirectory() as tmp:
     result = checker["compare"](case, source, shutil.which("brew") or "/opt/homebrew/bin/brew", inputs)
     assert result["differences"] == {"version": {"homebrew": "7.8.9.2", "irnbru": "7.8.9.1"}}, result
     print("Selector replay evaluated the pinned helper and JSON in both interpreters.")
+
+    brew = shutil.which("brew") or "/opt/homebrew/bin/brew"
+    sample = FORMULA.read_text()
+    def compare_fixture(source):
+        return checker["compare"]("tap/terraform", source, brew)
+
+    # Ignoring a failed subprocess return must never turn a partial install into a match.
+    result = compare_fixture(sample.replace('bin.install "terraform"', 'system "required-build-step"\n    bin.install "terraform"'))
+    assert result["status"] == "unsupported" and 'required-build-step' in result["reason"], result
+    result = compare_fixture(sample.replace("  test do", "  private def post_install; end\n  test do"))
+    assert result["status"] == "unsupported" and "post_install" in result["reason"], result
+    rootless = sample.replace('  conflicts_with', '  depends_on macos: :ventura\n  conflicts_with')
+    result = compare_fixture(rootless.replace("  test do", '  def caveats; "Read the release notes"; end\n  test do'))
+    assert result == {"status": "match"}, result
+
+    # A signed-app launcher reaches Homebrew's completion helper. Intercept the
+    # exact call before it could run the executable in the reference sandbox.
+    tart = """class Tart < Formula
+      desc "Virtual machine launcher"
+      homepage "https://tart.run"
+      version "1.2.3"
+      url "https://example.com/tart.tar.gz"
+      sha256 "%s"
+      depends_on "openai/tools/softnet"
+      depends_on macos: :ventura
+      def install
+        libexec.install Dir["*"]
+        bin.write_exec_script "#{libexec}/tart.app/Contents/MacOS/tart"
+        generate_completions_from_executable(libexec/"tart.app/Contents/MacOS/tart", "--generate-completion-script")
+      end
+    end""" % ("a" * 64)
+    result = checker["compare"]("openai/tools/tart", tart, brew)
+    assert result["status"] == "unsupported" and result["dependencies"] == ["openai/tools/softnet"], result
+    assert result["requirements"] == ["macos >= ventura"], result
+    assert result["homebrew_completion"] == {"executable": "libexec/tart.app/Contents/MacOS/tart",
+                                             "arguments": ["--generate-completion-script"], "options": {}}, result
+    print("Checked subprocess and hook rejection, OS requirements, caveats and Tart's completion invocation.")

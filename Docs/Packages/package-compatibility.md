@@ -75,6 +75,17 @@ contents of its release directory. The public commands live in `/opt/bru/bin`.
 The README, license, third-party notices and release reports live in
 `/opt/bru/opt/tap.mongodb.mongodb-database-tools` alongside `bin`.
 
+## Tart tap
+
+`bru install openai/tools/softnet openai/tools/tart-guest-agent` installs the two
+pinned commands on Apple Silicon. The review for Softnet includes its upstream
+caveat. Both programs support an offline `--version` check.
+
+The VM runner `openai/tools/tart` still requires a launcher for its signed app
+bundle and executes the bundled program to generate shell completions during
+installation. The file-only installer supports the guest agent and Softnet.
+[Tart quick start](https://tart.run/quick-start/)
+
 ## Binary casks
 
 For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and
