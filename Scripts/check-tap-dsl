@@ -65,12 +65,6 @@ def compare(case, source, brew):
     # No credentials, Ruby startup files or developer shell environment.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
-    with tempfile.TemporaryDirectory() as temp:
-        request = json.dumps(dict(name=name, work=temp, source=source, install=not case.startswith("core/")))
-        code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
-        if code:
-            raise RuntimeError(f"reference evaluation ({code}): {diagnostic}")
-        reference = json.loads(output)
     args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
             "--disable-gems", "-e", (DSL/"resolve.rb").read_text()]
     if case.startswith("core/"):
@@ -81,6 +75,12 @@ def compare(case, source, brew):
             raise RuntimeError(f"Ruby sandbox exited {code}")
         return {"status": "unsupported", "reason": diagnostic[:1800].replace("Formula/terraform.rb", f"Formula/{name}.rb")}
     model = json.loads(output)
+    with tempfile.TemporaryDirectory() as temp:
+        request = json.dumps(dict(name=name, work=temp, source=source, install=not case.startswith("core/")))
+        code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
+        if code:
+            raise RuntimeError(f"reference evaluation ({code}): {diagnostic}")
+        reference = json.loads(output)
     if "files" in reference:
         files = {}
         for op in model.pop("operations"):
@@ -123,9 +123,11 @@ def main():
         run = state/active.read_text().strip()
     else:
         run = None
-    if run and not args.replay and (run/"report.json").exists():
+    if run and not args.replay:
         previous = json.loads((run/"manifest.json").read_text())
-        if previous["day"] != str(date.today()) or previous["environment"] != environment:
+        changed = previous["environment"] != environment
+        finished_yesterday = (run/"report.json").exists() and previous["day"] != str(date.today())
+        if changed or finished_yesterday:
             run = None
     if run is None:
         repos = {}
