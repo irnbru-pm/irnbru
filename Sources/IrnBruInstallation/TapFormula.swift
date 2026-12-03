@@ -1,19 +1,18 @@
 import Foundation
 
-enum TapFormula: String, CaseIterable {
-    case stripe
-    case idbCompanion = "idb-companion"
-    case opencode, helmDocs = "helm-docs", gogcli, flux, notesmdCLI = "notesmd-cli", remindctl, goplaces, gifgrep, ddev, imsg, bun, opencodeV2 = "opencode-v2", applesimutils
-    case terraform, packer
-    case terraformLS = "terraform-ls"
+struct TapFormula: Hashable {
+    let rawValue: String
+    private init(_ name: String) { rawValue = name }
 
-    case awsSelector = "ec2-instance-selector"
-    case awsRunner = "codecatalyst-runner-cli"
-
-    case tart, orchard, softnet
-    case tunnelClient = "tunnel-client"
-    case tartGuest = "tart-guest-agent"
-    case mongoTools = "mongodb-database-tools"
+    static let terraform = Self("terraform"), packer = Self("packer"), terraformLS = Self("terraform-ls")
+    static let awsSelector = Self("ec2-instance-selector"), awsRunner = Self("codecatalyst-runner-cli")
+    static let tart = Self("tart"), orchard = Self("orchard"), softnet = Self("softnet")
+    static let tunnelClient = Self("tunnel-client"), tartGuest = Self("tart-guest-agent")
+    static let mongoTools = Self("mongodb-database-tools")
+    static let allCases: [Self] = [
+        .terraform, .packer, .terraformLS, .awsSelector, .awsRunner, .tart, .orchard,
+        .softnet, .tunnelClient, .tartGuest, .mongoTools,
+    ] + archives.keys.sorted().map(Self.init)
 
     private struct Archive: Decodable {
         struct Member: Decodable { let to, digest: String; let executable: Bool }

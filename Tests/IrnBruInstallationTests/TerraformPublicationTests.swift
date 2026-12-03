@@ -176,6 +176,18 @@ func publishesPopularTapArchivesWithCoreDependencies() throws {
                 let kegURL = base.appendingPathComponent("opt/" + formula.storeName + "/bin/" + command)
                 #expect(FileManager.default.isExecutableFile(atPath: publicURL.path))
                 #expect(publicURL.resolvingSymlinksInPath() == kegURL.resolvingSymlinksInPath())
+                if command == "applesimutils" {
+                    let process = Process()
+                    process.executableURL = publicURL
+                    process.arguments = ["--version"]
+                    let output = Pipe()
+                    process.standardOutput = output
+                    try process.run()
+                    process.waitUntilExit()
+                    #expect(process.terminationStatus == 0)
+                    let version = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    #expect(version.contains("0.9.12"))
+                }
             }
         }
         let removal = try store.removalPlan(taps.map(\.storeName))

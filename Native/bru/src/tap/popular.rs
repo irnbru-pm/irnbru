@@ -57,27 +57,14 @@ static PINS: LazyLock<BTreeMap<String, Pin>> = LazyLock::new(|| {
 });
 
 pub(super) static FORMULAE: LazyLock<Vec<TapFormula>> = LazyLock::new(|| {
-    let sources = [
-        ("stripe", include_str!("popular/stripe.rb")),
-        ("idb-companion", include_str!("popular/idb-companion.rb")),
-        ("opencode", include_str!("popular/opencode.rb")),
-        ("helm-docs", include_str!("popular/helm-docs.rb")),
-        ("gogcli", include_str!("popular/gogcli.rb")),
-        ("flux", include_str!("popular/flux.rb")),
-        ("notesmd-cli", include_str!("popular/notesmd-cli.rb")),
-        ("remindctl", include_str!("popular/remindctl.rb")),
-        ("goplaces", include_str!("popular/goplaces.rb")),
-        ("gifgrep", include_str!("popular/gifgrep.rb")),
-        ("ddev", include_str!("popular/ddev.rb")),
-        ("imsg", include_str!("popular/imsg.rb")),
-        ("bun", include_str!("popular/bun.rb")),
-        ("opencode-v2", include_str!("popular/opencode-v2.rb")),
-        ("applesimutils", include_str!("popular/applesimutils.rb")),
-    ];
-    sources
-        .into_iter()
-        .map(|(name, source)| {
-            let p = &PINS[name];
+    let sources: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/tap-rb.rs"));
+    PINS.iter()
+        .map(|(name, p)| {
+            let source = sources
+                .iter()
+                .find(|(key, _)| key == name)
+                .expect("missing signed tap source")
+                .1;
             TapFormula {
                 qualified: &p.qualified,
                 store: &p.store,
@@ -186,7 +173,11 @@ impl Pin {
         let mut copy =
             |name: &str, regular: bool, size: u64, stream: &mut dyn Read| -> Result<()> {
                 let name = name.strip_prefix("./").unwrap_or(name);
-                if !selected.contains(name) {
+                // AppleDouble sidecars can carry an executable mode in macOS bottles.
+            if name.split('/').any(|part| part.starts_with("._")) {
+                return Ok(());
+            }
+            if !selected.contains(name) {
                     return Ok(());
                 }
                 let f = remaining.remove(name).ok_or("duplicate reviewed member")?;
@@ -242,13 +233,12 @@ impl Pin {
             commands.generate(tap, stage)?;
         }
         for (dest, file) in &self.generated {
-            let bytes: &[u8] = match file.resource.as_str() {
-                "_stripe" => include_bytes!("popular/_stripe.gz"),
-                "stripe-completion.bash" => include_bytes!("popular/stripe-completion.bash.gz"),
-                "stripe-completion.zsh" => include_bytes!("popular/stripe-completion.zsh.gz"),
-                "stripe.fish" => include_bytes!("popular/stripe.fish.gz"),
-                _ => return Err("missing signed completion resource".into()),
-            };
+            let resources: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/tap-gz.rs"));
+            let bytes = resources
+                .iter()
+                .find(|(key, _)| *key == file.resource)
+                .ok_or("missing signed completion resource")?
+                .1;
             let path = stage.join(dest);
             fs::create_dir_all(path.parent().unwrap())?;
             super::copy_binary(

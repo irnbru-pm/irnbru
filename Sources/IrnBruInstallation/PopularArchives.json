@@ -537,10 +537,10 @@
     "operations": [],
     "files": [
       {
-        "member": "._applesimutils",
+        "member": "applesimutils/0.9.12/bin/applesimutils",
         "to": "bin/applesimutils",
         "executable": true,
-        "digest": "8147ed47f5891143855fe30dfb40de66699dd569516bdcb7246eb1b028baae37"
+        "digest": "f445a50abb3e0a61b92ba1aad03de859cb4f76a2845d04b6ddc98d7f272f43d7"
       }
     ],
     "bottle_tag": "arm64_big_sur",
