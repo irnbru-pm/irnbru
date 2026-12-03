@@ -1,6 +1,5 @@
 #include <Python.h>
 #include <CoreFoundation/CoreFoundation.h>
-#include <Security/Security.h>
 #include <xpc/xpc.h>
 #include <mach-o/dyld.h>
 #include <sys/stat.h>
@@ -17,7 +16,6 @@
 namespace fs = std::filesystem;
 static std::vector<std::string> arguments;
 static std::string target, original_cwd;
-static const char *identity = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = ZU76A67LGU and identifier \"dev.mxcl.irnbru.gcloud\"";
 
 static PyObject *fail(const char *message) { PyErr_SetString(PyExc_RuntimeError, message); return nullptr; }
 static bool valid_utf8(const std::string &value) {
@@ -117,15 +115,7 @@ static void check_path(const fs::path &path, const fs::path &bundle) {
 static void verify(const fs::path &bundle) {
   if (getuid() == 0 || geteuid() != getuid()) throw std::runtime_error("Run gcloud as an ordinary user");
   for (auto path = bundle; ; path = path.parent_path()) { check_path(path, bundle); if (path == path.parent_path()) break; }
-  for (const auto &entry : fs::recursive_directory_iterator(bundle)) check_path(entry.path(), bundle);
-  CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, (const UInt8 *)bundle.c_str(), strlen(bundle.c_str()), true);
-  SecStaticCodeRef code = nullptr; SecRequirementRef requirement = nullptr;
-  CFStringRef text = CFStringCreateWithCString(nullptr, identity, kCFStringEncodingUTF8);
-  OSStatus status = SecRequirementCreateWithString(text, kSecCSDefaultFlags, &requirement);
-  if (status == errSecSuccess) status = SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &code);
-  if (status == errSecSuccess) status = SecStaticCodeCheckValidity(code, kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures, requirement);
-  if (code) CFRelease(code); if (requirement) CFRelease(requirement); CFRelease(text); CFRelease(url);
-  if (status != errSecSuccess) throw std::runtime_error("Invalid gcloud Isotope signature");
+
 }
 static void checked(PyStatus status) { if (PyStatus_Exception(status)) Py_ExitStatusException(status); }
 int main(int argc, char **argv) {

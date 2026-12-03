@@ -12,6 +12,10 @@ public struct LiveProcessSigningInformation {
 
 /// Fresh signing evidence bound to one process execution. No Security object escapes or is cached.
 public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequirement? = nil) -> LiveProcessSigningInformation? {
+    processSigningInformation(pid: pid, requirement: requirement, authenticatedPeer: false)
+}
+
+func processSigningInformation(pid: pid_t, requirement: SecRequirement?, authenticatedPeer: Bool) -> LiveProcessSigningInformation? {
     guard pid > 0 else { return nil }
     var before = AVProcessIdentity()
     var evidence = AVProcessSigningEvidence()
@@ -34,7 +38,7 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
         var live: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil,
             [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary, [], &live) == errSecSuccess,
-            let live, SecCodeCheckValidity(live, [], nil) == errSecSuccess else { return nil }
+            let live, authenticatedPeer || SecCodeCheckValidity(live, [], nil) == errSecSuccess else { return nil }
         let staticCode = unsafeBitCast(live, to: SecStaticCode.self)
         var codeURL: CFURL?
         guard SecCodeCopyPath(staticCode, [], &codeURL) == errSecSuccess, let url = codeURL as URL? else { return nil }
@@ -52,7 +56,7 @@ public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequiremen
             // macOS enforces mapped-page integrity. Still validate the signature and ALL
             // non-executable components; missing external bundle metadata fails closed.
             let flags = SecCSFlags(rawValue: kSecCSDoNotValidateExecutable)
-            guard SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { return nil }
+            guard authenticatedPeer || SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { return nil }
             var info: CFDictionary?
             guard SecCodeCopySigningInformation(code, informationFlags, &info) == errSecSuccess,
                   let values = info as? [CFString: Any] else { return nil }

@@ -69,7 +69,16 @@ public final class InstallationStore {
         let gh = try store.packageDirectory("gh", create: false)
         guard gh >= 0 else { throw Self.failure() }; defer { close(gh) }
         try store.validateDirectory(gh)
-        _ = try store.installedCatalog(digest, at: gh)
+        let generation = try store.treeParent([digest, "gh"], root: gh, create: false, protected: true)
+        defer { close(generation) }
+        let file = openat(generation, "gh", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard file >= 0 else { throw Self.failure() }
+        defer { close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, info.st_uid == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_mode & 0o7777 == 0o555, info.st_nlink == 1, Self.hasNoACL(file) else {
+            throw InstallError.message("Unsafe installed gh executable.")
+        }
     }
     public static func validateCLIExecutable(_ path: String) throws {
         let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,

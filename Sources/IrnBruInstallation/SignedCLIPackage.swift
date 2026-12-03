@@ -28,6 +28,41 @@ public enum SignedCLIPackage: String, CaseIterable, Sendable {
 }
 
 extension InstallationStore {
+    // The root installer establishes these invariants before exposing a generation.
+    func validateBundlePermissions(_ bundle: URL) throws {
+        let root = bundle.resolvingSymlinksInPath().path
+        func inspect(_ url: URL) throws {
+            var info = stat()
+            guard lstat(url.path, &info) == 0, info.st_uid == owner else { throw Self.failure() }
+            if info.st_mode & S_IFMT == S_IFLNK {
+                let link = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+                guard url != bundle, !link.hasPrefix("/"), let resolved = realpath(url.path, nil) else {
+                    throw InstallError.message("Invalid link in signed CLI bundle.")
+                }
+                defer { free(resolved) }
+                guard String(cString: resolved).hasPrefix(root + "/") else {
+                    throw InstallError.message("A signed CLI resource link leaves its bundle.")
+                }
+                return
+            }
+            let directory = info.st_mode & S_IFMT == S_IFDIR
+            guard directory || info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o7022 == 0 else {
+                throw InstallError.message("Unsafe permissions in signed CLI bundle.")
+            }
+            let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { throw Self.failure() }
+            let safe = Self.hasNoACL(fd)
+            close(fd)
+            guard safe else { throw InstallError.message("Unexpected ACL in signed CLI bundle.") }
+            if directory {
+                for child in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
+                    try inspect(child)
+                }
+            }
+        }
+        try inspect(bundle)
+    }
+
     func activeBundle(_ package: SignedCLIPackage) throws -> Catalog? {
         guard let target = try publicLink("bin/" + package.rawValue) else { return nil }
         let parts = target.split(separator: "/")
@@ -75,7 +110,9 @@ extension InstallationStore {
                 try tar.run(); tar.waitUntilExit()
                 guard tar.terminationStatus == 0 else { throw InstallError.message("Could not unpack the pinned \(package.rawValue) archive.") }
                 try FileManager.default.removeItem(at: input)
-                try package.verify(stage.appendingPathComponent(package.bundleName))
+                let bundle = stage.appendingPathComponent(package.bundleName)
+                try validateBundlePermissions(bundle)
+                try package.verify(bundle)
                 let fd = open(stage.path, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
                 guard fd >= 0 else { throw Self.failure() }
                 defer { close(fd) }
@@ -83,7 +120,9 @@ extension InstallationStore {
                 guard fchmod(fd, 0o755) == 0, fsync(fd) == 0,
                       rename(stage.path, final.path) == 0, fsync(rack) == 0 else { throw Self.failure() }
             } else {
-                try package.verify(final.appendingPathComponent(package.bundleName))
+                let bundle = final.appendingPathComponent(package.bundleName)
+                try validateBundlePermissions(bundle)
+                try package.verify(bundle)
                 guard try bundleReceipt(package, candidate.digest) == candidate else { throw InstallError.message("Invalid \(package.rawValue) generation receipt.") }
             }
             if let alias = package.alias { try replacePublicLink("bin/" + alias, target: package.rawValue) }

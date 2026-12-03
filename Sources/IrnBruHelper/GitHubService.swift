@@ -19,9 +19,6 @@ private final class GitHubPeer: @unchecked Sendable {
 }
 
 @MainActor final class GitHubService {
-    // Successful generations are immutable for this helper's lifetime. Live code
-    // identity is still verified for every request; future GC must invalidate this cache.
-    private var verifiedGenerations: Set<String> = []
     private var listener: xpc_connection_t?
     let approvals: ToolApprovals
     init(approvals: ToolApprovals) { self.approvals = approvals }
@@ -110,9 +107,8 @@ private final class GitHubPeer: @unchecked Sendable {
                                 proposed: String?, finish: @escaping (Result<String?, Error>, Bool, String?) -> Void) async {
         do {
             let target = peer.execution.path
-            let verification = try await Self.inspect(peer.execution, verifyInstallation: !verifiedGenerations.contains(target))
+            let verification = try await Self.inspect(peer.execution)
             try peer.cancellation.validate()
-            verifiedGenerations.insert(target)
             let evidence = verification.evidence
             guard evidence.target == peer.execution else { throw AuthorizationFailure("Gate Client changed.") }
             if operation == .use {
@@ -144,9 +140,9 @@ private final class GitHubPeer: @unchecked Sendable {
         } catch { finish(.failure(error), false, nil) }
     }
 
-    @concurrent private static func inspect(_ execution: ProcessExecution, verifyInstallation: Bool) async throws -> ExecutionEvidence.Verification {
-        if verifyInstallation { try InstallationStore.validateManagedExecutable(execution.path) }
-        return try ExecutionEvidence.captureVerified(pid: execution.pid, requiredTarget: execution.path)
+    @concurrent private static func inspect(_ execution: ProcessExecution) async throws -> ExecutionEvidence.Verification {
+        try InstallationStore.validateManagedExecutable(execution.path)
+        return try ExecutionEvidence.captureVerified(peer: execution)
     }
 
     private func string(_ message: xpc_object_t, _ key: String, max: Int) throws -> String {

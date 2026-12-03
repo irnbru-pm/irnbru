@@ -99,7 +99,7 @@ import IrnBruInstallation
         let cloud = approvals.tool.usesCloudSession ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
         let request = try JSONDecoder().decode(FramedMessage.self, from: data)
         guard let target = ManagedTarget(rawValue: package.rawValue) else { throw AuthorizationFailure("Unknown cloud client.") }
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: target)
+        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: package.executable, kind: target)
         guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
             throw AuthorizationFailure("The managed installation changed.")
         }
@@ -167,7 +167,7 @@ import IrnBruInstallation
         guard message.version == 1, let entry = KeyringEntry(service: message.service, account: message.account) else {
             throw AuthorizationFailure("Invalid keyring protocol version or entry.")
         }
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: package.executable, kind: .keyring)
+        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: package.executable, kind: .keyring)
         guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash,
               try package.isActive(), entry.matches(message.op, arguments: evidence.arguments) else {
             throw AuthorizationFailure("Keyring request differs from the active signed invocation.")
@@ -214,7 +214,7 @@ import IrnBruInstallation
         let key = try string("key", limit: 492)
         let context = try JSONDecoder().decode(GcloudContext.self, from: Data(string("gcloud_context", limit: 8192).utf8))
         try context.validate(key: key)
-        let evidence = try ExecutionEvidence.capture(pid: execution.pid, requiredTarget: SignedCLIPackage.gcloud.executable, kind: .gcloud)
+        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: SignedCLIPackage.gcloud.executable, kind: .gcloud)
         guard evidence.target == execution, evidence.targetCodeHash.hexString == SignedCLIPackage.gcloud.codeHash,
               try string("target", limit: 4096) == execution.path,
               try string("cwd", limit: 4096) == evidence.workingDirectory,

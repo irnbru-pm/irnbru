@@ -103,7 +103,7 @@ private final class AWSPeer: @unchecked Sendable {
             guard av_xpc_message_matches_execution(message, peer.execution.pid, peer.execution.version, peer.execution.uid, peer.execution.session) else { throw AuthorizationFailure("AWS requester changed.") }
             try peer.execution.validate()
             try InstallationStore.validateAWSLauncher(peer.execution.path)
-            let client = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .awsLauncher)
+            let client = try ExecutionEvidence.captureAuthenticated(peer: peer.execution, requiredTarget: peer.execution.path, kind: .awsLauncher)
             let operation = try string(message, "op", max: 32)
             switch operation {
             case "register", "console-session":

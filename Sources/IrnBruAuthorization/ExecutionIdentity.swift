@@ -77,7 +77,19 @@ public struct ExecutionEvidence: Equatable, Sendable {
     public internal(set) var settings = LauncherSettings()
 
     public static func capture(pid: Int32, requiredTarget: String, kind: ManagedTarget = .github) throws -> Self {
-        let target = try ProcessExecution.capture(pid)
+        try capture(process: ProcessExecution.capture(pid), requiredTarget: requiredTarget, kind: kind, authenticated: false)
+    }
+
+    // Call only after the listener requirement and the message audit token matched this execution.
+    package static func captureAuthenticated(peer: ProcessExecution, requiredTarget: String, kind: ManagedTarget) throws -> Self {
+        try capture(process: peer, requiredTarget: requiredTarget, kind: kind, authenticated: true)
+    }
+
+    internal var authenticatedPeer = false
+
+    private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
+        try target.validate()
+        let pid = target.pid
         let hash: Data
         if kind == .sshClient {
             // Socket clients never authorize themselves. Without a verified launcher,
@@ -86,8 +98,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
             hash = Data()
         } else {
         guard target.uid == getuid(), target.path == requiredTarget,
-              let signing = liveProcessSigningInformation(pid: pid, requirement: try requirement(kind.requirement)),
-              signing.matchesRequirement,
+              let signing = processSigningInformation(pid: pid, requirement: authenticated ? nil : try requirement(kind.requirement), authenticatedPeer: authenticated),
+              authenticated || signing.matchesRequirement,
               launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
               (kind == .aws || (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty),
               let targetHash = signing.information[kSecCodeInfoUnique] as? Data else {
@@ -102,6 +114,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
                           workingDirectory: cwd)
+        result.authenticatedPeer = authenticated
         result.settings = settings
         try target.validate()
         return result
@@ -175,11 +188,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
     }
 
-    package static func captureVerified(pid: Int32, requiredTarget: String) throws -> Verification {
-        let target = try ProcessExecution.capture(pid)
+    package static func captureVerified(peer target: ProcessExecution) throws -> Verification {
         let ancestors = try originalAncestors(of: target, inspect: { _ in })
         let states = ([target] + ancestors).map(Verification.SigningState.init)
-        let evidence = try capture(pid: pid, requiredTarget: requiredTarget)
+        let evidence = try captureAuthenticated(peer: target, requiredTarget: target.path, kind: .github)
         guard evidence.target == target, evidence.ancestors == ancestors else {
             throw AuthorizationFailure("The execution or launch chain changed during verification.")
         }
@@ -202,7 +214,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     public func validate() throws {
-        let current = try Self.capture(pid: target.pid, requiredTarget: target.path, kind: kind)
+        let current = try Self.capture(process: target, requiredTarget: target.path, kind: kind, authenticated: authenticatedPeer)
         guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
     }
 }
