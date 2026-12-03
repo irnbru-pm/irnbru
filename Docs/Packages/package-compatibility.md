@@ -81,9 +81,11 @@ The README, license, third-party notices and release reports live in
 pinned commands on Apple Silicon. The review for Softnet includes its upstream
 caveat. Both programs support an offline `--version` check.
 
-The VM runner `openai/tools/tart` still requires a launcher for its signed app
-bundle and executes the bundled program to generate shell completions during
-installation. The file-only installer supports the guest agent and Softnet.
+On Apple Silicon, `bru install openai/tools/tart` installs the VM runner and its
+Softnet dependency. The review lists the three commands that run the verified
+Tart executable to generate Bash, Zsh and Fish completions. Each runs in its own
+read-only sandbox. The launcher in `/opt/bru/bin/tart` uses the signed app bundle
+inside Tart’s keg. Run `tart --version` to check the installation.
 [Tart quick start](https://tart.run/quick-start/)
 
 ## Binary casks

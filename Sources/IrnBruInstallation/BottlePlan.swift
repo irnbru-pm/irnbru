@@ -70,7 +70,7 @@ public struct BottlePlan: Sendable {
             active.insert(name)
             for dependency in item.identity.dependencies {
                 guard let resolved = values[dependency.name], resolved.identity.cask_binaries == nil,
-                      item.identity.recipe == "full-bottle-v7" || resolved.manifest.generation == dependency.generation else { throw Self.invalid() }
+                      item.identity.isVersioned || resolved.manifest.generation == dependency.generation else { throw Self.invalid() }
                 try visit(dependency.name)
             }
             active.remove(name); visited.insert(name); ordered.append(item)

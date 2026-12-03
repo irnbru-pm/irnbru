@@ -118,6 +118,17 @@ pub fn child(args: Vec<String>) -> Result<()> {
     {
         return Err("invalid completion sandbox inputs".into());
     }
+    // This is a fresh single-threaded worker. Keep only the trigger, the
+    // anonymous output file and /dev/null when crossing into vendor code.
+    let limit = unsafe { libc::getdtablesize() };
+    if limit < 3 {
+        return Err("cannot determine open descriptor limit".into());
+    }
+    for fd in 3..limit {
+        unsafe {
+            libc::close(fd);
+        }
+    }
     let exe = Path::new(stage).join(BIN);
     let profile = include_str!("tart.sb")
         .replace("(param \"APP\")", &format!("\"{stage}/libexec/tart.app\""))

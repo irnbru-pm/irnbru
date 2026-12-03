@@ -74,20 +74,20 @@ public commands with `--version` using the worker’s real output.
 
 The daily checker discovers all formulae under `Formula/` in `openai/tools` and
 all root-level formulae in `cirruslabs/cli`. At the tested commits the DSL
-matched seven of thirteen upstream recipes on Apple Silicon.
+matched eight of thirteen upstream recipes on Apple Silicon.
 
 | Tap | Matched Homebrew’s install method and modeled metadata | Rejected |
 |---|---|---|
-| openai/tools | softnet, tart-guest-agent | orchard, tart, tunnel-client |
+| openai/tools | softnet, tart, tart-guest-agent | orchard, tunnel-client |
 | cirruslabs/cli | chacha, gitlab-tart-executor, omni-cache, otelcol-contrib, setup-info-generator | cirrus, mtell, sshpass |
 
 Softnet and the guest agent are enrolled. Both release archives include a
 binary, LICENSE and README.md; each install method selects just the binary.
-`gitlab-tart-executor` matches in isolation but depends on Tart. For Tart the
-reference sandbox observes the call to generate completions from
-`libexec/tart.app/Contents/MacOS/tart --generate-completion-script` and stops
-before execution. Its plan also needs Softnet, macOS Ventura or later, the
-app bundle and its launcher. Orchard, Cirrus, mtell and tunnel-client also
+`gitlab-tart-executor` matches in isolation but depends on Tart. For Tart, the daily checker records the environment and argv that Homebrew
+passes to each shell invocation and checks where it writes stdout. The signed
+worker integration test runs the real release executable and compares all three
+files byte for byte with Homebrew. Tart also installs Softnet and retains the
+signed app bundle in its private libexec directory. Orchard, Cirrus, mtell and tunnel-client also
 generate completions; sshpass builds from source. [OpenAI tap snapshot](https://github.com/openai/homebrew-tools/tree/759ebc58d02ea86a07763335ff1a800ebf4411f6/Formula) · [Cirrus Labs snapshot and tap migrations](https://github.com/cirruslabs/homebrew-cli/tree/2ff5eda824175c48ae0057f764ca38d8ed72dc84)
 
 Run `Tests/Integration/test-tart-tap.py /path/to/IrnBru.app` against a signed

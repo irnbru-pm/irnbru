@@ -1,7 +1,9 @@
 (version 1)
 (deny default)
-(allow sysctl-read)
-(allow file-read-metadata)
-(allow file-read* file-map-executable (subpath (param "APP")) (subpath "/System") (subpath "/usr/lib") (subpath "/Library/Apple") (subpath "/private/var/db/dyld") (literal "/dev/null") (literal "/dev/urandom"))
+(allow sysctl-read file-read-metadata)
+(allow file-read* file-map-executable
+    (subpath (param "APP")) (literal "/") (subpath "/System")
+    (subpath "/usr/lib") (subpath "/Library/Apple")
+    (subpath "/private/var/db/dyld") (subpath "/private/var/select")
+    (literal "/dev/null") (literal "/dev/urandom"))
 (allow process-exec (literal (param "TOOL")))
-(allow file-read* file-map-executable (subpath "/private/var/select") (literal "/") (subpath "/System/Volumes/Preboot"))

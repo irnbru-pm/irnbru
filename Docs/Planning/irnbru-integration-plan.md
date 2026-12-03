@@ -174,9 +174,10 @@ and [vendor archive survey](../Packages/tap-vendor-archive-survey.md) for the in
 The file-only milestone now has real-archive checks for a tap-local Ruby helper,
 a multi-binary ZIP, supplied completion text and single-binary tarballs. The
 Tart tap tests cover release digest and install-method parity with Homebrew,
-outdated detection, a two-revision upgrade and uninstall. Running vendor tools
-to generate completions, arbitrary tap enrollment and tap bottles are still
-separate work. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
+outdated detection, a two-revision upgrade and uninstall. Tart 2.42.0 adds reviewed vendor execution for Bash, Zsh and Fish
+completion generation. Each invocation is bound to the pinned release, runs
+in a dedicated sandbox and writes its captured stdout to the reviewed path.
+Arbitrary tap enrollment and tap bottles remain open. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
 
 ### Deliverable: re-entrant daily DSL compatibility script
 

@@ -255,8 +255,8 @@ impl TapFormula {
             ),
         };
         let sha = model["sha256"].as_str().ok_or("missing tap checksum")?;
-        // The signed app and worker deploy on macOS 27+. Only accept the
-        // reviewed macOS 26 floor; a changed requirement needs review.
+        // The signed app and worker deploy on macOS 27+. Accept the OS requirements
+        // reviewed for each pinned formula.
         let expected_requirements = if self.qualified == "openai/tools/softnet" {
             json!(["macos", "macos >= tahoe"])
         } else if name == "tart" {

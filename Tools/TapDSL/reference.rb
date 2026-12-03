@@ -1,6 +1,7 @@
 # brew ruby loads its own Formula and Pathname implementation. Enter confinement
 # before loading any tap code or asking Homebrew to invoke the install method.
 require "formulary"
+require "cleaner"
 require "fiddle/import"
 require "json"
 require "tmpdir"
@@ -27,6 +28,18 @@ profile = <<~SB
   (allow file-read* file-map-executable (literal "/") (subpath "/System") (subpath "/usr/lib") (literal "/dev/urandom") #{reads})
   (allow file-read* file-write* (subpath #{work.to_s.to_json}))
 SB
+if request["real_tart"]
+  binary = "tart.app/Contents/MacOS/tart"
+  abort "unexpected Tart reference inputs" unless name == "tart" &&
+    Digest::SHA256.hexdigest(source) == "6a644a2e8c867edd41a285f60f80b2265b51a22033e467dbf30775985a0c8af5" &&
+    Digest::SHA256.file(work/"archive"/binary).hexdigest == "5e079375399baeee828b053bc64fac0238a801cc0b5254344b4bc0c8a0626e69" &&
+    request.fetch("members").empty?
+  profile += <<~SB
+    (allow process-fork)
+    (allow process-exec file-map-executable (literal #{(work/"keg/libexec"/binary).to_s.to_json}))
+    (allow file-read* file-map-executable (subpath "/private/var/select") (subpath "/private/var/db/dyld") (literal "/dev/null"))
+  SB
+end
 Dir.chdir(work)
 abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
 formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{name}.rb"), source)
@@ -54,17 +67,16 @@ if request.fetch("install")
     File.chmod(member.fetch("executable") ? 0755 : 0644, path)
   end
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
-  if request["probe_completion"]
-    # Observe the call on the real Homebrew install path, before the helper spawns anything.
-    formula.define_singleton_method(:generate_completions_from_executable) do |tool, *args, **options|
-      throw :completion, { "executable" => Pathname(tool).relative_path_from(prefix).to_s,
-                           "arguments" => args, "options" => options }
+  if request["record_commands"]
+    # Exercise Homebrew's shell selection, environment, argv and output routing.
+    # Survey inputs never get permission to execute an archive member.
+    Utils.define_singleton_method(:safe_popen_read) do |env, args:, **_options|
+      tool, *argv = args
+      JSON.generate([env, [Pathname(tool).relative_path_from(formula.prefix).to_s, *argv]])
     end
-    model["completion"] = catch(:completion) { formula.install; nil }
-    puts JSON.generate(model)
-    exit
   end
   formula.install
+  Cleaner.new(formula).clean if request["real_tart"] || request["record_commands"]
   model["files"] = Dir.glob("**/*", File::FNM_DOTMATCH, base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
     next if file.directory?

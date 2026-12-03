@@ -112,7 +112,7 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         var dependencies = Set<String>()
         for dependency in identity.dependencies {
-            guard component(dependency.name), dependency.name != identity.name, (identity.recipe == "full-bottle-v7" ? dependency.generation == nil : dependency.generation.map(Catalog.validDigest) == true),
+            guard component(dependency.name), dependency.name != identity.name, (identity.isVersioned ? dependency.generation == nil : dependency.generation.map(Catalog.validDigest) == true),
                   dependencies.insert(dependency.name.lowercased()).inserted else { throw invalid() }
         }
         var paths: [String: Entry] = [:], normalized = Set<String>(), total = 0

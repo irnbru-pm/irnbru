@@ -45,6 +45,11 @@ func upgradesTartGuestAcrossTapPins() throws {
     try checkPublication("IRNBRU_TART_GUEST_OUTPUT", formulae: [.tartGuest], previous: "IRNBRU_TART_GUEST_PREVIOUS")
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TART_OUTPUT"] != nil))
+func publishesTartWithSoftnet() throws {
+    try checkPublication("IRNBRU_TART_OUTPUT", formulae: [.softnet, .tart])
+}
+
 private func preparedTapPlan(_ variable: String, formulae: [TapFormula], upgrading: Bool) throws -> (URL, BottlePlan) {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
@@ -97,6 +102,13 @@ private func checkPublication(_ variable: String, formulae: [TapFormula], previo
         for command in formula.executables.sorted() {
             let process = Process()
             process.executableURL = base.appendingPathComponent("bin/" + command)
+            if formula == .tart {
+                // Its public launcher embeds the production prefix. Check the launcher
+                // here and execute the sealed binary in this disposable prefix.
+                let script = try String(contentsOf: process.executableURL!, encoding: .utf8)
+                #expect(script == "#!/bin/bash\nexec \"/opt/bru/opt/tap.openai.tart/\(TapFormula.tartBinary)\" \"$@\"\n")
+                process.executableURL = keg.appendingPathComponent(TapFormula.tartBinary)
+            }
             process.arguments = ["--version"]
             process.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]
             let output = Pipe()

@@ -95,8 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
     result = compare_fixture(rootless.replace("  test do", '  def caveats; "Read the release notes"; end\n  test do'))
     assert result == {"status": "match"}, result
 
-    # A signed-app launcher reaches Homebrew's completion helper. Intercept the
-    # exact call before it could run the executable in the reference sandbox.
+    # Compare the three concrete invocations assembled by Homebrew with the DSL.
     tart = """class Tart < Formula
       desc "Virtual machine launcher"
       homepage "https://tart.run"
@@ -112,8 +111,7 @@ with tempfile.TemporaryDirectory() as tmp:
       end
     end""" % ("a" * 64)
     result = checker["compare"]("openai/tools/tart", tart, brew)
-    assert result["status"] == "unsupported" and result["dependencies"] == ["openai/tools/softnet"], result
-    assert result["requirements"] == ["macos >= ventura"], result
-    assert result["homebrew_completion"] == {"executable": "libexec/tart.app/Contents/MacOS/tart",
-                                             "arguments": ["--generate-completion-script"], "options": {}}, result
-    print("Checked subprocess and hook rejection, OS requirements, caveats and Tart's completion invocation.")
+    assert result == {"status": "match"}, result
+    changed = tart.replace("--generate-completion-script", "--other-command")
+    assert checker["compare"]("openai/tools/tart", changed, brew)["status"] == "unsupported"
+    print("Checked Tart's per-shell commands, environment, output destinations and rejection of changed arguments.")
