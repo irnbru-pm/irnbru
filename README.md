@@ -223,6 +223,8 @@ Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
 
 ## Tool integrations
 
+- [Rust toolchains](Docs/Integrations/rust.md) \
+  Install rustup with Bru, then review Rust toolchains, components and targets before publishing them for all users.
 - [Node & npm](Docs/Integrations/node.md) \
   Use `bru upgrade node` for the runtime and `npm install -g npm@latest` for npm and npx.
   Bru prepares global installs in a sandbox with lifecycle scripts disabled. A compromised

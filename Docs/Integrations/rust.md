@@ -1,0 +1,37 @@
+# Rust toolchains
+
+Install Bru’s rustup manager, then request an official toolchain from your normal
+shell. These commands use absolute paths so an existing rustup installation
+earlier in PATH cannot handle the request.
+
+```sh
+bru i rustup
+/opt/bru/bin/rustup toolchain install stable
+/opt/bru/bin/rustup default stable
+/opt/bru/bin/cargo --version
+```
+
+Bru uses the minimal profile by default. For Clippy, rustfmt and the standard
+documentation, pass `--profile default`. IrnBru prepares the native toolchain
+in an isolated worker. Review the version, release date, components and targets
+before publishing it for all users. Each user chooses their own default and
+directory overrides. An existing rustup installation keeps its own settings.
+
+```sh
+rustup toolchain install nightly-2026-11-01
+cargo +nightly-2026-11-01 test
+rustup component add clippy --toolchain stable
+rustup target add wasm32-unknown-unknown --toolchain stable
+rustup update stable
+rustup target remove wasm32-unknown-unknown --toolchain stable
+rustup toolchain uninstall nightly-2026-11-01
+```
+
+Use the Bru launchers for these commands. A project toolchain file can select an
+installed release. If the release or a required component is missing, install it
+explicitly. Component and target changes prepare a replacement for review.
+Once approved, Cargo builds and build scripts run as your user.
+
+Use `bru upgrade rustup` to update the manager. The protected installer accepts
+official native-host channels, dates and versions. Custom toolchains and
+distribution mirrors are outside this workflow.
