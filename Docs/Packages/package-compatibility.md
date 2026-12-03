@@ -51,6 +51,13 @@ Use the qualified names with `bru upgrade` and `bru uninstall`.
 Update discovery follows the revision shipped in IrnBru. Installing from an
 arbitrary tap or advancing the snapshot from a moving branch is future work.
 
+## AWS CodeCatalyst runner
+
+`bru install aws/tap/codecatalyst-runner-cli` installs the `ccr` command on
+Apple Silicon. The worker evaluates the pinned AWS tap formula, selects the
+macOS arm64 release, and checks the downloaded tar.gz against its SHA-256.
+The approved archive supplies one executable. Use `ccr --version` to verify it.
+
 ## Binary casks
 
 For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and

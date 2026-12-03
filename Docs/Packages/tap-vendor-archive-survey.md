@@ -39,3 +39,19 @@ Run `Scripts/check-tap-dsl --suite taps` on Apple Silicon. The daily `--suite al
 | [oven-sh/bun/bun](https://github.com/oven-sh/homebrew-bun/blob/4225f9924d9c92085e77034362f3b7216b56760d/Formula/bun.rb) | Unsupported license | Sets BUN_INSTALL and invokes Bun to generate completions. |
 | [stripe/stripe-cli/stripe](https://github.com/stripe/homebrew-stripe-cli/blob/d64ee1e66ae91ad9da6a551ca6fa69de0330689c/stripe.rb) | Ruby source encoding error | A heart in the caveats triggers US-ASCII decoding. The install method invokes Stripe three times to generate completions. |
 | [mongodb/brew/mongodb-community](https://github.com/mongodb/homebrew-brew/blob/4e444dc0996df74808e8e4b61c475c25bb673a24/Formula/mongodb-community.rb) | Unsupported option | Edits a plist, copies files and creates a symlink. Its post_install creates data and log directories and conditionally writes mongod.conf. |
+
+### Follow-up on platform blocks and supplied files
+
+The Apple Silicon resolver now evaluates the matching `on_macos` and `on_arm`
+blocks and records string licenses. The checker compares the selected release and
+license with Homebrew and verifies copies and renames against known archive
+layouts. AWS CodeCatalyst Runner 0.4.17 is enrolled for installation. Its
+formula name is `codecatalyst-runner-cli` and its published command is `ccr`.
+[Upstream recipe](https://github.com/aws/homebrew-tap/blob/3072b7a2daaac962100928cbd17cab166c668fe6/Formula/codecatalyst-runner-cli.rb)
+
+Railway and AWS eksdemo now match Homebrew in the DSL checker. The production
+Railway command belongs to the existing IrnBru Isotope. Enrolling eksdemo would
+also require resolving its `weaveworks/tap/eksctl` dependency and publishing
+its supplied completion files. The sample still rejects the seven recipes for
+EC2 Instance Selector, Dart, Enos, MongoDB Community, MongoDB Database Tools,
+Bun and Stripe.
