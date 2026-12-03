@@ -6,28 +6,53 @@ enum TapFormula: String, CaseIterable {
 
     case awsRunner = "codecatalyst-runner-cli"
 
-    var tap: String { self == .awsRunner ? "aws/tap" : "hashicorp/tap" }
+    case mongoTools = "mongodb-database-tools"
+
+    var tap: String {
+        switch self {
+        case .awsRunner: "aws/tap"
+        case .mongoTools: "mongodb/brew"
+        default: "hashicorp/tap"
+        }
+    }
     var storeName: String { "tap." + tap.split(separator: "/")[0] + "." + rawValue }
-    var executable: String { self == .awsRunner ? "ccr" : rawValue }
-    var conflictsWithCore: Bool { self != .awsRunner }
+    var executables: Set<String> {
+        switch self {
+        case .awsRunner: ["ccr"]
+        case .mongoTools: ["bsondump", "mongodump", "mongoexport", "mongofiles",
+                           "mongoimport", "mongorestore", "mongostat", "mongotop"]
+        default: [rawValue]
+        }
+    }
+    var conflictsWithCore: Bool { tap == "hashicorp/tap" }
 
     init?(storeName: String) {
         guard let formula = Self.allCases.first(where: { $0.storeName == storeName }) else { return nil }
         self = formula
     }
 
-    var files: Set<String> {
-        let binary = "bin/" + executable
-        if self == .terraformLS || self == .awsRunner { return [binary] }
-        return [binary, "etc/bash_completion.d/\(rawValue)", "share/zsh/site-functions/_\(rawValue)",
-                "share/fish/vendor_completions.d/\(rawValue).fish"]
+    func files(version: String) -> Set<String> {
+        let binaries = Set(executables.map { "bin/" + $0 })
+        switch self {
+        case .mongoTools:
+            let root = "mongodb-database-tools-macos-arm64-\(version).tgz"
+            return binaries.union(["LICENSE.md", "README.md", "THIRD-PARTY-NOTICES",
+                                   root + ".cdx.json", root + ".sarif.json"])
+        case .terraform, .packer:
+            return binaries.union(["etc/bash_completion.d/\(rawValue)", "share/zsh/site-functions/_\(rawValue)",
+                                   "share/fish/vendor_completions.d/\(rawValue).fish"])
+        default:
+            return binaries
+        }
     }
 
     func valid(version: String, url: String, tag: String) -> Bool {
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        let expectedURL = self == .awsRunner
-            ? "https://github.com/aws/codecatalyst-runner-cli/releases/download/\(version)/ccr_Darwin_arm64.tar.gz"
-            : "https://releases.hashicorp.com/\(rawValue)/\(version)/\(rawValue)_\(version)_darwin_arm64.zip"
+        let expectedURL = switch self {
+        case .awsRunner: "https://github.com/aws/codecatalyst-runner-cli/releases/download/\(version)/ccr_Darwin_arm64.tar.gz"
+        case .mongoTools: "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-\(version).zip"
+        default: "https://releases.hashicorp.com/\(rawValue)/\(version)/\(rawValue)_\(version)_darwin_arm64.zip"
+        }
         return parts.count == 3 && parts.allSatisfy { !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }
             && url == expectedURL
             && tag.hasPrefix("tap-") && tag.utf8.count == 44

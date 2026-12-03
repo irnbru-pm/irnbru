@@ -35,6 +35,8 @@ swift Scripts/prepare-menu-icon.swift
 cp LICENSE Build/Icons/AppIcon.icns "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/HashiCorpTap"
 cp Native/bru/src/tap/{LICENSE-HashiCorp,terraform.rb,terraform-ls.rb,packer.rb} "$app/Contents/Resources/HashiCorpTap/"
+mkdir -p "$app/Contents/Resources/MongoDBTap"
+cp Native/bru/src/tap/{LICENSE-MongoDB,mongodb-database-tools.rb} "$app/Contents/Resources/MongoDBTap/"
 mkdir -p "$app/Contents/Resources/AWSTap"
 cp Native/bru/src/tap/{LICENSE-AWS,codecatalyst-runner-cli.rb} "$app/Contents/Resources/AWSTap/"
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"

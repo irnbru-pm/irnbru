@@ -21,7 +21,6 @@ pub struct TapFormula {
     name: &'static str,
     source: &'static str,
     pub revision: &'static str,
-    executable: &'static str,
     release: Release,
     model: OnceLock<Value>,
 }
@@ -30,6 +29,7 @@ pub struct TapFormula {
 enum Release {
     HashiCorpZip,
     AwsRunnerTar,
+    MongoToolsZip,
 }
 
 macro_rules! enroll {
@@ -38,7 +38,6 @@ macro_rules! enroll {
             qualified: concat!("hashicorp/tap/", $name),
             store: concat!("tap.hashicorp.", $name),
             name: $name,
-            executable: $name,
             revision: HASHICORP_REVISION,
             release: Release::HashiCorpZip,
             source: include_str!(concat!($name, ".rb")),
@@ -47,7 +46,7 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 4] = [
+static FORMULAE: [TapFormula; 5] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
@@ -55,10 +54,18 @@ static FORMULAE: [TapFormula; 4] = [
         qualified: "aws/tap/codecatalyst-runner-cli",
         store: "tap.aws.codecatalyst-runner-cli",
         name: "codecatalyst-runner-cli",
-        executable: "ccr",
         revision: "3072b7a2daaac962100928cbd17cab166c668fe6",
         release: Release::AwsRunnerTar,
         source: include_str!("codecatalyst-runner-cli.rb"),
+        model: OnceLock::new(),
+    },
+    TapFormula {
+        qualified: "mongodb/brew/mongodb-database-tools",
+        store: "tap.mongodb.mongodb-database-tools",
+        name: "mongodb-database-tools",
+        revision: "4e444dc0996df74808e8e4b61c475c25bb673a24",
+        release: Release::MongoToolsZip,
+        source: include_str!("mongodb-database-tools.rb"),
         model: OnceLock::new(),
     },
 ];
@@ -134,6 +141,12 @@ impl TapFormula {
                 ),
                 json!([name]),
             ),
+            Release::MongoToolsZip => (
+                format!(
+                    "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-{version}.zip"
+                ),
+                json!([]),
+            ),
             Release::AwsRunnerTar => (
                 format!(
                     "https://github.com/aws/codecatalyst-runner-cli/releases/download/{version}/ccr_Darwin_arm64.tar.gz"
@@ -172,13 +185,6 @@ impl TapFormula {
 
 pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     let tap = by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
-    let name = tap.executable;
-    let binary = format!("bin/{name}");
-    let completions = [
-        format!("etc/bash_completion.d/{name}"),
-        format!("share/zsh/site-functions/_{name}"),
-        format!("share/fish/vendor_completions.d/{name}.fish"),
-    ];
     let archive = package.archive()?;
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -196,7 +202,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
                 attempt.error("unexpected vendor archive redirect")
             }
         }))
-        .timeout(std::time::Duration::from_secs(120))
+        .timeout(std::time::Duration::from_secs(300))
         .build()?;
     let mut response = client.get(archive.url).send().await?.error_for_status()?;
     let mut download = tempfile::tempfile_in(staged.parent().ok_or("missing job directory")?)?;
@@ -216,6 +222,26 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     }
     download.rewind()?;
     fs::create_dir(staged)?;
+    let name = match tap.release {
+        Release::HashiCorpZip => tap.name,
+        Release::AwsRunnerTar => "ccr",
+        Release::MongoToolsZip => {
+            if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {
+                return Err("unexpected database tools install operations".into());
+            }
+            let version = package.metadata["version"]
+                .as_str()
+                .ok_or("missing tools version")?;
+            return install_database_tools(download, staged, version);
+        }
+    };
+    let binary = format!("bin/{name}");
+    let completions = [
+        format!("etc/bash_completion.d/{name}"),
+        format!("share/zsh/site-functions/_{name}"),
+        format!("share/fish/vendor_completions.d/{name}.fish"),
+    ];
+
     let mut paths = std::collections::BTreeSet::new();
     for op in package.metadata["operations"]
         .as_array()
@@ -229,31 +255,28 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
             _ if to == binary && op["copy"] == name => {
                 fs::create_dir(staged.join("bin"))?;
                 let mut file = fs::File::create_new(staged.join(to))?;
-                match tap.release {
-                    Release::HashiCorpZip => {
-                        let mut archive = zip::ZipArchive::new(&mut download)?;
-                        let member = archive.by_name(name)?;
-                        if !member.is_file() {
-                            return Err("invalid tap binary".into());
-                        }
-                        let size = member.size();
-                        copy_binary(member, size, &mut file)?;
+                if matches!(tap.release, Release::HashiCorpZip) {
+                    let mut archive = zip::ZipArchive::new(&mut download)?;
+                    let member = archive.by_name(name)?;
+                    if !member.is_file() {
+                        return Err("invalid tap binary".into());
                     }
-                    Release::AwsRunnerTar => {
-                        let reader = flate2::read::GzDecoder::new(&mut download);
-                        let mut archive = tar::Archive::new(reader);
-                        let mut entries = archive.entries()?.raw(true);
-                        let member = entries.next().ok_or("empty vendor archive")??;
-                        if !member.header().entry_type().is_file()
-                            || member.path_bytes().as_ref() != name.as_bytes()
-                        {
-                            return Err("unexpected vendor archive member".into());
-                        }
-                        let size = member.size();
-                        copy_binary(member, size, &mut file)?;
-                        if entries.next().is_some() {
-                            return Err("unexpected extra vendor archive member".into());
-                        }
+                    let size = member.size();
+                    copy_binary(member, size, &mut file)?;
+                } else {
+                    let reader = flate2::read::GzDecoder::new(&mut download);
+                    let mut archive = tar::Archive::new(reader);
+                    let mut entries = archive.entries()?.raw(true);
+                    let member = entries.next().ok_or("empty vendor archive")??;
+                    if !member.header().entry_type().is_file()
+                        || member.path_bytes().as_ref() != name.as_bytes()
+                    {
+                        return Err("unexpected vendor archive member".into());
+                    }
+                    let size = member.size();
+                    copy_binary(member, size, &mut file)?;
+                    if entries.next().is_some() {
+                        return Err("unexpected extra vendor archive member".into());
                     }
                 }
                 file.set_permissions(fs::Permissions::from_mode(0o755))?;
@@ -271,6 +294,71 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     }
     if !paths.contains(binary.as_str()) {
         return Err("incomplete tap install method".into());
+    }
+    Ok(())
+}
+
+// Homebrew stages this ZIP inside its sole wrapper directory. Dir["*"]
+// excludes dotfiles at that level, while copying the entire bin directory.
+fn install_database_tools(download: fs::File, staged: &Path, version: &str) -> Result<()> {
+    let root = format!("mongodb-database-tools-macos-arm64-{version}");
+    let wrapper = format!("{root}/");
+    let mut expected = std::collections::BTreeMap::new();
+    for command in [
+        "bsondump",
+        "mongodump",
+        "mongoexport",
+        "mongofiles",
+        "mongoimport",
+        "mongorestore",
+        "mongostat",
+        "mongotop",
+    ] {
+        expected.insert(format!("bin/{command}"), true);
+    }
+    for name in ["LICENSE.md", "README.md", "THIRD-PARTY-NOTICES"] {
+        expected.insert(name.to_owned(), false);
+    }
+    for suffix in ["sarif", "cdx"] {
+        expected.insert(format!("{root}.tgz.{suffix}.json"), false);
+    }
+    let mut zip = zip::ZipArchive::new(download)?;
+    fs::create_dir(staged.join("bin"))?;
+    let mut total: u64 = 0;
+    for i in 0..zip.len() {
+        let member = zip.by_index(i)?;
+        let full_name = member.name()?;
+        let path = full_name
+            .strip_prefix(&wrapper)
+            .ok_or("unexpected ZIP wrapper")?;
+        if (path.is_empty() || path == "bin/") && member.is_dir() {
+            continue;
+        }
+        if path.starts_with('.') && !path.contains('/') {
+            continue;
+        }
+        let executable = expected
+            .remove(path)
+            .ok_or("unexpected database tools archive member")?;
+        let mode = member.unix_mode().ok_or("missing ZIP file mode")?;
+        if mode & 0o170000 != 0o100000 || (mode & 0o111 != 0) != executable {
+            return Err("unexpected database tools file type or mode".into());
+        }
+        let size = member.size();
+        total = total.checked_add(size).ok_or("ZIP size overflow")?;
+        if total > 512 * 1024 * 1024 {
+            return Err("database tools exceed size limit".into());
+        }
+        let mut file = fs::File::create_new(staged.join(path))?;
+        copy_binary(member, size, &mut file)?;
+        file.set_permissions(fs::Permissions::from_mode(if executable {
+            0o755
+        } else {
+            0o644
+        }))?;
+    }
+    if !expected.is_empty() {
+        return Err("incomplete database tools archive".into());
     }
     Ok(())
 }

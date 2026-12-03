@@ -87,8 +87,8 @@ public struct PreparedGeneration: Codable, Sendable {
         if let tap {
             guard identity.keg_only == false, identity.dependencies.isEmpty,
                   tap.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag),
-                  Set(value.entries.filter { $0.kind != "directory" }.map(\.path)) == tap.files,
-                  value.entries.allSatisfy({ $0.kind == "directory" || ($0.kind == "file" && $0.executable == ($0.path == "bin/" + tap.executable) && $0.owner_writable != true) })
+                  Set(value.entries.filter { $0.kind != "directory" }.map(\.path)) == tap.files(version: identity.version),
+                  value.entries.allSatisfy({ $0.kind == "directory" || ($0.kind == "file" && $0.executable == $0.path.hasPrefix("bin/") && $0.owner_writable != true) })
             else { throw invalid() }
         } else if identity.recipe == "rust-toolchain-v1" {
             guard identity.keg_only == true, identity.dependencies.isEmpty, identity.bottle_tag == "rustup",
