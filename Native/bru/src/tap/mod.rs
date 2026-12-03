@@ -13,7 +13,8 @@ use std::{
     sync::OnceLock,
 };
 
-pub mod tart;
+mod tart;
+pub mod completion;
 
 const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
@@ -32,7 +33,7 @@ const SELECTOR_INPUTS: &[(&str, &str)] = &[
 pub struct TapFormula {
     pub qualified: &'static str,
     pub store: &'static str,
-    name: &'static str,
+    pub(crate) name: &'static str,
     source: &'static str,
     pub revision: &'static str,
     release: Release,
@@ -46,6 +47,7 @@ enum Release {
     AwsSelectorTar,
     MongoToolsZip,
     OpenAIToolsTar,
+    ReviewedTar,
 }
 
 macro_rules! enroll {
@@ -62,37 +64,24 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 9] = [
+macro_rules! openai {
+    ($name:literal, $release:ident) => {
+        TapFormula {
+            qualified: concat!("openai/tools/", $name), store: concat!("tap.openai.", $name),
+            name: $name, revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+            release: Release::$release, source: include_str!(concat!($name, ".rb")), model: OnceLock::new(),
+        }
+    };
+}
+
+static FORMULAE: [TapFormula; 10] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
-    TapFormula {
-        qualified: "openai/tools/tart",
-        store: "tap.openai.tart",
-        name: "tart",
-        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
-        release: Release::OpenAIToolsTar,
-        source: include_str!("tart.rb"),
-        model: OnceLock::new(),
-    },
-    TapFormula {
-        qualified: "openai/tools/tart-guest-agent",
-        store: "tap.openai.tart-guest-agent",
-        name: "tart-guest-agent",
-        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
-        release: Release::OpenAIToolsTar,
-        source: include_str!("tart-guest-agent.rb"),
-        model: OnceLock::new(),
-    },
-    TapFormula {
-        qualified: "openai/tools/softnet",
-        store: "tap.openai.softnet",
-        name: "softnet",
-        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
-        release: Release::OpenAIToolsTar,
-        source: include_str!("softnet.rb"),
-        model: OnceLock::new(),
-    },
+    openai!("orchard", ReviewedTar),
+    openai!("tart", ReviewedTar),
+    openai!("tart-guest-agent", OpenAIToolsTar),
+    openai!("softnet", OpenAIToolsTar),
     TapFormula {
         qualified: "aws/tap/codecatalyst-runner-cli",
         store: "tap.aws.codecatalyst-runner-cli",
@@ -229,7 +218,12 @@ impl TapFormula {
                 ),
                 json!([]),
             ),
-            Release::OpenAIToolsTar if matches!(name, "softnet" | "tart") => (
+            Release::ReviewedTar => {
+                let spec = completion::pin(self.store).ok_or("missing completion enrollment")?;
+                spec.validate(name, model)?;
+                (spec.url.clone(),json!([]))
+            }
+            Release::OpenAIToolsTar if name == "softnet" => (
                 format!(
                     "https://github.com/openai/{name}/releases/download/{version}/{name}.tar.gz"
                 ),
@@ -260,7 +254,6 @@ impl TapFormula {
         let expected_requirements = if self.qualified == "openai/tools/softnet" {
             json!(["macos", "macos >= tahoe"])
         } else if name == "tart" {
-            tart::validate(model)?;
             json!(["macos", "macos >= ventura"])
         } else {
             Value::Null
@@ -301,7 +294,7 @@ impl TapFormula {
     }
 }
 
-pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Commands) -> Result<()> {
+pub async fn prepare(package: &Package, staged: &Path, commands: &mut completion::Commands) -> Result<()> {
     let tap = by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
     let archive = package.archive()?;
     let client = reqwest::Client::builder()
@@ -340,9 +333,12 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Comm
     }
     download.rewind()?;
     fs::create_dir(staged)?;
-    if tap.name == "tart" { return tart::install(download, staged, commands); }
+    if tap.name == "tart" {
+        tart::install_bundle(download, staged)?;
+        return commands.generate(tap, staged);
+    }
     let name = match tap.release {
-        Release::HashiCorpZip | Release::AwsSelectorTar | Release::OpenAIToolsTar => tap.name,
+        Release::HashiCorpZip | Release::AwsSelectorTar | Release::OpenAIToolsTar | Release::ReviewedTar => tap.name,
         Release::AwsRunnerTar => "ccr",
         Release::MongoToolsZip => {
             if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {
@@ -362,10 +358,12 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Comm
     ];
 
     let mut paths = std::collections::BTreeSet::new();
-    for op in package.metadata["operations"]
+    let operations = package.metadata["operations"]
         .as_array()
-        .ok_or("missing tap install method")?
-    {
+        .ok_or("missing tap install method")?;
+    // ReviewedTar has an exact, prevalidated plan: one binary copy followed by the three shell invocations.
+    let copies = if matches!(tap.release, Release::ReviewedTar) { &operations[..1] } else { operations };
+    for op in copies {
         let to = op["to"].as_str().ok_or("invalid install destination")?;
         if !paths.insert(to) {
             return Err("duplicate tap install destination".into());
@@ -392,7 +390,7 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Comm
                         if !member.header().entry_type().is_file() {
                             return Err("unexpected vendor archive file type".into());
                         }
-                        if matches!(tap.release, Release::OpenAIToolsTar)
+                        if matches!(tap.release, Release::OpenAIToolsTar | Release::ReviewedTar)
                             && matches!(path.as_ref(), b"LICENSE" | b"README.md")
                             && member.size() <= 1024 * 1024
                         {
@@ -425,6 +423,7 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Comm
     if !paths.contains(binary.as_str()) {
         return Err("incomplete tap install method".into());
     }
+    if matches!(tap.release, Release::ReviewedTar) { commands.generate(tap, staged)?; }
     Ok(())
 }
 

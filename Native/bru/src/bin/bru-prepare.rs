@@ -11,8 +11,8 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
-    if output == "--tart-completion" {
-        return bru::tap::tart::child(args.collect());
+    if output == "--tap-completion" {
+        return bru::tap::completion::child(args.collect());
     }
     if output == "--check-migration" {
         let names: Vec<_> = args.collect();
@@ -28,6 +28,13 @@ fn run() -> bru::Result<()> {
         output = args.next().ok_or("missing isolated job")?;
     }
     let names = args.collect::<Vec<_>>();
+    let output_path = std::path::PathBuf::from(&output);
+    let stage_root = if isolated {
+        output_path.join("output")
+    } else {
+        output_path
+    };
+    let mut commands = bru::tap::completion::Commands::default();
     for tap in names.iter().filter_map(|name| bru::tap::by_store(name)) {
         if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() } {
             return Err("tap resolution requires an unprivileged worker".into());
@@ -35,19 +42,19 @@ fn run() -> bru::Result<()> {
         if isolated && unsafe { libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        tap.resolve()?;
-    }
-    let mut commands = Default::default();
-    if names.iter().any(|name| name == "tap.openai.tart") {
-        bru::tap::by_store("tap.openai.softnet")
-            .unwrap()
-            .resolve()?;
-        let output_path = std::path::PathBuf::from(&output);
-        commands = bru::tap::tart::Commands::start(&if isolated {
-            output_path.join("output")
-        } else {
-            output_path
-        })?;
+        let model = tap.resolve()?;
+        if bru::tap::completion::pin(tap.store).is_some() {
+            tap.package()?; // Validate the complete plan before reserving any runners.
+            for dep in model["dependencies"]
+                .as_array()
+                .ok_or("missing dependencies")?
+            {
+                bru::tap::by_qualified(dep.as_str().ok_or("invalid dependency")?)
+                    .ok_or("unenrolled dependency")?
+                    .resolve()?;
+            }
+            commands.start(&stage_root, tap.store)?;
+        }
     }
     if isolated {
         bru::preparation_sandbox::enter(std::path::Path::new(&output))?;

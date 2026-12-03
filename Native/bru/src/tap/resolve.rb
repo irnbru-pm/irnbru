@@ -95,11 +95,13 @@ class Formula
   end
   def system(*args); raise "install requires subprocess: #{args.inspect}"; end
   def generate_completions_from_executable(tool, *args)
-    unless @store == "tap.openai.tart" && tool.to_s == "libexec/tart.app/Contents/MacOS/tart" && args == ["--generate-completion-script"]
+    name = @store.split(".").last
+    unless tool.is_a?(Destination) && ["bin/#{name}", "libexec/#{name}.app/Contents/MacOS/#{name}"].include?(tool.to_s) &&
+           [["completion"], ["--generate-completion-script"]].include?(args)
       raise "install requires completion subprocess: #{tool} #{args.join(' ')}"
     end
-    {"bash" => bash_completion/"tart", "zsh" => zsh_completion/"_tart",
-     "fish" => fish_completion/"tart.fish"}.each do |shell, dest|
+    {"bash" => bash_completion/name, "zsh" => zsh_completion/"_#{name}",
+     "fish" => fish_completion/"#{name}.fish"}.each do |shell, dest|
       operations << {"run" => tool.to_s, "args" => args + [shell], "env" => {"SHELL" => shell}, "to" => dest.to_s}
     end
   end

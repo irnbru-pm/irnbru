@@ -2,7 +2,7 @@
 (deny default)
 (allow sysctl-read file-read-metadata)
 (allow file-read* file-map-executable
-    (subpath (param "APP")) (literal "/") (subpath "/System")
+    REVIEWED_READ_SCOPE (literal "/") (subpath "/System")
     (subpath "/usr/lib") (subpath "/Library/Apple")
     (subpath "/private/var/db/dyld") (subpath "/private/var/select")
     (literal "/dev/null") (literal "/dev/urandom"))

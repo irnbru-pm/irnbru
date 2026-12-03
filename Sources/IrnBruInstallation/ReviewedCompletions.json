@@ -1,0 +1,23 @@
+{
+  "tap.openai.orchard": {
+    "revision": "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+    "formula_sha256": "2ca137da59b495f55688d6a0446c215470ee8ff0c6f610f2218100f1b3624a37",
+    "version": "0.58.0",
+    "url": "https://github.com/openai/orchard/releases/download/0.58.0/orchard-darwin-arm64.tar.gz",
+    "sha256": "aa912db4d47d93413dabfd34c856c6ebb124e09d13fba70b5a62467276a1a71d",
+    "binary": "bin/orchard",
+    "binary_sha256": "8875ad3b34959ca1585860cbbdee447f069846d3aa05ec6d92038640a3b9800e",
+    "argument": "completion"
+  },
+  "tap.openai.tart": {
+    "revision": "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+    "formula_sha256": "6a644a2e8c867edd41a285f60f80b2265b51a22033e467dbf30775985a0c8af5",
+    "version": "2.42.0",
+    "url": "https://github.com/openai/tart/releases/download/2.42.0/tart.tar.gz",
+    "sha256": "a95dda214b5f676298430d665a8174992e6b300dd20c653385b60481ae819ddf",
+    "binary": "libexec/tart.app/Contents/MacOS/tart",
+    "bundle": "libexec/tart.app",
+    "binary_sha256": "5e079375399baeee828b053bc64fac0238a801cc0b5254344b4bc0c8a0626e69",
+    "argument": "--generate-completion-script"
+  }
+}

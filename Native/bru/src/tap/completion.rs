@@ -1,0 +1,267 @@
+//! Reviewed vendor completion invocations. Each child enters its own sandbox before
+//! the networked preparation worker starts. Its private pipe gates vendor exec.
+use super::{Result, hex};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    ffi::CString,
+    fs::{self, File},
+    io::{Read, Seek, Write},
+    os::unix::process::CommandExt,
+    path::Path,
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+
+const SHELLS: [&str; 3] = ["bash", "zsh", "fish"];
+
+#[derive(serde::Deserialize)]
+pub struct Pin {
+    revision: String,
+    version: String,
+    formula_sha256: String,
+    pub(super) url: String,
+    sha256: String,
+    binary: String,
+    binary_sha256: String,
+    bundle: Option<String>,
+    argument: String,
+}
+
+pub fn pin(store: &str) -> Option<&'static Pin> {
+    static PINS: std::sync::LazyLock<BTreeMap<String, Pin>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!(
+            "../../../../Sources/IrnBruInstallation/ReviewedCompletions.json"
+        ))
+        .expect("invalid embedded completion enrollments")
+    });
+    PINS.get(store)
+}
+
+fn destinations(name: &str) -> [String; 3] {
+    [
+        format!("etc/bash_completion.d/{name}"),
+        format!("share/zsh/site-functions/_{name}"),
+        format!("share/fish/vendor_completions.d/{name}.fish"),
+    ]
+}
+
+impl Pin {
+    pub(super) fn validate(&self, name: &str, model: &Value) -> std::result::Result<(), String> {
+        let bin = format!("bin/{name}");
+        let mut ops = if self.bundle.is_some() {
+            vec![
+                json!({"copy_tree":"*","to":"libexec"}),
+                json!({"wrapper":self.binary,"to":bin}),
+            ]
+        } else {
+            vec![json!({"copy":name,"to":bin})]
+        };
+        for (shell, to) in SHELLS.into_iter().zip(destinations(name)) {
+            ops.push(json!({"run":self.binary,"args":[self.argument,shell],"env":{"SHELL":shell},"to":to}));
+        }
+        if model["commit"] != self.revision
+            || model["formula_sha256"] != self.formula_sha256
+            || model["version"] != self.version
+            || model["sha256"] != self.sha256
+            || model["url"] != self.url
+            || model["operations"] != json!(ops)
+        {
+            return Err(format!(
+                "{name} archive or completion operations require review"
+            ));
+        }
+        Ok(())
+    }
+    pub(crate) fn notices(&self, name: &str) -> Vec<String> {
+        SHELLS
+            .into_iter()
+            .zip(destinations(name))
+            .map(|(shell, to)| {
+                format!(
+                    "Run SHELL={shell} {} {} {shell} and save stdout to {to}.",
+                    self.binary, self.argument
+                )
+            })
+            .collect()
+    }
+}
+
+struct Runner {
+    child: Child,
+    output: File,
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Default)]
+pub struct Commands(BTreeMap<String, Vec<Runner>>);
+
+impl Commands {
+    pub fn start(&mut self, output: &Path, store: &str) -> Result<()> {
+        if self.0.contains_key(store) {
+            return Ok(());
+        }
+        let output = std::path::absolute(output)?;
+        let job = output
+            .parent()
+            .ok_or("missing job directory")?
+            .canonicalize()?;
+        let stage = job
+            .join(output.file_name().ok_or("missing output name")?)
+            .join(format!("prepare-{store}"));
+        let mut runners = vec![];
+        for shell in SHELLS {
+            let stdout = tempfile::tempfile_in(&job)?;
+            let child = Command::new(std::env::current_exe()?)
+                .arg("--tap-completion")
+                .arg(store)
+                .arg(&stage)
+                .arg(shell)
+                .current_dir("/")
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(stdout.try_clone()?)
+                .stderr(Stdio::null())
+                .spawn()?;
+            runners.push(Runner {
+                child,
+                output: stdout,
+            });
+        }
+        self.0.insert(store.to_owned(), runners);
+        Ok(())
+    }
+}
+
+// Only this trusted entry point runs outside the sandbox. Vendor code gets an
+// empty stdin, a bounded stdout and a literal executable rule; it cannot fork.
+pub fn child(args: Vec<String>) -> Result<()> {
+    let [store, stage, shell] = args.as_slice() else {
+        return Err("invalid completion request".into());
+    };
+    let spec = pin(store).ok_or("unreviewed completion command")?;
+    if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() }
+        || !SHELLS.iter().any(|s| s == shell)
+        || !Path::new(stage).is_absolute()
+        || stage.contains(['"', '\\'])
+        || stage.chars().any(char::is_control)
+    {
+        return Err("invalid completion sandbox inputs".into());
+    }
+    // This is a fresh single-threaded worker. Keep only the trigger, the
+    // anonymous output file and /dev/null when crossing into vendor code.
+    let limit = unsafe { libc::getdtablesize() };
+    if limit < 3 {
+        return Err("cannot determine open descriptor limit".into());
+    }
+    for fd in 3..limit {
+        unsafe {
+            libc::close(fd);
+        }
+    }
+    let exe = Path::new(stage).join(&spec.binary);
+    let scope = if let Some(bundle) = &spec.bundle {
+        format!(
+            "(subpath {})",
+            serde_json::to_string(&Path::new(stage).join(bundle))?
+        )
+    } else {
+        format!("(literal {})", serde_json::to_string(&exe)?)
+    };
+    let profile = include_str!("completion.sb")
+        .replace("REVIEWED_READ_SCOPE", &scope)
+        .replace("(param \"TOOL\")", &serde_json::to_string(&exe)?);
+    crate::preparation_sandbox::apply(&CString::new(profile)?)?;
+    let mut trigger = [0];
+    std::io::stdin().read_exact(&mut trigger)?;
+    if trigger != [1] {
+        return Err("completion was not released".into());
+    }
+    for (resource, limit) in [
+        (libc::RLIMIT_FSIZE, 2 * 1024 * 1024),
+        (libc::RLIMIT_CPU, 10),
+    ] {
+        if unsafe {
+            libc::setrlimit(
+                resource,
+                &libc::rlimit {
+                    rlim_cur: limit,
+                    rlim_max: limit,
+                },
+            )
+        } != 0
+        {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    let mut digest = Sha256::new();
+    let mut file = File::open(&exe)?;
+    let mut buf = [0; 65536];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        digest.update(&buf[..n]);
+    }
+    drop(file);
+    if hex(&digest.finalize()) != spec.binary_sha256 {
+        return Err("unexpected completion executable".into());
+    }
+    Err(Command::new(exe)
+        .args([&spec.argument, shell])
+        .env_clear()
+        .env("SHELL", shell)
+        .env("HOME", "/var/empty")
+        .exec()
+        .into())
+}
+
+impl Commands {
+    pub(super) fn generate(&mut self, tap: &super::TapFormula, stage: &Path) -> Result<()> {
+        let runners = self
+            .0
+            .remove(tap.store)
+            .ok_or("completion runners unavailable")?;
+        for ((shell, to), mut runner) in SHELLS.into_iter().zip(destinations(tap.name)).zip(runners)
+        {
+            runner
+                .child
+                .stdin
+                .take()
+                .ok_or("missing completion pipe")?
+                .write_all(&[1])?;
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                crate::cancel::check()?;
+                if let Some(status) = runner.child.try_wait()? {
+                    if !status.success() {
+                        return Err(format!("{shell} completion failed ({status})").into());
+                    }
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    return Err(format!("{shell} completion timed out").into());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            let size = runner.output.metadata()?.len();
+            if !(1..=2 * 1024 * 1024).contains(&size) {
+                return Err("invalid completion output length".into());
+            }
+            runner.output.rewind()?;
+            let dest = stage.join(to);
+            fs::create_dir_all(dest.parent().unwrap())?;
+            std::io::copy(&mut runner.output, &mut File::create_new(dest)?)?;
+        }
+        Ok(())
+    }
+}

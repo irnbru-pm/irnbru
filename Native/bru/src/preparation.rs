@@ -107,7 +107,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             if let Some(caveats) = package.metadata["caveats"].as_str() {
                 notices.extend(caveats.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned));
             }
-            if tap.store == "tap.openai.tart" { notices.extend(crate::tap::tart::notices()); }
+            if let Some(spec) = crate::tap::completion::pin(tap.store) { notices.extend(spec.notices(tap.name)); }
             Ok((None, notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
@@ -115,7 +115,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
     }
 }
 
-pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap::tart::Commands) -> Result<()> {
+pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
@@ -143,7 +143,7 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
 }
 
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
-                                  output: &Path, commands: &mut crate::tap::tart::Commands) -> Result<()> {
+                                  output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
     let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
         for package in &mut packages {
             validate_package(package).map_err(|error| error.to_string())?;
@@ -235,7 +235,7 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
 }
 
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              installed: Option<&Path>, current: &mut Option<&'a str>, commands: &mut crate::tap::tart::Commands) -> Result<()> {
+                              installed: Option<&Path>, current: &mut Option<&'a str>, commands: &mut crate::tap::completion::Commands) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
