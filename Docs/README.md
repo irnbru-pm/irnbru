@@ -8,6 +8,6 @@
 | Give a reviewed script specific permissions | [Blessed Scripts](Integrations/blessed-scripts.md) |
 | Understand an approval or the protected installation boundary | [Architecture decisions for 1.0](adr/README.md) |
 | Build, sign and test the app | [Development](development.md) |
-| Check proposed work and outstanding validation | [Integration plan](Planning/irnbru-integration-plan.md) · [Cloud CLI rollout](Planning/cloud-cli-isotope-plan.md) |
+| Check proposed work and outstanding validation | [Integration plan](Planning/irnbru-integration-plan.md) · [Cloud CLI rollout](Planning/cloud-cli-isotope-plan.md) · [Homebrew services](Planning/brew-services.md) |
 
 See [sidebar design notes](Design/sidebar-marks.md) and [artwork prompts](../Resources/README.md) for the app’s visual assets. [Provenance](provenance.md) records the package engine’s origins and licenses. [Archive](Archive/) holds superseded plans and decisions, dated validation reports, and the archived pkgx source review.
