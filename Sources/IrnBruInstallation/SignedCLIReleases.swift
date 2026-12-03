@@ -3,8 +3,8 @@ extension SignedCLIPackage {
     public var release: (catalog: Catalog, url: String, codeHash: String) {
         switch self {
         case .az:
-            (Catalog(digest: "9aa38fe5a827e3f949d34047445b3e241269b3bd9b1b1f0ebec680e2f74bc23b", version: "2.93.0-irnbru.2", size: 67218233),
-             "https://github.com/irnbru-pm/azure-cli/releases/download/v2.93.0-irnbru.2/az-darwin-arm64.tar.gz", "5c69bdeac76883909e5b6cb7a2167771498091ca")
+            (Catalog(digest: "b9266e1347d1e1de565e7db569affb7c2fb5350e71cfe46bd9081a6ec5082702", version: "2.93.0-irnbru.3", size: 67218404),
+             "https://github.com/irnbru-pm/azure-cli/releases/download/v2.93.0-irnbru.3/az-darwin-arm64.tar.gz", "5ec91fb8b1c0f345159af4dee56f7adfb44e471b")
         case .cf:
             (Catalog(digest: "656ad8255fa3293c5caf740c05d74202670727069dc3f94853c4b6bd31504bb2", version: "1.0.0-rc.4-irnbru.2", size: 40302199),
              "https://github.com/irnbru-pm/cf/releases/download/v1.0.0-rc.4-irnbru.2/cf-darwin-arm64.tar.gz", "b1930028a2498e012f55990e242ae7c4347e7a4f")
