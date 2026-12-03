@@ -50,15 +50,24 @@ model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256
          "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
 model["service_declared"] = true if formula.class.service?
+model["preserve_rpath"] = true if formula.preserve_rpath?
+model["version_scheme"] = formula.version_scheme unless formula.version_scheme.zero?
 model["license"] = formula.license if formula.license
 requirements = formula.requirements.map do |req|
-  if req.is_a?(MacOSRequirement)
+  if req.is_a?(XcodeRequirement) && req.build?
+    "build: xcode >= #{req.version}"
+  elsif req.is_a?(MacOSRequirement)
     req.version ? "macos #{req.comparator} #{req.version.to_sym}" : "macos"
   else
     req.name
   end
 end
 model["requirements"] = requirements unless requirements.empty?
+if tag = request["bottle_tag"]
+  spec = formula.bottle_specification
+  checksum = spec.checksums.find { |item| item.fetch("tag") == tag.to_sym }.fetch("digest")
+  model["bottle"] = {"tag" => tag, "root_url" => spec.root_url, "sha256" => checksum.to_s}
+end
 if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
@@ -76,11 +85,12 @@ if request.fetch("install")
     # Survey inputs never get permission to execute an archive member.
     Utils.define_singleton_method(:safe_popen_read) do |env, args:, **_options|
       tool, *argv = args
+      env = {"SHELL" => env.fetch("SHELL"), "BUN_INSTALL" => "bin"} if ENV["BUN_INSTALL"] == formula.bin.to_s
       JSON.generate([env, [Pathname(tool).relative_path_from(formula.prefix).to_s, *argv]])
     end
   end
   formula.install
-  Cleaner.new(formula).clean if request["real_completions"] || request["record_commands"]
+  Cleaner.new(formula).clean if request["real_completions"] || request["record_commands"] || request["wrapper"]
   model["files"] = Dir.glob("**/*", File::FNM_DOTMATCH, base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
     next if file.directory?

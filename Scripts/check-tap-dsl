@@ -140,24 +140,11 @@ def compare(case, source, brew, inputs=None):
     ruby = ["/usr/bin/ruby", "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
     if case.startswith("core/"):
         ruby.append("metadata")
-    if inputs:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            write_inputs(root, inputs)
-            profile = (DSL/"resolve.sb").read_text() + (DSL/"tap-inputs.sb").read_text()
-            args = ["/usr/bin/sandbox-exec", "-D", f"TAP_ROOT={root}", "-p", profile, *ruby]
-            code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty",
-                "IRNBRU_FORMULA_PATH": str(root/"Formula"/(name + ".rb"))})
-    else:
-        args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", *ruby]
-        code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty"})
-    if code:
-        if code < 0 or not diagnostic:
-            raise RuntimeError(f"Ruby sandbox exited {code}")
-        return {"status": "unsupported", "reason": diagnostic[:1800]}
-    model = json.loads(output)
+    ruby_env = {"HOME": "/var/empty", "IRNBRU_TAP": case.rsplit("/", 1)[0]}
     # Known archive layout, independent of the operations the formula requested.
     executable = "ccr" if name == "codecatalyst-runner-cli" and owner == "aws" else name
+    if case == "anomalyco/tap/opencode-v2":
+        executable = "opencode"
     if case == "openclaw/tap/gogcli":
         executable = "gog"
     members = {executable: {"bytes": "#!/bin/sh\nexit 0\n", "executable": True}}
@@ -173,14 +160,41 @@ def compare(case, source, brew, inputs=None):
         members = {"tart.app/Contents/MacOS/tart": {"bytes": "archive member\n", "executable": True}}
     if owner == "openai" and name == "tunnel-client":
         members.update({"cloudflared": members[name], "cloudflared-manifest.json": {"bytes": "{}", "executable": False}})
+    if case == "ddev/ddev/ddev":
+        members["ddev-hostname"] = members[name]
+        for ext in ("bash_completion.sh", "zsh_completion.sh", "fish_completion.sh"):
+            path = "ddev_" + ext
+            members[path] = {"bytes": path, "executable": False}
     if case == "aws/tap/eksdemo":
         for ext in ("bash", "zsh", "fish"):
             path = f"completions/eksdemo.{ext}"
             members[path] = {"bytes": path + "\n", "executable": False}
+    if case == "steipete/tap/imsg":
+        members.update({"imsg-bridge-helper.dylib": members[name],
+                        "Example.bundle/Contents/Info.plist": {"bytes": "fixture", "executable": False}})
+    ruby_env["IRNBRU_ARCHIVE_MEMBERS"] = json.dumps(list(members))
+    if case == "wix/brew/applesimutils":
+        ruby_env["IRNBRU_BOTTLE_TAG"] = "arm64_big_sur"
+    if inputs:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            write_inputs(root, inputs)
+            profile = (DSL/"resolve.sb").read_text() + (DSL/"tap-inputs.sb").read_text()
+            args = ["/usr/bin/sandbox-exec", "-D", f"TAP_ROOT={root}", "-p", profile, *ruby]
+            code, output, diagnostic = evaluate(args, source, {**ruby_env,
+                "IRNBRU_FORMULA_PATH": str(root/"Formula"/(name + ".rb"))})
+    else:
+        args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", *ruby]
+        code, output, diagnostic = evaluate(args, source, ruby_env)
+    if code:
+        if code < 0 or not diagnostic:
+            raise RuntimeError(f"Ruby sandbox exited {code}")
+        return {"status": "unsupported", "reason": diagnostic[:1800]}
+    model = json.loads(output)
     with tempfile.TemporaryDirectory() as temp:
         if inputs:
             write_inputs(Path(temp), inputs)
-        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=any("run" in op for op in model.get("operations", [])), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, install=not case.startswith("core/")))
+        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=any("run" in op for op in model.get("operations", [])), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, wrapper=any("wrapper" in op for op in model.get("operations", [])), bottle_tag=ruby_env.get("IRNBRU_BOTTLE_TAG"), install=not case.startswith("core/") and "bottle" not in model))
         reference_code, output, reference_error = evaluate([brew, "ruby", REFERENCE], request, env)
         if reference_code:
             raise RuntimeError(f"reference evaluation ({reference_code}): {reference_error}")
@@ -197,12 +211,18 @@ def compare(case, source, brew, inputs=None):
             elif op.get("copy_tree") == "*":
                 files.update((str(Path(op["to"])/p), member) for p, member in members.items() if not p.startswith("."))
             elif "copy" in op:
+                tree = {p: v for p, v in members.items() if p.startswith(op["copy"] + "/")}
+                if tree:
+                    files.update((op["to"] + p[len(op["copy"]):], v) for p, v in tree.items())
+                    continue
                 if op["copy"] not in members:
                     return {"status": "drift", "field": "archive member", "actual": op["copy"]}
                 files[op["to"]] = members[op["copy"]]
             else:
                 files[op["to"]] = {"bytes": op["write"], "executable": False}
         model["files"] = files
+    if "bottle" in model:
+        model.pop("operations", None)
     differences = {key: {"homebrew": reference.get(key), "irnbru": model.get(key)}
                    for key in sorted(reference.keys() | model.keys())
                    if key not in reference or key not in model or reference[key] != model[key]}

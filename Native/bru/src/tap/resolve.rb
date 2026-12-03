@@ -40,7 +40,18 @@ class Formula
     def on_linux; end
     def on_arm; yield; end
     def on_intel; end
-    def conflicts_with(name); fields["conflicts"] << name; end
+    def conflicts_with(name, because: nil)
+      raise "invalid conflict" unless name.is_a?(String) && (because.nil? || because.is_a?(String))
+      fields["conflicts"] << name
+    end
+    def version_scheme(value)
+      raise "invalid version scheme" unless value.is_a?(Integer) && value >= 0
+      fields["version_scheme"] = value
+    end
+    # Only stable release installs are modeled.
+    def head(*args, **options, &block); end
+    def livecheck(&block); end
+    def preserve_rpath; fields["preserve_rpath"] = true; end
     def depends_on(value)
       case value
       when String
@@ -48,6 +59,10 @@ class Formula
       when :macos
         (fields["requirements"] ||= []) << "macos"
       when Hash
+        if value == {xcode: ["8.0", :build]} && ENV["IRNBRU_BOTTLE_TAG"]
+          (fields["requirements"] ||= []) << "build: xcode >= 8.0"
+          return
+        end
         unless value.keys == [:macos] && value[:macos].is_a?(Symbol)
           raise "unsupported dependency: #{value.inspect}"
         end
@@ -60,13 +75,41 @@ class Formula
       raise "expected service block" unless block
       fields["service_declared"] = true
     end
+    def bottle(&block)
+      return if ARGV.last == "metadata" && !ENV["IRNBRU_BOTTLE_TAG"]
+      raise "bottle stanza requires a reviewed target" unless ENV["IRNBRU_BOTTLE_TAG"]
+      bottle = Bottle.new
+      bottle.instance_eval(&block)
+      fields["bottle"] = bottle.selected
+    end
     def test; end
   end
 
+  class Bottle
+    def root_url(url); @root = url; end
+    def sha256(**tags)
+      tag = ENV.fetch("IRNBRU_BOTTLE_TAG")
+      @digest = tags.fetch(tag.to_sym) if tags.key?(tag.to_sym)
+    end
+    def selected
+      raise "missing reviewed bottle" unless @root && @digest
+      {"root_url" => @root, "sha256" => @digest, "tag" => ENV.fetch("IRNBRU_BOTTLE_TAG")}
+    end
+  end
   # Dir["*"] represents the unpacked archive, which is unavailable during review.
+  def self.archive_members
+    JSON.parse(ENV.fetch("IRNBRU_ARCHIVE_MEMBERS"))
+  end
+  module File
+    def self.basename(path); ::File.basename(path); end
+    def self.exist?(leaf); Formula.archive_members.include?(leaf); end
+  end
   module Dir
     VISIBLE_CHILDREN = Object.new.freeze
     def self.[](pattern)
+      if pattern == "*.bundle"
+        return Formula.archive_members.map { |path| path.split("/").first }.uniq.grep(/\.bundle\z/).sort
+      end
       raise "unsupported archive glob" unless pattern == "*"
       VISIBLE_CHILDREN
     end
@@ -78,6 +121,7 @@ class Formula
       @path, @operations = path, operations
     end
     def to_s; @path; end
+    def exist?; @operations.any? { |op| op["to"] == @path }; end
     def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
     def install(*sources)
       raise "empty install" if sources.empty?
@@ -106,16 +150,25 @@ class Formula
   def generate_completions_from_executable(tool, *args)
     name = @store.split(".").last
     unless tool.is_a?(Destination) && ["bin/#{name}", "libexec/#{name}", "libexec/#{name}.app/Contents/MacOS/#{name}"].include?(tool.to_s) &&
-           [["completion"], ["--generate-completion-script"]].include?(args)
+           [["completion"], ["completions"], ["--generate-completion-script"]].include?(args)
       raise "install requires completion subprocess: #{tool} #{args.join(' ')}"
     end
     {"bash" => bash_completion/name, "zsh" => zsh_completion/"_#{name}",
      "fish" => fish_completion/"#{name}.fish"}.each do |shell, dest|
-      operations << {"run" => tool.to_s, "args" => args + [shell], "env" => {"SHELL" => shell}, "to" => dest.to_s}
+      env = {"SHELL" => shell}
+      if ENV.key?("BUN_INSTALL")
+        raise "unsupported completion environment" unless ENV["BUN_INSTALL"] == "bin"
+        env["BUN_INSTALL"] = "bin"
+      end
+      operations << {"run" => tool.to_s, "args" => args + [shell], "env" => env, "to" => dest.to_s}
     end
   end
   attr_reader :operations
   def initialize(store); @store, @operations = store, []; end
+  StableBuild = Struct.new(:head?)
+  Tap = Struct.new(:full_name)
+  def build; StableBuild.new(false); end
+  def tap; Tap.new(ENV.fetch("IRNBRU_TAP")); end
   def opt_bin; "/opt/bru/opt/#{@store}/bin"; end
   def etc; "/opt/bru/etc"; end
   def prefix; Destination.new("", operations); end
@@ -130,11 +183,15 @@ store = ARGV.shift or abort "missing formula identity"
 eval(STDIN.read.force_encoding("UTF-8"), TOPLEVEL_BINDING, ENV.fetch("IRNBRU_FORMULA_PATH") { "Formula/#{store.split('.').last}.rb" })
 klass = Formula.definition or abort "missing formula"
 declared = klass.instance_methods(false) + klass.private_instance_methods(false)
-unsupported = declared - [:install, :caveats]
+unsupported = declared - [:initialize, :install, :caveats, :test]
 abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?
 # Infer versions only for the unambiguous release-filename suffix we support.
 fields = klass.fields
 if !fields.key?("version") && (match = /-(\d+\.\d+\.\d+)\.zip\z/.match(fields["url"].to_s))
+  fields["version"] = match[1]
+elsif !fields.key?("version") && (match = /-(\d+\.\d+\.\d+)\.tar\.gz\z/.match(fields["url"].to_s))
+  fields["version"] = match[1]
+elsif !fields.key?("version") && (match = %r{\Ahttps://github\.com/[^/]+/[^/]+/releases/download/v?(\d+\.\d+\.\d+)/[^/?#]+\z}.match(fields["url"].to_s))
   fields["version"] = match[1]
 end
 package = klass.new(store)
@@ -142,6 +199,6 @@ fields["caveats"] = package.caveats if declared.include?(:caveats)
 if ARGV == ["metadata"]
   puts JSON.generate(klass.fields)
 else
-  package.install
+  package.install unless fields["bottle"]
   puts JSON.generate(klass.fields.merge("operations" => package.operations))
 end
