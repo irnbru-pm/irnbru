@@ -1,4 +1,4 @@
-# Proposed rustup integration
+# Rustup integration plan
 
 Make `rustup toolchain install stable` work like `npm install -g typescript`.
 Bru prepares the download in isolation, shows exactly which toolchain would
@@ -94,3 +94,16 @@ Rust 1.100.1 minimal profile.
 These probes used one normal user account and temporary toolchain links.
 The signed worker identity, helper-owned links, approval transaction,
 concurrent updates and access from a second account still need integration tests.
+
+## Live install verification, 2026-12-03
+
+On Apple silicon, the signed CLI opened separate IrnBru reviews for rustup
+1.29.3 and Rust 1.100.1. The toolchain download ran as `_irnbru_prepare`.
+After approval, the installer published the minimal profile under
+`/opt/bru/pkg/rustup.1.100.1`. The compiler and Cargo were root-owned with mode
+0555, and the receipt was root-owned with mode 0444.
+
+A second install kept the same generation without prompting. A project pin
+selected it for an offline Cargo build and passing rustdoc test. A separate
+project requesting Clippy received the explicit component install command.
+The live run used one macOS login. [Repeat the signed install test](../../Tests/Integration/test-rustup-install.sh)
