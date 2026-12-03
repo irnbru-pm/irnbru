@@ -18,9 +18,6 @@ func approvalServiceFailure(reply: xpc_object_t, service: String, lookup: (Strin
         return AuthorizationFailure("IrnBru returned an invalid approval reply from \(service).")
     }
     if reply === XPC_ERROR_PEER_CODE_SIGNING_REQUIREMENT {
-        if lookup("com.apple.trustd.agent") == BOOTSTRAP_NOT_PRIVILEGED {
-            return AuthorizationFailure("XPC could not authenticate the IrnBru helper for \(service). \(deniedLookup("com.apple.trustd.agent"))")
-        }
         return AuthorizationFailure("The helper for \(service) failed IrnBru’s code-signing check. Verify your IrnBru installation.")
     }
     if reply === XPC_ERROR_CONNECTION_INTERRUPTED {

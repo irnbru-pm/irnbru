@@ -23,14 +23,12 @@ import Testing
         #expect(!failure.message.contains("Request sandbox permission"))
     }
 
-    @Test(arguments: [BOOTSTRAP_NOT_PRIVILEGED, BOOTSTRAP_SUCCESS])
-    func peerAuthenticationRequestsPermissionOnlyForObservedTrustLookupDenial(status: Int32) {
-        let failure = approvalServiceFailure(reply: XPC_ERROR_PEER_CODE_SIGNING_REQUIREMENT, service: service) { name in
-            #expect(name == "com.apple.trustd.agent")
-            return status
+    @Test func peerMismatchReportsIdentityFailureWithoutProbingPermissions() {
+        let failure = approvalServiceFailure(reply: XPC_ERROR_PEER_CODE_SIGNING_REQUIREMENT, service: service) { _ in
+            Issue.record("A lightweight peer mismatch must not trigger a lookup probe")
+            return BOOTSTRAP_SUCCESS
         }
-        #expect(failure.message.contains("denied mach-lookup for com.apple.trustd.agent") == (status == BOOTSTRAP_NOT_PRIVILEGED))
-        #expect(failure.message.contains("Request sandbox permission") == (status == BOOTSTRAP_NOT_PRIVILEGED))
+        #expect(failure.message.contains("failed IrnBru’s code-signing check"))
     }
 
     @Test func helperDenialPassesThroughWithoutProbingPermissions() {
