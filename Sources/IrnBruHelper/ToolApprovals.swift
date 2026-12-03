@@ -311,7 +311,7 @@ struct GateHistory {
             var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
                 cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
-            if sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
+            if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
                 ApprovalCounts.shared.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
@@ -347,6 +347,7 @@ struct GateHistory {
                     ? "Blessed Scripts require approval for unknown operations."
                     : "This operation falls outside the permissions verified for this script execution."
             }
+            if let failure = evidence.launcherVerificationFailure { entry.approvalReason = failure }
             pending[request.id] = entry
             order.append(request.id)
             notify(); refreshCards()

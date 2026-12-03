@@ -225,3 +225,20 @@ import Testing
     gate.launchers["original signer"]?.denial = .noAccess
     #expect(gate.decision(for: request) == .deny)
 }
+
+@Test func launcherSealFailureRequiresExplainedReviewEvenWithAnAllowedAncestor() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "ancestor", requirement: "ancestor", runtime: .hardened, name: "Ancestor")
+    var evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data([1]), ancestors: [process],
+                                     launchers: [launcher], arguments: ["pr", "list"], workingDirectory: "/")
+    let reason = "macOS could not verify that the helper is sealed by its parent app."
+    evidence.launcherVerificationFailure = reason
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    var config = GateConfiguration(defaultAccess: .readOnly)
+    config.launchers[launcher.requirement] = LauncherRule(access: .readOnly, runtime: .hardened)
+    #expect(config.evaluation(for: request).decision == .approvalRequired)
+    #expect(config.evaluation(for: request).reason == reason)
+    #expect(!evidence.admitsApprovalWindow(launcher, legacyRule: nil))
+    config.launchers[launcher.requirement]?.denial = .noAccess
+    #expect(config.decision(for: request) == .deny)
+}

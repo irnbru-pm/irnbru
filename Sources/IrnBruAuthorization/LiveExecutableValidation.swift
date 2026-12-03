@@ -12,10 +12,12 @@ public struct LiveProcessSigningInformation {
 
 /// Fresh signing evidence bound to one process execution. No Security object escapes or is cached.
 public func liveProcessSigningInformation(pid: pid_t, requirement: SecRequirement? = nil) -> LiveProcessSigningInformation? {
-    processSigningInformation(pid: pid, requirement: requirement, authenticatedPeer: false)
+    processSigningInformation(pid: pid, requirement: requirement, mode: .full)
 }
 
-func processSigningInformation(pid: pid_t, requirement: SecRequirement?, authenticatedPeer: Bool) -> LiveProcessSigningInformation? {
+enum SigningInspection { case full, authenticatedPeer, launcher }
+
+func processSigningInformation(pid: pid_t, requirement: SecRequirement?, mode: SigningInspection) -> LiveProcessSigningInformation? {
     guard pid > 0 else { return nil }
     var before = AVProcessIdentity()
     var evidence = AVProcessSigningEvidence()
@@ -38,7 +40,7 @@ func processSigningInformation(pid: pid_t, requirement: SecRequirement?, authent
         var live: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil,
             [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary, [], &live) == errSecSuccess,
-            let live, authenticatedPeer || SecCodeCheckValidity(live, [], nil) == errSecSuccess else { return nil }
+            let live, mode != .full || SecCodeCheckValidity(live, [], nil) == errSecSuccess else { return nil }
         let staticCode = unsafeBitCast(live, to: SecStaticCode.self)
         var codeURL: CFURL?
         guard SecCodeCopyPath(staticCode, [], &codeURL) == errSecSuccess, let url = codeURL as URL? else { return nil }
@@ -48,15 +50,21 @@ func processSigningInformation(pid: pid_t, requirement: SecRequirement?, authent
             SecCSFlags(rawValue: informationFlags.rawValue | kSecCSDynamicInformation), &info) == errSecSuccess,
             let values = info as? [CFString: Any] else { return nil }
         dictionary = values
-        matchesRequirement = requirement.map { SecCodeCheckValidity(live, [], $0) == errSecSuccess } ?? false
+        if mode == .launcher, let requirement {
+            var disk: SecStaticCode?
+            guard SecCodeCopyStaticCode(live, [], &disk) == errSecSuccess, let disk else { return nil }
+            matchesRequirement = SecStaticCodeCheckValidity(disk, SecCSFlags(rawValue: kSecCSBasicValidateOnly), requirement) == errSecSuccess
+        } else {
+            matchesRequirement = requirement.map { SecCodeCheckValidity(live, [], $0) == errSecSuccess } ?? false
+        }
     } else {
         // Dynamic SecCode lookup delegates bundle discovery to CodeSigningHelper. Instead,
         // validate the exact loaded slice through an open file and bind it to the kernel CDHash.
         let result = withExecutableCode(at: URL(fileURLWithPath: path), offset: evidence.offset) { code -> ([CFString: Any], Bool)? in
             // macOS enforces mapped-page integrity. Still validate the signature and ALL
             // non-executable components; missing external bundle metadata fails closed.
-            let flags = SecCSFlags(rawValue: kSecCSDoNotValidateExecutable)
-            guard authenticatedPeer || SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { return nil }
+            let flags = SecCSFlags(rawValue: mode == .launcher ? kSecCSBasicValidateOnly : kSecCSDoNotValidateExecutable)
+            guard mode != .full || SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { return nil }
             var info: CFDictionary?
             guard SecCodeCopySigningInformation(code, informationFlags, &info) == errSecSuccess,
                   let values = info as? [CFString: Any] else { return nil }
@@ -89,13 +97,22 @@ func processSigningInformation(pid: pid_t, requirement: SecRequirement?, authent
 public func liveExecutableCodeIdentity(pid: pid_t, executableURL: URL) -> Data? {
     guard let live = liveProcessSigningInformation(pid: pid),
           let liveHash = live.information[kSecCodeInfoUnique] as? Data else { return nil }
-    let diskHash = withExecutableCode(at: executableURL, offset: live.offset) { code -> Data? in
+    return executableCodeHash(at: executableURL, offset: live.offset) == liveHash ? liveHash : nil
+}
+
+func matchesLiveCodeHash(_ execution: ProcessExecution, file: URL, expected: Data) -> Bool {
+    var evidence = AVProcessSigningEvidence()
+    guard av_process_signing_evidence(execution.pid, &evidence),
+          withUnsafeBytes(of: evidence.cdhash, { Data($0) }) == expected else { return false }
+    return executableCodeHash(at: file, offset: evidence.offset) == expected
+}
+
+private func executableCodeHash(at executableURL: URL, offset: Int64) -> Data? {
+    withExecutableCode(at: executableURL, offset: offset) { code -> Data? in
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
         return (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data
     }
-    // Disk metadata grants no authority: its hash must match the validated live code.
-    return diskHash == liveHash ? liveHash : nil
 }
 
 private func withExecutableCode<T>(at url: URL, offset: Int64, _ body: (SecStaticCode) -> T?) -> T? {

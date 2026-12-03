@@ -341,10 +341,10 @@ private final class ScriptPeer: @unchecked Sendable {
         guard let old else { throw AuthorizationFailure("Script has not been blessed. Run bru bless PATH first.") }
         guard old.contents == contents else { throw AuthorizationFailure("Blessed Script changed. Run bru bless PATH to review the update.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
-        let needsApproval = grantsAuthority && !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) })
+        let needsApproval = grantsAuthority && (evidence.launcherVerificationFailure != nil || !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) }))
         var decision = ReviewDecision.automatic
         if needsApproval {
-            let details = "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
+            let details = evidence.launcherVerificationFailure ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
                                         confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, validate: check)

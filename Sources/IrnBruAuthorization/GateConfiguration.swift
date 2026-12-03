@@ -120,6 +120,7 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
             }
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }
+        if let failure = request.evidence.launcherVerificationFailure { return (.approvalRequired, failure) }
         if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
         guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
 
@@ -217,6 +218,7 @@ extension ExecutionEvidence {
     }
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
+        if let launcherVerificationFailure { return launcherVerificationFailure }
         guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
         }

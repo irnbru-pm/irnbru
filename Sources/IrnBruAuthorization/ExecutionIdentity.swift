@@ -85,7 +85,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try capture(process: peer, requiredTarget: requiredTarget, kind: kind, authenticated: true)
     }
 
-    internal var authenticatedPeer = false
+    private(set) var authenticatedPeer = false
+    public internal(set) var launcherVerificationFailure: String?
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
         try target.validate()
@@ -97,33 +98,36 @@ public struct ExecutionEvidence: Equatable, Sendable {
             guard target.uid == getuid(), target.path == requiredTarget else { throw AuthorizationFailure("Invalid SSH peer.") }
             hash = Data()
         } else {
-        guard target.uid == getuid(), target.path == requiredTarget,
-              let signing = processSigningInformation(pid: pid, requirement: authenticated ? nil : try requirement(kind.requirement), authenticatedPeer: authenticated),
-              authenticated || signing.matchesRequirement,
-              launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
-              (kind == .aws || (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty),
-              let targetHash = signing.information[kSecCodeInfoUnique] as? Data else {
-            throw AuthorizationFailure("The Target does not match its required identity and runtime protections.")
-        }
+            guard target.uid == getuid(), target.path == requiredTarget,
+                  let signing = processSigningInformation(pid: pid, requirement: authenticated ? nil : try requirement(kind.requirement), mode: authenticated ? .authenticatedPeer : .full),
+                  authenticated || signing.matchesRequirement,
+                  launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
+                  (kind == .aws || (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty),
+                  let targetHash = signing.information[kSecCodeInfoUnique] as? Data else {
+                throw AuthorizationFailure("The Target does not match its required identity and runtime protections.")
+            }
             hash = targetHash
         }
         let settings = try LauncherSettings.load()
-        let (ancestors, launchers) = try ancestry(of: target, settings: settings)
+        var failure: String?
+        func record(_ reason: String) { if failure == nil { failure = reason } }
+        let (ancestors, launchers) = try ancestry(of: target, settings: settings, onFailure: record)
         let arguments = try processArguments(pid)
         let cwd = try workingDirectory(of: pid)
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
-                          launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings) + launchers : launchers, arguments: arguments,
+                          launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings, onFailure: record) + launchers : launchers, arguments: arguments,
                           workingDirectory: cwd)
+        result.launcherVerificationFailure = failure
         result.authenticatedPeer = authenticated
         result.settings = settings
         try target.validate()
         return result
     }
 
-    static func ancestry(of target: ProcessExecution, settings: LauncherSettings) throws -> ([ProcessExecution], [VerifiedLauncher]) {
+    static func ancestry(of target: ProcessExecution, settings: LauncherSettings, onFailure: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher]) {
         var launchers: [VerifiedLauncher] = []
         let ancestors = try originalAncestors(of: target) { execution in
-            launchers += try verifiedLaunchers(execution, settings: settings)
+            launchers += try verifiedLaunchers(execution, settings: settings, onFailure: onFailure)
         }
         return (ancestors, launchers)
     }
@@ -234,10 +238,23 @@ let excludedLauncherIdentifiers: Set<String> = [
     "com.apple.zsh", "com.apple.bash", "com.apple.sh", "com.apple.login",
 ]
 
-func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings) throws -> [VerifiedLauncher] {
+func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
-    let liveSigning = liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(launcherAnchor))
+    var name = [CChar](repeating: 0, count: 1024)
+    let id = av_process_signing_identifier(execution.pid, &name, name.count) ? String(cString: name) : nil
+    if let id, excludedLauncherIdentifiers.contains(id) { return [] }
+    let liveSigning = processSigningInformation(pid: execution.pid, requirement: try requirement(launcherAnchor), mode: .launcher)
     guard let live = liveSigning, live.matchesRequirement else {
+        let selectedSigner = id.map { identifier in
+            settings.launchers.values.contains { prefs in
+                prefs.parentSigner?.identifier == identifier ||
+                    prefs.selectedHelpers?.values.contains(where: { $0.signer?.identifier == identifier }) == true
+            }
+        } ?? false
+        if selectedSigner || (liveSigning == nil && av_process_signing_status(execution.pid) == AV_PROCESS_SIGNING_CANDIDATE) {
+            onFailure("macOS could not match the running launcher to its enrolled signing identity.")
+            return []
+        }
         let path = execution.path
         let url = URL(fileURLWithPath: path)
         let pathKey = ProtectedLauncher.key(for: path)
@@ -263,9 +280,15 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     guard let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: live.bundleURL != nil),
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
-    let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime).map { [$0] } ?? []
+    if let bundle = live.bundleURL, bundle.pathExtension == "app" {
+        guard LauncherScan.checkMainSeal(bundle: bundle, executable: url, liveHash: liveHash, execution: execution) else {
+            onFailure("macOS could not verify the running executable against the seal of " + bundle.lastPathComponent + ".")
+            return []
+        }
+    }
+    let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime, onFailure: onFailure).map { [$0] } ?? []
     if let signer = ToolLauncher.signer(identifier: identifier), settings.launchers[signer.tool.key] != nil,
-       let verified = liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(signer.requirement)),
+       let verified = processSigningInformation(pid: execution.pid, requirement: try requirement(signer.requirement), mode: .launcher),
        verified.matchesRequirement, verified.information[kSecCodeInfoUnique] as? Data == liveHash {
         try execution.validate()
         return parents + [VerifiedLauncher(execution: execution, identifier: identifier, requirement: signer.tool.key,
@@ -274,7 +297,7 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     // Keep the independent identity for explicit helper rules, including denials.
     guard runtime.allowsSecretGateAccess || !parents.isEmpty else { return [] }
     let bundlePath = live.bundleURL.flatMap { $0.pathExtension == "app" ? $0.path : nil }
-    if liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true {
+    if processSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"), mode: .launcher)?.matchesRequirement == true {
         // Platform command-line utilities are ancestry, not independently enrolled
         // Launchers. In particular, spawning /usr/bin/env must not create authority.
         guard bundlePath != nil else { return parents }

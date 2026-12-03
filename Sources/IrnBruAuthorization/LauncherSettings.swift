@@ -273,7 +273,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         revision = UUID()
     }
 
-    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection) throws -> VerifiedLauncher? {
+    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
         let helper = identity.key
         guard launchers.values.contains(where: { $0.selectedHelpers?[helper] != nil }) else { return nil }
         let file = URL(fileURLWithPath: execution.path).resolvingSymlinksInPath()
@@ -282,12 +282,22 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         while app.path != "/" {
             defer { app.deleteLastPathComponent() }
             guard app.pathExtension == "app" else { continue }
-            guard let parent = LauncherScan.identity(at: app) else { continue }
+            guard let parent = LauncherScan.identity(at: app, fast: true) else {
+                if let id = Bundle(url: app)?.bundleIdentifier, launchers.values.contains(where: {
+                    $0.bundleIdentifier == id && $0.selectedHelpers?[helper] != nil
+                }) { onFailure("macOS could not verify the signing identity of " + app.lastPathComponent + ".") }
+                continue
+            }
             enclosingParents.insert(parent.requirement)
-            guard let selected = launchers[parent.requirement], selected.selectedHelpers?[helper]?.admits(runtime) == true,
-                  sealed(parent.code, resource: file),
-                  liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(identity.designated))?.matchesRequirement == true,
-                  liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { continue }
+            guard let selected = launchers[parent.requirement], selected.selectedHelpers?[helper]?.admits(runtime) == true else { continue }
+            guard sealed(parent.code, resource: file) else {
+                onFailure("macOS could not verify that " + file.lastPathComponent + " is sealed by " + app.lastPathComponent + ".")
+                continue
+            }
+            guard matchesLiveCodeHash(execution, file: file, expected: liveHash) else {
+                onFailure("The running helper differs from the executable in " + app.lastPathComponent + ".")
+                continue
+            }
             try execution.validate()
             return VerifiedLauncher(execution: execution, identifier: parent.identifier, requirement: parent.requirement,
                                     runtime: runtime, name: app.deletingPathExtension().lastPathComponent, legacyRequirement: parent.identity.designated, endorsedHelperRequirement: helper, bundlePath: app.path)
@@ -295,23 +305,30 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         var external: (String, URL, String, String)?
         for (parentID, prefs) in launchers where !enclosingParents.contains(parentID) {
             guard prefs.selectedHelpers?[helper]?.admits(runtime) == true,
-                  prefs.selectedHelpers?[helper]?.allowOutsideBundle == true, prefs.selectedHelpers?[helper]?.signer == signer, let bundleID = prefs.bundleIdentifier,
-                  let located = LauncherScan.installedApplication(bundleID: bundleID, matching: parentID) else { continue }
+                  prefs.selectedHelpers?[helper]?.allowOutsideBundle == true, prefs.selectedHelpers?[helper]?.signer == signer, let bundleID = prefs.bundleIdentifier else { continue }
+            guard let located = LauncherScan.installedApplication(bundleID: bundleID, matching: parentID, fast: true) else {
+                onFailure("macOS could not locate a verified copy of " + prefs.name + " for its selected helper.")
+                continue
+            }
             let parentURL = located.standardizedFileURL.resolvingSymlinksInPath()
             guard parentURL.pathExtension == "app", !file.path.hasPrefix(parentURL.path + "/"),
-                  let parent = LauncherScan.identity(at: parentURL), parent.requirement == parentID,
+                  let parent = LauncherScan.identity(at: parentURL, fast: true), parent.requirement == parentID,
                   prefs.parentSigner == HelperSigner(identifier: parent.identifier, team: parent.team),
-                  SecStaticCodeCheckValidity(parent.code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures),
-                                             try requirement(parent.identity.designated)) == errSecSuccess else { continue }
-            guard external == nil else { return nil }
+                  let main = Bundle(url: parentURL)?.executableURL, sealed(parent.code, resource: main) else {
+                onFailure("macOS could not verify the executable sealed by " + parentURL.lastPathComponent + ".")
+                continue
+            }
+            guard external == nil else { onFailure("Multiple enrolled apps claim this external helper."); return nil }
             external = (parentID, parentURL, parent.identifier, parent.identity.designated)
         }
         guard let (parentID, url, identifier, designated) = external else { return nil }
         if signer.team == nil {
-            guard liveProcessSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"))?.matchesRequirement == true else { return nil }
+            guard processSigningInformation(pid: execution.pid, requirement: try requirement("anchor apple"), mode: .launcher)?.matchesRequirement == true else { return nil }
         }
-        guard liveProcessSigningInformation(pid: execution.pid, requirement: try requirement(identity.designated))?.matchesRequirement == true,
-              liveExecutableCodeIdentity(pid: execution.pid, executableURL: file) == liveHash else { return nil }
+        guard matchesLiveCodeHash(execution, file: file, expected: liveHash) else {
+            onFailure("The running external helper differs from its installed executable.")
+            return nil
+        }
         try execution.validate()
         return VerifiedLauncher(execution: execution, identifier: identifier, requirement: parentID, runtime: runtime,
                                 name: url.deletingPathExtension().lastPathComponent, legacyRequirement: designated, endorsedHelperRequirement: helper, bundlePath: url.path)
@@ -329,9 +346,9 @@ public struct LauncherScan: Sendable {
         try scan(selected)
     }
 
-    public static func installedApplication(bundleID: String, matching key: String) -> URL? {
+    public static func installedApplication(bundleID: String, matching key: String, fast: Bool = false) -> URL? {
         NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID).first {
-            identity(at: $0)?.requirement == key
+            identity(at: $0, fast: fast)?.requirement == key
         }
     }
 
@@ -394,11 +411,18 @@ public struct LauncherScan: Sendable {
         return Self(requirement: parent.requirement, preferences: preferences, designatedRequirement: parent.identity.designated, designatedRequirements: designated)
     }
 
-    fileprivate static func identity(at url: URL, nested: Bool = false) -> (code: SecStaticCode, identifier: String, requirement: String, team: String?, identity: SignedLauncherIdentity, runtime: LauncherRuntimeProtection)? {
+    static func checkMainSeal(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution) -> Bool {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
+              sealed(code, resource: executable) else { return false }
+        return matchesLiveCodeHash(execution, file: executable, expected: liveHash)
+    }
+
+    fileprivate static func identity(at url: URL, nested: Bool = false, fast: Bool = false) -> (code: SecStaticCode, identifier: String, requirement: String, team: String?, identity: SignedLauncherIdentity, runtime: LauncherRuntimeProtection)? {
         var code: SecStaticCode?
         var raw: CFDictionary?
         var text: CFString?
-        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSDoNotValidateResources)
+        let flags = SecCSFlags(rawValue: fast ? kSecCSBasicValidateOnly : kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSDoNotValidateResources)
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
               let anchor = try? IrnBruAuthorization.requirement(launcherAnchor),
               SecStaticCodeCheckValidity(code, flags, anchor) == errSecSuccess,
