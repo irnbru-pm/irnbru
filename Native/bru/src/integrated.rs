@@ -1,6 +1,7 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
 mod install_names;
 mod inventory;
+mod rustup;
 
 use crate::{
     Result,
@@ -80,6 +81,9 @@ pub fn run() -> Result<()> {
     require_normal_user()?;
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
+    if let Some(tool) = std::path::Path::new(&program).file_name().and_then(|n|n.to_str()).filter(|n|crate::rustup::PROXIES.contains(n)) {
+        return rustup::run(tool,argv.collect());
+    }
     if let Some(tool @ ("npm" | "npx")) = std::path::Path::new(&program).file_name().and_then(|name| name.to_str()) {
         use std::os::unix::process::CommandExt;
         let error = std::process::Command::new("/opt/bru/opt/node/bin/node")
@@ -372,7 +376,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     if packages.len() > 512 {
         return Err("too many packages for one update check".into());
     }
-    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm").map(|package| {
+    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup").map(|package| {
         let catalog = &catalog;
         async move {
             let name = package["name"].as_str().ok_or("invalid package name")?;

@@ -24,6 +24,13 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if name == "rustup" {
+        let recipe: serde_json::Value = serde_json::from_str(include_str!("../../preparation/rustup.json"))?;
+        if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup publication recipe".into()); }
+        return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
+            message: "Bru publishes launchers for rustup and the Rust toolchain commands.".into(),
+        }}]);
+    }
     if matches!(name, "gdk-pixbuf" | "librsvg") && metadata["post_install_steps"] == serde_json::json!([{
         "type": "gdk_pixbuf_query_loaders"
     }]) {

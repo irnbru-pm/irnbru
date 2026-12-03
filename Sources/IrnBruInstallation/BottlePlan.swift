@@ -57,7 +57,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -123,6 +123,12 @@ public struct BottlePlan: Sendable {
             try CommandFamily.allCases.first { $0.variants.contains(item.identity.name) }?.validate(item.manifest)
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
             links["opt/\(item.identity.name)"] = "../" + prefix
+            if item.identity.name == "rustup", item.identity.recipe == "full-bottle-v7" {
+                guard item.manifest.entries.contains(where: { $0.path == "libexec/bin/rustup" && $0.kind == "file" && $0.executable == true }) else { throw Self.invalid() }
+                for command in RustToolchain.proxies {
+                    guard links.updateValue("bru", forKey: "bin/" + command) == nil else { throw Self.invalid() }
+                }
+            }
             if item.identity.keg_only == true { continue }
             let exports: [(String, String)]
             if item.identity.recipe == "npm-global-v1" {

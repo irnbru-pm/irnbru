@@ -369,10 +369,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, showProgressWindow: true, reply: reply)
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        if name.hasPrefix("npm:") {
+        if name.hasPrefix("npm:") || name.hasPrefix("rustup:") {
             do {
-                let npm = try NpmPackage(String(name.dropFirst(4)))
-                changeBottle(npm.storeName, upgrading: false, npm: npm, reply: reply)
+                guard let package = try PreparedPackage(wire: name) else { throw InstallError.message("Invalid package request.") }
+                changeBottle(package.storeName, upgrading: false, packageRequest: name, reply: reply)
             } catch { reply(nil, error.localizedDescription) }
             return
         }
@@ -439,7 +439,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, npm: NpmPackage? = nil, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requester = removing ? ((try? scriptRequester()) ?? (try? scriptRequester(kind: .scriptRunner))) : nil
         var seen = Set<String>()
@@ -491,7 +491,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         candidates.append(package)
                     } else if state.installed == nil { candidates.append(package) }
                 }
-                let review = bottles.isEmpty ? nil : try await client.prepare(npm.map { "npm:" + $0.spec } ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
+                let review = bottles.isEmpty ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
@@ -502,7 +502,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let pending = review?.current == false ? review : nil
                 var ticket: ToolApprovals.ReviewWindow?
-                if removing, !names.contains(where: { $0.hasPrefix("npm.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
+                if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
                     try requester.validate()
                     ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
                         revision: nil, binding: [digest])

@@ -24,7 +24,7 @@ extension BottlePlan {
         var files: [String: BottleConfiguration] = [:]
         var provided: [String: Set<String>] = [:]
         var spellings: [String: String] = [:]
-        for item in generations {
+        for item in generations where item.identity.recipe != "rust-toolchain-v1" {
             let manifest = item.manifest, name = item.identity.name
             let entries = Dictionary(uniqueKeysWithValues: manifest.entries.map { ($0.path, $0) })
             let generation = try manifest.directory

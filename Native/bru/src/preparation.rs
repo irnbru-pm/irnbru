@@ -17,6 +17,7 @@ use std::{
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
 mod npm;
+mod rustup;
 pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Dependency {
@@ -110,6 +111,10 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         return Err("preparation requires an unprivileged identity".into());
     }
     if crate::preparation_sandbox::active() {
+        let rust = output.with_file_name("rustup-request.json");
+        if rust.exists() {
+            return rustup::prepare(serde_json::from_reader(fs::File::open(rust)?)?, names, output);
+        }
         let request = output.with_file_name("npm-request.json");
         if request.exists() {
             return npm::prepare(serde_json::from_slice(&fs::read(request)?)?, names, output);

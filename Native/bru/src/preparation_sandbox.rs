@@ -50,6 +50,14 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
             || node != Path::new("/opt/bru/pkg/node").join(version).join("bin/node") { return Err(fail()); }
         format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg") (literal "/opt/bru/etc/ca-certificates/cert.pem"))
 (allow process-exec (literal "{}"))"#, node.display())
+    } else if job.join("rustup-request.json").is_file() {
+        let binary = Path::new(crate::rustup::MANAGER).canonicalize()?;
+        let parts = binary.strip_prefix("/opt/bru/pkg/rustup").map_err(|_| fail())?;
+        let version = parts.iter().next().and_then(|p| p.to_str()).ok_or_else(fail)?;
+        if !version.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+            || parts != Path::new(version).join("libexec/bin/rustup") { return Err(fail()); }
+        format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg"))
+(allow process-exec (literal "{}"))"#, binary.display())
     } else { String::new() };
     let profile = CString::new(format!(
         r#"(version 1)

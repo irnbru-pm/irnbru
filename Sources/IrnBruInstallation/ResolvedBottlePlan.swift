@@ -59,6 +59,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var destinations = packages.flatMap { package in
             (package.cask_binaries ?? [:]).keys.sorted().map { "/opt/bru/bin/" + $0 }
         }
+        if names["rustup"] != nil { destinations += RustToolchain.proxies.map { "/opt/bru/bin/" + $0 } }
         for family in CommandFamily.allCases where !family.variants.isDisjoint(with: names.keys) {
             let explicit = Set(snapshot.explicit ?? []).union(upgrading ? [] : try BottlePlan.requestedNames(requested))
             if let winner = family.winner(installed: Set(installed.map(\.name)).union(names.keys), explicit: explicit) {

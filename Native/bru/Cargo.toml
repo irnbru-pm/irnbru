@@ -9,6 +9,8 @@ license = "Apache-2.0"
 [dependencies]
 base64 = "0.22"
 regex.workspace = true
+toml = "0.9"
+
 reqwest.workspace = true
 futures.workspace = true
 indicatif.workspace = true

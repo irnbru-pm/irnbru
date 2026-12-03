@@ -1,0 +1,70 @@
+[
+  {
+    "source": {
+      "path": "{{bin}}/rustup"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/bin/rustup"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{bash_completion}}/rustup"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/etc/bash_completion.d/rustup"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{zsh_completion}}/_rustup"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/zsh/site-functions/_rustup"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{fish_completion}}/rustup.fish"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/fish/vendor_completions.d/rustup.fish"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "source": {
+      "path": "{{pwsh_completion}}/_rustup.ps1"
+    },
+    "target": {
+      "path": "{{HOMEBREW_PREFIX}}/share/pwsh/completions/_rustup.ps1"
+    },
+    "force": true,
+    "type": "symlink"
+  },
+  {
+    "paths": [
+      {
+        "path": "{{HOMEBREW_PREFIX}}/bin/rustup-init"
+      }
+    ],
+    "symlink_target_contains": "Cellar/rustup/",
+    "type": "remove"
+  },
+  {
+    "paths": [
+      {
+        "path": "{{HOMEBREW_PREFIX}}/bin/rustup-init"
+      }
+    ],
+    "symlink_target_contains": "opt/rustup/",
+    "type": "remove"
+  }
+]

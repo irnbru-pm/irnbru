@@ -511,7 +511,7 @@ import SwiftUI
             let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
-                return Row(name: package.name, version: package.version, source: package.source == "npm" ? "npm registry" : package.source == "homebrew/cask" ? "Homebrew cask" : "Homebrew core",
+                return Row(name: package.name, version: package.version, source: package.source == "rustup" ? "Rust distribution" : package.source == "npm" ? "npm registry" : package.source == "homebrew/cask" ? "Homebrew cask" : "Homebrew core",
                     updates: update?.text ?? "Not checked",
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
                     majorUpgradeDeadline: deadline(package: package.name, installed: package.version,

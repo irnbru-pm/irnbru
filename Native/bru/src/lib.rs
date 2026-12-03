@@ -13,6 +13,8 @@ pub mod integrated;
 #[cfg(feature = "integrated")]
 mod doctor;
 #[cfg(feature = "integrated")]
+mod rustup;
+#[cfg(feature = "integrated")]
 pub mod preparation;
 
 #[cfg(feature = "integrated")]
