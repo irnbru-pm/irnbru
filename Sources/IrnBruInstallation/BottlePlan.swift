@@ -138,7 +138,7 @@ public struct BottlePlan: Sendable {
             } else {
                 exports = item.manifest.entries.compactMap { entry in
                     let parts = entry.path.components(separatedBy: "/")
-                    guard roots.contains(parts[0]), !(item.identity.recipe == "full-bottle-v7" && parts[0] == "libexec"),
+                    guard roots.contains(parts[0]), !((item.identity.recipe == "full-bottle-v7" || item.identity.name == TapFormula.tart.storeName) && parts[0] == "libexec"),
                           parts.count > 1, entry.kind != "directory" else { return nil }
                     return (entry.path, entry.path)
                 }

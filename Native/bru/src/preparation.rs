@@ -105,8 +105,9 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
             let mut notices = vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)];
             if let Some(caveats) = package.metadata["caveats"].as_str() {
-                notices.push(caveats.trim().to_owned());
+                notices.extend(caveats.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned));
             }
+            if tap.store == "tap.openai.tart" { notices.extend(crate::tap::tart::notices()); }
             Ok((None, notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
@@ -114,7 +115,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
     }
 }
 
-pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
+pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap::tart::Commands) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
@@ -138,11 +139,11 @@ pub async fn prepare(names: &[String], output: &Path) -> Result<()> {
         let inventory: Inventory = serde_json::from_reader(fs::File::open(output.with_file_name("inventory.json"))?)?;
         sources.extend(inventory.packages.into_iter().map(|p| (p.name, p.source)));
     }
-    prepare_using(&catalog, names, &sources, output).await
+    prepare_using(&catalog, names, &sources, output, commands).await
 }
 
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
-                                  output: &Path) -> Result<()> {
+                                  output: &Path, commands: &mut crate::tap::tart::Commands) -> Result<()> {
     let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
         for package in &mut packages {
             validate_package(package).map_err(|error| error.to_string())?;
@@ -188,7 +189,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     }
     let mut current = None;
     let installed = crate::preparation_sandbox::active().then_some(Path::new("/opt/bru/pkg"));
-    prepare_packages(names, output, &packages, installed, &mut current).await.map_err(|error| {
+    prepare_packages(names, output, &packages, installed, &mut current, commands).await.map_err(|error| {
         let Some(failed) = current else { return error };
         // Catalog resolution orders dependencies before their dependants.
         let mut affected = std::collections::BTreeSet::from([failed]);
@@ -234,7 +235,7 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
 }
 
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              installed: Option<&Path>, current: &mut Option<&'a str>) -> Result<()> {
+                              installed: Option<&Path>, current: &mut Option<&'a str>, commands: &mut crate::tap::tart::Commands) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
@@ -298,7 +299,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::TapArchive(_)) {
-            crate::tap::prepare(package, &staged).await?;
+            crate::tap::prepare(package, &staged, commands).await?;
         } else {
             let downloader = if identity.cask_binaries.is_some() {
                 zb_io::network::download::StreamingDownloader::public_archive()
@@ -754,7 +755,7 @@ mod tests {
             packages.push(crate::catalog::Package { formula: serde_json::from_value(metadata.clone()).unwrap(),
                 metadata, source: PackageSource::Homebrew });
         }
-        prepare_packages(&["app".into()], &output, &packages, Some(&store), &mut None).await.unwrap();
+        prepare_packages(&["app".into()], &output, &packages, Some(&store), &mut None, &mut Default::default()).await.unwrap();
         let plan: serde_json::Value = serde_json::from_slice(&fs::read(output.join("plan.json")).unwrap()).unwrap();
         assert_eq!(plan["generations"], json!({"dep":"1", "app":"1"}));
         for package in packages {
@@ -857,7 +858,7 @@ mod rejection_tests {
     async fn isotope_is_rejected_before_creating_output() {
         let temp = tempfile::tempdir().unwrap();
         let output = temp.path().join("output");
-        assert!(prepare(&["gh".into()], &output).await.is_err());
+        assert!(prepare(&["gh".into()], &output, &mut Default::default()).await.is_err());
         assert!(!output.exists());
     }
 }

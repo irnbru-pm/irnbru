@@ -86,6 +86,12 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 "#, script_executables = crate::preparation::script_exemptions::executable_rules()
     ))
     .map_err(|_| fail())?;
+    apply(&profile)?;
+    ACTIVE.store(true, std::sync::atomic::Ordering::Release);
+    Ok(())
+}
+
+pub(crate) fn apply(profile: &CStr) -> std::io::Result<()> {
     unsafe extern "C" {
         fn sandbox_init(
             profile: *const libc::c_char,
@@ -108,6 +114,5 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
             return Err(std::io::Error::other(message));
         }
     }
-    ACTIVE.store(true, std::sync::atomic::Ordering::Release);
     Ok(())
 }

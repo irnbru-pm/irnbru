@@ -24,7 +24,8 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             if let formula = TapFormula(storeName: package.name) {
-                guard package.cask_binaries == nil, package.dependencies.isEmpty, !package.keg_only,
+                guard package.cask_binaries == nil, package.dependencies == formula.dependencies,
+                      formula.reviewed(digest: package.bottle_digest, tag: package.bottle_tag, notices: package.notices), !package.keg_only,
                       formula.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag)
                 else { throw BottlePlan.invalid() }
             } else if let commands = package.cask_binaries {

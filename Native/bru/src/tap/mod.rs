@@ -13,6 +13,8 @@ use std::{
     sync::OnceLock,
 };
 
+pub mod tart;
+
 const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
 const AWS_REVISION: &str = "3072b7a2daaac962100928cbd17cab166c668fe6";
@@ -60,10 +62,19 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 8] = [
+static FORMULAE: [TapFormula; 9] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
+    TapFormula {
+        qualified: "openai/tools/tart",
+        store: "tap.openai.tart",
+        name: "tart",
+        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+        release: Release::OpenAIToolsTar,
+        source: include_str!("tart.rb"),
+        model: OnceLock::new(),
+    },
     TapFormula {
         qualified: "openai/tools/tart-guest-agent",
         store: "tap.openai.tart-guest-agent",
@@ -218,9 +229,9 @@ impl TapFormula {
                 ),
                 json!([]),
             ),
-            Release::OpenAIToolsTar if name == "softnet" => (
+            Release::OpenAIToolsTar if matches!(name, "softnet" | "tart") => (
                 format!(
-                    "https://github.com/openai/softnet/releases/download/{version}/softnet.tar.gz"
+                    "https://github.com/openai/{name}/releases/download/{version}/{name}.tar.gz"
                 ),
                 json!([]),
             ),
@@ -248,6 +259,9 @@ impl TapFormula {
         // reviewed macOS 26 floor; a changed requirement needs review.
         let expected_requirements = if self.qualified == "openai/tools/softnet" {
             json!(["macos", "macos >= tahoe"])
+        } else if name == "tart" {
+            tart::validate(model)?;
+            json!(["macos", "macos >= ventura"])
         } else {
             Value::Null
         };
@@ -262,17 +276,17 @@ impl TapFormula {
                 !v.as_str().is_some_and(|s| {
                     !s.trim().is_empty()
                         && s.trim().len() <= 2048
-                        && !s.trim().chars().any(char::is_control)
+                        && !s.trim().lines().any(|line| line.chars().any(char::is_control))
                 })
             })
-            || model["dependencies"] != json!([])
+            || model["dependencies"] != if name == "tart" { json!(["openai/tools/softnet"]) } else { json!([]) }
             || model["conflicts"] != conflicts
         {
             return Err("unsupported tap release requirements".into());
         }
         let formula =
             serde_json::from_value(json!({"name":self.store,"versions":{"stable":version},
-        "dependencies":[],"bottle":{"stable":{"files":{}}}}))
+        "dependencies":if name == "tart" {vec!["tap.openai.softnet"]} else {vec![]},"bottle":{"stable":{"files":{}}}}))
             .map_err(|e| e.to_string())?;
         Ok(Package {
             formula,
@@ -287,7 +301,7 @@ impl TapFormula {
     }
 }
 
-pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
+pub async fn prepare(package: &Package, staged: &Path, commands: &mut tart::Commands) -> Result<()> {
     let tap = by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
     let archive = package.archive()?;
     let client = reqwest::Client::builder()
@@ -326,6 +340,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     }
     download.rewind()?;
     fs::create_dir(staged)?;
+    if tap.name == "tart" { return tart::install(download, staged, commands); }
     let name = match tap.release {
         Release::HashiCorpZip | Release::AwsSelectorTar | Release::OpenAIToolsTar => tap.name,
         Release::AwsRunnerTar => "ccr",

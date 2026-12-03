@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .block_on(bru::preparation::prepare(
                 &["ca-certificates".into()],
                 &job.join("output"),
+                &mut Default::default(),
             ))?;
         let manifests: Vec<_> = std::fs::read_dir(job.join("output/pkg/ca-certificates"))?
             .filter_map(Result::ok)

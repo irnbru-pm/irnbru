@@ -11,6 +11,7 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--tart-completion" { return bru::tap::tart::child(args.collect()); }
     if output == "--check-migration" {
         let names: Vec<_> = args.collect();
         let failures = tokio::runtime::Builder::new_current_thread()
@@ -33,6 +34,12 @@ fn run() -> bru::Result<()> {
             return Err(std::io::Error::last_os_error().into());
         }
         tap.resolve()?;
+    }
+    let mut commands = Default::default();
+    if names.iter().any(|name| name == "tap.openai.tart") {
+        bru::tap::by_store("tap.openai.softnet").unwrap().resolve()?;
+        let output_path = std::path::PathBuf::from(&output);
+        commands = bru::tap::tart::Commands::start(&if isolated { output_path.join("output") } else { output_path })?;
     }
     if isolated {
         bru::preparation_sandbox::enter(std::path::Path::new(&output))?;
@@ -73,6 +80,6 @@ fn run() -> bru::Result<()> {
         .build()?
         .block_on(bru::preparation::prepare(
             &names,
-            std::path::Path::new(&output),
+            std::path::Path::new(&output), &mut commands,
         ))
 }

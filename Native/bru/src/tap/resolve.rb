@@ -77,8 +77,8 @@ class Formula
     def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
     def install(source)
       if source.equal?(Dir::VISIBLE_CHILDREN)
-        raise "unsupported tree destination" unless @path.empty?
-        @operations << {"copy_tree" => "*", "to" => ""}
+        raise "unsupported tree destination" unless ["", "libexec"].include?(@path)
+        @operations << {"copy_tree" => "*", "to" => @path}
         return
       end
       files = source.is_a?(Hash) ? source : {source => File.basename(source)}
@@ -87,16 +87,27 @@ class Formula
         @operations << {"copy" => from, "to" => (@path.empty? ? to : "#{@path}/#{to}")}
       end
     end
+    def write_exec_script(target)
+      raise "unsupported wrapper" unless @path == "bin"
+      @operations << {"wrapper" => target, "to" => "bin/#{File.basename(target)}"}
+    end
     def write(text); @operations << {"write" => text, "to" => @path}; end
   end
   def system(*args); raise "install requires subprocess: #{args.inspect}"; end
   def generate_completions_from_executable(tool, *args)
-    raise "install requires completion subprocess: #{tool} #{args.join(' ')}"
+    unless @store == "tap.openai.tart" && tool.to_s == "libexec/tart.app/Contents/MacOS/tart" && args == ["--generate-completion-script"]
+      raise "install requires completion subprocess: #{tool} #{args.join(' ')}"
+    end
+    {"bash" => bash_completion/"tart", "zsh" => zsh_completion/"_tart",
+     "fish" => fish_completion/"tart.fish"}.each do |shell, dest|
+      operations << {"run" => tool.to_s, "args" => args + [shell], "env" => {"SHELL" => shell}, "to" => dest.to_s}
+    end
   end
   attr_reader :operations
   def initialize(store); @store, @operations = store, []; end
   def opt_bin; "/opt/bru/opt/#{@store}/bin"; end
   def prefix; Destination.new("", operations); end
+  def libexec; Destination.new("libexec", operations); end
   def bin; Destination.new("bin", operations); end
   def bash_completion; Destination.new("etc/bash_completion.d", operations); end
   def zsh_completion; Destination.new("share/zsh/site-functions", operations); end
