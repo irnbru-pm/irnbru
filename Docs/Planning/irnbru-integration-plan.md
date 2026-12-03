@@ -191,10 +191,9 @@ sandbox. The fixture compares the file contents and executable bits using
 a stand-in archive member, without executing Terraform. The signed install
 test exercises the real archive and package approval.
 
-Build `Scripts/check-tap-dsl` alongside the DSL and fixtures. The daily agent
-invokes this command and reports its findings. The script owns discovery,
-execution, comparison and reporting so a developer can reproduce the same run
-locally. Deliver the daily invocation after the checker passes its recovery tests.
+The daily agent invokes `Scripts/check-tap-dsl --suite all` and reports changes
+from the previous run. Discovery, execution and comparison live in the script
+so a developer can reproduce the same run locally.
 
 - **Inputs and resume.** On a new run, resolve exact commits for Homebrew/brew,
   homebrew/core, the tap fixtures and IrnBru. Record the target macOS/architecture,
@@ -232,10 +231,15 @@ locally. Deliver the daily invocation after the checker passes its recovery test
   Verify one consistent report for the pinned inputs and that failed or
   unvisited cases cannot produce a clean result.
 
+## Outside the scope of IrnBru
+
+Casks are permanently outside the scope of IrnBru. A separate tool called
+`cask` could manage them independently.
+
 ## Deferred
 
 Defer remote Mac/iPhone approvals, general execution-control expansion, service
-management, source builds, general cask support, and cleanup of inactive
+management, source builds, and cleanup of inactive
 generations for packages that remain installed. Keep automatic Homebrew update
 policy and same-version rebuild discovery deferred. Cache protection for npm
 and npx remains a [separate proposal](../Archive/ADRs/0006-protected-npm-cache.md).
