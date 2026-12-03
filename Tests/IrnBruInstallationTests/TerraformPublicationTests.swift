@@ -6,16 +6,26 @@ import Testing
 // requiring a registered daemon or changing the developer's active prefix.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TERRAFORM_OUTPUT"] != nil))
 func publishesPreparedTerraformAndItsCompletions() throws {
-    let input = try #require(ProcessInfo.processInfo.environment["IRNBRU_TERRAFORM_OUTPUT"])
+    try checkPublication("IRNBRU_TERRAFORM_OUTPUT", formulae: [.terraform])
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_HASHICORP_PAIR_OUTPUT"] != nil))
+func publishesPackerAndTerraformLsTogether() throws {
+    try checkPublication("IRNBRU_HASHICORP_PAIR_OUTPUT", formulae: [.packer, .terraformLS])
+}
+
+private func checkPublication(_ variable: String, formulae: [HashiCorpFormula]) throws {
+    let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
     defer { free(resolved) }
     let source = URL(fileURLWithPath: String(cString: resolved))
-    let name = HashiCorpFormula.terraform.storeName
-    let rack = source.appendingPathComponent("pkg/" + name)
-    let receipts = try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
-        .filter { $0.pathExtension == "json" }
-    let receipt = try Data(contentsOf: #require(receipts.count == 1 ? receipts.first : nil))
-    let plan = try BottlePlan(requested: name, manifests: [receipt])
+    let receipts = try formulae.map { formula in
+        let rack = source.appendingPathComponent("pkg/" + formula.storeName)
+        let files = try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+        return try Data(contentsOf: #require(files.count == 1 ? files.first : nil))
+    }
+    let plan = try BottlePlan(requested: formulae.map(\.storeName).joined(separator: "\n"), manifests: receipts)
     let parent = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
     defer { free(parent) }
     let base = URL(fileURLWithPath: String(cString: parent)).appendingPathComponent(UUID().uuidString)
@@ -25,19 +35,25 @@ func publishesPreparedTerraformAndItsCompletions() throws {
     _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
     let inventory = try #require(JSONSerialization.jsonObject(with: store.bottleInventory()) as? [String: Any])
     let packages = try #require(inventory["packages"] as? [[String: Any]])
-    #expect(packages.first?["source"] as? String == "hashicorp/tap")
-    for file in HashiCorpFormula.terraform.files {
-        #expect(FileManager.default.fileExists(atPath: base.appendingPathComponent(file).path))
+    for formula in formulae {
+        let package = try #require(packages.first { $0["name"] as? String == formula.storeName })
+        #expect(package["source"] as? String == "hashicorp/tap")
+        let version = try #require(package["version"] as? String)
+        let binary = "bin/" + formula.rawValue
+        for file in formula.files where file != binary {
+            let text = try String(contentsOf: base.appendingPathComponent(file), encoding: .utf8)
+            #expect(text.contains("/opt/bru/opt/" + formula.storeName + "/" + binary))
+        }
+        let process = Process()
+        process.executableURL = base.appendingPathComponent(binary)
+        process.arguments = ["--version"]
+        process.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(text.contains(version))
     }
-    let terraform = Process()
-    terraform.executableURL = base.appendingPathComponent("bin/terraform")
-    terraform.arguments = ["version", "-json"]
-    terraform.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]
-    let output = Pipe()
-    terraform.standardOutput = output
-    try terraform.run()
-    terraform.waitUntilExit()
-    #expect(terraform.terminationStatus == 0)
-    let result = try #require(JSONSerialization.jsonObject(with: output.fileHandleForReading.readDataToEndOfFile()) as? [String: Any])
-    #expect(result["terraform_version"] as? String == plan.generations.first?.identity.version)
 }
