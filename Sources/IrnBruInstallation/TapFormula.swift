@@ -4,13 +4,14 @@ enum TapFormula: String, CaseIterable {
     case terraform, packer
     case terraformLS = "terraform-ls"
 
+    case awsSelector = "ec2-instance-selector"
     case awsRunner = "codecatalyst-runner-cli"
 
     case mongoTools = "mongodb-database-tools"
 
     var tap: String {
         switch self {
-        case .awsRunner: "aws/tap"
+        case .awsRunner, .awsSelector: "aws/tap"
         case .mongoTools: "mongodb/brew"
         default: "hashicorp/tap"
         }
@@ -49,6 +50,7 @@ enum TapFormula: String, CaseIterable {
     func valid(version: String, url: String, tag: String) -> Bool {
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
         let expectedURL = switch self {
+        case .awsSelector: "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v\(version)/ec2-instance-selector-darwin-arm64.tar.gz"
         case .awsRunner: "https://github.com/aws/codecatalyst-runner-cli/releases/download/\(version)/ccr_Darwin_arm64.tar.gz"
         case .mongoTools: "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-\(version).zip"
         default: "https://releases.hashicorp.com/\(rawValue)/\(version)/\(rawValue)_\(version)_darwin_arm64.zip"

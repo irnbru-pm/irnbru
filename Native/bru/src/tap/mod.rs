@@ -15,6 +15,18 @@ use std::{
 
 const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
+const AWS_REVISION: &str = "3072b7a2daaac962100928cbd17cab166c668fe6";
+const SELECTOR_INPUTS: &[(&str, &str)] = &[
+    (
+        "ConfigProvider/config_provider.rb",
+        include_str!("aws/ConfigProvider/config_provider.rb"),
+    ),
+    (
+        "bottle-configs/ec2-instance-selector.json",
+        include_str!("aws/bottle-configs/ec2-instance-selector.json"),
+    ),
+];
+
 pub struct TapFormula {
     pub qualified: &'static str,
     pub store: &'static str,
@@ -29,6 +41,7 @@ pub struct TapFormula {
 enum Release {
     HashiCorpZip,
     AwsRunnerTar,
+    AwsSelectorTar,
     MongoToolsZip,
 }
 
@@ -46,7 +59,7 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 5] = [
+static FORMULAE: [TapFormula; 6] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
@@ -54,9 +67,18 @@ static FORMULAE: [TapFormula; 5] = [
         qualified: "aws/tap/codecatalyst-runner-cli",
         store: "tap.aws.codecatalyst-runner-cli",
         name: "codecatalyst-runner-cli",
-        revision: "3072b7a2daaac962100928cbd17cab166c668fe6",
+        revision: AWS_REVISION,
         release: Release::AwsRunnerTar,
         source: include_str!("codecatalyst-runner-cli.rb"),
+        model: OnceLock::new(),
+    },
+    TapFormula {
+        qualified: "aws/tap/ec2-instance-selector",
+        store: "tap.aws.ec2-instance-selector",
+        name: "ec2-instance-selector",
+        revision: AWS_REVISION,
+        release: Release::AwsSelectorTar,
+        source: include_str!("aws/Formula/ec2-instance-selector.rb"),
         model: OnceLock::new(),
     },
     TapFormula {
@@ -88,18 +110,42 @@ impl TapFormula {
         if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             return Err("tap support requires Apple Silicon".into());
         }
-        let mut child = Command::new("/usr/bin/sandbox-exec")
+        let mut ruby = Command::new("/usr/bin/sandbox-exec");
+        ruby.env_clear().env("HOME", "/var/empty");
+        // Keep the private tree alive until Ruby exits. Real require_relative and
+        // __FILE__ retain their upstream semantics inside the read-only sandbox.
+        let _inputs = if matches!(self.release, Release::AwsSelectorTar) {
+            let tree = tempfile::tempdir()?;
+            let root = tree.path().canonicalize()?;
+            let formula = format!("Formula/{}.rb", self.name);
+            for &(path, contents) in SELECTOR_INPUTS
+                .iter()
+                .chain(std::iter::once(&(formula.as_str(), self.source)))
+            {
+                let target = root.join(path);
+                fs::create_dir_all(target.parent().unwrap())?;
+                fs::write(target, contents)?;
+            }
+            ruby.arg("-D")
+                .arg(format!("TAP_ROOT={}", root.display()))
+                .args([
+                    "-p",
+                    concat!(include_str!("resolve.sb"), include_str!("tap-inputs.sb")),
+                ])
+                .env("IRNBRU_FORMULA_PATH", root.join(formula));
+            Some(tree)
+        } else {
+            ruby.args(["-p", include_str!("resolve.sb")]);
+            None
+        };
+        let mut child = ruby
             .args([
-                "-p",
-                include_str!("resolve.sb"),
                 "/usr/bin/ruby",
                 "--disable-gems",
                 "-e",
                 include_str!("resolve.rb"),
                 self.store,
             ])
-            .env_clear()
-            .env("HOME", "/var/empty")
             .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -126,6 +172,12 @@ impl TapFormula {
             hex(&Sha256::digest(self.source.as_bytes()))
         }
         .into();
+        if matches!(self.release, Release::AwsSelectorTar) {
+            use sha2::{Digest, Sha256};
+            for &(path, contents) in SELECTOR_INPUTS {
+                model["tap_input_sha256"][path] = hex(&Sha256::digest(contents.as_bytes())).into();
+            }
+        }
         let _ = self.model.set(model);
         Ok(self.model.get().unwrap())
     }
@@ -144,6 +196,12 @@ impl TapFormula {
             Release::MongoToolsZip => (
                 format!(
                     "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-{version}.zip"
+                ),
+                json!([]),
+            ),
+            Release::AwsSelectorTar => (
+                format!(
+                    "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v{version}/{name}-darwin-arm64.tar.gz"
                 ),
                 json!([]),
             ),
@@ -223,7 +281,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     download.rewind()?;
     fs::create_dir(staged)?;
     let name = match tap.release {
-        Release::HashiCorpZip => tap.name,
+        Release::HashiCorpZip | Release::AwsSelectorTar => tap.name,
         Release::AwsRunnerTar => "ccr",
         Release::MongoToolsZip => {
             if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {

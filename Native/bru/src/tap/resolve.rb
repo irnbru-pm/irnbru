@@ -80,7 +80,7 @@ class Formula
 end
 
 store = ARGV.shift or abort "missing formula identity"
-eval(STDIN.read.force_encoding("UTF-8"), TOPLEVEL_BINDING, "Formula/#{store.split('.').last}.rb")
+eval(STDIN.read.force_encoding("UTF-8"), TOPLEVEL_BINDING, ENV.fetch("IRNBRU_FORMULA_PATH") { "Formula/#{store.split('.').last}.rb" })
 klass = Formula.definition or abort "missing formula"
 unsupported = klass.instance_methods(false) - [:install]
 abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?
