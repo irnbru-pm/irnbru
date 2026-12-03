@@ -40,6 +40,28 @@ SAMPLES = {
 }
 
 
+# Top third-party install-on-request names in the 365-day report ending 2026-12-03.
+# Track the current recipes for migrated names. See Docs/Packages/popular-taps.md.
+POPULAR = {
+    "anomalyco/homebrew-tap": ["opencode-v2.rb", "opencode.rb"],
+    "antoniorodr/homebrew-memo": ["Formula/memo.rb"],
+    "can1357/homebrew-tap": ["Formula/omp.rb"],
+    "ddev/homebrew-ddev": ["Formula/ddev.rb"],
+    "facebook/homebrew-fb": ["idb-companion.rb"],
+    "fluxcd/homebrew-tap": ["Formula/flux.rb"],
+    "hashicorp/homebrew-tap": ["Formula/terraform.rb"],
+    "metalbear-co/homebrew-mirrord": ["mirrord.rb"],
+    "norwoodj/homebrew-tap": ["Formula/helm-docs.rb"],
+    "openclaw/homebrew-tap": ["Formula/gogcli.rb", "Formula/goplaces.rb"],
+    "oven-sh/homebrew-bun": ["Formula/bun.rb"],
+    "steipete/homebrew-tap": ["Formula/gifgrep.rb", "Formula/imsg.rb", "Formula/remindctl.rb"],
+    "stripe/homebrew-stripe-cli": ["stripe.rb"],
+    "supabase/homebrew-tap": ["Formula/supabase.rb"],
+    "wix/homebrew-brew": ["Formula/applesimutils.rb"],
+    "yakitrak/homebrew-yakitrak": ["notesmd-cli.rb"],
+}
+
+
 def command(*args, **kwargs):
     return subprocess.check_output(args, text=True, timeout=120, **kwargs).strip()
 
@@ -136,6 +158,8 @@ def compare(case, source, brew, inputs=None):
     model = json.loads(output)
     # Known archive layout, independent of the operations the formula requested.
     executable = "ccr" if name == "codecatalyst-runner-cli" and owner == "aws" else name
+    if case == "openclaw/tap/gogcli":
+        executable = "gog"
     members = {executable: {"bytes": "#!/bin/sh\nexit 0\n", "executable": True}}
     if name == "mongodb-database-tools" and owner == "mongodb":
         commands = ("bsondump", "mongodump", "mongoexport", "mongofiles", "mongoimport",
@@ -188,7 +212,7 @@ def compare(case, source, brew, inputs=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
-    parser.add_argument("--suite", choices=["terraform", "taps", "core", "all"], default="terraform")
+    parser.add_argument("--suite", choices=["terraform", "taps", "popular", "core", "all"], default="terraform")
     parser.add_argument("--replay", help="run ID to inspect or resume")
     parser.add_argument("--case", help="recheck one case from a pinned run")
     args = parser.parse_args()
@@ -231,7 +255,12 @@ def main():
         if suite in ("taps", "all"):
             for name in (SELECTOR, "tunnel-client", "orchard", "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
-            for slug, paths in SAMPLES.items():
+        if suite in ("popular", "taps", "all"):
+            samples = dict(POPULAR) if suite != "taps" else {}
+            if suite != "popular":
+                for slug, paths in SAMPLES.items():
+                    samples[slug] = paths if isinstance(paths, str) else sorted(set(paths).union(samples.get(slug, [])))
+            for slug, paths in samples.items():
                 owner, tap = slug.split("/")
                 if slug == "hashicorp/homebrew-tap":
                     repos[slug] = repos.get("tap") or snapshot(state, TAP)
