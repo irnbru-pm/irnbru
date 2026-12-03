@@ -1,6 +1,8 @@
 import Foundation
 
 enum TapFormula: String, CaseIterable {
+    case stripe
+    case idbCompanion = "idb-companion"
     case opencode, helmDocs = "helm-docs", gogcli, flux, notesmdCLI = "notesmd-cli", remindctl, goplaces, gifgrep, ddev, imsg, bun, opencodeV2 = "opencode-v2", applesimutils
     case terraform, packer
     case terraformLS = "terraform-ls"
@@ -17,6 +19,9 @@ enum TapFormula: String, CaseIterable {
         struct Member: Decodable { let to, digest: String; let executable: Bool }
         let qualified, revision, version, url, sha256: String
         let dependencies, conflicts: [String]
+        struct Generated: Decodable { let digest: String }
+        let generated: [String: Generated]?
+        let output_digests: [String: String]?
         let links: [String: String]?
         let files: [Member]
         struct Operation: Decodable { let to: String; let wrapper: String? }
@@ -71,7 +76,10 @@ enum TapFormula: String, CaseIterable {
             return entry.kind == "symlink" && entry.target == target
         }
         guard entry.kind == "file", entry.executable == executable(entry.path), entry.owner_writable != true else { return false }
-        return archive?.files.first(where: { $0.to == entry.path }).map { entry.digest == $0.digest } ?? true
+        if let generated = archive?.generated?[entry.path] { return entry.digest == generated.digest }
+        guard let archive else { return true }
+        let digest = archive.files.first(where: { $0.to == entry.path })?.digest ?? archive.output_digests?[entry.path]
+        return digest != nil && entry.digest == digest
     }
 
     var archiveConflicts: [String] {
@@ -90,6 +98,7 @@ enum TapFormula: String, CaseIterable {
     func files(version: String) -> Set<String> {
         if let archive {
             var paths = Set(archive.files.map(\.to))
+            if let generated = archive.generated { paths.formUnion(generated.keys) }
             if let links = archive.links { paths.formUnion(links.keys) }
             paths.formUnion(archive.operations.filter { $0.wrapper != nil }.map(\.to))
             if pin != nil { paths.formUnion(completionFiles.map(\.path)) }

@@ -21,6 +21,7 @@ pub(super) struct Pin {
     url: String,
     sha256: String,
     pub size: u64,
+    pub download_url: Option<String>,
     formula_sha256: String,
     dependencies: Vec<String>,
     conflicts: Vec<String>,
@@ -29,8 +30,16 @@ pub(super) struct Pin {
     files: Vec<Member>,
     #[serde(default)]
     links: BTreeMap<String, String>,
+    #[serde(default)]
+    generated: BTreeMap<String, Generated>,
     pub bottle_tag: Option<String>,
     pub archive_members: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct Generated {
+    resource: String,
+    size: u64,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +58,8 @@ static PINS: LazyLock<BTreeMap<String, Pin>> = LazyLock::new(|| {
 
 pub(super) static FORMULAE: LazyLock<Vec<TapFormula>> = LazyLock::new(|| {
     let sources = [
+        ("stripe", include_str!("popular/stripe.rb")),
+        ("idb-companion", include_str!("popular/idb-companion.rb")),
         ("opencode", include_str!("popular/opencode.rb")),
         ("helm-docs", include_str!("popular/helm-docs.rb")),
         ("gogcli", include_str!("popular/gogcli.rb")),
@@ -81,6 +92,43 @@ pub(super) static FORMULAE: LazyLock<Vec<TapFormula>> = LazyLock::new(|| {
 });
 
 impl Pin {
+    pub(super) fn check_host(&self) -> Result<()> {
+        for requirement in &self.requirements {
+            if let Some(minimum) = requirement.strip_prefix("xcode >= ") {
+                // xcodebuild consults the selected developer directory. Invoke it
+                // before confinement, with fixed arguments and no caller environment.
+                let output = std::process::Command::new("/usr/bin/xcodebuild")
+                    .env_clear()
+                    .args(["-version"])
+                    .output()?;
+                let version = std::str::from_utf8(&output.stdout)?
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Xcode "));
+                let components = |v: &str| {
+                    v.split('.')
+                        .map(str::parse::<u32>)
+                        .collect::<std::result::Result<Vec<_>, _>>()
+                };
+                if !output.status.success()
+                    || version.map(components).transpose()?.is_none_or(|v| {
+                        let required = components(minimum).expect("invalid reviewed Xcode version");
+                        v.iter()
+                            .copied()
+                            .chain(std::iter::repeat(0))
+                            .take(required.len())
+                            .cmp(required)
+                            == std::cmp::Ordering::Less
+                    })
+                {
+                    return Err(
+                        format!("{} requires Xcode {minimum} or newer", self.qualified).into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn package(&self, tap: &TapFormula, model: &Value) -> std::result::Result<Package, String> {
         let artifact_ok = match &self.bottle_tag {
             Some(tag) => {
@@ -193,9 +241,27 @@ impl Pin {
         if super::completion::pin(tap.store).is_some() {
             commands.generate(tap, stage)?;
         }
+        for (dest, file) in &self.generated {
+            let bytes: &[u8] = match file.resource.as_str() {
+                "_stripe" => include_bytes!("popular/_stripe.gz"),
+                "stripe-completion.bash" => include_bytes!("popular/stripe-completion.bash.gz"),
+                "stripe-completion.zsh" => include_bytes!("popular/stripe-completion.zsh.gz"),
+                "stripe.fish" => include_bytes!("popular/stripe.fish.gz"),
+                _ => return Err("missing signed completion resource".into()),
+            };
+            let path = stage.join(dest);
+            fs::create_dir_all(path.parent().unwrap())?;
+            super::copy_binary(
+                flate2::read::GzDecoder::new(bytes),
+                file.size,
+                &mut fs::File::create_new(path)?,
+            )?;
+        }
         // Reproduce reviewed in-keg links without granting the vendor process write access.
         for (path, target) in &self.links {
-            std::os::unix::fs::symlink(target, stage.join(path))?;
+            let path = stage.join(path);
+            fs::create_dir_all(path.parent().unwrap())?;
+            std::os::unix::fs::symlink(target, path)?;
         }
         Ok(())
     }

@@ -172,6 +172,8 @@ def compare(case, source, brew, inputs=None):
     if case == "steipete/tap/imsg":
         members.update({"imsg-bridge-helper.dylib": members[name],
                         "Example.bundle/Contents/Info.plist": {"bytes": "fixture", "executable": False}})
+    if case == "facebook/fb/idb-companion":
+        members.update({"idb_companion": members[name], "idb-repl": members[name]})
     ruby_env["IRNBRU_ARCHIVE_MEMBERS"] = json.dumps(list(members))
     if case == "wix/brew/applesimutils":
         ruby_env["IRNBRU_BOTTLE_TAG"] = "arm64_big_sur"
@@ -194,7 +196,7 @@ def compare(case, source, brew, inputs=None):
     with tempfile.TemporaryDirectory() as temp:
         if inputs:
             write_inputs(Path(temp), inputs)
-        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=any("run" in op for op in model.get("operations", [])), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, wrapper=any("wrapper" in op for op in model.get("operations", [])), bottle_tag=ruby_env.get("IRNBRU_BOTTLE_TAG"), install=not case.startswith("core/") and "bottle" not in model))
+        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=any("run" in op or "file_command" in op for op in model.get("operations", [])), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, wrapper=any("wrapper" in op for op in model.get("operations", [])), bottle_tag=ruby_env.get("IRNBRU_BOTTLE_TAG"), install=not case.startswith("core/") and "bottle" not in model))
         reference_code, output, reference_error = evaluate([brew, "ruby", REFERENCE], request, env)
         if reference_code:
             raise RuntimeError(f"reference evaluation ({reference_code}): {reference_error}")
@@ -202,9 +204,14 @@ def compare(case, source, brew, inputs=None):
     if "files" in reference:
         files = {}
         for op in model.pop("operations"):
-            if "run" in op:
+            if "file_command" in op:
+                marker = json.dumps([op["file_command"], *op["args"]], separators=(",", ":"))
+                members[op["to"]] = {"bytes": marker, "executable": False}
+            elif "run" in op:
                 marker = json.dumps([op["env"], [op["run"], *op["args"]]], separators=(",", ":"))
                 files[op["to"]] = {"bytes": marker, "executable": False}
+            elif "symlink" in op:
+                files[op["to"]] = {"symlink": op["symlink"]}
             elif "wrapper" in op:
                 target = Path(temp).resolve()/"keg"/op["wrapper"]
                 files[op["to"]] = {"bytes": f'#!/bin/bash\nexec "{target}" "$@"\n', "executable": True}

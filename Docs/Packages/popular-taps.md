@@ -2,6 +2,22 @@
 
 Homebrew reported 365 days of explicit formula installation attempts for the period December 3, 2025 through December 3, 2026. We summed option variants for each tap-qualified name, excluded the `homebrew/` namespace, sorted by event count, and selected the first 20. Counts include upgrades and reinstalls across reporting platforms. Three historical names now point to other recipes. Their counts stay with the name in the analytics report. [Homebrew install-on-request data](https://formulae.brew.sh/api/analytics/install-on-request/365d.json) · [Event definitions](https://formulae.brew.sh/docs/api/)
 
+## Current coverage
+
+IrnBru supports 17 of these 20 requests on Apple Silicon. Sixteen resolve to reviewed tap releases, including Terraform. The qualified Supabase request selects the existing managed Supabase Isotope. The three historical names resolve to their current recipes. The checker matches Homebrew on 18 recipes, including mirrord, whose executable exceeds the publication limit.
+
+Fifteen new tap releases went through worker preparation and the Swift store’s review, sealing, public-link creation and removal in disposable prefixes. OpenCode and OpenCode V2 were tested in separate transactions because they publish the same command. DDEV and OpenCode resolve their core dependencies through the existing catalog. AppleSimulatorUtils uses its checksummed bottle. IDB requires the selected Xcode to meet the formula’s runtime requirement and keeps its resource tree alongside its executables.
+
+Bun and Flux generate completions in the reviewed subprocess sandbox. Homebrew also creates a `bunx` link as a side effect. IrnBru installs its relative equivalent from the signed manifest. Stripe generates a 4,948,523-byte Bash completion, above the runtime runner’s 2 MiB limit. Its reviewed release contains compressed, digest-pinned completion resources generated from the exact vendor binary. The integration comparison runs the real Homebrew install for all three packages and checks every regular file, executable bit and symlink destination.
+
+| Remaining request | Reason |
+|---|---|
+| `can1357/tap/omp` | The vendor completion process failed to load its native addon under the existing sandbox. The formula also requires a raw executable download and a build-directory HOME. |
+| `metalbear-co/mirrord/mirrord` | The recipe matches. Its 414,047,184-byte executable exceeds the 384 MiB maximum for a published file. |
+| `antoniorodr/memo/memo` | The formula creates a Python virtual environment and installs source resources through the build backend. |
+
+## Initial survey
+
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
 
 | Rank | Reported tap formula | Requested installs | DSL | Finding |
@@ -27,6 +43,6 @@ The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing versi
 | 19 | [steipete/tap/imsg](https://github.com/steipete/homebrew-tap/blob/0a20ac71d59cebdb9f6198ffce8dea9bce449356/Formula/imsg.rb) | 82,056 | Unsupported | Rejects `preserve_rpath`. The install conditionally selects a helper dylib and bundles, then writes a launcher. |
 | 20 | [steipete/tap/gifgrep](https://github.com/steipete/homebrew-tap/blob/0a20ac71d59cebdb9f6198ffce8dea9bce449356/Formula/gifgrep.rb) | 80,584 | Match | Copies one executable from a vendor tarball. |
 
-The largest candidate is **anomalyco/tap/opencode**. **fluxcd/tap/flux** is the next test of the existing reviewed subprocess path. One version-inference change for tagged release URLs could also resolve all three observed metadata differences. [Steipete migrations](https://github.com/steipete/homebrew-tap/blob/0a20ac71d59cebdb9f6198ffce8dea9bce449356/tap_migrations.json) · [Yakitrak migrations](https://github.com/yakitrak/homebrew-yakitrak/blob/9d2ba45929571f10c018030fcfeefd3cd1258f9b/tap_migrations.json)
+The original survey follows the upstream migration records. [Steipete migrations](https://github.com/steipete/homebrew-tap/blob/0a20ac71d59cebdb9f6198ffce8dea9bce449356/tap_migrations.json) · [Yakitrak migrations](https://github.com/yakitrak/homebrew-yakitrak/blob/9d2ba45929571f10c018030fcfeefd3cd1258f9b/tap_migrations.json)
 
 Run `Scripts/check-tap-dsl --suite popular` on Apple Silicon with Homebrew on PATH. The suite tracks this fixed cohort against current upstream revisions and prints a replay command for each pinned run. The daily `all` suite includes it. Expected unsupported or divergent recipes produce exit status 1; an incomplete comparison produces 2.

@@ -121,7 +121,11 @@ pub fn run() -> Result<()> {
     let mut args = args;
     if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "plan")) {
         for name in args.iter_mut().skip(1) {
-            if let Some(tap) = crate::tap::by_qualified(name) { *name = tap.store.to_owned(); }
+            if name == "supabase/tap/supabase" {
+                *name = "supabase".to_owned();
+            } else if let Some(tap) = crate::tap::by_qualified(name) {
+                *name = tap.store.to_owned();
+            }
         }
     }
     match args.as_slice() {

@@ -30,7 +30,15 @@ profile = <<~SB
 SB
 if request["real_completions"]
   pins = JSON.parse((Pathname(__dir__)/"../../Sources/IrnBruInstallation/ReviewedCompletions.json").read)
-  pin = pins.fetch("tap.#{request.fetch("owner")}.#{name}")
+  store = "tap.#{request.fetch("owner")}.#{name}"
+  pin = pins[store]
+  if pin.nil?
+    archives = JSON.parse((Pathname(__dir__)/"../../Sources/IrnBruInstallation/PopularArchives.json").read)
+    archive = archives.fetch(name)
+    abort "unexpected generated file reference" unless archive["store"] == store && archive["generated"]
+    binary = archive.fetch("files").fetch(0)
+    pin = {"binary" => binary.fetch("to"), "binary_sha256" => binary.fetch("digest"), "formula_sha256" => archive.fetch("formula_sha256")}
+  end
   binary = pin.fetch("binary")
   archive_member = binary.split("/", 2).last
   abort "unexpected completion reference inputs" unless
@@ -56,6 +64,8 @@ model["license"] = formula.license if formula.license
 requirements = formula.requirements.map do |req|
   if req.is_a?(XcodeRequirement) && req.build?
     "build: xcode >= #{req.version}"
+  elsif req.is_a?(XcodeRequirement)
+    "xcode >= #{req.version}"
   elsif req.is_a?(MacOSRequirement)
     req.version ? "macos #{req.comparator} #{req.version.to_sym}" : "macos"
   else
@@ -83,6 +93,12 @@ if request.fetch("install")
   if request["record_commands"]
     # Exercise Homebrew's shell selection, environment, argv and output routing.
     # Survey inputs never get permission to execute an archive member.
+    formula.define_singleton_method(:system) do |tool, *args|
+      shell = args.last
+      raise "unexpected file completion invocation" unless tool == bin/name && args == ["completion", "--shell", shell] && %w[bash zsh fish].include?(shell)
+      output = shell == "fish" ? "#{name}.fish" : "#{name}-completion.#{shell}"
+      Pathname(output).write(JSON.generate([tool.relative_path_from(prefix).to_s, *args]))
+    end
     Utils.define_singleton_method(:safe_popen_read) do |env, args:, **_options|
       tool, *argv = args
       env = {"SHELL" => env.fetch("SHELL"), "BUN_INSTALL" => "bin"} if ENV["BUN_INSTALL"] == formula.bin.to_s

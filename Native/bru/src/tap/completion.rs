@@ -77,8 +77,10 @@ impl Pin {
             vec![json!({"copy":name,"to":bin})]
         };
         for (shell, to) in SHELLS.into_iter().zip(destinations(name)) {
-            let mut env=json!({"SHELL":shell});
-            if self.bun_install {env["BUN_INSTALL"]="bin".into();}
+            let mut env = json!({"SHELL":shell});
+            if self.bun_install {
+                env["BUN_INSTALL"] = "bin".into();
+            }
             ops.push(json!({"run":self.binary,"args":[self.argument,shell],"env":env,"to":to}));
         }
         if model["commit"] != self.revision
@@ -101,7 +103,13 @@ impl Pin {
             .map(|(shell, to)| {
                 format!(
                     "Run {}SHELL={shell} {} {} {shell} and save stdout to {to}.",
-                    if self.bun_install {"BUN_INSTALL=bin "} else {""},self.binary, self.argument
+                    if self.bun_install {
+                        "BUN_INSTALL=bin "
+                    } else {
+                        ""
+                    },
+                    self.binary,
+                    self.argument
                 )
             })
             .collect()
@@ -238,7 +246,9 @@ pub fn child(args: Vec<String>) -> Result<()> {
     }
     let mut cmd = Command::new(exe);
     cmd.env_clear();
-    if spec.bun_install {cmd.env("BUN_INSTALL",Path::new(stage).join("bin"));}
+    if spec.bun_install {
+        cmd.env("BUN_INSTALL", Path::new(stage).join("bin"));
+    }
     Err(cmd
         .args([&spec.argument, shell])
         .env("SHELL", shell)

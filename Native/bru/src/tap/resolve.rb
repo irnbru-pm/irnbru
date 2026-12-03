@@ -59,6 +59,10 @@ class Formula
       when :macos
         (fields["requirements"] ||= []) << "macos"
       when Hash
+        if value.keys == [:xcode] && value[:xcode].is_a?(String) && /\A\d+\.\d+\z/.match?(value[:xcode])
+          (fields["requirements"] ||= []) << "xcode >= #{value[:xcode]}"
+          return
+        end
         if value == {xcode: ["8.0", :build]} && ENV["IRNBRU_BOTTLE_TAG"]
           (fields["requirements"] ||= []) << "build: xcode >= 8.0"
           return
@@ -105,8 +109,12 @@ class Formula
     def self.exist?(leaf); Formula.archive_members.include?(leaf); end
   end
   module Dir
+    BinGlob = Struct.new(:names)
     VISIBLE_CHILDREN = Object.new.freeze
     def self.[](pattern)
+      if match = %r{\Abin/\{([a-zA-Z0-9_.-]+(?:,[a-zA-Z0-9_.-]+)+)\}\z}.match(pattern)
+        return BinGlob.new(match[1].split(","))
+      end
       if pattern == "*.bundle"
         return Formula.archive_members.map { |path| path.split("/").first }.uniq.grep(/\.bundle\z/).sort
       end
@@ -121,7 +129,17 @@ class Formula
       @path, @operations = path, operations
     end
     def to_s; @path; end
-    def exist?; @operations.any? { |op| op["to"] == @path }; end
+    def exist?
+      @operations.any? do |op|
+        op["to"] == @path || (op["copy_tree"] == "*" && @path.start_with?(op["to"] + "/") &&
+          Formula.archive_members.include?(@path.delete_prefix(op["to"] + "/")))
+      end
+    end
+    def install_symlink(source)
+      raise "unsupported executable symlink" unless @path == "bin" && source.is_a?(Destination) &&
+        %r{\Alibexec/[a-zA-Z0-9_-]+\z}.match?(source.to_s) && source.exist?
+      @operations << {"symlink" => "../#{source}", "to" => "bin/#{File.basename(source.to_s)}"}
+    end
     def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
     def install(*sources)
       raise "empty install" if sources.empty?
@@ -146,7 +164,20 @@ class Formula
     end
     def write(text); @operations << {"write" => text, "to" => @path}; end
   end
-  def system(*args); raise "install requires subprocess: #{args.inspect}"; end
+  def rm(glob)
+    raise "unsupported removal" unless glob.is_a?(Dir::BinGlob) && operations.all? { |op| op.key?("copy") } &&
+      glob.names.none? { |leaf| (bin/leaf).exist? }
+  end
+  def system(tool, *args)
+    name = @store.split(".").last
+    shell = args.last
+    unless tool.is_a?(Destination) && tool.to_s == "bin/#{name}" && tool.exist? &&
+           args == ["completion", "--shell", shell] && %w[bash zsh fish].include?(shell)
+      raise "install requires subprocess: #{tool} #{args.inspect}"
+    end
+    output = shell == "fish" ? "#{name}.fish" : "#{name}-completion.#{shell}"
+    operations << {"file_command" => tool.to_s, "args" => args, "to" => output}
+  end
   def generate_completions_from_executable(tool, *args)
     name = @store.split(".").last
     unless tool.is_a?(Destination) && ["bin/#{name}", "libexec/#{name}", "libexec/#{name}.app/Contents/MacOS/#{name}"].include?(tool.to_s) &&
@@ -199,6 +230,13 @@ fields["caveats"] = package.caveats if declared.include?(:caveats)
 if ARGV == ["metadata"]
   puts JSON.generate(klass.fields)
 else
+  before = ENV.to_h
   package.install unless fields["bottle"]
+  after = ENV.to_h
+  changed = (before.keys | after.keys).select { |key| before[key] != after[key] }
+  unless changed.empty? || (changed == ["BUN_INSTALL"] && after["BUN_INSTALL"] == "bin" &&
+    package.operations.any? { |op| op.dig("env", "BUN_INSTALL") == "bin" })
+    abort "unsupported install environment changes: #{changed.sort.join(', ')}"
+  end
   puts JSON.generate(klass.fields.merge("operations" => package.operations))
 end

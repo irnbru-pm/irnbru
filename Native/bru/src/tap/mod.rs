@@ -144,10 +144,17 @@ impl TapFormula {
             return Err("tap support requires Apple Silicon".into());
         }
         let mut ruby = Command::new("/usr/bin/sandbox-exec");
-        ruby.env_clear().env("HOME", "/var/empty").env("IRNBRU_TAP", self.qualified.rsplit_once('/').unwrap().0);
+        ruby.env_clear()
+            .env("HOME", "/var/empty")
+            .env("IRNBRU_TAP", self.qualified.rsplit_once('/').unwrap().0);
         if let Release::Popular(pin) = self.release {
-            if let Some(tag)=&pin.bottle_tag {ruby.env("IRNBRU_BOTTLE_TAG",tag);}
-            if let Some(members)=&pin.archive_members {ruby.env("IRNBRU_ARCHIVE_MEMBERS",serde_json::to_string(members)?);}
+            pin.check_host()?;
+            if let Some(tag) = &pin.bottle_tag {
+                ruby.env("IRNBRU_BOTTLE_TAG", tag);
+            }
+            if let Some(members) = &pin.archive_members {
+                ruby.env("IRNBRU_ARCHIVE_MEMBERS", serde_json::to_string(members)?);
+            }
         }
         // Keep the private tree alive until Ruby exits. Real require_relative and
         // __FILE__ retain their upstream semantics inside the read-only sandbox.
@@ -224,7 +231,7 @@ impl TapFormula {
         let model = self.resolve().map_err(|e| e.to_string())?;
         let version = model["version"].as_str().ok_or("missing tap version")?;
         let (url, conflicts) = match self.release {
-            Release::Popular(pin) => return pin.package(self,model),
+            Release::Popular(pin) => return pin.package(self, model),
             Release::HashiCorpZip => (
                 format!(
                     "https://releases.hashicorp.com/{name}/{version}/{name}_{version}_darwin_arm64.zip"
@@ -346,7 +353,11 @@ pub async fn prepare(
         }))
         .timeout(std::time::Duration::from_secs(300))
         .build()?;
-    let mut response = client.get(archive.url).send().await?.error_for_status()?;
+    let download_url = match tap.release {
+        Release::Popular(pin) => pin.download_url.as_deref().unwrap_or(&archive.url),
+        _ => &archive.url,
+    };
+    let mut response = client.get(download_url).send().await?.error_for_status()?;
     let mut download = tempfile::tempfile_in(staged.parent().ok_or("missing job directory")?)?;
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
@@ -374,7 +385,7 @@ pub async fn prepare(
         return commands.generate(tap, staged);
     }
     let name = match tap.release {
-        Release::Popular(pin) => return pin.install(download,staged,tap,commands),
+        Release::Popular(pin) => return pin.install(download, staged, tap, commands),
         Release::ReviewedZip => {
             let spec = completion::pin(tap.store).ok_or("missing ZIP enrollment")?;
             install_private_zip(download, staged, &spec.libexec_files)?;

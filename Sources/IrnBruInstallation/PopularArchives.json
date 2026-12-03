@@ -140,7 +140,12 @@
         "digest": "831a47c401ed1e83530c84bad2950cd78590695b7d0b3838984635ba94dd26b6"
       }
     ],
-    "store": "tap.fluxcd.flux"
+    "store": "tap.fluxcd.flux",
+    "output_digests": {
+      "etc/bash_completion.d/flux": "060ab24a7f97cb5906134c0c5fd2a779c862ed87c724c131a3eeaa600fe4a578",
+      "share/zsh/site-functions/_flux": "f1dddcf7b46b281fc9bc3ddca413b5e35bf49470b6cc17ba5098bba96afec369",
+      "share/fish/vendor_completions.d/flux.fish": "60d231ffdaaf34e6f5f18ac58c7dc7e18e19c574c431d25b384a062daa03bfaf"
+    }
   },
   "notesmd-cli": {
     "qualified": "yakitrak/yakitrak/notesmd-cli",
@@ -409,7 +414,10 @@
       "imsg",
       "imsg-bridge-helper.dylib"
     ],
-    "store": "tap.steipete.imsg"
+    "store": "tap.steipete.imsg",
+    "output_digests": {
+      "bin/imsg": "dbe714e6af5cd05198bc60c08652054756ead4da1ab9edc8054d3db69d69217b"
+    }
   },
   "bun": {
     "qualified": "oven-sh/bun/bun",
@@ -475,6 +483,11 @@
     "store": "tap.oven-sh.bun",
     "links": {
       "bin/bunx": "bun"
+    },
+    "output_digests": {
+      "etc/bash_completion.d/bun": "7b8b26b0fd0371549ee847bdf459a6de1575b104c5ad5a67284be47c8221bab9",
+      "share/zsh/site-functions/_bun": "df135e47a926aea5f318c83eefd667aa047527e9d3bc6f56fa8e64660cb59901",
+      "share/fish/vendor_completions.d/bun.fish": "c1b9ec0b84bd9be813e000951ec260aa5ac7584d32dd3d149f1d89245e0806fb"
     }
   },
   "opencode-v2": {
@@ -532,5 +545,362 @@
     ],
     "bottle_tag": "arm64_big_sur",
     "store": "tap.wix.applesimutils"
+  },
+  "idb-companion": {
+    "version": "1.7.8",
+    "url": "https://github.com/facebook/idb/releases/download/v1.7.8/idb-companion.macos-arm64.tar.gz",
+    "sha256": "44369a2df0b62e3a1764de61bd09280999c7e9b27ea8f20bff1ea3a9db0302a2",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [
+      "macos >= sequoia",
+      "xcode >= 26.0"
+    ],
+    "operations": [
+      {
+        "copy_tree": "*",
+        "to": "libexec"
+      },
+      {
+        "symlink": "../libexec/idb_companion",
+        "to": "bin/idb_companion"
+      },
+      {
+        "symlink": "../libexec/idb-repl",
+        "to": "bin/idb-repl"
+      }
+    ],
+    "qualified": "facebook/fb/idb-companion",
+    "store": "tap.facebook.idb-companion",
+    "revision": "ab35cebf62ec5983606c674bf2bc7158e9aea7d9",
+    "formula_sha256": "2fc0f3e9252add7d595fa1de9d696d437a9d69d990b590efa2f0534701c74759",
+    "size": 30893766,
+    "archive_members": [
+      "idb-repl",
+      "idb_companion",
+      "sim-video",
+      "swift-nio_NIOPosix.bundle/Contents/Info.plist",
+      "swift-nio_NIOPosix.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "swift-crypto_CCryptoBoringSSL.bundle/Contents/Info.plist",
+      "swift-crypto_CCryptoBoringSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "swift-nio-ssl_NIOSSL.bundle/Contents/Info.plist",
+      "swift-nio-ssl_NIOSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "SwiftProtobuf_SwiftProtobuf.bundle/Contents/Info.plist",
+      "SwiftProtobuf_SwiftProtobuf.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "swift-crypto_Crypto.bundle/Contents/Info.plist",
+      "swift-crypto_Crypto.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "Resources/SimulatorFrameworkBridge-iOS",
+      "Resources/libShimulator-macOS.dylib",
+      "Resources/libReplIDB-iOS.dylib",
+      "Resources/SimulatorFrameworkBridge-tvOS",
+      "Resources/IDBAPI.swiftinterface",
+      "Resources/SimulatorFrameworkBridge-watchOS",
+      "Resources/libShimulator-iOS.dylib",
+      "Resources/libReplIDB-macOS.dylib",
+      "Resources/Swift/libswiftCompatibilitySpan.dylib",
+      "Resources/ReplHost.app/ReplHost",
+      "Resources/ReplHost.app/Info.plist",
+      "Resources/ReplHost.app/PkgInfo",
+      "Resources/ReplHost.app/_CodeSignature/CodeResources",
+      "swift-crypto_CryptoExtras.bundle/Contents/Info.plist",
+      "swift-crypto_CryptoExtras.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "swift-crypto_CryptoBoringWrapper.bundle/Contents/Info.plist",
+      "swift-crypto_CryptoBoringWrapper.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+      "swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Info.plist",
+      "swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+    ],
+    "files": [
+      {
+        "member": "idb-repl",
+        "to": "libexec/idb-repl",
+        "executable": true,
+        "digest": "ad35623202663ca8e7848fb62ebf0b4c53933beee4ef5c6fc9049f55ef907ea3"
+      },
+      {
+        "member": "idb_companion",
+        "to": "libexec/idb_companion",
+        "executable": true,
+        "digest": "1178785532e66acdaa1944a1a8898796af3b449bcd7bf800e186b246d56eb1f3"
+      },
+      {
+        "member": "sim-video",
+        "to": "libexec/sim-video",
+        "executable": true,
+        "digest": "cbac2e24c8bce18aab0ab21f85e9300e13d5862300eaaf88ec499ccfb2e9dccd"
+      },
+      {
+        "member": "swift-nio_NIOPosix.bundle/Contents/Info.plist",
+        "to": "libexec/swift-nio_NIOPosix.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "2ac77252ebe66332cbb7a1adb29780f8d765216806e18fdaf238e77f46c9f115"
+      },
+      {
+        "member": "swift-nio_NIOPosix.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-nio_NIOPosix.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "982f20d820bc4460acc9d4116c3e6c8ec837f717dc82edbb7308f7400515c909"
+      },
+      {
+        "member": "swift-crypto_CCryptoBoringSSL.bundle/Contents/Info.plist",
+        "to": "libexec/swift-crypto_CCryptoBoringSSL.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "944f93fd2360d327f4b055ed550ca32fd1ccafcf34ee34ce4de39e8ab9f7b9ec"
+      },
+      {
+        "member": "swift-crypto_CCryptoBoringSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-crypto_CCryptoBoringSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      },
+      {
+        "member": "swift-nio-ssl_NIOSSL.bundle/Contents/Info.plist",
+        "to": "libexec/swift-nio-ssl_NIOSSL.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "f50d025701cec54120d3247cd878028f3a2f708da2e414d4a000d181bb0d010d"
+      },
+      {
+        "member": "swift-nio-ssl_NIOSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-nio-ssl_NIOSSL.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      },
+      {
+        "member": "SwiftProtobuf_SwiftProtobuf.bundle/Contents/Info.plist",
+        "to": "libexec/SwiftProtobuf_SwiftProtobuf.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "ce64289bd691a7d158cd539085ad85139f1d3b098d0fd9a7d82f6fbb46294fd8"
+      },
+      {
+        "member": "SwiftProtobuf_SwiftProtobuf.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/SwiftProtobuf_SwiftProtobuf.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "a07418e5fe128e224cd37964bc21c503b7aa2f575e7b4927468478ad873214fe"
+      },
+      {
+        "member": "swift-crypto_Crypto.bundle/Contents/Info.plist",
+        "to": "libexec/swift-crypto_Crypto.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "112b791609f634574043bfa4baf55df42b3cb26dcaccfca54ec1c2169e35f849"
+      },
+      {
+        "member": "swift-crypto_Crypto.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-crypto_Crypto.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      },
+      {
+        "member": "Resources/SimulatorFrameworkBridge-iOS",
+        "to": "libexec/Resources/SimulatorFrameworkBridge-iOS",
+        "executable": true,
+        "digest": "5b687a0869cdc3c8f3dd16be47766747eb9f1988c92f091063ebd6c3c6482ee6"
+      },
+      {
+        "member": "Resources/libShimulator-macOS.dylib",
+        "to": "libexec/Resources/libShimulator-macOS.dylib",
+        "executable": true,
+        "digest": "2aa9c347735675d65d66862fda60931f57063d5505a9e73f631031d59d9bda7b"
+      },
+      {
+        "member": "Resources/libReplIDB-iOS.dylib",
+        "to": "libexec/Resources/libReplIDB-iOS.dylib",
+        "executable": true,
+        "digest": "749a59bab174369b3d9acfb2424b403fd722338fce7ec7d98f29495992f8d6eb"
+      },
+      {
+        "member": "Resources/SimulatorFrameworkBridge-tvOS",
+        "to": "libexec/Resources/SimulatorFrameworkBridge-tvOS",
+        "executable": true,
+        "digest": "1bd530ba56491239055e06fa2d97d8fff71380575ef02ed6ac62dad7f8dd90bf"
+      },
+      {
+        "member": "Resources/IDBAPI.swiftinterface",
+        "to": "libexec/Resources/IDBAPI.swiftinterface",
+        "executable": false,
+        "digest": "b3cf1d19921a92298284eb6c067c4b4f9bf80964d3a9e71e35203fb95993a509"
+      },
+      {
+        "member": "Resources/SimulatorFrameworkBridge-watchOS",
+        "to": "libexec/Resources/SimulatorFrameworkBridge-watchOS",
+        "executable": true,
+        "digest": "3e1916d1514cd5898affbd276db485e572f3ca859a18dbdbf73eb97ce10a6982"
+      },
+      {
+        "member": "Resources/libShimulator-iOS.dylib",
+        "to": "libexec/Resources/libShimulator-iOS.dylib",
+        "executable": true,
+        "digest": "f67bb4b8377caf1930385137d48c2664ef1d021dc0b0d20f223b29ee7f96df67"
+      },
+      {
+        "member": "Resources/libReplIDB-macOS.dylib",
+        "to": "libexec/Resources/libReplIDB-macOS.dylib",
+        "executable": true,
+        "digest": "f0d9f95afd068a47296110be4636221207b5348679a02b8949559ba7aa19427f"
+      },
+      {
+        "member": "Resources/Swift/libswiftCompatibilitySpan.dylib",
+        "to": "libexec/Resources/Swift/libswiftCompatibilitySpan.dylib",
+        "executable": true,
+        "digest": "78d57570ff3c5e67a3ca4b626035ce465a4895c7cd1fb23257e3cf0baca476c2"
+      },
+      {
+        "member": "Resources/ReplHost.app/ReplHost",
+        "to": "libexec/Resources/ReplHost.app/ReplHost",
+        "executable": true,
+        "digest": "232f19fcfbf11b7ec8273a475936fa60813a044fa35aa3733e26919772440927"
+      },
+      {
+        "member": "Resources/ReplHost.app/Info.plist",
+        "to": "libexec/Resources/ReplHost.app/Info.plist",
+        "executable": false,
+        "digest": "1f0bfc16c2bf7e796568325c615a91e9a2020e83c46391c2f4b1c4c53ef6e1e0"
+      },
+      {
+        "member": "Resources/ReplHost.app/PkgInfo",
+        "to": "libexec/Resources/ReplHost.app/PkgInfo",
+        "executable": false,
+        "digest": "82502191c9484b04d685374f9879a0066069c49b8acae7a04b01d38d07e8eca0"
+      },
+      {
+        "member": "Resources/ReplHost.app/_CodeSignature/CodeResources",
+        "to": "libexec/Resources/ReplHost.app/_CodeSignature/CodeResources",
+        "executable": false,
+        "digest": "a54d9efc01e1f1fb0ec083980924433f63e2d6218902d49205135cdf46cc8837"
+      },
+      {
+        "member": "swift-crypto_CryptoExtras.bundle/Contents/Info.plist",
+        "to": "libexec/swift-crypto_CryptoExtras.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "2b56f99ea2e80beddb5e85a18f5c72b8ac9901e56eb46e2c28e263b1dcdddcd6"
+      },
+      {
+        "member": "swift-crypto_CryptoExtras.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-crypto_CryptoExtras.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      },
+      {
+        "member": "swift-crypto_CryptoBoringWrapper.bundle/Contents/Info.plist",
+        "to": "libexec/swift-crypto_CryptoBoringWrapper.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "e2f822da83706a2d26da9b48bd624e99816472cec1af3663fb487475cb1bb1f8"
+      },
+      {
+        "member": "swift-crypto_CryptoBoringWrapper.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-crypto_CryptoBoringWrapper.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      },
+      {
+        "member": "swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Info.plist",
+        "to": "libexec/swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Info.plist",
+        "executable": false,
+        "digest": "93853bdab8db09f03c93184199b0a6d366ccab34be911664de25900382fe9272"
+      },
+      {
+        "member": "swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "to": "libexec/swift-crypto_CCryptoBoringSSLShims.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "executable": false,
+        "digest": "42fb8a30dd8d7ba0900e1bf17fe64ed8c12cfdb8a9c791ab6b4e1eceb0f299c0"
+      }
+    ],
+    "links": {
+      "bin/idb_companion": "../libexec/idb_companion",
+      "bin/idb-repl": "../libexec/idb-repl"
+    },
+    "download_url": "https://github.com/meta/idb/releases/download/v1.7.8/idb-companion.macos-arm64.tar.gz"
+  },
+  "stripe": {
+    "version": "1.55.20",
+    "url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.20/stripe_1.55.20_mac-os_arm64.tar.gz",
+    "sha256": "043aafaa2b4bdb346ecf0e1edba8af1e5f4b4de77ea5d4a4217a17e5cde05417",
+    "requirements": [
+      "macos"
+    ],
+    "operations": [
+      {
+        "copy": "stripe",
+        "to": "bin/stripe"
+      },
+      {
+        "file_command": "bin/stripe",
+        "args": [
+          "completion",
+          "--shell",
+          "bash"
+        ],
+        "to": "stripe-completion.bash"
+      },
+      {
+        "file_command": "bin/stripe",
+        "args": [
+          "completion",
+          "--shell",
+          "zsh"
+        ],
+        "to": "stripe-completion.zsh"
+      },
+      {
+        "file_command": "bin/stripe",
+        "args": [
+          "completion",
+          "--shell",
+          "fish"
+        ],
+        "to": "stripe.fish"
+      },
+      {
+        "copy": "stripe-completion.bash",
+        "to": "etc/bash_completion.d/stripe-completion.bash"
+      },
+      {
+        "copy": "stripe-completion.zsh",
+        "to": "share/zsh/site-functions/stripe-completion.zsh"
+      },
+      {
+        "copy": "stripe.fish",
+        "to": "share/fish/vendor_completions.d/stripe.fish"
+      },
+      {
+        "write": "#compdef stripe\n_stripe () {\n  local e\n  e=$(dirname ${funcsourcetrace[1]%:*})/stripe-completion.zsh\n  if [[ -f $e ]]; then source $e; fi\n}\n",
+        "to": "share/zsh/site-functions/_stripe"
+      }
+    ],
+    "dependencies": [],
+    "conflicts": [],
+    "qualified": "stripe/stripe-cli/stripe",
+    "store": "tap.stripe.stripe",
+    "revision": "0f5d2fbd601790b5118530f378b4cc4b6bdfd4b0",
+    "formula_sha256": "7b17a06707882a53ecb91b8e5d5284df9068441c52bc0a93704e01eb63e72990",
+    "size": 11042320,
+    "files": [
+      {
+        "member": "stripe",
+        "to": "bin/stripe",
+        "executable": true,
+        "digest": "42586b1a3f8b52ff6f8d31aa58f4b351601178f9f8bccaf94b5c4ca3c60f793a"
+      }
+    ],
+    "generated": {
+      "etc/bash_completion.d/stripe-completion.bash": {
+        "resource": "stripe-completion.bash",
+        "size": 4948523,
+        "digest": "e4f9b3c3b839572ac0604d1208d29c87a25bfe1f8a6d158399d1b9e6ace4b8e2"
+      },
+      "share/zsh/site-functions/stripe-completion.zsh": {
+        "resource": "stripe-completion.zsh",
+        "size": 7748,
+        "digest": "ce04d284a684118094bec777f564356484908c67c060b7164142fdb8b4915752"
+      },
+      "share/fish/vendor_completions.d/stripe.fish": {
+        "resource": "stripe.fish",
+        "size": 9693,
+        "digest": "ee80751c55645880a7d43ce397384f4c51b69b86333b22a4260f3a6bba395893"
+      },
+      "share/zsh/site-functions/_stripe": {
+        "resource": "_stripe",
+        "size": 140,
+        "digest": "b117b9172d77c9c1b5d606bf0d74f7273a47a038ec056032ffceb7a0dacf4dbd"
+      }
+    }
   }
 }
