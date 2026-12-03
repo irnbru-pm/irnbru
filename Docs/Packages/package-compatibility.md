@@ -33,14 +33,21 @@ app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
 
-## HashiCorp Terraform
+## HashiCorp tap
 
-Run `bru install hashicorp/tap/terraform`. IrnBru ships a pinned HashiCorp
-recipe and evaluates it with the system Ruby in a separate read-only sandbox.
-The approval identifies the tap revision. The isolated worker verifies the
-arm64 release ZIP against the approved checksum and prepares the binary and
-Bash, Zsh and Fish completions. The core Terraform formula conflicts with this
-package. Use the same qualified name with `bru upgrade` or `bru uninstall`.
+Install the pinned HashiCorp formulae by their qualified names:
+
+```sh
+bru install hashicorp/tap/terraform
+bru install hashicorp/tap/terraform-ls hashicorp/tap/packer
+```
+
+IrnBru evaluates each recipe with the system Ruby in a separate read-only
+sandbox. The approval identifies the tap revision. The worker verifies each
+arm64 release ZIP against the approved checksum and installs its binary.
+Terraform and Packer also install Bash, Zsh and Fish completions that reference
+their own opt paths. Each formula conflicts with its same-named core formula.
+Use the qualified names with `bru upgrade` and `bru uninstall`.
 Update discovery follows the revision shipped in IrnBru. Installing from an
 arbitrary tap or advancing the snapshot from a moving branch is future work.
 

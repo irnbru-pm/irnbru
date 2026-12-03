@@ -77,18 +77,19 @@ def compare(case, source, brew):
     # No credentials, Ruby startup files or developer shell environment.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
+    owner = case.split("/")[0] if case.count("/") == 2 else "hashicorp"
+    store = name if case.startswith("core/") else f"tap.{owner}.{name}"
     args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
-            "--disable-gems", "-e", (DSL/"resolve.rb").read_text()]
+            "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
     if case.startswith("core/"):
         args.append("metadata")
     code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty"})
     if code:
         if code < 0 or not diagnostic:
             raise RuntimeError(f"Ruby sandbox exited {code}")
-        return {"status": "unsupported", "reason": diagnostic[:1800].replace("Formula/terraform.rb", f"Formula/{name}.rb")}
+        return {"status": "unsupported", "reason": diagnostic[:1800]}
     model = json.loads(output)
     with tempfile.TemporaryDirectory() as temp:
-        owner = case.split("/")[0] if case.count("/") == 2 else "hashicorp"
         request = json.dumps(dict(name=name, work=temp, source=source, owner=owner, install=not case.startswith("core/")))
         code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
         if code:
@@ -123,7 +124,7 @@ def main():
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", REFERENCE, Path(__file__))}}
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
     suite = args.suite
@@ -150,6 +151,8 @@ def main():
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
         if suite in ("taps", "all"):
+            for name in ("packer", "terraform-ls"):
+                cases[f"shipped/{name}"] = None
             for slug, paths in SAMPLES.items():
                 owner, tap = slug.split("/")
                 if slug == "hashicorp/homebrew-tap":
@@ -197,7 +200,7 @@ def main():
                 repo, revision = manifest["repos"][ref[0]]
                 source = subprocess.check_output(["git", "-C", repo, "show", revision+":"+ref[1]], timeout=20).decode()
             else:
-                source = (DSL/"terraform.rb").read_text()
+                source = (DSL/(Path(case).name + ".rb")).read_text()
             value = compare(case, source, brew)
         except Exception as error:
             print(f"Incomplete {case}: {error}", file=sys.stderr)

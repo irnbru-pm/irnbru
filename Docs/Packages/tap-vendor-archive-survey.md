@@ -24,7 +24,7 @@ Of the 47 copy/template candidates, the inherited parser returned a source URL f
 
 ## Shipping DSL sample, December 3
 
-Run `Scripts/check-tap-dsl --suite taps` on Apple Silicon. The daily `--suite all` includes the same selection. Each link below pins the formula that was checked. The checker compares modeled metadata and installed files with Homebrew using a stand-in binary for simple copies. The install behavior column comes from reading the recipe, including code after its first rejection. Only Terraform has a production install path.
+Run `Scripts/check-tap-dsl --suite taps` on Apple Silicon. The daily `--suite all` includes the same selection. Each link below pins the formula that was checked. The checker compares modeled metadata and installed files with Homebrew using a stand-in binary for simple copies. The install behavior column comes from reading the recipe, including code after its first rejection. At the time of the survey only Terraform had a production install path. Packer and terraform-ls have since been enrolled, and Packer’s completion paths now match Homebrew.
 
 | Formula | DSL result | Install behavior on macOS arm64 |
 |---|---|---|

@@ -74,17 +74,22 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(try plan.review(requested: names.joined(separator: "\n"), upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)).packages.count == names.count)
 }
 
-@Test func terraformTapBindsItsSourceAndRejectsCoreConflicts() throws {
+@Test(arguments: HashiCorpFormula.allCases)
+func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: HashiCorpFormula) throws {
+    let name = formula.rawValue
     var package = resolvedFixture()
-    package["name"] = HashiCorpFormula.terraform.storeName
-    package["version"] = "1.17.3"
-    package["bottle_url"] = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_arm64.zip"
+    package["name"] = formula.storeName
+    package["version"] = "1.2.3"
+    package["bottle_url"] = "https://releases.hashicorp.com/\(name)/1.2.3/\(name)_1.2.3_darwin_arm64.zip"
     package["bottle_tag"] = "tap-" + String(repeating: "a", count: 40)
     let plan = try resolvedPlan(package)
+    let inventory = try JSONSerialization.data(withJSONObject: [
+        "packages": [["name": name, "version": "1", "path": "/opt/bru/pkg/\(name)/1"]]
+    ])
     #expect(throws: (any Error).self) {
-        try plan.review(requested: HashiCorpFormula.terraform.storeName, upgrading: false, job: UUID(),
-            inventory: Data(#"{"packages":[{"name":"terraform","version":"1","path":"/opt/bru/pkg/terraform/1"}]}"#.utf8))
+        try plan.review(requested: formula.storeName, upgrading: false, job: UUID(), inventory: inventory)
     }
-    package["bottle_url"] = "https://example.com/terraform.zip"
+    let other = formula == .packer ? "terraform" : "packer"
+    package["bottle_url"] = "https://releases.hashicorp.com/\(other)/1.2.3/\(other)_1.2.3_darwin_arm64.zip"
     #expect(throws: (any Error).self) { try resolvedPlan(package) }
 }
