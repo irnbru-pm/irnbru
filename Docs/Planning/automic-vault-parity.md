@@ -1,17 +1,17 @@
 # Automic Vault compatibility audit
 
-Compared Automic Vault 4.25.3 (`b5c492d6`) with IrnBru before this change (`8f083c3`) and after the GitHub fix (`3ce1379`). The original publish script’s three release lookups already classified as reads before this audit. Replaying the older product’s own GitHub checks exposed three *other* regressions. All three are now covered.
+IrnBru’s credential classifiers are tested against command fixtures from Automic Vault 4.25.3 (`b5c492d6`). The publish script’s three GitHub release lookups qualify as reads.
 
 ## GitHub direct API handling
 
-| Request | Before | After |
-| --- | --- | --- |
-| `gh api --method=GET -f per_page=1 search/issues` | Unknown | Read Only |
-| A GraphQL pull-request query with variables and `--hostname github.com` after the subcommand | Unknown | Read Only |
-| `gh api -X POST repos/OWNER/REPO/dispatches` | Unknown | Write Access |
-| A reviewed GET with the standard Accept or API-version header written as `--header=…` | Unknown | Read Only |
-| A reviewed GET with `--cache 1h` | Unknown | Local Write, because gh can persist the response |
-| A GraphQL query supplied as `-F query=@-` | Unknown with generic argument guidance | Unknown with an explanation of the standard-input boundary and guidance for non-sensitive inline queries |
+| Request | IrnBru classification |
+| --- | --- |
+| `gh api --method=GET -f per_page=1 search/issues` | Read Only |
+| A GraphQL pull-request query with variables and `--hostname github.com` after the subcommand | Read Only |
+| `gh api -X POST repos/OWNER/REPO/dispatches` | Write Access |
+| A reviewed GET with the standard Accept or API-version header written as `--header=…` | Read Only |
+| A reviewed GET with `--cache 1h` | Local Write, because gh can persist the response |
+| A GraphQL query supplied as `-F query=@-` | Unknown with an explanation of the standard-input boundary and guidance for non-sensitive inline queries |
 
 The public GitHub hostname is recognized in both option positions. Explicit custom hostnames on direct API calls go to review in either position. Enterprise-host parity would need a check against the authenticated host for the selected credential. [IrnBru parser](../../Sources/IrnBruAuthorization/GitHubPolicy.swift) · [Regression tests](../../Tests/IrnBruAuthorizationTests/GitHubPolicyTests.swift)
 
@@ -21,7 +21,7 @@ The public GitHub hostname is recognized in both option positions. Explicit cust
 
 The earlier audit compared the inventory of all 12 Isotopes. Its command replay covered GitHub fixtures and 25 AWS examples. A byte-identical read-operation catalog could still give a different gate decision when a required argument such as SSM’s `--target` reached IrnBru’s separate option check.
 
-The regular Swift tests now replay AV 4.25.3’s GitHub and AWS command fixtures. A second suite constructs credential-use requests for every packaged credential tool and checks their classifications and launcher allow, approval and deny decisions. Adding a packaged tool without adding a fixture fails the coverage check. All requests use synthetic evidence. [AV fixture replay](../../Tests/IrnBruAuthorizationTests/AutomicVaultFixtureTests.swift) · [Isotope gate tests](../../Tests/IrnBruAuthorizationTests/IsotopeGateBoundaryTests.swift)
+The regular Swift tests replay AV 4.25.3’s GitHub and AWS command fixtures. A second suite constructs credential-use requests for every packaged credential tool and checks their classifications and launcher allow, approval and deny decisions. Adding a packaged tool without adding a fixture fails the coverage check. All requests use synthetic evidence. [AV fixture replay](../../Tests/IrnBruAuthorizationTests/AutomicVaultFixtureTests.swift) · [Isotope gate tests](../../Tests/IrnBruAuthorizationTests/IsotopeGateBoundaryTests.swift)
 
 | Command or family | Verified gate |
 | --- | --- |
@@ -61,6 +61,6 @@ Three named hardeners (codex, sudo and emudhra) are registered as ungated in AV.
 
 ## Earlier audit verification and limits
 
-The replay used the six argument arrays in AV’s `runGhReadOnlySelfCheck` against IrnBru’s real classifier. They contain 55 reads, 9 writes, 8 local writes, 10 disclosures, 18 unknowns and 28 cases that must qualify for neither read nor local write. All **128 classification expectations passed** after the change. Counts are assertions, so a command can occur in more than one group. The old self-check’s separate UI and temporary-grant assertions were outside this replay. The AWS replay used the two arrays in `runAwsReadOnlySelfCheck` and a synthetic default profile. Neither replay contacted a provider.
+The replay used the six argument arrays in AV’s `runGhReadOnlySelfCheck` against IrnBru’s real classifier. They contain 55 reads, 9 writes, 8 local writes, 10 disclosures, 18 unknowns and 28 cases that must qualify for neither read nor local write. All **128 classification expectations passed** in the fixture replay. Counts are assertions, so a command can occur in more than one group. The old self-check’s separate UI and temporary-grant assertions were outside this replay. The AWS replay used the two arrays in `runAwsReadOnlySelfCheck` and a synthetic default profile. Neither replay contacted a provider.
 
 The inventory comparison covers registered hardeners and all 12 shipped IrnBru Isotopes. The behavioral comparison covers the pinned fixtures and selected commands above. Live OAuth, provider permissions, upgrades, hardware-backed signing and full application feature parity were outside this audit. [Pinned AV self-checks](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/menu-helper/Sources/MenubarHelper/main.swift#L19513-L19700)

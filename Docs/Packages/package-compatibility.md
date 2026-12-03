@@ -26,14 +26,12 @@ generations and link changes appear in the same review; old payloads are retaine
 
 Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
-without another approval. Old generations are retained. General Homebrew
-upgrades are manual; there is no Upgrade All or automatic-update policy for them.
+without another approval. Old generations are retained. Use `bru upgrade` to review all outdated packages.
 
 GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
 app's reviewed catalog. Installing an ordinary bottle grants neither credential
-access nor general execution authority. Credential integrations currently cover
-gh, AWS CLI, SSH authentication and GPG signing; Blessed Scripts carry explicitly
+access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
 
 ## Binary casks
@@ -131,8 +129,7 @@ allowlisting. Existence and platform guards are supported. General permission
 changes, arbitrary execution, service management and writes outside the keg are
 not supported. Unknown scripts abort; they are not silently skipped.
 
-Container's former manual lifecycle exception has been removed: its shutdown
-script has no execution exemption, so that recipe is currently rejected.
+IrnBru rejects Container's recipe because its shutdown script has no execution exemption.
 
 See [ADR 0042](../adr/0042-generic-preparation-and-reviewed-script-exemptions.md).
 
@@ -146,10 +143,6 @@ must be included explicitly in the same batch; bru itself cannot be removed here
 
 Observed running tools defer removal. Uninstall does not stop services or run
 lifecycle scripts. Reinstall uses the ordinary reviewed installation path.
-
-Legacy v1 dependency installations may require explicit migration before a normal
-reinstall can proceed. Uninstall supports their verified link removal, but does
-not relax the separate install/upgrade migration checks.
 
 Package reviews show the selected package’s description and a clickable homepage.
 Homebrew descriptions are fetched from the current public formula metadata, including

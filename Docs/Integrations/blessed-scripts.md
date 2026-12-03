@@ -91,7 +91,7 @@ subsequent gated operations require Approval.
 
 ## Manifest fields
 
-`policies` maps tool names to permission levels. `secrets` lists the individual entries a script can read, such as `keyring/deploy/production`. A secrets-only manifest is valid. Older scripts using `capabilities` retain their existing permissions and Blessings.
+`policies` maps tool names to permission levels. `secrets` lists the individual entries a script can read, such as `keyring/deploy/production`. A secrets-only manifest is valid. The `capabilities` field also accepts tool grants.
 
 The `tools` field is reserved for future private tool installation. The runner currently rejects it.
 
@@ -107,7 +107,7 @@ The `tools` field is reserved for future private tool installation. The runner c
 | `gpg-signing` | `local-write` | GPG signing with the selected key, including the default key |
 | `ssh-agent` | `trusted` | SSH authentication with any enrolled key, across destinations |
 | `ssh-agent/<UUID>` | `trusted` | SSH authentication with one enrolled key, across destinations |
-| `secret/<NAME>` (legacy `capabilities` only) | `full` | Read one named secret. Use the `secrets` list in new scripts. |
+| `secret/<NAME>` (`capabilities` only) | `full` | Read one named secret. Use the `secrets` list for individual entries. |
 
 `trusted` and `write` are aliases wherever either is accepted. For the CLI
 policies, `read-only` grants recognized reads, `local-write` adds local changes,
@@ -166,7 +166,7 @@ Install the [Keyring isotope](../Isotopes/keyring.md) and create an entry with `
 DEPLOY_TOKEN=$(/opt/bru/bin/keyring get deploy production) || exit 1
 ```
 
-The command writes the approved value to stdout. Keep shell tracing disabled while handling it. Existing scripts that declare a bare secret name continue to read that previously stored value using `bru secret NAME`.
+The command writes the approved value to stdout. Keep shell tracing disabled while handling it. Scripts that declare a bare secret name can read it using `bru secret NAME`.
 
 ## Repeat approvals
 

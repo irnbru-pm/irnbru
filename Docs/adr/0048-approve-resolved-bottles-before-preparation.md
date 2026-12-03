@@ -1,6 +1,6 @@
 # 0048: Approve resolved bottles before preparation
 
-Accepted 2026-11-15. Supersedes the prepare-before-review ordering of ADRs 0029/0030.
+Accepted 2026-11-15.
 
 The isolated worker resolves and validates the exact Homebrew dependency graph,
 then pauses before downloading bottles, extracting files, relocating or executing
@@ -21,11 +21,9 @@ bottle URL/checksum/tag, metadata checksum, dependency names and notices against
 the approved resolution. The existing manifest, dependency-generation, path,
 content verification and running-tool checks remain. Inventory changes during
 review/preparation require a new review. Publication still binds the exact final
-manifest and public-link state, but that manifest is now derived after human
-approval of the exact catalog inputs and confined preparation recipe.
+manifest and public-link state after the worker completes the approved preparation.
 
-This deliberately changes what is approved: exact source artifacts and permitted
-preparation, not a precomputed list of generated files. The worker remains
+Approval covers the exact source artifacts and permitted preparation. The worker remains
 isolated, and generated public paths remain subject to the existing allowlist and
 collision checks. Scripts remain exact-content reviewed exemptions. Uninstall
 continues to review its existing protected receipts and concrete public links.

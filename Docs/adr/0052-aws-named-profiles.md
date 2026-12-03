@@ -16,8 +16,7 @@ and review. Manual entry also names a profile. Both paths retain machine
 authentication and credential-revision checks before protected Keychain writes.
 
 Each credential has a distinct `AWS_PROFILE_` Keychain account followed by the
-uppercase hex encoding of its UTF-8 profile name. Case is significant. No old
-single-credential account is read, migrated, or deleted. AV4 import code is removed.
+uppercase hex encoding of its UTF-8 profile name. Case is significant. The importer reads AWS configuration files directly. It does not import Automic Vault credentials.
 
 ## Runtime authority
 
@@ -36,6 +35,6 @@ are never used as a fallback. Standing gates apply tool-wide. A remembered appro
 The Credentials table shows direct profiles, role sources, protected status,
 and unsupported configurations. Existing protected names remain discoverable
 when plaintext credentials are removed. Custom AWS config paths are supported
-at execution as before; the table discovers the standard `~/.aws` files only.
+at execution; the table discovers the standard `~/.aws` files only.
 
 Reference: https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html

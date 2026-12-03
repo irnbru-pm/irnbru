@@ -1,11 +1,9 @@
 # File-backed SSH keys and protected passphrases
 
-IrnBru keeps new SSH private keys in the user's existing `~/.ssh` files and
+IrnBru keeps file-backed SSH private keys in the user's existing `~/.ssh` files and
 stores only their passphrases in its private Data Protection Keychain. It never
 rewrites the key file or another agent’s state. Enabling/disabling manages
-SSH client routing under [ADR 0050](0050-ssh-agent-client-configuration.md). This replaces
-new private-key import/generation from ADR 0019; its authentication-only protocol,
-Verified Launcher attribution, per-key gates and signature-release checks remain.
+SSH client routing under [ADR 0050](0050-ssh-agent-client-configuration.md). The agent authenticates SSH requests, attributes them to a Verified Launcher and checks the key’s gate before releasing a signature.
 
 The SSH screen lists discovered keys, support status and saved-passphrase status.
 Initially support encrypted Ed25519 and ECDSA OpenSSH keys directly inside
@@ -27,20 +25,13 @@ another agent, environment variables, command-line arguments or disk.
 Recheck the enrolled file before requesting authority and before returning a
 signature. Missing/changed/unencrypted files become unavailable; any file-byte
 change requires passphrase import again. Re-enrolling the same path and verified
-public key preserves its gate; a different key or migration from legacy custody
-creates fresh gate identity. Passphrase updates create a new credential revision.
+public key preserves its gate. A different key requires a fresh gate identity. Passphrase updates create a new credential revision.
 Existing policy, machine-authentication, execution, socket and script revalidation
 still gates signature release. The file can change after release, but cannot
 change the key or payload of that already-authorized signature.
 
-Configuration version 3 reads previous catalogs but older binaries reject new
-catalogs rather than interpreting passphrases as private-key credentials. Existing
-custody keys remain explicitly labeled legacy entries and keep working until
-migrated or removed. Migration removes their active enrollment but retains their
-original Keychain private-key item as a recovery copy; it must never silently
-throw away the only private key. These retained items are not advertised or used
-by the agent. Explicit removal of an active legacy key still warns about deletion.
-New enrollment creates no private-key item. Removing a file-backed enrollment
+Removing an active Keychain-held key can delete its private key and requires a warning.
+Removing a file-backed enrollment
 removes only its passphrase and metadata, never the key file.
 
 Encrypted files remain copyable and subject to offline passphrase guessing.

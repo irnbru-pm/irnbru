@@ -7,9 +7,7 @@ installed only to satisfy dependencies. Dependency relationships alone cannot do
 this: a requested package can also be another package's dependency.
 
 The privileged helper maintains `/opt/bru/.explicit-packages.json`, a protected,
-atomically replaced set of package names. Initial migration infers explicit names
-from active receipt graph roots. This inference is imperfect; **Keep Listed** in
-the package context menu corrects it. Isotopes remain visible independently.
+atomically replaced set of package names. **Keep Listed** in the package context menu marks a package as explicit. Isotopes remain visible independently.
 
 A successful install records only the requested package. An explicit install of an
 already installed bottle promotes it without fetching, preparing or publishing
@@ -25,8 +23,7 @@ cannot install an absent package. No approval is required for this display-only
 metadata change; it grants no execution or credential authority. Intent must not
 be used as authorization or as permission to delete orphaned packages.
 
-Inventory exposes explicit names. The default filter hides implicit bottles;
-missing intent metadata falls back to the old graph filter for compatibility.
+Inventory exposes explicit names. The default filter hides implicit bottles.
 With no table selection, Upgrade operates on all outdated packages, including
 hidden dependencies. With a selection, it operates only on selected outdated
 packages. The toolbar badge counts that same target set; selecting only current

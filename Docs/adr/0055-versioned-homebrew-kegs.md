@@ -1,7 +1,6 @@
 # Versioned Homebrew kegs and active dependency references
 
-Accepted November 18, 2026. Existing-installation migration is out of scope for
-this pre-release change.
+Accepted November 18, 2026.
 
 Store ordinary Homebrew bottles at `/opt/bru/pkg/<name>/<version_revision>` using
 the formula's effective version, including its revision suffix. Preserve upstream
@@ -35,9 +34,7 @@ consumers and running processes. Process inspection remains advisory. Retaining
 an executable does not promise its original dependency environment or independent
 rollback. Continue checking active dependents before uninstall.
 
-This revises the ordinary-bottle layout and runtime-pinning requirements of ADRs
-0028, 0029, 0033, 0036 and 0039. The original installation-integrity requirement
-remains: ordinary user processes cannot modify published code. gh, AWS and bru
+Ordinary user processes cannot modify published code. gh, AWS and bru
 keep their existing storage and identity checks, including the AWS launcher's
 same-generation vendor relationship.
 
@@ -45,4 +42,3 @@ Validation covers versioned publication, upgrade, conflicting same-version
 contents, keg-only/private linking, unsafe version components, dependency recovery,
 retained consumers following an updated opt link, uninstall, and actual herdr
 0.9.5 preparation plus Swift receipt validation/sealing in a temporary store.
-No system-prefix installation or migration is part of this validation.

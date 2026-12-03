@@ -24,7 +24,7 @@ DEPLOY_TOKEN=$(/opt/bru/bin/keyring get deploy production) || exit 1
 
 A grant permits disclosure of that entry. Saving or deleting requires its own authorization. An explicit denial still applies. The helper retains the Keychain entitlement and applies the user’s iCloud sync and lock settings when creating an entry. The store is dedicated to user-supplied service/account pairs. Each cloud isotope continues to own its provider sessions.
 
-The package supports the upstream get/set/del forms shown above. The fixed backend and isolated worker exclude alternate backend paths, plugin loading and interpreter overrides. Existing pre-Keyring named values remain accessible to their previously authorized `bru secret NAME` scripts. Installation performs no credential migration.
+The package supports the upstream get/set/del forms shown above. The fixed backend and isolated worker exclude alternate backend paths, plugin loading and interpreter overrides.
 
 [Upstream](https://github.com/jaraco/keyring) · [IrnBru fork](https://github.com/irnbru-pm/keyring/tree/irnbru) · [Release pin](../../Isotopes/keyring/release.json) · [Helper protocol](secret-store-protocol.md)
 

@@ -60,9 +60,8 @@ the file, even just its passphrase, requires importing the passphrase again.
 
 Removing a file-backed enrollment deletes its saved passphrase and metadata.
 Anyone who separately holds the file and passphrase can still use the key.
-Older installations may show legacy keys held in Keychain. Removing an active
-legacy key can delete its private key. See the [file-backed key design and
-migration behavior](../adr/0049-file-backed-ssh-keys.md).
+For keys marked as held in Keychain, removal can delete the private key itself.
+See the [file-backed key design](../adr/0049-file-backed-ssh-keys.md).
 
 ## git + ssh
 
@@ -93,11 +92,6 @@ Git’s usual configuration precedence applies. A custom local SSH command or
 environment override can supersede the global default. The helper grants Git
 permissions only to the verified transport. General SSH grants and credentials
 available outside IrnBru retain their own authority.
-
-If you configured a repository with an earlier build, its local IrnBru command
-works while SSH Agent is on. To let it follow your global Git
-configuration after switching off, remove that old entry with
-`git config --local --unset core.sshCommand` in that repository.
 
 ## Repeat approvals
 

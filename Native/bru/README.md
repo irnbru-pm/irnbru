@@ -9,8 +9,7 @@ Supported commands: `install`, `upgrade`, `uninstall`, `list`, and `outdated`.
 Commands accept unique prefixes (including `out` for `outdated`); `od` also means `outdated`; `ls` is an alias for `list` and `rm` for `uninstall`. `--brew` supports
 the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
-The standalone installer, execution environments, service manager, and their
-legacy documentation have been removed. Build and install using the [app build script](../../Scripts/build.sh), not a standalone installer.
+Build and install the CLI with the [app build script](../../Scripts/build.sh).
 
 See the authoritative [architecture decisions](../../Docs/adr/),
 [compatibility](../../Docs/Packages/package-compatibility.md), and

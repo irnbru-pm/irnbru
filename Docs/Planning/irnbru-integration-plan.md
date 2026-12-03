@@ -95,8 +95,7 @@ or denial even while a matching direct grant is active.
   A newer upstream version or internal component version makes an update
   available. Rebuilding or re-signing the same versions must leave them
   current. Never use binary equality or digest differences to decide whether
-  an update is due, including for legacy receipts. Define their migration
-  before launch. Continue verifying digests and signatures for integrity.
+  an update is due. Continue verifying digests and signatures for integrity.
 - [ ] Make `Scripts/publish.sh` compare each component's source, shared
   dependencies and build inputs with the previous published release. If a
   change affects a component and its internal version has not increased,

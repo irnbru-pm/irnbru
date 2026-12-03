@@ -1,12 +1,8 @@
 # Development
 
-Product identities now use `dev.mxcl.irnbru`; see [process ownership and signing identities](adr/0010-helper-owned-engine-and-mac-approvals.md).
-The renamed helper needs its own Developer ID provisioning profile and starts
-with a separate Keychain namespace. Existing AV4/IrnBru data is preserved, not imported.
-
 Requires Apple Silicon, macOS 27+, Xcode with the macOS 27 SDK, and the AV Developer
 ID signing identity. The app is AppKit-only; the authorization module uses the same GraphQL parser
-as av4.
+as Automic Vault 4.
 Use the relevant Axiom skills for macOS, concurrency, security, testing, and UI work.
 
 ```sh
@@ -24,15 +20,13 @@ to `Developer ID Application: Max Howell (ZU76A67LGU)`; `IRNBRU_SIGNING_IDENTITY
 select another identity from that team. XPC deliberately does not accept ad-hoc
 signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
-stage-one helper running; it tests management connectivity, not secret access.
+menu bar helper running. The probe tests management connectivity.
 
 App builds compile reviewed release pins. The helper downloads each Isotope when a user installs or updates it. Run `Isotopes/gh/prepare.py` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
 
 Open the app and choose Enable Privileged Helper. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install
-GitHub CLI. The command is `/opt/bru/bin/gh`; invoke it explicitly. Its existing
-credential gates and retained-generation updates remain available. Homebrew bottles support initial installation and reviewed upgrades. Removal and cleanup remain disabled.
-See [irnbru integration](Planning/irnbru-integration-plan.md) for current delivery status.
+GitHub CLI. Invoke it with `/opt/bru/bin/gh`.
 The build script keeps an unchanged registered installer running. If privileged
 inputs change, it requests administrator authentication before replacing it.
 
@@ -42,28 +36,24 @@ inputs change, it requests administrator authentication before replacing it.
 - Management service and launch-agent label: `dev.mxcl.irnbru.engine`.
 - Transient bootstrap plist: `~/Library/Application Support/dev.mxcl.irnbru/LaunchAgent.plist`.
 - Login plist: `~/Library/LaunchAgents/dev.mxcl.irnbru.engine.plist`.
-- Startup preference: helper's own UserDefaults domain. Credentials and policies remain in the helper’s existing private Keychain namespaces.
+- Startup preference: helper's own UserDefaults domain. The helper stores credentials and policies in its private Keychain namespaces.
 - Main window close and main-app Command-Q leave the helper running.
 - The helper menu opens the main app or quits both. No KeepAlive restart loop.
 - Reconnect / Recover Helper restarts only IrnBru's job. A disconnect disables controls.
 
 Quit IrnBru before rebuilding a signed bundle in place. If needed, unload only its
 job with `launchctl bootout gui/$(id -u)/dev.mxcl.irnbru.engine`, then rebuild
-and reopen. Do not unload av4's services. To remove the scaffold's automatic login
-startup, turn off the checkbox before quitting; the launchd job remains usable in
-that login session and can be booted out separately.
+and reopen. Leave Automic Vault’s services running. To disable helper startup at
+login, turn off the checkbox before quitting. The launchd job remains available
+for the rest of the login session.
 
 ## Measurement
 
 The app logs snapshot round-trip duration under subsystem `dev.mxcl.irnbru`.
 The helper logs readiness under `dev.mxcl.irnbru.helper`. Logs contain no
-credentials or authorization history. Capture cold launch wall time, post-connect
-RSS/CPU, and management round-trip latency on the same machine before comparing
-later stages. Approval presentation and authorization latency cannot be measured
-until those features exist; do not substitute snapshot latency for them.
+credentials or authorization history. Measure cold launch time, post-connect RSS/CPU and management round-trip latency separately from approval presentation and authorization latency.
 
-See [stage-one validation](Archive/Validation/stage-1-validation.md) for checks, measurements, and
-explicit test limits. The helper handles SIGTERM through the same shutdown action
+The helper handles SIGTERM through the same shutdown action
 as its menu item, allowing lifecycle testing without driving a windowless menu.
 
 ## Helper provisioning and safe staged builds
@@ -71,6 +61,7 @@ as its menu item, allowing lifecycle testing without driving a windowless menu.
 The build requires `IRNBRU_Helper_Developer_ID.provisionprofile` under
 `~/Library/MobileDevice/Provisioning Profiles/`, or an explicit `IRNBRU_HELPER_PROFILE`.
 Only the nested helper receives the profile and private IrnBru Keychain entitlement.
+IrnBru keeps its Keychain data separate from Automic Vault’s credentials and policies.
 `./Tests/Integration/test-keychain.sh` checks custody with synthetic data and removes its
 probe and test value afterward. The profile itself is not committed.
 
@@ -95,15 +86,10 @@ Its build fingerprint covers the privileged executables, daemon configuration an
 packaged resources. A matching installer stays running. For an update, the installer
 waits for the worker lock and then the publication lock. The app replaces the
 registration, checks the new daemon’s fingerprint and then requests the CLI refresh.
-First-time setup still uses Enable Privileged Helper. For a daemon predating the
-update protocol, macOS can launch the bundled installer under a temporary maintenance
-registration to take the same locks. macOS may request approval in System Settings.
+First-time setup uses Enable Privileged Helper. macOS may request approval in System Settings.
 
-Packages install into `/opt/bru` through the separate
-`dev.mxcl.irnbru.bru-installer` service. Older daemons cannot satisfy this
-endpoint. Existing `/opt/irnbru` and `/opt/av/av5` installations are left alone;
-install jq, gh, and AWS afresh as needed. Credentials and policies retain their
-existing identities. No package files or receipts are migrated.
+The privileged installer publishes packages under `/opt/bru` through
+`dev.mxcl.irnbru.bru-installer`. See [process ownership and signing identities](adr/0010-helper-owned-engine-and-mac-approvals.md).
 
 ## Command-line installation
 
@@ -131,15 +117,9 @@ Open a new login shell to use `bru` without its full path. Existing PATH orderin
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
 The root Cargo workspace builds the app’s Rust CLI and preparation worker from
 `Native/bru` with its default `integrated` feature. Cargo outputs go to
-`Build/Cargo`. Run `cargo test --workspace --locked` from the checkout root. It retains bru command normalization and broad core
-resolution (inspectable with `bru plan FORMULA...` in debug builds only), with an explicit gh Isotope override even in
-dependency graphs. `bru list` reads active links under `/opt/bru/opt` and `/opt/bru/bin` and displays the version from each selected generation’s receipt.
-Initial publication supports jq, gh and supported general bottles; unsupported mutations never call
-the standalone manager. The original setuid binary and worker are not shipped.
-The target layout and remaining work are in ADR 0028. System etc/var relocation
-is enabled for the integrated preparation library, not retroactively applied to
-existing packages. jq now uses this general preparation and publication path;
-its old bundled artifact and publisher are removed (ADR 0032).
+`Build/Cargo`. Run `cargo test --workspace --locked` from the checkout root. Use `bru plan FORMULA...` in debug builds to inspect resolution.
+The gh Isotope takes precedence over the Homebrew bottle, including in dependency graphs.
+`bru list` reads active links under `/opt/bru/opt` and `/opt/bru/bin` and displays versions from protected receipts.
 Run `Tests/Integration/test-package-ipc.sh` with the current helper running to check the
 CLI's restricted service and rejection paths.
 
@@ -150,9 +130,7 @@ zstd dependency closure and feed its Rust manifests into Swift validation and
 sealing tests in temporary prefixes. It does not install those packages.
 
 The app embeds a signed `bru-prepare` worker used only through daemon-owned,
-isolated jobs. Developer-mode output is not authorization to publish.
-[ADR 0029](Archive/ADRs/0029-full-bottle-preparation-and-generation-sealing.md) records the
-format and per-bottle limits; ADR 0030 adds job isolation and approved activation.
+isolated jobs. Developer-mode output does not authorize publication.
 
 ## Isolated general bottle installation
 
@@ -165,20 +143,14 @@ Open IrnBru and enable/update its installer to recreate the prefix and `bru` lin
 The reset script without `--apply` is a dry run.
 
 Build with `./Scripts/build.sh --install --run`, update the installer from the
-app. The CLI is refreshed by the build script. The privileged installer creates
+app. The privileged installer creates
 and validates its isolated preparation identity automatically on the first bottle
 request. No preparation-account script is required. Apple Command Line Tools must
 be installed at their standard location.
 
-`bru install zstd` prepares the complete closure without installation authority,
-then presents one concrete review in IrnBru. Canceling publishes no command links.
-Approving uses the existing per-Mac authentication setting. `bru list` includes
-general installed generations (including jq) alongside the existing gh publisher.
-Configuration is published to `/opt/bru/etc`. Upgrades preserve local edits and
-write incoming defaults beside edited files as `*.default`. Variable data stays
-in `var.example` and runtime variable-data references target `/var`.
-Initial general installs reject hooks, conflicts and unsupported relocation
-rather than falling back to the standalone manager.
+`bru install zstd` resolves the dependency closure and presents it for review in IrnBru.
+After approval and the configured authentication, the worker downloads and prepares the bottles.
+See [package compatibility](Packages/package-compatibility.md) for supported operations and configuration paths.
 
 Run `./Tests/Integration/test-preparation-isolation.sh` to prove the real preparation account
 can write its job but cannot read/write an otherwise-accessible external sentinel
@@ -193,54 +165,18 @@ signing, and denied external file access/execution. Omit `--network` when offlin
 ## Homebrew upgrades
 
 Use `bru upgrade FORMULA...`, or select a Homebrew package in Packages and choose
-Upgrade. This resolves a new candidate in an isolated job, then reviews old/new
-versions, dependency generations and retired public links. Every upgrade requires
-approval; update checks and automatic Isotope policies do not grant it.
-Running tools defer activation. Old payloads remain; a retired command link can
-be removed when the new package no longer provides it. gh/AWS use their existing
-tool-specific update controls. `bru upgrade` without names and automatic Homebrew
-updates are not implemented.
+Upgrade. IrnBru resolves and reviews the candidate and affected dependencies before preparation.
+Use `bru upgrade` without names to check all installed packages for upgrades.
 
 Run `swift test --scratch-path Build/swift-debug --filter IrnBruInstallationTests` for upgrade activation, interruption,
 conflict, running-process and lazy dependency-load regression coverage.
 
-## IrnBru name migration
+## Script runner
 
-Swift modules, products and source/test directories now use `IrnBru` instead of
-`AV5`; the native key processors use `irnbru-gpg-key` and `irnbru-ssh-key`.
-Bundle executable paths and build/probe scripts follow those names. The existing
-`dev.mxcl.irnbru` signing, IPC and Keychain identities are unchanged.
+The Cargo build of `bru` statically links the Swift snapshot runner through
+`IrnBruScriptRunner`. Integrated builds require Xcode, Swift and this repository’s
+Swift sources. The runner build cache lives in `Build/script-runner`.
 
-`IRNBRU_SIGNING_IDENTITY` and `IRNBRU_HELPER_PROFILE` take precedence over the
-legacy `AV5_*` overrides, which remain accepted. Both prefixes affect the build
-cache. Deployment recognizes both generations of process names.
-
-New scripts, including the release builder, use `# --- irnbru`. Existing
-`# --- automic-vault` declarations retain
-the same parsing and authorization rules. Changing a script's header changes its
-bytes and requires reviewing/blessing the changed script again.
-
-The SSH agent now uses `~/.local/share/irnbru/ssh-agent.sock`. When an enabled
-agent starts, the existing SSH configuration writer updates an exact, unedited
-leading IrnBru block containing the old socket path and preserves a backup.
-Edited or moved blocks fail closed; custom `IdentityAgent` settings outside that
-managed block must be updated manually.
-
-New AWS launchers advertise support for `--irnbru-credentials`. The helper
-continues generating `--av5-credentials` for retained launchers, and recognizes
-both exact invocations without relaxing signature or ancestry checks. AWS role
-session names now start with `irnbru-`; external policies or audit filters that
-match `automic-vault-*` need updating before deployment.
-
-Script commands run inside `bru` from PATH. Its Cargo build statically links the
-existing Swift snapshot runner through `IrnBruScriptRunner`; no runner executable
-is shipped.
-Integrated Cargo builds therefore require Xcode/Swift and this repository’s Swift
-sources; their separate cache lives in `Build/script-runner`.
-Rebuild and install the app before using the updated release builder, then bless
-its changed contents again. Git configurations pointing inside the IrnBru helper bundle
-should set `gpg.program` to `bru`.
-The inherited Isotope manifest filename,
-predecessor cleanup identifiers, AV4 import checks, historical decisions and
-upstream attribution remain intentional. This completes the internal naming
-work deferred by ADR 0040; it does not import predecessor credentials or policy.
+The release builder uses the `# --- irnbru` script header. Automic Vault’s
+`# --- automic-vault` header follows the same authorization rules. Editing a blessed
+script changes its reviewed bytes and requires blessing it again.

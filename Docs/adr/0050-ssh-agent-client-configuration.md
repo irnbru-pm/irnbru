@@ -18,7 +18,7 @@ This is routing, not exclusive mediation: normal SSH fallback mechanisms remain.
 
 Only explicit enable/disable actions modify the file, after existing machine
 authentication. Launching the app or importing a passphrase does not silently
-rewrite it. Existing enabled installations can disable and re-enable to opt in.
+rewrite it.
 If the socket cannot start, the operation reports failure; it never silently
 switches SSH to a different agent.
 

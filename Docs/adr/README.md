@@ -19,7 +19,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0037 · Isotope distribution](0037-reentrant-isotope-release-maintenance.md) | Installation uses a reviewed GitHub asset or a pinned vendor distribution assembled with IrnBru components. |
 | [0048 · Approve the resolved bottle plan](0048-approve-resolved-bottles-before-preparation.md) | The user can review the exact dependency graph before the worker downloads or prepares bottles. |
 | [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Package recipes can use supported file operations. Executing a script requires review of its exact invocation and bytes. |
-| [0034 · Package-supplied configuration](0034-keg-local-supplied-examples.md) | Installing a formula gives the user examples without changing live configuration. |
+| [0034 · Package-supplied configuration](0034-keg-local-supplied-examples.md) | Upgrades preserve local configuration edits. Variable-data examples stay in the keg. |
 | [0055 · Versioned kegs and active dependencies](0055-versioned-homebrew-kegs.md) | The installer retains old contents. A consumer following an active dependency link can see its new version. |
 | [0046 · Installation intent](0046-package-installation-intent.md) | A requested package stays visible even when another formula also depends on it. |
 | [0043 · Reviewed uninstall](0043-reviewed-package-uninstall.md) | Removal checks active dependents, deletes package files and public links, and preserves credentials. |
@@ -40,4 +40,4 @@ The implemented approval path is local. Cross-device approval would need an enro
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 
-Record numbers stay stable for citations. The [historical index](../Archive/ADRs/README.md) preserves proposals, earlier identities and prefixes, and staged implementation decisions.
+Record numbers stay stable for citations. The [historical index](../Archive/ADRs/README.md) indexes archived proposals and decisions.

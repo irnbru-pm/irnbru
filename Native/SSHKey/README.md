@@ -12,4 +12,4 @@ unsigned fallback in the app.
 File-backed credentials set `require_encrypted`: plaintext keys and empty
 passphrases are rejected even if discovery metadata claimed support. Decryption
 verifies the internal private/public pair; signing additionally matches the exact
-requested public key. Legacy custody requests retain their original format.
+requested public key.
