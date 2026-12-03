@@ -1,86 +1,14 @@
 # IrnBru integration plan
 
-Current delivery plan, updated December 2, 2026. The original AV5 stages are
-retained in [the historical plan](../Archive/Plans/implementation-plan.md). Their validation files
-record what was tested at that time; their old “remaining” lists are not the
-current backlog.
-
-IrnBru is a package manager with protected installations and per-tool credential
-and execution integrations. Package installation alone grants neither credential
-access nor general execution authority. Start with one reliable Mac; relay work
-remains deferred.
-
-## Delivered foundation
-
-- The actual Rust `bru` is embedded in `/Applications/IrnBru.app`. It resolves
-  Homebrew core bottles and uses the patched gh Isotope override. The standalone
-  mutation backend and temporary Swift package CLI are not shipped.
-- The menu helper owns approvals and the model; the AppKit app presents it.
-  Authenticated IPC separates the app, package CLI, helper and root publisher.
-- A dedicated unprivileged account prepares complete bottles in isolated jobs.
-  The publisher validates provenance, contents and the dependency closure;
-  one-use installation approvals bind the concrete job and requester connection.
-- Homebrew payloads use `/opt/bru/pkg/<name>/<version_revision>` and preserve
-  public/opt runtime references. gh, AWS CLI and bru retain digest-based stores.
-  Receipts bind exact contents; published payloads remain protected and retained.
-  See [ADR 0055](../adr/0055-versioned-homebrew-kegs.md) for activation tradeoffs.
-- Bottle installs publish live configuration into `/opt/bru/etc`. Unedited files
-  advance on upgrade. Edited files keep their contents and receive the incoming
-  default alongside them as `*.default`. Variable data remains in `var.example`.
-- Packages lists all installations and versions. Separate tool pages contain
-  credential and Authorization Gate controls. There is no jq-specific sidebar
-  entry. Refresh checks updates and reloads inventory through one native toolbar action.
-- Homebrew update discovery is read-only, bounded, and reports per-package
-  failures. gh/AWS discovery continues to use the app's reviewed catalogs.
-- Local gh, AWS, SSH Agent, GPG Signing, and Blessed Script/reblessing flows are
-  implemented. Existing internal signing and Keychain identifiers are retained.
-- Development builds preserve an unchanged registered installer and request
-  administrator access only when its inputs require replacement.
-
-Evidence: [isolated publication](../Archive/ADRs/0030-isolated-bottle-installation-jobs.md),
-[package layout](../Archive/Validation/pkg-layout-validation.md), [keg examples](../adr/0034-keg-local-supplied-examples.md),
-[update discovery](../Archive/ADRs/0035-read-only-homebrew-update-checks.md).
-
-## Delivered increment: Homebrew upgrades
-
-Implemented `bru upgrade FORMULA...` and Upgrade on a selected Homebrew package.
-The same isolated preparation and approval path resolves a fresh candidate and
-its dependency closure. Review old/new versions and generations, changed
-public paths, and retired links. All upgrades require explicit review; automatic
-Homebrew updates remain separate work. Toolbar Upgrade processes all known
-available updates sequentially, including gh/AWS catalog updates. The context
-menu provides per-package Upgrade only when outdated, and Uninstall.
-
-Only links owned by verified active receipts may be replaced. Recheck the exact
-state before committing, defer observed running tools, durably record the
-approved transition, and recover interrupted activation by rolling that exact
-transition forward. Retain every old payload and dependency generation.
-See [ADR 0036](../Archive/ADRs/0036-homebrew-generation-upgrades.md) and the
-[current validation record](../Archive/Validation/homebrew-upgrade-validation.md).
-
-Verified evidence (automated boundary tests plus signed live tinyproxy activation):
-
-- Initial install cannot replace an existing generation; upgrade requires an
-  installed package. Unmanaged paths and changed state are rejected.
-- Approval binds operation, contents, job, connection and state; cancellation or
-  disconnect cannot activate a prepared candidate.
-- Retired command links disappear without deleting payloads. Interrupted
-  activation recovers only the approved old/new targets.
-- A running executable defers normal activation. A launch racing the final scan
-  still loads its old dependency generation, including a later lazy load.
-- Signed app/CLI preparation and review work against the real daemon. Record
-  which live upgrade, no-op and cancellation cases were actually exercised.
+Remaining work as of December 3, 2026.
 
 ## Remaining local product work
 
-1. Branding/help and installer diagnostics are reconciled. The
-   [compatibility guide](../Packages/package-compatibility.md) documents bottle support,
-   runtime path exceptions and recovery. See the [polish validation](../Archive/Validation/polish-validation-2026-11-11.md)
-   for completed UI checks and remaining accessibility/display checks.
-2. The [local regression pass](../Archive/Validation/local-product-regression-2026-11-11.md) is complete,
-   including concurrent approvals, interruption/recovery, signing/IPC checks and
-   performance samples. Complete its remaining release checks: dedicated VoiceOver,
-   logout/login, real AWS STS/MFA, clean-machine testing and longer energy profiling.
+1. Complete the accessibility and display checks in the [UI validation record](../Archive/Validation/polish-validation-2026-11-11.md).
+2. Finish the [release regression pass](../Archive/Validation/local-product-regression-2026-11-11.md):
+   dedicated VoiceOver testing, logout/login, real AWS STS/MFA, a clean Mac and
+   longer energy profiling. Exercise a live Homebrew upgrade that changes a
+   dependency and record the cancellation result.
 3. Handle caller cancellation consistently across approval gates. If the caller
    aborts a tool call while its approval is pending (including process exit or
    connection loss), invalidate that exact request and promptly remove its approval
@@ -94,23 +22,11 @@ Verified evidence (automated boundary tests plus signed live tinyproxy activatio
 4. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
-5. Delivered [post-migration diagnostics](../Packages/package-compatibility.md#check-a-homebrew-migration) via `bru doctor` and the onboarding completion screen.
-6. Delivered shared live configuration under `/opt/bru/etc`, including upgrade
-   comparison with retained sealed package defaults and publication from legacy
-   receipts. New bottles relocate prefix configuration references to that directory.
-   The activation journal covers configuration publication alongside package links.
-   Verified untouched and edited upgrades, including `.default`, and replayed the
-   complete Python 3.15.2 bottle installation into a temporary store. On the live
-   helper, `bru i python` installed 3.15.2 and pip’s certificate link resolved to
-   `/opt/bru/etc/ca-certificates/cert.pem`. In a fresh shell, pip downloaded
-   `six==1.17.0` from PyPI with its cache disabled. Recreating the venv in place
-   without `--clear` preserved the import, and `pip check` passed.
-
-7. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
+5. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
    executable and explain that a process running as root can replace it. Use the
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
-8. Ask for confirmation when the user chooses menu-bar Quit while a persistent
+6. Ask for confirmation when the user chooses menu-bar Quit while a persistent
    gate is running or an approval request is pending, including one from a
    Blessed Script. Name the active gate or pending approval so the user can see
    what quitting would interrupt. Make **Keep Running** the default and preserve
@@ -221,12 +137,6 @@ first tell the request will exceed it.
   to approved bottle contents, protected files or affected link ownership are
   still detected before activation.
 
-## Independent Isotope maintenance
-
-Start with gh under irnbru-pm without moving Automic Vault repositories. Follow
-the [Isotope release plan](../Archive/Plans/isotope-release-plan.md) for source bootstrap, exact
-release provenance, controlled signing and the later pinned-artifact transition.
-
 ## Next increment: third-party tap formulae
 
 Support explicitly enrolled taps through an IrnBru-maintained Homebrew formula
@@ -305,20 +215,13 @@ locally. Deliver the daily invocation after the checker passes its recovery test
   Verify one consistent report for the pinned inputs and that failed or
   unvisited cases cannot produce a clean result.
 
-## Binary casks
-
-IrnBru supports official Homebrew casks whose binary artifacts can be installed
-inside the protected prefix. See the [binary cask criteria](../Packages/package-compatibility.md#binary-casks)
-for supported archives, artifacts and declarations. General cask support remains
-out of scope.
-
 ## Deferred
 
-Remote Mac/iPhone approvals; general execution-control expansion; npm protections;
-services, source builds and incompatible hooks; physical generation
-deletion and cleanup. No system `/etc` or `/var` publication is planned.
-Automatic Homebrew update policy and same-version rebuild discovery remain
-deferred. Bulk toolbar upgrades keep the existing per-operation review boundaries.
+Defer remote Mac/iPhone approvals, general execution-control expansion, service
+management, source builds, general cask support, and cleanup of inactive
+generations for packages that remain installed. Keep automatic Homebrew update
+policy and same-version rebuild discovery deferred. Cache protection for npm
+and npx remains a [separate proposal](../Archive/ADRs/0006-protected-npm-cache.md).
 
 Profile installs and upgrades with already-installed dependencies. Measure elapsed
 time, inventory scans and bytes hashed during review, sealing, activation and
@@ -326,27 +229,7 @@ recovery. Use those measurements to eliminate repeated reads of the same
 protected files within a transaction while preserving approval invalidation,
 tamper detection and independent verification after a crash.
 
-The original first milestone—install jq from Homebrew and gh from its Isotope
-through one protected package manager—is delivered. Expand package compatibility
-and deeper credential/execution integrations independently, one reviewed tool at
-a time, keeping patches minimal.
-
 ## Deferred: package provenance verification
-
-Planned only; do not implement in the current increment.
-
-Today, Homebrew bottle downloads are checked against the SHA-256 declared in
-formula metadata, including dependencies. Prepared files are hashed again during
-privileged publication after relocation. HTTPS, core-only source restrictions,
-isolated preparation and exact approval binding remain in place. Isotopes use
-pinned hashes and their existing signing checks.
-
-The remaining trust gap is authenticating the expected bottle hash: the current
-Homebrew path consumes ordinary formula JSON over HTTPS without verifying its
-JWS signature or bottle build attestations. Recording a metadata digest identifies
-those bytes; it does not authenticate their publisher.
-
-Implement in this order when this work is resumed:
 
 1. Verify Homebrew's signed JWS metadata against trusted signing keys before using
    its bottle digests. Define key rotation and metadata freshness/rollback policy.
@@ -364,26 +247,11 @@ as the starting reference. Test tampered metadata/artifacts, wrong signer or bui
 identity, mismatched subjects, missing evidence, and key rotation when implementing.
 These checks establish origin and integrity, not that upstream code is harmless.
 
-## Node compatibility increment
+## Node compatibility
 
-Implement the reviewed preparations in [ADR 0038](../Archive/ADRs/0038-reviewed-node-preparation.md):
-CA trust snapshots, immutable Node/npm runtime assets, and exact dependency paths.
-The CLI requests installation over authenticated XPC; Rust prepares in the
-isolated worker, and Swift retains approval and privileged publication authority.
-Unknown hooks remain rejected. Delivered and live-tested on November 11, 2026:
-Node installation and reviewed generation upgrade, npm/npx local-package smoke,
-registry HTTPS, rejection of untrusted TLS, and protected payload permissions.
-See ADR 0038 for the exact validation scope and remaining native-addon coverage.
-
-### npm self-update in 1.0
-
-Node ships through the Homebrew bottle path. Global registry installs use npm
-in an isolated worker. The ordinary installation approval binds the resulting
-tree and public paths before the helper seals and publishes the package. A
-global npm self-update selects a single protected distribution for both npm
-and npx. Node upgrades retain compatible selections and use the bundled npm as
-a fallback. Global uninstall uses reviewed package removal.
-See the [Node & npm guide](../Integrations/node.md).
+Verify native-addon builds against the installed Node. See the
+[Node preparation ADR](../Archive/ADRs/0038-reviewed-node-preparation.md) for the
+runtime paths and ABI covered by this check.
 
 ## v2: Prefer signed vendor packages and delegate to ecosystems
 
@@ -415,22 +283,7 @@ versions in fresh shells and confirm that npm and npx use the intended
 IrnBru-managed distribution with a compatible, verified Node runtime. Evaluate
 mise separately if another Node provider is needed.
 
-## Generic preparation and relocation
-
-Implemented the typed formula-JSON runner and generic
-path/dependency relocation (ADR 0042). Unsupported steps abort. Script execution
-requires a reviewed exact-content and exact-invocation exemption; initially only
-the CA bundle script. Remove container's manual-success exception and Node,
-OpenSSL and uvwasi hook/runtime adapters. Keep legacy receipt decoding for
-installed generations.
-
-Validation: 53 Rust library tests, four isolated-operation tests, and 66 Swift
-installation tests passed. The complete Node dependency graph prepared and passed
-Swift sealing validation. The real CA script also passed preparation under the
-isolated account, with unrelated file access and unlisted execution denied.
-Live Node execution with the new relocation aliases remains to be tested after
-an approved installation. Script exemptions inherit the job sandbox's writes
-and download network access; they do not get a separate per-keg sandbox.
+## Homebrew post-install hooks
 
 ### Required post-install compatibility before 1.0
 
@@ -482,30 +335,3 @@ Run both checks daily against the upstream Homebrew core catalog:
 
 The daily job reports changes. Advancing a pin or granting a script exemption
 requires review. Unsupported recipes continue to fail preflight.
-
-## Delivered increment: uninstall
-
-Implemented reviewed `bru uninstall FORMULA...` / `bru un` following
-[ADR 0043](../adr/0043-reviewed-package-uninstall.md). Homebrew bottles and
-gh/AWS use their existing receipt formats. Remove verified public
-links, active inventory entries, package generations and their relocation
-aliases. Refuse active dependents outside the requested set. Keep credentials,
-policies and user configuration.
-
-The transactional store, signed IPC/Approval, CLI and Packages toolbar are wired.
-71 Swift installation tests and 53 Rust library tests pass. Signed live checks passed for absent-package success, dependent refusal and
-user-approved jq removal. jq was restored after an authenticated repair because
-its legacy dependency blocked ordinary reinstall; see ADR 0043 for that limit. Uninstall performs
-no service teardown or lifecycle scripts; the review states that limitation.
-
-### Supported Rust CLI surface
-
-Release builds support `install`, `upgrade`, `uninstall`, `list`, and `outdated`,
-with unique prefixes and aliases `ls`, `rm`, and `od`. Debug builds additionally
-expose `plan` (`p`) for inspecting dependency resolution; release builds reject it.
-The default Rust build uses the integrated XPC client. Standalone publication,
-execution environments, service management, and the old standalone installer/docs
-were removed (ADR 0044). Homebrew update discovery serves both the app’s internal
-read-only request and the public `outdated` command.
-
-Approval ordering now follows [ADR 0048](../adr/0048-approve-resolved-bottles-before-preparation.md): resolve the exact graph, approve, then download and prepare. Generated file paths are validated after approval rather than shown before it.
