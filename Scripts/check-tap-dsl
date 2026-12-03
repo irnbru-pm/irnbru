@@ -112,7 +112,7 @@ def compare(case, source, brew, inputs=None):
         owner = "aws"
     if case == "shipped/mongodb-database-tools":
         owner = "mongodb"
-    if case in ("shipped/tart", "shipped/tart-guest-agent", "shipped/softnet"):
+    if case in ("shipped/orchard", "shipped/tart", "shipped/tart-guest-agent", "shipped/softnet"):
         owner = "openai"
     store = name if case.startswith("core/") else f"tap.{owner}.{name}"
     ruby = ["/usr/bin/ruby", "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
@@ -136,7 +136,7 @@ def compare(case, source, brew, inputs=None):
     model = json.loads(output)
     # Known archive layout, independent of the operations the formula requested.
     executable = "ccr" if name == "codecatalyst-runner-cli" and owner == "aws" else name
-    members = {executable: {"bytes": "archive member\n", "executable": True}}
+    members = {executable: {"bytes": "#!/bin/sh\nexit 0\n", "executable": True}}
     if name == "mongodb-database-tools" and owner == "mongodb":
         commands = ("bsondump", "mongodump", "mongoexport", "mongofiles", "mongoimport",
                     "mongorestore", "mongostat", "mongotop")
@@ -154,7 +154,7 @@ def compare(case, source, brew, inputs=None):
     with tempfile.TemporaryDirectory() as temp:
         if inputs:
             write_inputs(Path(temp), inputs)
-        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=(owner == "openai" and name == "tart"), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, install=not case.startswith("core/")))
+        request = json.dumps(dict(name=name, work=temp, source=source, record_commands=any("run" in op for op in model.get("operations", [])), formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, install=not case.startswith("core/")))
         reference_code, output, reference_error = evaluate([brew, "ruby", REFERENCE], request, env)
         if reference_code:
             raise RuntimeError(f"reference evaluation ({reference_code}): {reference_error}")
@@ -199,7 +199,7 @@ def main():
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"tart.rb", DSL/"tart-guest-agent.rb", DSL/"softnet.rb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"tart.rb", DSL/"orchard.rb", DSL/"tart-guest-agent.rb", DSL/"softnet.rb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
                                *(DSL/"aws"/path for path in SELECTOR_FILES), REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
@@ -227,7 +227,7 @@ def main():
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
         if suite in ("taps", "all"):
-            for name in (SELECTOR, "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
+            for name in (SELECTOR, "orchard", "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
             for slug, paths in SAMPLES.items():
                 owner, tap = slug.split("/")

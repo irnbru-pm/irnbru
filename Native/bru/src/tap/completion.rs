@@ -265,3 +265,30 @@ impl Commands {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn command_enrollment_binds_artifact_and_every_shell_operation() {
+        for name in ["orchard", "tart"] {
+            let tap = super::super::by_qualified(&format!("openai/tools/{name}")).unwrap();
+            let model = tap.resolve().unwrap();
+            let pin = super::pin(tap.store).unwrap();
+            pin.validate(name, model).unwrap();
+            for field in ["formula_sha256", "sha256", "url", "commit", "version"] {
+                let mut changed = model.clone();
+                changed[field] = "changed".into();
+                assert!(pin.validate(name, &changed).is_err(), "{field}");
+            }
+            for op in ["run", "args", "env", "to"] {
+                let mut changed = model.clone();
+                changed["operations"]
+                    .as_array_mut()
+                    .unwrap()
+                    .last_mut()
+                    .unwrap()[op] = "changed".into();
+                assert!(pin.validate(name, &changed).is_err(), "{op}");
+            }
+        }
+    }
+}

@@ -115,3 +115,9 @@ with tempfile.TemporaryDirectory() as tmp:
     changed = tart.replace("--generate-completion-script", "--other-command")
     assert checker["compare"]("openai/tools/tart", changed, brew)["status"] == "unsupported"
     print("Checked Tart's per-shell commands, environment, output destinations and rejection of changed arguments.")
+
+    orchard = (FORMULA.parent/"orchard.rb").read_text()
+    assert checker["compare"]("shipped/orchard", orchard, brew) == {"status": "match"}
+    # A different formula with the same layout must use the same interpreter path.
+    renamed = orchard.replace("Orchard", "Example").replace("orchard", "example")
+    assert checker["compare"]("other/tap/example", renamed, brew) == {"status": "match"}

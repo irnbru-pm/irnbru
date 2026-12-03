@@ -50,6 +50,11 @@ func publishesTartWithSoftnet() throws {
     try checkPublication("IRNBRU_TART_OUTPUT", formulae: [.softnet, .tart])
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_ORCHARD_OUTPUT"] != nil))
+func publishesPreparedOrchard() throws {
+    try checkPublication("IRNBRU_ORCHARD_OUTPUT", formulae: [.orchard])
+}
+
 private func preparedTapPlan(_ variable: String, formulae: [TapFormula], upgrading: Bool) throws -> (URL, BottlePlan) {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))

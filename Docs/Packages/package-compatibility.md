@@ -88,6 +88,11 @@ read-only sandbox. The launcher in `/opt/bru/bin/tart` uses the signed app bundl
 inside Tart’s keg. Run `tart --version` to check the installation.
 [Tart quick start](https://tart.run/quick-start/)
 
+`bru install openai/tools/orchard` installs the Orchard cluster CLI. Its review
+lists `orchard completion bash`, `orchard completion zsh`, and `orchard completion fish`.
+The signed helper and worker use the same enrollment record for the release
+and the same per-shell sandbox as Tart. Run `orchard --version` to verify it.
+
 ## Binary casks
 
 For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and

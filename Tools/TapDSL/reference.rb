@@ -28,15 +28,18 @@ profile = <<~SB
   (allow file-read* file-map-executable (literal "/") (subpath "/System") (subpath "/usr/lib") (literal "/dev/urandom") #{reads})
   (allow file-read* file-write* (subpath #{work.to_s.to_json}))
 SB
-if request["real_tart"]
-  binary = "tart.app/Contents/MacOS/tart"
-  abort "unexpected Tart reference inputs" unless name == "tart" &&
-    Digest::SHA256.hexdigest(source) == "6a644a2e8c867edd41a285f60f80b2265b51a22033e467dbf30775985a0c8af5" &&
-    Digest::SHA256.file(work/"archive"/binary).hexdigest == "5e079375399baeee828b053bc64fac0238a801cc0b5254344b4bc0c8a0626e69" &&
+if request["real_completions"]
+  pins = JSON.parse((Pathname(__dir__)/"../../Sources/IrnBruInstallation/ReviewedCompletions.json").read)
+  pin = pins.fetch("tap.#{request.fetch("owner")}.#{name}")
+  binary = pin.fetch("binary")
+  archive_member = binary.split("/", 2).last
+  abort "unexpected completion reference inputs" unless
+    Digest::SHA256.hexdigest(source) == pin.fetch("formula_sha256") &&
+    Digest::SHA256.file(work/"archive"/archive_member).hexdigest == pin.fetch("binary_sha256") &&
     request.fetch("members").empty?
   profile += <<~SB
     (allow process-fork)
-    (allow process-exec file-map-executable (literal #{(work/"keg/libexec"/binary).to_s.to_json}))
+    (allow process-exec file-map-executable (literal #{(work/"keg"/binary).to_s.to_json}))
     (allow file-read* file-map-executable (subpath "/private/var/select") (subpath "/private/var/db/dyld") (literal "/dev/null"))
   SB
 end
@@ -76,7 +79,7 @@ if request.fetch("install")
     end
   end
   formula.install
-  Cleaner.new(formula).clean if request["real_tart"] || request["record_commands"]
+  Cleaner.new(formula).clean if request["real_completions"] || request["record_commands"]
   model["files"] = Dir.glob("**/*", File::FNM_DOTMATCH, base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
     next if file.directory?

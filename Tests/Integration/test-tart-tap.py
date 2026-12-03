@@ -22,7 +22,7 @@ subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 with tempfile.TemporaryDirectory() as temp:
     work = Path(temp)
     output = work/"prepared"
-    names = ["softnet", "tart-guest-agent", "tart"]
+    names = ["softnet", "tart-guest-agent", "tart", "orchard"]
     subprocess.run([worker, output, *("tap.openai." + name for name in names)],
                    env=dict(os.environ, PATH="/usr/bin:/bin"), check=True)
     for name in names:
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as temp:
                 path.chmod(member.mode & 0o777)
         recipe = app/"Contents/Resources/OpenAIToolsTap"/(name + ".rb")
         request = dict(name=name, source=recipe.read_text(), owner="openai", work=str(reference),
-                       members={}, real_tart=(name == "tart"), install=True, digest_files=True)
+                       members={}, real_completions=(name in ("tart", "orchard")), install=True, digest_files=True)
         model = json.loads(subprocess.check_output([brew, "ruby", ROOT/"Tools/TapDSL/reference.rb"],
             input=json.dumps(request), text=True, env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin",
             "HOMEBREW_DEVELOPER": "1", "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}))
@@ -69,8 +69,9 @@ with tempfile.TemporaryDirectory() as temp:
             assert (keg/"bin/tart").read_text() == wrapper
             model["files"]["bin/tart"]["sha256"] = hashlib.sha256(wrapper.encode()).hexdigest()
             subprocess.run(["codesign", "--verify", "--strict", "--deep", keg/"libexec/tart.app"], check=True)
-            for rel in ("etc/bash_completion.d/tart", "share/zsh/site-functions/_tart",
-                        "share/fish/vendor_completions.d/tart.fish"):
+        if request["real_completions"]:
+            for rel in (f"etc/bash_completion.d/{name}", f"share/zsh/site-functions/_{name}",
+                        f"share/fish/vendor_completions.d/{name}.fish"):
                 expected = (reference/"keg"/rel).read_bytes()
                 assert expected and expected == (keg/rel).read_bytes(), rel
         assert actual == model["files"], (actual, model["files"])
@@ -78,7 +79,7 @@ with tempfile.TemporaryDirectory() as temp:
             assert all(line.strip() in identity["preparation_notices"] for line in model["caveats"].splitlines() if line.strip())
         print(f"{name} {model['version']}: file bytes, executable bits and release metadata match Homebrew.")
 
-    env = dict(os.environ, IRNBRU_TART_OUTPUT=str(output), IRNBRU_TART_GUEST_OUTPUT=str(output), IRNBRU_SOFTNET_OUTPUT=str(output))
+    env = dict(os.environ, IRNBRU_ORCHARD_OUTPUT=str(output), IRNBRU_TART_OUTPUT=str(output), IRNBRU_TART_GUEST_OUTPUT=str(output), IRNBRU_SOFTNET_OUTPUT=str(output))
     subprocess.run(["swift", "test", "--scratch-path", "Build/swift-debug",
-                    "--filter", "publishesTartWithSoftnet|publishesTartGuestAgent|publishesSoftnet|upgradesTartGuestAcrossTapPins"],
+                    "--filter", "publishesPreparedOrchard|publishesTartWithSoftnet|publishesTartGuestAgent|publishesSoftnet|upgradesTartGuestAcrossTapPins"],
                    cwd=ROOT, env=env, check=True)
