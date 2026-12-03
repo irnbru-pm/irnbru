@@ -295,3 +295,57 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
         _ => Err("unsupported protected rustup operation".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_requires_approved_components_and_targets() -> Result<()> {
+        let job = tempfile::tempdir()?;
+        let tree = job.path().join("generation");
+        let record = tree.join(rustup::RECORD);
+        fs::create_dir_all(record.parent().unwrap())?;
+        fs::write(
+            record,
+            r#"{"profile":"minimal","date":"2026-11-27","version":"1.100.1","components":["cargo","rustc"],"targets":["aarch64-apple-darwin"]}"#,
+        )?;
+        let file = job.path().join("rust-toolchain.toml");
+        for (key, item, command) in [
+            ("components", "clippy", "component"),
+            ("targets", "wasm32-unknown-unknown", "target"),
+        ] {
+            fs::write(
+                &file,
+                format!("[toolchain]\nchannel='stable'\n{key}=['{item}']"),
+            )?;
+            assert_eq!(
+                check_requirements(&file, &tree, "stable")
+                    .unwrap_err()
+                    .to_string(),
+                format!("run rustup {command} add {item} --toolchain stable")
+            );
+        }
+        fs::write(&file, "[toolchain]\nchannel='stable'\ncomponents=['rustc']")?;
+        check_requirements(&file, &tree, "stable")
+    }
+
+    #[test]
+    fn accepts_only_official_native_toolchain_names() {
+        for name in ["stable", "beta", "nightly-2026-11-01", "1.100", "1.100.1"] {
+            assert_eq!(
+                rustup::channel(&format!("{name}-{}", rustup::host())).unwrap(),
+                name
+            );
+        }
+        for name in [
+            "local",
+            "../stable",
+            "nightly-x86_64-unknown-linux-gnu",
+            "--help",
+            "https://example.com",
+        ] {
+            assert!(rustup::channel(name).is_err());
+        }
+    }
+}

@@ -88,3 +88,14 @@ func rustToolchainRejectsLinksOutsideItsSysroot(_ target: String) throws {
     #expect(throws: (any Error).self) { try PreparedGeneration.decode(rustManifest("1.100.0", link: target)) }
     _ = try PreparedGeneration.decode(rustManifest("1.100.0", link: "rustc"))
 }
+
+@Test func rustupPreflightPreservesAnExistingCargoCommand() throws {
+    let fs = FileManager.default
+    let scratch = fs.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    defer { try? fs.removeItem(at: scratch) }
+    let store = try InstallationStore(base: scratch, owner: getuid(), catalog: .current, verify: { _ in })
+    try store.preflightBottles(["rustup"])
+    try store.replacePublicLink("bin/cargo", target: "../opt/rust/bin/cargo")
+    #expect(throws: (any Error).self) { try store.preflightBottles(["rustup"]) }
+    #expect(try store.publicLink("bin/cargo") == "../opt/rust/bin/cargo")
+}

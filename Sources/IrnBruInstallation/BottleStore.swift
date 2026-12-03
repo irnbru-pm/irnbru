@@ -10,6 +10,11 @@ extension InstallationStore {
             _ = try explicitPackages()
             for name in names {
                 guard let link = try publicLink("opt/" + name) else {
+                    if name == "rustup" {
+                        for command in RustToolchain.proxies where try publicLink("bin/" + command) != nil {
+                            throw InstallError.message("Rustup needs /opt/bru/bin/\(command), which is already installed.")
+                        }
+                    }
                     guard !requireInstalled.contains(name) else { throw InstallError.message("\(name) is not installed; use bru install.") }
                     continue
                 }
