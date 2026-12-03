@@ -91,7 +91,9 @@ func rustToolchainRejectsLinksOutsideItsSysroot(_ target: String) throws {
 
 @Test func rustupPreflightPreservesAnExistingCargoCommand() throws {
     let fs = FileManager.default
-    let scratch = fs.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    let temp = try #require(realpath(fs.temporaryDirectory.path, nil))
+    defer { free(temp) }
+    let scratch = URL(fileURLWithPath: String(cString: temp)).appendingPathComponent(UUID().uuidString)
     defer { try? fs.removeItem(at: scratch) }
     let store = try InstallationStore(base: scratch, owner: getuid(), catalog: .current, verify: { _ in })
     try store.preflightBottles(["rustup"])
