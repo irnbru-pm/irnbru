@@ -58,6 +58,10 @@ public func operationClassificationTitle(
     }
 }
 
+extension SecretGateRequestClassification {
+    package var permitsApprovalWindow: Bool { self != .unknown }
+}
+
 // All reads and mutations run on the helper's authorization actor.
 package struct ApprovalWindowScope: Equatable {
     package var launcher: VerifiedLauncher
@@ -82,7 +86,7 @@ package struct ApprovalWindowScope: Equatable {
     package mutating func bindOperation(_ request: CredentialRequest) throws {
         operation = request.operation
         gitSSH = request.gitSSH
-        if request.classification == .unknown || request.classification == .secretDump {
+        if request.classification == .secretDump {
             let command = [request.evidence.target.path] + request.evidence.arguments
             commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(command)))
         } else {
@@ -123,7 +127,7 @@ package struct ApprovalWindows {
 
     @discardableResult
     package mutating func open(_ scope: ApprovalWindowScope, title: String, id: UUID = UUID(), now: ContinuousClock.Instant = .now) -> Bool {
-        guard !allows(scope, now: now) else { return false }
+        guard scope.classification.permitsApprovalWindow, !allows(scope, now: now) else { return false }
         windows[id] = Window(scope: scope, deadline: now + .seconds(120), title: title)
         return true
     }

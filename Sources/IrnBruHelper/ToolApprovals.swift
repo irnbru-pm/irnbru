@@ -317,7 +317,7 @@ struct GateHistory {
                 record(.allowed, entry: entry, message: "Allowed automatically.")
                 finish(.success(result), false); return
             }
-            if rememberApprovals, task != .unavailable, gitReviewReason == nil,
+            if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil,
                let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
                 var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,

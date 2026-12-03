@@ -71,7 +71,11 @@ import Testing
     }
     git.credential = "other-key"
     #expect(!windows.allows(git, now: start))
-    var save = scope(.unknown)
+    let unknown = scope(.unknown)
+    let openedUnknown = windows.open(unknown, title: "Unknown", now: start)
+    #expect(!openedUnknown)
+    #expect(!windows.allows(unknown, now: start))
+    var save = scope(.localWrite)
     save.operation = .save
     windows.open(save, title: "Save", now: start)
     let revision = UUID()
