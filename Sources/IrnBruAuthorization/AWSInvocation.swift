@@ -99,7 +99,8 @@ public enum AWSInvocation {
         "--recursive", "--dryrun", "--force", "--with-decryption", "--no-with-decryption"
     ]
     static func optionReviewIssue(_ arguments: [String], command: [String]) -> String? {
-        var allowedValues = valueOptions
+        let selectors = awsReadResourceSelectors[command.prefix(2).joined(separator: " ")] ?? []
+        var allowedValues = valueOptions.union(selectors)
         var allowedFlags = booleanOptions
         switch Array(command.prefix(2)) {
         case ["s3", "cp"], ["s3", "sync"]:
@@ -150,6 +151,10 @@ public enum AWSInvocation {
                 return "Supply a value for " + option + " before retrying."
             }
             if value.hasPrefix("file://") || value.hasPrefix("fileb://") { return indirectInput }
+            if selectors.contains(option), !valueOptions.contains(option),
+               value.contains("://") || value.contains(where: { $0.isNewline }) {
+                return "Supply a literal resource identifier for " + option + "."
+            }
         }
         return nil
     }

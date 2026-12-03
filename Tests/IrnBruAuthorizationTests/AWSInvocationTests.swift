@@ -66,6 +66,10 @@ import Testing
 @Test func awsResourceSelectorsPreserveTheOperationLevel() throws {
     let chain = try AWSProfileChain.parse("", selectedProfile: "default")
     for args in [
+        ["rds", "describe-db-log-files", "--db-instance-identifier", "primary"],
+        ["accessanalyzer", "get-analyzer", "--analyzer-name", "example"],
+        ["ssm", "get-connection-status", "--target", "i-1234567890abcdef0"],
+        ["--profile", "work", "ssm", "get-connection-status", "--target=mi-1234567890abcdef0", "--output", "json"],
         ["s3", "ls", "s3://bucket", "--recursive", "--human-readable", "--summarize"],
         ["s3api", "list-objects-v2", "--bucket", "bucket", "--max-keys", "5"],
         ["cloudfront", "get-invalidation", "--distribution-id", "E123", "--id", "I123"],
@@ -74,7 +78,25 @@ import Testing
         #expect(AWSInvocation.classification(args, chain: chain) == .readOnly)
         #expect(AWSInvocation.classification(args + ["--debug"], chain: chain) == .unknown)
     }
+    for args in [
+        ["ssm", "get-connection-status", "--target=https://example.org/input"],
+        ["ssm", "get-connection-status", "--analyzer-name", "example"],
+        ["rds", "describe-db-log-files", "--db-instance-identifier", "fileb://id"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
+    }
     let sync = ["s3", "sync", "dist", "s3://bucket", "--exclude", "*.map", "--no-progress", "--delete"]
     #expect(AWSInvocation.classification(sync, chain: chain) == .mutating)
     #expect(AWSInvocation.classification(["cloudfront", "get-distribution", "--id", "file://id"], chain: chain) == .unknown)
+}
+
+@Test func pinnedAWSSelectorsPreserveEachOperationsGate() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for (command, selectors) in awsReadResourceSelectors {
+        let words = command.split(separator: " ").map(String.init)
+        let level = AWSInvocation.classification(words, chain: chain)
+        let args = words + selectors.sorted().flatMap { [$0, "example"] }
+        #expect(AWSInvocation.classification(args, chain: chain) == level)
+        #expect(AWSInvocation.classification(args + ["--debug"], chain: chain) == .unknown)
+    }
 }
