@@ -20,7 +20,8 @@ async function globalChange() {
   }
   if (!packages.length) throw Error('Specify the registry package to ' + command)
   const parse = require(path.join(dependencies, 'npm-package-arg'))
-  const specs = packages.map(spec => {
+  const specs = []
+  for (const spec of packages) {
     const value = parse(spec)
     if (!value.registry || !['tag', 'version', 'range'].includes(value.type) || !value.name) {
       throw Error('Protected global installs require a named registry package: ' + spec)
@@ -29,14 +30,27 @@ async function globalChange() {
     if (command === 'install' && new URL(registry).href !== 'https://registry.npmjs.org/') {
       throw Error('Protected npm publication requires the public npm registry for ' + value.name)
     }
-    return command === 'install' ? spec : value.name
-  })
+    if (command === 'install' && value.name === 'npm') {
+      const active = require(path.join(selectNpm(), 'package.json')).version
+      const pacote = require(path.join(dependencies, 'pacote'))
+      const resolved = value.type === 'version' ? value.fetchSpec :
+        (await pacote.manifest(spec, { ...config.flat, registry, preferOnline: true })).version
+      if (resolved === active) {
+        console.log('npm@' + active + ' is already current.')
+        continue
+      }
+      specs.push('npm@' + resolved)
+    } else {
+      specs.push(command === 'install' ? spec : value.name)
+    }
+  }
   return [command, ...specs]
 }
 
 async function main() {
   const change = await globalChange()
   if (change) {
+    if (change.length === 1) return
     const bru = '/opt/bru/bin/bru'
     process.execve(bru, [bru, '--npm', ...change], process.env)
   } else {
