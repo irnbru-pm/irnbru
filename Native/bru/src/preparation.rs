@@ -90,7 +90,7 @@ fn progress(output: &Path, message: &str) {
 }
 
 pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<()> {
-    if matches!(package.source, PackageSource::Cask(_)) { return Ok(()); }
+    if matches!(package.source, PackageSource::Terraform(_) | PackageSource::Cask(_)) { return Ok(()); }
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
@@ -101,6 +101,7 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
 
 fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<String,String>>, Vec<String>)> {
     match &package.source {
+        PackageSource::Terraform(_) => Ok((None, vec![format!("Install {} from HashiCorp tap commit {}.", crate::tap::QUALIFIED, crate::tap::REVISION)])),
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
     }
@@ -252,7 +253,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             .collect::<Result<Vec<_>>>()?;
         let (cask_binaries, preparation_notices) = declarations(package)?;
         let mut identity = Identity {
-            recipe: if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
+            recipe: if matches!(package.source, PackageSource::Terraform(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url.clone(),
@@ -287,63 +288,67 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             }
         }
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
-        let downloader = if identity.cask_binaries.is_some() {
-            zb_io::network::download::StreamingDownloader::public_archive()
-        } else {
-            zb_io::network::download::StreamingDownloader::default()
-        };
-        let extracted = downloader
-            .with_bottle_limits()
-            .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
-            .extract(
-                &bottle.url,
-                &bottle.sha256,
-                &package.formula.name,
-                Arc::new(|_| {}),
-                &output,
-            )
-            .await?;
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
-        if let Some(commands) = &identity.cask_binaries {
-            fs::rename(extracted.path(), &staged)?;
-            for source in commands.values() {
-                let path = staged.join(source);
-                if path.canonicalize()? != path || !path.is_file() || path.metadata()?.mode() & 0o111 == 0 {
-                    return Err(format!("invalid cask executable: {source}").into());
-                }
-            }
+        if matches!(package.source, PackageSource::Terraform(_)) {
+            crate::tap::prepare(package, &staged).await?;
         } else {
-            let source = extracted
-                .path()
-                .join(&package.formula.name)
-                .join(package.formula.effective_version());
-            if source.canonicalize()? != source || !source.is_dir() {
-                return Err("unexpected extracted package root".into());
-            }
-            progress(&output, &format!("Preparing {}…", package.formula.name));
-            fs::rename(source, &staged)?;
-            let _ = manifest(&staged, "{}")?;
-            stage_defaults(&staged)?;
-            hooks::dependency_inputs(
-                &package.formula.name,
-                &package.formula.effective_version(),
-                &staged,
-                &package.formula.post_install_steps,
-                &identity.dependencies
-                    .iter()
-                    .map(|d| reused.get(&d.name).cloned().unwrap_or_else(|| output.join(format!("prepare-{}", d.name))))
-                    .collect::<Vec<_>>(),
-            )?;
-            writable = hooks::prepare_files(
-                &package.formula.name,
-                &package.formula.effective_version(),
-                &staged,
-                &package.formula.post_install_steps,
-            )?;
-            normalize_examples(&staged)?;
-            if package.formula.name == "ca-certificates" {
-                hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;
+            let downloader = if identity.cask_binaries.is_some() {
+                zb_io::network::download::StreamingDownloader::public_archive()
+            } else {
+                zb_io::network::download::StreamingDownloader::default()
+            };
+            let extracted = downloader
+                .with_bottle_limits()
+                .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
+                .extract(
+                    &bottle.url,
+                    &bottle.sha256,
+                    &package.formula.name,
+                    Arc::new(|_| {}),
+                    &output,
+                )
+                .await?;
+            if let Some(commands) = &identity.cask_binaries {
+                fs::rename(extracted.path(), &staged)?;
+                for source in commands.values() {
+                    let path = staged.join(source);
+                    if path.canonicalize()? != path || !path.is_file() || path.metadata()?.mode() & 0o111 == 0 {
+                        return Err(format!("invalid cask executable: {source}").into());
+                    }
+                }
+            } else {
+                let source = extracted
+                    .path()
+                    .join(&package.formula.name)
+                    .join(package.formula.effective_version());
+                if source.canonicalize()? != source || !source.is_dir() {
+                    return Err("unexpected extracted package root".into());
+                }
+                progress(&output, &format!("Preparing {}…", package.formula.name));
+                fs::rename(source, &staged)?;
+                let _ = manifest(&staged, "{}")?;
+                stage_defaults(&staged)?;
+                hooks::dependency_inputs(
+                    &package.formula.name,
+                    &package.formula.effective_version(),
+                    &staged,
+                    &package.formula.post_install_steps,
+                    &identity.dependencies
+                        .iter()
+                        .map(|d| reused.get(&d.name).cloned().unwrap_or_else(|| output.join(format!("prepare-{}", d.name))))
+                        .collect::<Vec<_>>(),
+                )?;
+                writable = hooks::prepare_files(
+                    &package.formula.name,
+                    &package.formula.effective_version(),
+                    &staged,
+                    &package.formula.post_install_steps,
+                )?;
+                normalize_examples(&staged)?;
+                if package.formula.name == "ca-certificates" {
+                    hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;
+                }
             }
         }
         let mut prepared = manifest(&staged, "{}")?;
@@ -367,7 +372,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if prepared_bytes > 4 * 1024 * 1024 * 1024 {
             return Err("preparation job exceeds storage budget".into());
         }
-        identity.preparation_digest = Some(if identity.cask_binaries.is_some() { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
+        identity.preparation_digest = Some(if identity.cask_binaries.is_some() || identity.recipe == "tap-archive-v1" { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
             return Err("generation identity exceeds size limit".into());
@@ -401,7 +406,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        if identity.cask_binaries.is_none() {
+        if identity.cask_binaries.is_none() && identity.recipe != "tap-archive-v1" {
             let mappings = vec![
                 (
                     output

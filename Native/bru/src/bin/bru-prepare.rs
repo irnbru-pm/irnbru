@@ -25,6 +25,15 @@ fn run() -> bru::Result<()> {
         output = args.next().ok_or("missing isolated job")?;
     }
     let names = args.collect::<Vec<_>>();
+    if names.iter().any(|name| name == bru::tap::STORE) {
+        if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() } {
+            return Err("tap resolution requires an unprivileged worker".into());
+        }
+        if isolated && unsafe { libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        bru::tap::resolve()?;
+    }
     if isolated {
         bru::preparation_sandbox::enter(std::path::Path::new(&output))?;
         output = format!("{output}/output");

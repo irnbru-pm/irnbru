@@ -1,0 +1,7 @@
+(version 1)
+(deny default)
+(allow sysctl-read)
+(allow file-read-metadata)
+(allow file-read* file-map-executable (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share") (literal "/usr/bin/ruby") (literal "/dev/urandom") (literal "/dev/null"))
+(allow process-exec (literal "/usr/bin/ruby") (subpath "/System/Library/Frameworks/Ruby.framework"))
+(allow file-read* (literal "/"))

@@ -5,7 +5,7 @@ import CProcessInfo
 public struct PreparedGeneration: Codable, Sendable {
     public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
     public struct Identity: Codable, Sendable {
-        var isVersioned: Bool { recipe == "full-bottle-v7" || recipe == "binary-cask-v1" }
+        var isVersioned: Bool { recipe == "full-bottle-v7" || recipe == "binary-cask-v1" || recipe == "tap-archive-v1" }
         let recipe: String
         let name: String
         let version: String
@@ -55,7 +55,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let identity = try value.descriptor()
         guard data.count <= manifestLimit(identity.name), value.entries.count <= (identity.recipe == "rust-toolchain-v1" ? 100_000 : 32_000) else { throw invalid() }
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
         if identity.isVersioned {
@@ -63,8 +63,8 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
-              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
-        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
+        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
         } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
@@ -82,7 +82,14 @@ public struct PreparedGeneration: Codable, Sendable {
         guard (identity.recipe == "binary-cask-v1") == (identity.cask_binaries != nil) else { throw invalid() }
         guard (identity.recipe == "npm-global-v1") == identity.name.hasPrefix("npm.") else { throw invalid() }
         guard (identity.recipe == "rust-toolchain-v1") == identity.name.hasPrefix("rustup.") else { throw invalid() }
-        if identity.recipe == "rust-toolchain-v1" {
+        guard (identity.recipe == "tap-archive-v1") == (identity.name == TerraformTap.storeName) else { throw invalid() }
+        if identity.recipe == "tap-archive-v1" {
+            guard identity.keg_only == false, identity.dependencies.isEmpty,
+                  TerraformTap.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag),
+                  Set(value.entries.filter { $0.kind != "directory" }.map(\.path)) == TerraformTap.files,
+                  value.entries.allSatisfy({ $0.kind == "directory" || ($0.kind == "file" && $0.executable == ($0.path == "bin/terraform") && $0.owner_writable != true) })
+            else { throw invalid() }
+        } else if identity.recipe == "rust-toolchain-v1" {
             guard identity.keg_only == true, identity.dependencies.isEmpty, identity.bottle_tag == "rustup",
                   identity.bottle_url == "https://static.rust-lang.org/dist",
                   value.entries.allSatisfy({ $0.owner_writable != true && ["bin", "lib", "libexec", "share", "etc"].contains(String($0.path.split(separator: "/").first ?? "")) }),

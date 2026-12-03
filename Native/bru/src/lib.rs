@@ -2,6 +2,7 @@ pub mod cancel;
 pub mod catalog;
 pub mod cli;
 pub mod policy;
+pub mod tap;
 pub mod progress;
 
 pub const PREFIX: &str = "/opt/bru";

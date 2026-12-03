@@ -5,7 +5,7 @@ mod rustup;
 
 use crate::{
     Result,
-    catalog::{Catalog, PackageSource},
+    catalog::Catalog,
     cli, policy,
 };
 use serde_json::Value;
@@ -118,6 +118,12 @@ pub fn run() -> Result<()> {
         .into_iter()
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut args = args;
+    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "plan")) {
+        for name in args.iter_mut().skip(1) {
+            if name == crate::tap::QUALIFIED { *name = crate::tap::STORE.to_owned(); }
+        }
+    }
     match args.as_slice() {
         [route, action, specs @ ..] if route == "--npm" && !specs.is_empty() => {
             for spec in specs {
@@ -144,7 +150,9 @@ pub fn run() -> Result<()> {
                 .enable_all()
                 .build()?;
             let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
+                use crate::catalog::PackageSource;
                 let (version, source) = match package.source {
+                    PackageSource::Terraform(_) => (package.formula.effective_version(), crate::tap::QUALIFIED),
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
@@ -396,7 +404,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
-                        let date = if is_cask { None } else { catalog.version_date(name, upstream).await };
+                        let date = if is_cask || name == crate::tap::STORE { None } else { catalog.version_date(name, upstream).await };
                         let timestamp = date
                             .and_then(|date| CString::new(date).ok()).unwrap_or_default();
                         Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, timestamp.as_ptr()) })

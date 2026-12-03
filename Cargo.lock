@@ -385,6 +385,7 @@ dependencies = [
  "wiremock",
  "zb_core",
  "zb_io",
+ "zip",
 ]
 
 [[package]]

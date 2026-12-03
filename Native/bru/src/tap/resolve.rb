@@ -1,0 +1,58 @@
+# Input is a single formula from a pinned tap. Run under resolve.sb.
+require "json"
+
+module OS
+  def self.mac?; true; end
+  def self.linux?; false; end
+end
+module Hardware
+  module CPU
+    def self.arm?; true; end
+    def self.intel?; false; end
+    def self.is_64_bit?; true; end
+  end
+end
+
+class Formula
+  class << self
+    attr_reader :definition
+    def inherited(child)
+      raise "multiple formula classes" if @definition
+      @definition = child
+    end
+    def fields
+      @fields ||= {"dependencies" => [], "conflicts" => []}
+    end
+    %i[desc homepage version url sha256].each do |field|
+      define_method(field) { |value| fields[field.to_s] = value }
+    end
+    def conflicts_with(name); fields["conflicts"] << name; end
+    def depends_on(name); fields["dependencies"] << name; end
+    def test; end
+  end
+
+  # Virtual destinations record a plan. Only the trusted preparer opens files.
+  class Destination
+    def initialize(path, operations)
+      @path, @operations = path, operations
+    end
+    def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
+    def install(source); @operations << {"copy" => source, "to" => "#{@path}/#{source}"}; end
+    def write(text); @operations << {"write" => text, "to" => @path}; end
+  end
+  attr_reader :operations
+  def initialize; @operations = []; end
+  def opt_bin; "/opt/bru/opt/tap.hashicorp.terraform/bin"; end
+  def bin; Destination.new("bin", operations); end
+  def bash_completion; Destination.new("etc/bash_completion.d", operations); end
+  def zsh_completion; Destination.new("share/zsh/site-functions", operations); end
+  def fish_completion; Destination.new("share/fish/vendor_completions.d", operations); end
+end
+
+eval(STDIN.read, TOPLEVEL_BINDING, "Formula/terraform.rb")
+klass = Formula.definition or abort "missing formula"
+unsupported = klass.instance_methods(false) - [:install]
+abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?
+package = klass.new
+package.install
+puts JSON.generate(klass.fields.merge("operations" => package.operations))
