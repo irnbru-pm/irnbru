@@ -21,7 +21,7 @@ cargo test -p bru -p zb_core
 
 Based on [zerobrew](https://github.com/zerobrewhq/zerobrew), using its Apache-2.0
 license option. Original license texts and Homebrew BSD-2-Clause notices remain.
-[Provenance](../../Docs/Provenance.md) records the imported revision. [The upstream zerobrew README](https://github.com/zerobrewhq/zerobrew/blob/688483c6be75a5ab7dc038f0310c5edb7df57dfc/README.md)
+[Provenance](../../Docs/provenance.md) records the imported revision. [The upstream zerobrew README](https://github.com/zerobrewhq/zerobrew/blob/688483c6be75a5ab7dc038f0310c5edb7df57dfc/README.md)
 is historical upstream documentation, not IrnBru's supported command surface.
 
 `bru outdated` checks Homebrew packages and prints aligned columns of names, installed versions, and available versions. It installs nothing. Failed or indeterminate checks exit nonzero; current packages produce no output. Isotope updates remain in the app’s reviewed catalog.

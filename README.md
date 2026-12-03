@@ -258,4 +258,4 @@ Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
 
 IrnBru is licensed under Apache-2.0. The [LICENSE](./LICENSE) includes the applicable third-party terms and attributions.
 
-> [docs/provenance.md](./Docs/Provenance.md)
+> [Docs/provenance.md](./Docs/provenance.md)

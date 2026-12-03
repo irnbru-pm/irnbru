@@ -10,7 +10,7 @@ records the alternative license offered by Zerobrew for its own code.
 Portions of the progress display and installation logic derive from pkgx
 under Apache-2.0. Homebrew-derived code, including the version comparison,
 build shim and post-install logic, carries the BSD-2-Clause notice below.
-See Docs/Provenance.md for source revisions and adaptation details.
+See Docs/provenance.md for source revisions and adaptation details.
 
 Apache License (IrnBru, Zerobrew and pkgx)
 ----------------------------------------
