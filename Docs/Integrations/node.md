@@ -9,7 +9,9 @@ npm --version
 npx --version
 ```
 
-IrnBru opens an approval window showing the prepared npm version. Approving
+If the requested version matches the npm that Bru currently runs, the command
+prints “already current” and exits. For a version change, IrnBru opens an
+approval window showing the prepared npm version. Approving
 selects it for everyone using `/opt/bru/bin/npm` and `/opt/bru/bin/npx`.
 Canceling leaves both commands on their previous version.
 
@@ -37,6 +39,10 @@ approval. Neither operation needs sudo.
 | Package | `/opt/bru/lib/node_modules/typescript` |
 | Command | `/opt/bru/bin/tsc` |
 | Command script inside the package | `/opt/bru/lib/node_modules/typescript/bin/tsc` |
+
+The package and command paths above are links into Bru’s root-owned store.
+Run `readlink /opt/bru/lib/node_modules/typescript` to see the exact directory
+for the installed version.
 
 Named public registry packages, scoped names, tags and version ranges are
 supported. Global preparation disables lifecycle scripts, so packages that
