@@ -56,6 +56,10 @@ class Formula
         raise "unsupported dependency: #{value.inspect}"
       end
     end
+    def service(&block)
+      raise "expected service block" unless block
+      fields["service_declared"] = true
+    end
     def test; end
   end
 
@@ -75,7 +79,11 @@ class Formula
     end
     def to_s; @path; end
     def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
-    def install(source)
+    def install(*sources)
+      raise "empty install" if sources.empty?
+      sources.each { |source| install_one(source) }
+    end
+    def install_one(source)
       if source.equal?(Dir::VISIBLE_CHILDREN)
         raise "unsupported tree destination" unless ["", "libexec"].include?(@path)
         @operations << {"copy_tree" => "*", "to" => @path}
@@ -89,6 +97,7 @@ class Formula
     end
     def write_exec_script(target)
       raise "unsupported wrapper" unless @path == "bin"
+      target = target.to_s
       @operations << {"wrapper" => target, "to" => "bin/#{File.basename(target)}"}
     end
     def write(text); @operations << {"write" => text, "to" => @path}; end
@@ -96,7 +105,7 @@ class Formula
   def system(*args); raise "install requires subprocess: #{args.inspect}"; end
   def generate_completions_from_executable(tool, *args)
     name = @store.split(".").last
-    unless tool.is_a?(Destination) && ["bin/#{name}", "libexec/#{name}.app/Contents/MacOS/#{name}"].include?(tool.to_s) &&
+    unless tool.is_a?(Destination) && ["bin/#{name}", "libexec/#{name}", "libexec/#{name}.app/Contents/MacOS/#{name}"].include?(tool.to_s) &&
            [["completion"], ["--generate-completion-script"]].include?(args)
       raise "install requires completion subprocess: #{tool} #{args.join(' ')}"
     end
@@ -108,6 +117,7 @@ class Formula
   attr_reader :operations
   def initialize(store); @store, @operations = store, []; end
   def opt_bin; "/opt/bru/opt/#{@store}/bin"; end
+  def etc; "/opt/bru/etc"; end
   def prefix; Destination.new("", operations); end
   def libexec; Destination.new("libexec", operations); end
   def bin; Destination.new("bin", operations); end

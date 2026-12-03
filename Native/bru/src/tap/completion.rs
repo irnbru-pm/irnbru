@@ -26,7 +26,15 @@ pub struct Pin {
     binary: String,
     binary_sha256: String,
     bundle: Option<String>,
+    #[serde(default)]
+    pub(super) libexec_files: Vec<PrivateFile>,
     argument: String,
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct PrivateFile {
+    pub name: String,
+    pub executable: bool,
 }
 
 pub fn pin(store: &str) -> Option<&'static Pin> {
@@ -55,6 +63,14 @@ impl Pin {
                 json!({"copy_tree":"*","to":"libexec"}),
                 json!({"wrapper":self.binary,"to":bin}),
             ]
+        } else if !self.libexec_files.is_empty() {
+            let mut ops: Vec<_> = self
+                .libexec_files
+                .iter()
+                .map(|f| json!({"copy":f.name,"to":format!("libexec/{}",f.name)}))
+                .collect();
+            ops.push(json!({"wrapper":self.binary,"to":bin}));
+            ops
         } else {
             vec![json!({"copy":name,"to":bin})]
         };
@@ -270,7 +286,7 @@ impl Commands {
 mod tests {
     #[test]
     fn command_enrollment_binds_artifact_and_every_shell_operation() {
-        for name in ["orchard", "tart"] {
+        for name in ["orchard", "tart", "tunnel-client"] {
             let tap = super::super::by_qualified(&format!("openai/tools/{name}")).unwrap();
             let model = tap.resolve().unwrap();
             let pin = super::pin(tap.store).unwrap();

@@ -19,5 +19,29 @@
     "bundle": "libexec/tart.app",
     "binary_sha256": "5e079375399baeee828b053bc64fac0238a801cc0b5254344b4bc0c8a0626e69",
     "argument": "--generate-completion-script"
+  },
+  "tap.openai.tunnel-client": {
+    "revision": "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+    "formula_sha256": "cdd88f1c1b462e104c653fa5d6fd807049618b789013dabb906fdbf3fb0985ce",
+    "version": "0.0.22",
+    "url": "https://persistent.oaistatic.com/tunnel-client/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip",
+    "sha256": "85541db39120f94203903ee81dffc941d26b1d26b3106c4c0721f1e1d44f2d6a",
+    "binary": "libexec/tunnel-client",
+    "binary_sha256": "0ff8c3919f2629a6d2a0e4ee8830fb8feba9307d3aa3990ebe1ad0a73d1bebd2",
+    "argument": "completion",
+    "libexec_files": [
+      {
+        "name": "tunnel-client",
+        "executable": true
+      },
+      {
+        "name": "cloudflared",
+        "executable": true
+      },
+      {
+        "name": "cloudflared-manifest.json",
+        "executable": false
+      }
+    ]
   }
 }

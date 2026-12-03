@@ -13,8 +13,8 @@ use std::{
     sync::OnceLock,
 };
 
-mod tart;
 pub mod completion;
+mod tart;
 
 const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
@@ -48,6 +48,7 @@ enum Release {
     MongoToolsZip,
     OpenAIToolsTar,
     ReviewedTar,
+    ReviewedZip,
 }
 
 macro_rules! enroll {
@@ -67,17 +68,22 @@ macro_rules! enroll {
 macro_rules! openai {
     ($name:literal, $release:ident) => {
         TapFormula {
-            qualified: concat!("openai/tools/", $name), store: concat!("tap.openai.", $name),
-            name: $name, revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
-            release: Release::$release, source: include_str!(concat!($name, ".rb")), model: OnceLock::new(),
+            qualified: concat!("openai/tools/", $name),
+            store: concat!("tap.openai.", $name),
+            name: $name,
+            revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+            release: Release::$release,
+            source: include_str!(concat!($name, ".rb")),
+            model: OnceLock::new(),
         }
     };
 }
 
-static FORMULAE: [TapFormula; 10] = [
+static FORMULAE: [TapFormula; 11] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
+    openai!("tunnel-client", ReviewedZip),
     openai!("orchard", ReviewedTar),
     openai!("tart", ReviewedTar),
     openai!("tart-guest-agent", OpenAIToolsTar),
@@ -218,10 +224,10 @@ impl TapFormula {
                 ),
                 json!([]),
             ),
-            Release::ReviewedTar => {
+            Release::ReviewedTar | Release::ReviewedZip => {
                 let spec = completion::pin(self.store).ok_or("missing completion enrollment")?;
                 spec.validate(name, model)?;
-                (spec.url.clone(),json!([]))
+                (spec.url.clone(), json!([]))
             }
             Release::OpenAIToolsTar if name == "softnet" => (
                 format!(
@@ -269,10 +275,18 @@ impl TapFormula {
                 !v.as_str().is_some_and(|s| {
                     !s.trim().is_empty()
                         && s.trim().len() <= 2048
-                        && !s.trim().lines().any(|line| line.chars().any(char::is_control))
+                        && !s
+                            .trim()
+                            .lines()
+                            .any(|line| line.chars().any(char::is_control))
                 })
             })
-            || model["dependencies"] != if name == "tart" { json!(["openai/tools/softnet"]) } else { json!([]) }
+            || model["dependencies"]
+                != if name == "tart" {
+                    json!(["openai/tools/softnet"])
+                } else {
+                    json!([])
+                }
             || model["conflicts"] != conflicts
         {
             return Err("unsupported tap release requirements".into());
@@ -294,7 +308,11 @@ impl TapFormula {
     }
 }
 
-pub async fn prepare(package: &Package, staged: &Path, commands: &mut completion::Commands) -> Result<()> {
+pub async fn prepare(
+    package: &Package,
+    staged: &Path,
+    commands: &mut completion::Commands,
+) -> Result<()> {
     let tap = by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
     let archive = package.archive()?;
     let client = reqwest::Client::builder()
@@ -335,10 +353,20 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut completion
     fs::create_dir(staged)?;
     if tap.name == "tart" {
         tart::install_bundle(download, staged)?;
+        write_wrapper(staged, tap, tart::BIN)?;
         return commands.generate(tap, staged);
     }
     let name = match tap.release {
-        Release::HashiCorpZip | Release::AwsSelectorTar | Release::OpenAIToolsTar | Release::ReviewedTar => tap.name,
+        Release::ReviewedZip => {
+            let spec = completion::pin(tap.store).ok_or("missing ZIP enrollment")?;
+            install_private_zip(download, staged, &spec.libexec_files)?;
+            write_wrapper(staged, tap, &format!("libexec/{}", tap.name))?;
+            return commands.generate(tap, staged);
+        }
+        Release::HashiCorpZip
+        | Release::AwsSelectorTar
+        | Release::OpenAIToolsTar
+        | Release::ReviewedTar => tap.name,
         Release::AwsRunnerTar => "ccr",
         Release::MongoToolsZip => {
             if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {
@@ -362,7 +390,11 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut completion
         .as_array()
         .ok_or("missing tap install method")?;
     // ReviewedTar has an exact, prevalidated plan: one binary copy followed by the three shell invocations.
-    let copies = if matches!(tap.release, Release::ReviewedTar) { &operations[..1] } else { operations };
+    let copies = if matches!(tap.release, Release::ReviewedTar) {
+        &operations[..1]
+    } else {
+        operations
+    };
     for op in copies {
         let to = op["to"].as_str().ok_or("invalid install destination")?;
         if !paths.insert(to) {
@@ -423,7 +455,67 @@ pub async fn prepare(package: &Package, staged: &Path, commands: &mut completion
     if !paths.contains(binary.as_str()) {
         return Err("incomplete tap install method".into());
     }
-    if matches!(tap.release, Release::ReviewedTar) { commands.generate(tap, staged)?; }
+    if matches!(tap.release, Release::ReviewedTar) {
+        commands.generate(tap, staged)?;
+    }
+    Ok(())
+}
+
+fn install_private_zip(
+    download: fs::File,
+    stage: &Path,
+    files: &[completion::PrivateFile],
+) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(download)?;
+    fs::create_dir(stage.join("libexec"))?;
+    let mut expected: std::collections::BTreeMap<_, _> = files
+        .iter()
+        .map(|file| (file.name.as_str(), file.executable))
+        .collect();
+    let mut total = 0u64;
+    for i in 0..archive.len() {
+        let member = archive.by_index(i)?;
+        let member_name = member.name()?;
+        let path = member_name.as_ref();
+        // Homebrew copies only the literal names in libexec.install.
+        if !files.iter().any(|file| file.name == path) {
+            continue;
+        }
+        let executable = expected
+            .remove(path)
+            .ok_or("duplicate reviewed ZIP member")?;
+        let mode = member.unix_mode().ok_or("missing ZIP mode")?;
+        let size = member.size();
+        total = total.checked_add(size).ok_or("ZIP size overflow")?;
+        if mode & 0o170000 != 0o100000
+            || (mode & 0o111 != 0) != executable
+            || total > 256 * 1024 * 1024
+        {
+            return Err("unexpected reviewed ZIP member".into());
+        }
+        let mut dest = fs::File::create_new(stage.join("libexec").join(path))?;
+        copy_binary(member, size, &mut dest)?;
+        dest.set_permissions(fs::Permissions::from_mode(if executable {
+            0o755
+        } else {
+            0o644
+        }))?;
+    }
+    if !expected.is_empty() {
+        return Err("missing reviewed ZIP member".into());
+    }
+    Ok(())
+}
+
+fn write_wrapper(stage: &Path, tap: &TapFormula, target: &str) -> Result<()> {
+    fs::create_dir(stage.join("bin"))?;
+    let mut wrapper = fs::File::create_new(stage.join("bin").join(tap.name))?;
+    writeln!(
+        wrapper,
+        "#!/bin/bash\nexec \"/opt/bru/opt/{}/{target}\" \"$@\"",
+        tap.store
+    )?;
+    wrapper.set_permissions(fs::Permissions::from_mode(0o755))?;
     Ok(())
 }
 

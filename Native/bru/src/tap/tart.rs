@@ -2,11 +2,10 @@ use super::{Result, copy_binary};
 use std::{
     collections::BTreeSet,
     fs::{self, File, Permissions},
-    io::Write,
     os::unix::fs::PermissionsExt,
     path::Path,
 };
-const BIN: &str = "libexec/tart.app/Contents/MacOS/tart";
+pub(super) const BIN: &str = "libexec/tart.app/Contents/MacOS/tart";
 const MEMBERS: [&str; 7] = [
     "LICENSE",
     "tart.app/Contents/Info.plist",
@@ -46,12 +45,5 @@ pub(super) fn install_bundle(download: File, stage: &Path) -> Result<()> {
     if !remaining.is_empty() {
         return Err("incomplete Tart release".into());
     }
-    fs::create_dir(stage.join("bin"))?;
-    let mut wrapper = File::create_new(stage.join("bin/tart"))?;
-    writeln!(
-        wrapper,
-        "#!/bin/bash\nexec \"/opt/bru/opt/tap.openai.tart/{BIN}\" \"$@\""
-    )?;
-    wrapper.set_permissions(Permissions::from_mode(0o755))?;
     Ok(())
 }

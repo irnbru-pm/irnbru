@@ -8,13 +8,14 @@ enum TapFormula: String, CaseIterable {
     case awsRunner = "codecatalyst-runner-cli"
 
     case tart, orchard, softnet
+    case tunnelClient = "tunnel-client"
     case tartGuest = "tart-guest-agent"
     case mongoTools = "mongodb-database-tools"
 
     var tap: String {
         switch self {
         case .awsRunner, .awsSelector: "aws/tap"
-        case .tartGuest, .tart, .orchard, .softnet: "openai/tools"
+        case .tartGuest, .tart, .orchard, .tunnelClient, .softnet: "openai/tools"
         case .mongoTools: "mongodb/brew"
         default: "hashicorp/tap"
         }
@@ -30,6 +31,8 @@ enum TapFormula: String, CaseIterable {
     }
     var dependencies: [String] { self == .tart ? [Self.softnet.storeName] : [] }
     private struct CompletionPin: Decodable {
+        struct PrivateFile: Decodable { let name: String; let executable: Bool }
+        let libexec_files: [PrivateFile]?
         let revision, version, url, sha256, binary, argument: String
     }
     private static let pins = try! JSONDecoder().decode([String: CompletionPin].self,
@@ -41,7 +44,7 @@ enum TapFormula: String, CaseIterable {
     }
     static let tartBinary = "libexec/tart.app/Contents/MacOS/tart"
     func executable(_ path: String) -> Bool {
-        path.hasPrefix("bin/") || path == pin?.binary
+        path.hasPrefix("bin/") || path == pin?.binary || pin?.libexec_files?.contains { $0.executable && path == "libexec/" + $0.name } == true
     }
 
     var conflictsWithCore: Bool { tap == "hashicorp/tap" }
@@ -53,6 +56,7 @@ enum TapFormula: String, CaseIterable {
 
     func files(version: String) -> Set<String> {
         let binaries = Set(executables.map { "bin/" + $0 }).union(pin == nil ? [] : completionFiles.map(\.path))
+        if let files = pin?.libexec_files { return binaries.union(files.map { "libexec/" + $0.name }) }
         switch self {
         case .mongoTools:
             let root = "mongodb-database-tools-macos-arm64-\(version).tgz"
@@ -82,7 +86,7 @@ enum TapFormula: String, CaseIterable {
         let expectedURL = switch self {
         case .awsSelector: "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v\(version)/ec2-instance-selector-darwin-arm64.tar.gz"
         case .awsRunner: "https://github.com/aws/codecatalyst-runner-cli/releases/download/\(version)/ccr_Darwin_arm64.tar.gz"
-        case .tart, .orchard: pin?.version == version ? pin!.url : ""
+        case .tart, .orchard, .tunnelClient: pin?.version == version ? pin!.url : ""
         case .softnet: "https://github.com/openai/softnet/releases/download/\(version)/softnet.tar.gz"
         case .tartGuest: "https://github.com/openai/tart-guest-agent/releases/download/v\(version)/tart-guest-agent-darwin-all.tar.gz"
         case .mongoTools: "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-\(version).zip"

@@ -104,6 +104,9 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
         PackageSource::TapArchive(_) => {
             let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
             let mut notices = vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)];
+            if package.metadata["service_declared"] == true {
+                notices.push("The formula declares a background service. IrnBru installs the CLI only.".into());
+            }
             if let Some(caveats) = package.metadata["caveats"].as_str() {
                 notices.extend(caveats.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned));
             }
