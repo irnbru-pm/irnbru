@@ -29,8 +29,7 @@ func runScript(arguments: [String]) throws -> Int32 {
     let service = "dev.mxcl.irnbru.scripts"
     let connection = xpc_connection_create_mach_service(service, nil, 0)
     defer { xpc_connection_cancel(connection) }
-    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
-    guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify the helper.") }
+    guard irnbru_require_helper(connection) == 0 else { throw AuthorizationFailure("Cannot verify the helper.") }
     xpc_connection_set_event_handler(connection) { _ in }; xpc_connection_activate(connection)
     func request(_ input: ScriptWireRequest) throws -> Data {
         let data = try JSONEncoder().encode(input), message = xpc_dictionary_create_empty()

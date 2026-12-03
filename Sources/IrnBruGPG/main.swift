@@ -1,3 +1,4 @@
+import CProcessInfo
 import Foundation
 import Darwin
 @preconcurrency import XPC
@@ -21,8 +22,7 @@ func run() throws -> Int32 {
     let service = "dev.mxcl.irnbru.gpg"
     let connection = xpc_connection_create_mach_service(service, nil, 0)
     defer { xpc_connection_cancel(connection) }
-    let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
-    guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
+    guard irnbru_require_helper(connection) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
     xpc_connection_set_event_handler(connection) { _ in }
     xpc_connection_activate(connection)
     let message = xpc_dictionary_create_empty()

@@ -1,3 +1,4 @@
+#include "IrnBruHelperRequirement.h"
 #include <Python.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <xpc/xpc.h>
@@ -58,8 +59,8 @@ static PyObject *request(PyObject *, PyObject *args) {
   for (const auto &arg : arguments) xpc_array_set_string(argv, XPC_ARRAY_APPEND, arg.c_str());
   xpc_dictionary_set_value(message, "args", argv); xpc_release(argv);
   xpc_connection_t connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.gcloud-approval", nullptr, 0);
-  const char *server = "anchor apple generic and certificate leaf[subject.OU] = ZU76A67LGU and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists";
-  if (!connection || xpc_connection_set_peer_code_signing_requirement(connection, server) != 0) {
+
+  if (!connection || irnbru_require_helper(connection) != 0) {
     if (connection) xpc_release(connection);
     xpc_release(message); return fail("Cannot authenticate IrnBru");
   }

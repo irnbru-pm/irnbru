@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 #include <xpc/xpc.h>
+#include "IrnBruHelperRequirement.h"
 
 kern_return_t av_service_lookup_status(const char *service);
 

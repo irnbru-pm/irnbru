@@ -29,4 +29,5 @@ pathlib.Path(output).write_bytes(plistlib.dumps({
     "com.apple.application-identifier": app_id,
     "com.apple.developer.team-identifier": team,
     "keychain-access-groups": [app_id],
+    "com.apple.security.get-task-allow": False,
 }))
