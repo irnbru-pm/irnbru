@@ -43,7 +43,7 @@ enum Release {
     AwsRunnerTar,
     AwsSelectorTar,
     MongoToolsZip,
-    TartGuestTar,
+    OpenAIToolsTar,
 }
 
 macro_rules! enroll {
@@ -60,7 +60,7 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 7] = [
+static FORMULAE: [TapFormula; 8] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
@@ -69,8 +69,17 @@ static FORMULAE: [TapFormula; 7] = [
         store: "tap.openai.tart-guest-agent",
         name: "tart-guest-agent",
         revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
-        release: Release::TartGuestTar,
+        release: Release::OpenAIToolsTar,
         source: include_str!("tart-guest-agent.rb"),
+        model: OnceLock::new(),
+    },
+    TapFormula {
+        qualified: "openai/tools/softnet",
+        store: "tap.openai.softnet",
+        name: "softnet",
+        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+        release: Release::OpenAIToolsTar,
+        source: include_str!("softnet.rb"),
         model: OnceLock::new(),
     },
     TapFormula {
@@ -209,7 +218,13 @@ impl TapFormula {
                 ),
                 json!([]),
             ),
-            Release::TartGuestTar => (
+            Release::OpenAIToolsTar if name == "softnet" => (
+                format!(
+                    "https://github.com/openai/softnet/releases/download/{version}/softnet.tar.gz"
+                ),
+                json!([]),
+            ),
+            Release::OpenAIToolsTar => (
                 format!(
                     "https://github.com/openai/{name}/releases/download/v{version}/{name}-darwin-all.tar.gz"
                 ),
@@ -229,14 +244,27 @@ impl TapFormula {
             ),
         };
         let sha = model["sha256"].as_str().ok_or("missing tap checksum")?;
+        // The signed app and worker deploy on macOS 27+. Only accept the
+        // reviewed macOS 26 floor; a changed requirement needs review.
+        let expected_requirements = if self.qualified == "openai/tools/softnet" {
+            json!(["macos", "macos >= tahoe"])
+        } else {
+            Value::Null
+        };
         if !version
             .split('.')
             .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
             || model["url"] != url
             || sha.len() != 64
             || !sha.bytes().all(|b| b.is_ascii_hexdigit())
-            || model.get("requirements").is_some()
-            || model.get("caveats").is_some()
+            || model["requirements"] != expected_requirements
+            || model.get("caveats").is_some_and(|v| {
+                !v.as_str().is_some_and(|s| {
+                    !s.trim().is_empty()
+                        && s.trim().len() <= 2048
+                        && !s.trim().chars().any(char::is_control)
+                })
+            })
             || model["dependencies"] != json!([])
             || model["conflicts"] != conflicts
         {
@@ -299,7 +327,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     download.rewind()?;
     fs::create_dir(staged)?;
     let name = match tap.release {
-        Release::HashiCorpZip | Release::AwsSelectorTar | Release::TartGuestTar => tap.name,
+        Release::HashiCorpZip | Release::AwsSelectorTar | Release::OpenAIToolsTar => tap.name,
         Release::AwsRunnerTar => "ccr",
         Release::MongoToolsZip => {
             if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {
@@ -349,7 +377,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
                         if !member.header().entry_type().is_file() {
                             return Err("unexpected vendor archive file type".into());
                         }
-                        if matches!(tap.release, Release::TartGuestTar)
+                        if matches!(tap.release, Release::OpenAIToolsTar)
                             && matches!(path.as_ref(), b"LICENSE" | b"README.md")
                             && member.size() <= 1024 * 1024
                         {

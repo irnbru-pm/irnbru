@@ -103,7 +103,11 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
     match &package.source {
         PackageSource::TapArchive(_) => {
             let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
-            Ok((None, vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)]))
+            let mut notices = vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)];
+            if let Some(caveats) = package.metadata["caveats"].as_str() {
+                notices.push(caveats.trim().to_owned());
+            }
+            Ok((None, notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
