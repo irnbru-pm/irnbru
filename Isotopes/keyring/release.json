@@ -5,12 +5,12 @@
   "upstream_repository": "jaraco/keyring",
   "upstream_tag": "v25.7.0",
   "upstream_commit": "38c040133559682902f25fe96496756ee6849820",
-  "source_commit": "c775689343054168cdcfd479664deacdb68a30eb",
-  "release": "v25.7.0-irnbru.2",
-  "revision": 2,
+  "source_commit": "77cc2f55ee49e320a09ca892653981762c60b79a",
+  "release": "v25.7.0-irnbru.3",
+  "revision": 3,
   "artifact": "keyring-darwin-arm64.tar.gz",
-  "sha256": "0dcc7568a83d99c3c93dfb9e6947465221734e398ac0f4e16b48231d7052c503",
-  "size": 18407714,
+  "sha256": "6b1cc29d9825b42d6c235fe9a13c3631a37970578fc5b913d7f73a0479b9c99d",
+  "size": 18408263,
   "identifier": "dev.mxcl.irnbru.keyring",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "f5e2b1bb2757c5f07033edcaca877f695dd43d64"
+  "cdhash": "774acca7fc7dd790ad932848ae69b28c6ee61f8b"
 }

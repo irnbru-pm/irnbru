@@ -5,12 +5,12 @@
   "upstream_repository": "firebase/firebase-tools",
   "upstream_tag": "v15.37.0",
   "upstream_commit": "51eb7a727f58794160a76edbffa78cec9ddd7607",
-  "source_commit": "54553e8c13cc23e584658e8177146eeaf88912bf",
-  "release": "v15.37.0-irnbru.2",
-  "revision": 2,
+  "source_commit": "403e4b9863081b460787880f3c31d07d7338f7d6",
+  "release": "v15.37.0-irnbru.3",
+  "revision": 3,
   "artifact": "firebase-darwin-arm64.tar.gz",
-  "sha256": "6dc7156642b587125385734b73a1ba238588e4c4fc4531bd13de959b849eca39",
-  "size": 81836436,
+  "sha256": "89353a38580c0426cba3dc56c9333eec488b890ab9b017437294dcb08e56122a",
+  "size": 81837066,
   "identifier": "dev.mxcl.irnbru.firebase",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "ee71184138e25686caf864e45891f026cc54a125"
+  "cdhash": "fedbdd4d55f14018ba4099022b90d24e83baf746"
 }

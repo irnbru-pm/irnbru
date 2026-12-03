@@ -2,11 +2,11 @@
   "schema": 1,
   "package": "gcloud",
   "repository": "irnbru-pm/gcloud",
-  "release": "v592.0.0-irnbru.2",
+  "release": "v592.0.0-irnbru.3",
   "artifact": "gcloud-darwin-arm64.tar.gz",
-  "sha256": "39fa2358ba6abc27e49effb1f2028c6ccd356cc5c1fe80aef132fbf1cc551646",
-  "size": 56706994,
-  "cdhash": "c9228ab6f4f442daef0d2c9122c48c1b9b636830",
+  "sha256": "cd46655d6ce2b18d94a6305656d37448b10de9221f48195ad11ca96f8cdeb8e2",
+  "size": 56707208,
+  "cdhash": "adcc3c984262262b2f8ff3cea74a7c5f61cd4be4",
   "team": "ZU76A67LGU",
   "identifier": "dev.mxcl.irnbru.gcloud",
   "upstream": {
@@ -21,7 +21,7 @@
       "sha256": "e5af2fde6a937a0e0c795a0c595c4efb70578d57463a2657c819992b9b9acbac"
     }
   },
-  "revision": 2,
+  "revision": 3,
   "source_commit": "2d6a32ebab35d7b0a22f224db389417c9869415e",
-  "recipe_commit": "9578e2664955e8065b7764c70230ed8fb9aff470"
+  "recipe_commit": "34acf175046567a6ec22941c7819a0df608399b8"
 }
