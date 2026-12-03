@@ -54,5 +54,9 @@ klass = Formula.definition or abort "missing formula"
 unsupported = klass.instance_methods(false) - [:install]
 abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?
 package = klass.new
-package.install
-puts JSON.generate(klass.fields.merge("operations" => package.operations))
+if ARGV == ["metadata"]
+  puts JSON.generate(klass.fields)
+else
+  package.install
+  puts JSON.generate(klass.fields.merge("operations" => package.operations))
+end

@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Compare the shipping Ruby DSL with Homebrew, with resumable pinned inputs."""
+import argparse
+from datetime import date
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+DSL = ROOT / "Native/bru/src/tap"
+REFERENCE = ROOT / "Tools/TapDSL/reference.rb"
+TAP = "https://github.com/hashicorp/homebrew-tap.git"
+CORE = "https://github.com/Homebrew/homebrew-core.git"
+
+
+def command(*args, **kwargs):
+    return subprocess.check_output(args, text=True, timeout=120, **kwargs).strip()
+
+
+def save(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n")
+    temp.replace(path)
+
+
+def snapshot(cache, repo):
+    target = cache / repo.rsplit("/", 1)[1]
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            clone = Path(tmp) / "clone"
+            command("git", "clone", "-q", "--bare", "--depth=1", repo, clone)
+            clone.rename(target)
+    command("git", "-C", target, "fetch", "-q", "--depth=1", "origin", "HEAD")
+    revision = command("git", "-C", target, "rev-parse", "FETCH_HEAD")
+    command("git", "-C", target, "update-ref", "refs/checks/" + revision, revision)
+    return [str(target), revision]
+
+
+def compare(case, source, brew):
+    name = Path(case).stem
+    # No credentials, Ruby startup files or developer shell environment.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
+           "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
+    with tempfile.TemporaryDirectory() as temp:
+        request = json.dumps(dict(name=name, work=temp, source=source))
+        reference = json.loads(command(brew, "ruby", REFERENCE, input=request, env=env))
+    args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
+            "--disable-gems", "-e", (DSL/"resolve.rb").read_text()]
+    if case.startswith("core/"):
+        args.append("metadata")
+    result = subprocess.run(args, text=True, capture_output=True, input=source, timeout=20,
+                            cwd="/", env={"HOME": "/var/empty"})
+    if result.returncode:
+        if result.returncode < 0 or not result.stderr:
+            raise RuntimeError(f"Ruby sandbox exited {result.returncode}")
+        return {"status": "unsupported", "reason": result.stderr[:1800]}
+    model = json.loads(result.stdout)
+    if "files" in reference:
+        files = {}
+        for op in model.pop("operations"):
+            if "copy" in op and op["copy"] != "terraform":
+                return {"status": "drift", "field": "archive member", "actual": op["copy"]}
+            files[op["to"]] = op["write"] if "write" in op else "archive member\n"
+        model["files"] = files
+    differences = {key: {"homebrew": reference.get(key), "irnbru": model.get(key)}
+                   for key in sorted(reference.keys() | model.keys())
+                   if key not in reference or key not in model or reference[key] != model[key]}
+    return {"status": "drift", "differences": differences} if differences else {"status": "match"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
+    parser.add_argument("--suite", choices=["terraform", "core", "all"], default="terraform")
+    parser.add_argument("--replay", help="run ID to inspect or resume")
+    parser.add_argument("--case", help="recheck one case from a pinned run")
+    args = parser.parse_args()
+    state = args.state.resolve()
+    state.mkdir(exist_ok=True, parents=True)
+    lock = (state/"lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    brew = shutil.which("brew") or "/opt/homebrew/bin/brew"
+    environment = {"brew": command("git", "-C", command(brew, "--repository"), "rev-parse", "HEAD"),
+                   "macOS": platform.mac_ver()[0], "arch": platform.machine(),
+                   "ruby": command("/usr/bin/ruby", "-v"),
+                   "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", REFERENCE, Path(__file__))}}
+    if environment["arch"] != "arm64":
+        raise RuntimeError("comparison requires Apple Silicon")
+    suite = args.suite
+    active = state/("active-" + suite)
+    if args.replay:
+        if not re.fullmatch(r"[0-9a-f]{20}", args.replay):
+            parser.error("invalid run ID")
+        run = state/args.replay
+    elif active.exists():
+        run = state/active.read_text().strip()
+    else:
+        run = None
+    if run and not args.replay and (run/"report.json").exists():
+        previous = json.loads((run/"manifest.json").read_text())
+        if previous["day"] != str(date.today()) or previous["environment"] != environment:
+            run = None
+    if run is None:
+        repos = {}
+        cases = {}
+        if suite in ("terraform", "all"):
+            repos["tap"] = snapshot(state, TAP)
+            cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
+            cases["shipped/terraform"] = None
+        if suite in ("core", "all"):
+            repo, rev = repos["core"] = snapshot(state, CORE)
+            for path in command("git", "-C", repo, "ls-tree", "-r", "--name-only", rev, "Formula").splitlines():
+                if path.endswith(".rb"):
+                    cases["core/"+Path(path).stem] = ["core", path]
+        manifest = dict(day=str(date.today()), environment=environment, repos=repos, cases=cases,
+                        irnbru=command("git", "-C", ROOT, "rev-parse", "HEAD"), suite=suite)
+        key = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:20]
+        run = state/key
+        run.mkdir(exist_ok=True)
+        save(run/"manifest.json", manifest)
+        temp = active.with_suffix(".tmp")
+        temp.write_text(key)
+        temp.replace(active)
+    manifest = json.loads((run/"manifest.json").read_text())
+    print(f"Replay: {Path(__file__).resolve()} --state {state} --replay {run.name}", flush=True)
+    if (run/"report.json").exists() and not args.case:
+        report = json.loads((run/"report.json").read_text())
+        print(json.dumps(report["counts"]))
+        return report["exit"]
+    if manifest["environment"] != environment:
+        raise RuntimeError("restore the recorded Homebrew, DSL and runtime versions to resume this run")
+    if args.case and args.case not in manifest["cases"]:
+        parser.error("unknown case")
+    results = {}
+    for case, ref in manifest["cases"].items():
+        if args.case and case != args.case:
+            continue
+        checkpoint = run/(case.replace("/", "--") + ".json")
+        if checkpoint.exists() and not args.case:
+            results[case] = json.loads(checkpoint.read_text())
+            continue
+        if ref:
+            repo, revision = manifest["repos"][ref[0]]
+            source = command("git", "-C", repo, "show", revision+":"+ref[1])+"\n"
+        else:
+            source = (DSL/"terraform.rb").read_text()
+        try:
+            value = compare(case, source, brew)
+        except Exception as error:
+            print(f"Incomplete {case}: {error}", file=sys.stderr)
+            return 2
+        if args.case:
+            print(json.dumps(value, indent=2))
+            return int(value["status"] != "match")
+        results[case] = value
+        save(checkpoint, value)
+    counts = {kind: sum(v["status"] == kind for v in results.values())
+              for kind in ("match", "drift", "unsupported")}
+    exit_code = int(counts["match"] != len(results))
+    save(run/"report.json", {"counts": counts, "cases": results, "exit": exit_code})
+    print(json.dumps(counts))
+    return exit_code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"Incomplete DSL check: {error}", file=sys.stderr)
+        sys.exit(2)

@@ -1,0 +1,46 @@
+# brew ruby loads its own Formula and Pathname implementation. Enter confinement
+# before loading any tap code or asking Homebrew to invoke the install method.
+require "formulary"
+require "fiddle/import"
+require "json"
+require "tmpdir"
+require "fileutils"
+
+module Seatbelt
+  extend Fiddle::Importer
+  dlload "/usr/lib/libsandbox.dylib"
+  extern "int sandbox_init(const char *, unsigned long long, void *)"
+end
+
+source = STDIN.read
+request = JSON.parse(source)
+source = request.fetch("source")
+name = request.fetch("name")
+work = Pathname(request.fetch("work")).realpath
+stdlib = [RbConfig::CONFIG.fetch("prefix"), HOMEBREW_LIBRARY_PATH.realpath.to_s]
+reads = stdlib.map { |p| "(subpath #{p.to_json})" }.join(" ")
+profile = <<~SB
+  (version 1)
+  (deny default)
+  (allow sysctl-read file-read-metadata)
+  (allow file-read* file-map-executable (literal "/") (subpath "/System") (subpath "/usr/lib") (literal "/dev/urandom") #{reads})
+  (allow file-read* file-write* (subpath #{work.to_s.to_json}))
+SB
+Dir.chdir(work)
+abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
+formula = Formulary.from_contents(name, work/"#{name}.rb", source)
+model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
+         "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
+         "desc" => formula.desc, "homepage" => formula.homepage}
+if name == "terraform"
+  formula.define_singleton_method(:prefix) { work/"keg" }
+  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.hashicorp.terraform") }
+  File.write("terraform", "archive member\n")
+  [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
+  formula.install
+  model["files"] = Dir.glob("**/*", base: formula.prefix).filter_map do |path|
+    file = formula.prefix/path
+    [path, File.read(file)] if file.file?
+  end.to_h
+end
+puts JSON.generate(model)
