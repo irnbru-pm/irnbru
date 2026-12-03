@@ -2,11 +2,11 @@
   "schema": 1,
   "package": "gcloud",
   "repository": "irnbru-pm/gcloud",
-  "release": "v592.0.0-irnbru.1",
+  "release": "v592.0.0-irnbru.2",
   "artifact": "gcloud-darwin-arm64.tar.gz",
-  "sha256": "af482949a2320b5975fbd403a44d147a8ab4dbb12a432334037eb5d2faab52df",
-  "size": 58045742,
-  "cdhash": "83158853c95f2360c21f2fd581f580c75edb789b",
+  "sha256": "39fa2358ba6abc27e49effb1f2028c6ccd356cc5c1fe80aef132fbf1cc551646",
+  "size": 56706994,
+  "cdhash": "c9228ab6f4f442daef0d2c9122c48c1b9b636830",
   "team": "ZU76A67LGU",
   "identifier": "dev.mxcl.irnbru.gcloud",
   "upstream": {
@@ -20,5 +20,8 @@
       "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.13.18%2B20261026-aarch64-apple-darwin-install_only.tar.gz",
       "sha256": "e5af2fde6a937a0e0c795a0c595c4efb70578d57463a2657c819992b9b9acbac"
     }
-  }
+  },
+  "revision": 2,
+  "source_commit": "2d6a32ebab35d7b0a22f224db389417c9869415e",
+  "recipe_commit": "9578e2664955e8065b7764c70230ed8fb9aff470"
 }

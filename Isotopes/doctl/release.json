@@ -5,12 +5,12 @@
   "upstream_repository": "digitalocean/doctl",
   "upstream_tag": "v2.9.0",
   "upstream_commit": "22e66844461ed820be86fe779e37e4a3f8b36400",
-  "source_commit": "012d9b837cb20242b07e3e4638c4d97258cac45a",
-  "release": "v2.9.0-irnbru.1",
-  "revision": 1,
+  "source_commit": "4890ee0fa94288ede62831732ad31f3f84631973",
+  "release": "v2.9.0-irnbru.2",
+  "revision": 2,
   "artifact": "doctl-darwin-arm64.tar.gz",
-  "sha256": "b2a107b54c7e87dd51676807a5a53e9efa3be58edd6965987d008b5fe79f3722",
-  "size": 24221423,
+  "sha256": "4b3885e5be2b56db0d2baa0c5ae14e3ce98d6afd5ae1dfa403b4bb2c4748ddd8",
+  "size": 24220783,
   "identifier": "dev.mxcl.irnbru.doctl",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "9f5b0f43a69e9bb1f8fa6a901c924d40d83d70cf"
+  "cdhash": "c904fda4ecfb269f390a73ec89f1bf13064a686c"
 }

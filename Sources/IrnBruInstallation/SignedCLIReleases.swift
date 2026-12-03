@@ -3,35 +3,35 @@ extension SignedCLIPackage {
     public var release: (catalog: Catalog, url: String, codeHash: String) {
         switch self {
         case .az:
-            (Catalog(digest: "e63cd2856dc97c7964028a9120422648de3771750e8912481002059ea426b6aa", version: "2.93.0-irnbru.1", size: 67218774),
-             "https://github.com/irnbru-pm/azure-cli/releases/download/v2.93.0-irnbru.1/az-darwin-arm64.tar.gz", "8d0816801dd92180adc13732bcee2087871e2812")
+            (Catalog(digest: "9aa38fe5a827e3f949d34047445b3e241269b3bd9b1b1f0ebec680e2f74bc23b", version: "2.93.0-irnbru.2", size: 67218233),
+             "https://github.com/irnbru-pm/azure-cli/releases/download/v2.93.0-irnbru.2/az-darwin-arm64.tar.gz", "5c69bdeac76883909e5b6cb7a2167771498091ca")
         case .cf:
-            (Catalog(digest: "e8b1d470f269cafa2dd893c4c8332996485616c823891dd938ed3be3964f6901", version: "1.0.0-rc.4-irnbru.1", size: 40303447),
-             "https://github.com/irnbru-pm/cf/releases/download/v1.0.0-rc.4-irnbru.1/cf-darwin-arm64.tar.gz", "f0bb7ae308ea0f13f31f7bb386a53a628f8ee476")
+            (Catalog(digest: "656ad8255fa3293c5caf740c05d74202670727069dc3f94853c4b6bd31504bb2", version: "1.0.0-rc.4-irnbru.2", size: 40302199),
+             "https://github.com/irnbru-pm/cf/releases/download/v1.0.0-rc.4-irnbru.2/cf-darwin-arm64.tar.gz", "b1930028a2498e012f55990e242ae7c4347e7a4f")
         case .doctl:
-            (Catalog(digest: "b2a107b54c7e87dd51676807a5a53e9efa3be58edd6965987d008b5fe79f3722", version: "2.9.0-irnbru.1", size: 24221423),
-             "https://github.com/irnbru-pm/doctl/releases/download/v2.9.0-irnbru.1/doctl-darwin-arm64.tar.gz", "9f5b0f43a69e9bb1f8fa6a901c924d40d83d70cf")
+            (Catalog(digest: "4b3885e5be2b56db0d2baa0c5ae14e3ce98d6afd5ae1dfa403b4bb2c4748ddd8", version: "2.9.0-irnbru.2", size: 24220783),
+             "https://github.com/irnbru-pm/doctl/releases/download/v2.9.0-irnbru.2/doctl-darwin-arm64.tar.gz", "c904fda4ecfb269f390a73ec89f1bf13064a686c")
         case .firebase:
-            (Catalog(digest: "7aafc36457f6eeebcc50154013f196a5cc3980b62cb7ae11bd14f736a8ae2d40", version: "15.37.0-irnbru.1", size: 81838055),
-             "https://github.com/irnbru-pm/firebase-tools/releases/download/v15.37.0-irnbru.1/firebase-darwin-arm64.tar.gz", "76ee881f127b985f847de5f7d464f05414f1e3b5")
+            (Catalog(digest: "6dc7156642b587125385734b73a1ba238588e4c4fc4531bd13de959b849eca39", version: "15.37.0-irnbru.2", size: 81836436),
+             "https://github.com/irnbru-pm/firebase-tools/releases/download/v15.37.0-irnbru.2/firebase-darwin-arm64.tar.gz", "ee71184138e25686caf864e45891f026cc54a125")
         case .fly:
-            (Catalog(digest: "126ce9270afe8164120b321216c765e28fdf32d8bbcb116cd24acde6c932a7f5", version: "0.5.16-irnbru.2", size: 51098608),
-             "https://github.com/irnbru-pm/flyctl/releases/download/v0.5.16-irnbru.2/fly-darwin-arm64.tar.gz", "73676f85ddc2f7c6ef97db38b73a5e245780a56f")
+            (Catalog(digest: "542c4770a335574a16e0e2499ce1808e4e2b8d4ac669afde3b2efe821753f62a", version: "0.5.16-irnbru.3", size: 51098027),
+             "https://github.com/irnbru-pm/flyctl/releases/download/v0.5.16-irnbru.3/fly-darwin-arm64.tar.gz", "994ae3137342d4386a6633b592a19c072b560017")
         case .gcloud:
-            (Catalog(digest: "af482949a2320b5975fbd403a44d147a8ab4dbb12a432334037eb5d2faab52df", version: "592.0.0", size: 58045742),
-             "https://github.com/irnbru-pm/gcloud/releases/download/v592.0.0-irnbru.1/gcloud-darwin-arm64.tar.gz", "83158853c95f2360c21f2fd581f580c75edb789b")
+            (Catalog(digest: "39fa2358ba6abc27e49effb1f2028c6ccd356cc5c1fe80aef132fbf1cc551646", version: "592.0.0", size: 56706994),
+             "https://github.com/irnbru-pm/gcloud/releases/download/v592.0.0-irnbru.2/gcloud-darwin-arm64.tar.gz", "c9228ab6f4f442daef0d2c9122c48c1b9b636830")
         case .keyring:
-            (Catalog(digest: "6def558f7535459b8fb94c2585f1e3ca1fdb7e8bbb1618f5b4dcad1bb0538bca", version: "25.7.0-irnbru.1", size: 18408279),
-             "https://github.com/irnbru-pm/keyring/releases/download/v25.7.0-irnbru.1/keyring-darwin-arm64.tar.gz", "3750e30bad6d9a14e6f05a5ad10cda5ce7ca38fa")
+            (Catalog(digest: "0dcc7568a83d99c3c93dfb9e6947465221734e398ac0f4e16b48231d7052c503", version: "25.7.0-irnbru.2", size: 18407714),
+             "https://github.com/irnbru-pm/keyring/releases/download/v25.7.0-irnbru.2/keyring-darwin-arm64.tar.gz", "f5e2b1bb2757c5f07033edcaca877f695dd43d64")
         case .railway:
-            (Catalog(digest: "54f972b94bcabb759d08f74a7c9a4702094d11860405f2d3e5b904f15f1b8143", version: "5.75.0-irnbru.1", size: 9157707),
-             "https://github.com/irnbru-pm/railway-cli/releases/download/v5.75.0-irnbru.1/railway-darwin-arm64.tar.gz", "d728c6f4bfc06114fc8c0bb2a8b62f7a6c068ebb")
+            (Catalog(digest: "0e0e8b8e2b712358c0f9c4bf7f487f4ba6ce16c7cc72afc5462c4a4cbaa01030", version: "5.75.0-irnbru.2", size: 9157019),
+             "https://github.com/irnbru-pm/railway-cli/releases/download/v5.75.0-irnbru.2/railway-darwin-arm64.tar.gz", "3330358697db844f7a76b1830d244ee92c566b5b")
         case .supabase:
-            (Catalog(digest: "39d4454dc96d061aab0e8922d464c9187ea0af1a95081c0d187cd0b999775120", version: "3.4.0-irnbru.1", size: 47779976),
-             "https://github.com/irnbru-pm/supabase-cli/releases/download/v3.4.0-irnbru.1/supabase-darwin-arm64.tar.gz", "07b556352734ec929b568072c9330507bfc5e3e4")
+            (Catalog(digest: "3060aa037afbfe7a873d224688d6413dd7293cb60f3214a581fc9380991f731b", version: "3.4.0-irnbru.2", size: 47779261),
+             "https://github.com/irnbru-pm/supabase-cli/releases/download/v3.4.0-irnbru.2/supabase-darwin-arm64.tar.gz", "b018fc1a47720e77d3d25eb677927ad1d0e9981f")
         case .vercel:
-            (Catalog(digest: "5c89f388274cedef92be6bbdb2366ab8a1d95864b61120b4daf416569b0e3d91", version: "58.4.4-irnbru.1", size: 51204560),
-             "https://github.com/irnbru-pm/vercel/releases/download/v58.4.4-irnbru.1/vercel-darwin-arm64.tar.gz", "75d5bfa17cc06291e1ce045744a9eb684d05a140")
+            (Catalog(digest: "1dc917bb882a166e8b04c06d6f2591082d8d74a92e8961c133a00a83ce11e99c", version: "58.4.4-irnbru.2", size: 51203301),
+             "https://github.com/irnbru-pm/vercel/releases/download/v58.4.4-irnbru.2/vercel-darwin-arm64.tar.gz", "58d203a8f4b0d419d929ded02e959bd46f5db23e")
         }
     }
 }

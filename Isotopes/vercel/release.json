@@ -5,12 +5,12 @@
   "upstream_repository": "vercel/vercel",
   "upstream_tag": "vercel@58.4.4",
   "upstream_commit": "6331571e2fe14de31a01d00deead9e7a349e53a6",
-  "source_commit": "17fc64888c908ec53e096b6398ce6fb548784355",
-  "release": "v58.4.4-irnbru.1",
-  "revision": 1,
+  "source_commit": "61c8e124cf6cc14a5694e0c58e6a58b282042c41",
+  "release": "v58.4.4-irnbru.2",
+  "revision": 2,
   "artifact": "vercel-darwin-arm64.tar.gz",
-  "sha256": "5c89f388274cedef92be6bbdb2366ab8a1d95864b61120b4daf416569b0e3d91",
-  "size": 51204560,
+  "sha256": "1dc917bb882a166e8b04c06d6f2591082d8d74a92e8961c133a00a83ce11e99c",
+  "size": 51203301,
   "identifier": "dev.mxcl.irnbru.vercel",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "75d5bfa17cc06291e1ce045744a9eb684d05a140"
+  "cdhash": "58d203a8f4b0d419d929ded02e959bd46f5db23e"
 }
