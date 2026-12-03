@@ -136,7 +136,19 @@ extension InstallationStore {
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid AWS generation path.") }
         let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0, catalog: .current, verify: Catalog.verifySignature, create: false)
         let tree = try store.packageDirectory("awscli", create: false); defer { close(tree) }
-        _ = try store.awsManifest(digest, tree: tree)
+        // Publication verifies the entire payload. On launch, check the protected path
+        // to the executable; the helper separately authenticates the live process.
+        let parts = [digest] + suffix.split(separator: "/").map(String.init)
+        let parent = try store.treeParent(parts, root: tree, create: false, protected: true)
+        defer { close(parent) }
+        let fd = openat(parent, "aws", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw Self.failure() }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == store.owner,
+              info.st_mode & 0o7777 == 0o555, info.st_nlink == 1, Self.hasNoACL(fd) else {
+            throw InstallError.message("Unsafe installed AWS executable.")
+        }
     }
     func treeParent(_ parts: [String], root: Int32, create: Bool, protected: Bool) throws -> Int32 {
         var fd = dup(root)

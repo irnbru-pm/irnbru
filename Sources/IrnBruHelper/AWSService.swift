@@ -49,7 +49,6 @@ private final class AWSPeer: @unchecked Sendable {
     let approvals: ToolApprovals
     private var listener: xpc_connection_t?
     private var registrations: [ProcessExecution: Registration] = [:]
-    private var verified: Set<String> = []
     private let sso: AWSSSOProvider = {
         let store = VaultStore.CredentialService.awsSSO.store
         return AWSSSOProvider(read: { try store.read($0) }, write: { key, data in
@@ -103,9 +102,7 @@ private final class AWSPeer: @unchecked Sendable {
         do {
             guard av_xpc_message_matches_execution(message, peer.execution.pid, peer.execution.version, peer.execution.uid, peer.execution.session) else { throw AuthorizationFailure("AWS requester changed.") }
             try peer.execution.validate()
-            if !verified.contains(peer.execution.path) {
-                try InstallationStore.validateAWSLauncher(peer.execution.path); verified.insert(peer.execution.path)
-            }
+            try InstallationStore.validateAWSLauncher(peer.execution.path)
             let client = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: peer.execution.path, kind: .awsLauncher)
             let operation = try string(message, "op", max: 32)
             switch operation {
@@ -115,7 +112,7 @@ private final class AWSPeer: @unchecked Sendable {
                 guard registrations.count < 128, registrations[peer.execution] == nil, !AWSInvocation.isCredentialRequest(client.arguments) else { throw AuthorizationFailure("AWS registration unavailable.") }
                 let target = try string(message, "target", max: 4096)
                 guard target == String(peer.execution.path.dropLast("/bin/aws".count)) + "/vendor/aws" else { throw AuthorizationFailure("AWS launcher and vendor generation differ.") }
-                if !verified.contains(target) { try InstallationStore.validateAWSExecutable(target); verified.insert(target) }
+                try InstallationStore.validateAWSExecutable(target)
                 let profile = try string(message, "profile", max: 256)
                 _ = try AWSInvocation.profile(["--profile", profile], environment: [:])
                 var count = 0
