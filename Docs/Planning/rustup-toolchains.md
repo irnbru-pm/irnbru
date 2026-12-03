@@ -66,3 +66,31 @@ Keep `cargo install` and Cargo build scripts outside the toolchain install flow.
 - Add a cross-compilation target, update the channel, and remove the target.
   Verify that review lists the changes and that an interrupted operation
   leaves a complete toolchain available.
+
+## Feasibility results, 2026-12-03
+
+Tested rustup 1.29.3 on Apple silicon with temporary homes and the official
+Rust 1.100.1 minimal profile.
+
+- **Preparation.** A copy of Bru’s sandbox profile with execution permission
+  for rustup installed cargo, rustc and the native standard library. Rustup
+  exited successfully and reported “error reading rustc version” when the
+  sandbox blocked its final compiler probe. Keep execution of staged programs
+  disabled and obtain the review version from verified distribution metadata.
+- **Relocation.** Moved the sysroot into a generation directory and linked its
+  canonical toolchain name from a fresh rustup home. With network access and
+  writes to the generation denied, Cargo built a dependency-free crate,
+  passed its doctest and generated its documentation. The verbose log showed
+  both rustc and rustdoc from that generation.
+- **Selection.** A project pin selected 1.100.1 over the 1.92.0 user default.
+  The environment overrode the project, and an explicit +1.100.1 overrode the
+  environment. With RUSTUP_AUTO_INSTALL=0, a missing dated nightly produced an
+  install hint and left the installed toolchain list unchanged.
+- **Missing components.** With auto-install disabled, rustc succeeded even
+  though rust-toolchain.toml requested Clippy and the minimal toolchain lacked
+  it. Compare requested components and targets with the approved generation
+  receipt before dispatch to provide the diagnostic in step 5.
+
+These probes used one normal user account and temporary toolchain links.
+The signed worker identity, helper-owned links, approval transaction,
+concurrent updates and access from a second account still need integration tests.
