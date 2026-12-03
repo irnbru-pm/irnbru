@@ -19,6 +19,11 @@ func publishesCodeCatalystRunnerAsCcr() throws {
     try checkPublication("IRNBRU_AWS_RUNNER_OUTPUT", formulae: [.awsRunner])
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_MONGO_TOOLS_OUTPUT"] != nil))
+func publishesAllMongoDatabaseTools() throws {
+    try checkPublication("IRNBRU_MONGO_TOOLS_OUTPUT", formulae: [.mongoTools])
+}
+
 private func checkPublication(_ variable: String, formulae: [TapFormula]) throws {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
@@ -44,21 +49,27 @@ private func checkPublication(_ variable: String, formulae: [TapFormula]) throws
         let package = try #require(packages.first { $0["name"] as? String == formula.storeName })
         #expect(package["source"] as? String == formula.tap)
         let version = try #require(package["version"] as? String)
-        let binary = "bin/" + formula.executable
-        for file in formula.files where file != binary {
-            let text = try String(contentsOf: base.appendingPathComponent(file), encoding: .utf8)
-            #expect(text.contains("/opt/bru/opt/" + formula.storeName + "/" + binary))
+        let keg = base.appendingPathComponent("opt/" + formula.storeName)
+        for file in formula.files(version: version) where !file.hasPrefix("bin/") {
+            let installed = keg.appendingPathComponent(file)
+            #expect(FileManager.default.fileExists(atPath: installed.path))
+            if formula == .packer || formula == .terraform {
+                let text = try String(contentsOf: installed, encoding: .utf8)
+                #expect(text.contains("/opt/bru/opt/" + formula.storeName + "/bin/" + formula.rawValue))
+            }
         }
-        let process = Process()
-        process.executableURL = base.appendingPathComponent(binary)
-        process.arguments = ["--version"]
-        process.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]
-        let output = Pipe()
-        process.standardOutput = output
-        try process.run()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(text.contains(version))
+        for command in formula.executables.sorted() {
+            let process = Process()
+            process.executableURL = base.appendingPathComponent("bin/" + command)
+            process.arguments = ["--version"]
+            process.environment = ["CHECKPOINT_DISABLE": "1", "HOME": base.path]
+            let output = Pipe()
+            process.standardOutput = output
+            try process.run()
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0)
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            #expect(text.contains(version))
+        }
     }
 }

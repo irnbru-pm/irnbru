@@ -58,6 +58,14 @@ Apple Silicon. The worker evaluates the pinned AWS tap formula, selects the
 macOS arm64 release, and checks the downloaded tar.gz against its SHA-256.
 The approved archive supplies one executable. Use `ccr --version` to verify it.
 
+## MongoDB Database Tools
+
+`bru install mongodb/brew/mongodb-database-tools` installs the eight Database Tools
+commands on Apple Silicon. IrnBru verifies the vendor ZIP and copies the visible
+contents of its release directory. The public commands live in `/opt/bru/bin`.
+The README, license, third-party notices and release reports live in
+`/opt/bru/opt/tap.mongodb.mongodb-database-tools` alongside `bin`.
+
 ## Binary casks
 
 For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and

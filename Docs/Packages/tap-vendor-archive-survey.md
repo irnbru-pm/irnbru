@@ -59,3 +59,13 @@ It is now checked separately. [Pinned eksctl install method](https://github.com/
 The other seven rejected recipes cover
 EC2 Instance Selector, Dart, Enos, MongoDB Community, MongoDB Database Tools,
 Bun and Stripe.
+
+### MongoDB Database Tools
+
+The pinned 100.16.1 arm64 ZIP has one wrapper directory. Its `prefix.install Dir["*"]`
+copies the eight executables under `bin` and five visible top-level files, including
+the CycloneDX and SARIF reports. Ruby’s wildcard excludes the top-level AppleDouble
+files. The checker runs Homebrew with separate source and keg directories and compares
+the copied files and executable bits. The installation test exercises all eight
+public commands with `--version` using the worker’s real output.
+[Pinned formula](https://github.com/mongodb/homebrew-brew/blob/4e444dc0996df74808e8e4b61c475c25bb673a24/Formula/mongodb-database-tools.rb)

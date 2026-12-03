@@ -81,6 +81,8 @@ def compare(case, source, brew):
     owner = case.split("/")[0] if case.count("/") == 2 else "hashicorp"
     if case == "shipped/codecatalyst-runner-cli":
         owner = "aws"
+    if case == "shipped/mongodb-database-tools":
+        owner = "mongodb"
     store = name if case.startswith("core/") else f"tap.{owner}.{name}"
     args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
             "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
@@ -95,6 +97,14 @@ def compare(case, source, brew):
     # Known archive layout, independent of the operations the formula requested.
     executable = "ccr" if name == "codecatalyst-runner-cli" and owner == "aws" else name
     members = {executable: {"bytes": "archive member\n", "executable": True}}
+    if name == "mongodb-database-tools" and owner == "mongodb":
+        commands = ("bsondump", "mongodump", "mongoexport", "mongofiles", "mongoimport",
+                    "mongorestore", "mongostat", "mongotop")
+        members = {f"bin/{cmd}": {"bytes": cmd, "executable": True} for cmd in commands}
+        root = "mongodb-database-tools-macos-arm64-100.16.1"
+        for doc in ("LICENSE.md", "README.md", "THIRD-PARTY-NOTICES", root+".tgz.cdx.json", root+".tgz.sarif.json"):
+            members[doc] = {"bytes": doc, "executable": False}
+            members["._" + doc] = {"bytes": "metadata", "executable": False}
     if case == "aws/tap/eksdemo":
         for ext in ("bash", "zsh", "fish"):
             path = f"completions/eksdemo.{ext}"
@@ -108,7 +118,9 @@ def compare(case, source, brew):
     if "files" in reference:
         files = {}
         for op in model.pop("operations"):
-            if "copy" in op:
+            if op == {"copy_tree": "*", "to": ""}:
+                files.update((p, member) for p, member in members.items() if not p.startswith("."))
+            elif "copy" in op:
                 if op["copy"] not in members:
                     return {"status": "drift", "field": "archive member", "actual": op["copy"]}
                 files[op["to"]] = members[op["copy"]]
@@ -137,7 +149,7 @@ def main():
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", REFERENCE, Path(__file__))}}
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
     suite = args.suite
@@ -164,7 +176,7 @@ def main():
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
         if suite in ("taps", "all"):
-            for name in ("packer", "terraform-ls", "codecatalyst-runner-cli"):
+            for name in ("packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
             for slug, paths in SAMPLES.items():
                 owner, tap = slug.split("/")

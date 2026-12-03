@@ -36,6 +36,9 @@ model["license"] = formula.license if formula.license
 if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
+  stage = work/"archive"
+  stage.mkpath
+  Dir.chdir(stage)
   request.fetch("members").each do |path, member|
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, member.fetch("bytes"))
@@ -43,7 +46,7 @@ if request.fetch("install")
   end
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
   formula.install
-  model["files"] = Dir.glob("**/*", base: formula.prefix).filter_map do |path|
+  model["files"] = Dir.glob("**/*", File::FNM_DOTMATCH, base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
     next if file.directory?
     if file.symlink?
