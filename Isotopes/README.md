@@ -2,6 +2,8 @@
 
 Each command has its own directory. For GitHub-hosted tools, `release.json` identifies the repository, release tag, asset, size and SHA-256 digest. The menu bar helper downloads the pinned asset on install or update and verifies cached downloads before reuse. The privileged installer verifies the payload and signature before making the command active.
 
+Raw XPC clients authenticate the helper before accepting a reply. Each connection requires Developer ID signing, team `ZU76A67LGU`, signing identifier `dev.mxcl.irnbru.helper`, and a Boolean `false` for `com.apple.security.get-task-allow`. The helper is signed with that explicit value so clients can enforce the rule when their sandbox blocks `com.apple.trustd.agent`. Update the helper before installing these clients. The package-management connection used by `bru list` uses Foundation’s signing requirement. [Client requirement](../Sources/CProcessInfo/include/IrnBruHelperRequirement.h) · [Signed sandbox tests](../Tests/Integration/test-helper-peer.py)
+
 | Command | Reviewed distribution |
 | --- | --- |
 | Azure CLI | [az/release.json](az/release.json) |
