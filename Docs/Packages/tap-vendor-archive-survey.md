@@ -52,6 +52,10 @@ formula name is `codecatalyst-runner-cli` and its published command is `ccr`.
 Railway and AWS eksdemo now match Homebrew in the DSL checker. The production
 Railway command belongs to the existing IrnBru Isotope. Enrolling eksdemo would
 also require resolving its `weaveworks/tap/eksctl` dependency and publishing
-its supplied completion files. The sample still rejects the seven recipes for
+its supplied completion files. On Apple Silicon the dependency runs its own
+binary twice via `Utils.popen_read` to generate Bash and Zsh completions.
+It is now checked separately. [Pinned eksctl install method](https://github.com/weaveworks/homebrew-tap/blob/15a93d41e3cc64654e1413f5f6143e6f4d61bde5/Formula/eksctl.rb#L34-L44)
+
+The other seven rejected recipes cover
 EC2 Instance Selector, Dart, Enos, MongoDB Community, MongoDB Database Tools,
 Bun and Stripe.

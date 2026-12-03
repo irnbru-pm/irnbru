@@ -30,6 +30,7 @@ SAMPLES = {
     "mongodb/homebrew-brew": ["Formula/mongodb-database-tools.rb", "Formula/mongodb-community.rb"],
     "oven-sh/homebrew-bun": ["Formula/bun.rb"],
     "railwayapp/homebrew-railway": ["railway.rb"],
+    "weaveworks/homebrew-tap": ["Formula/eksctl.rb"],
     "stripe/homebrew-stripe-cli": ["stripe.rb"],
 }
 
