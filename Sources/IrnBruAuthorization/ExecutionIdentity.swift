@@ -280,11 +280,10 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
     guard let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: live.bundleURL != nil),
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
-    if let bundle = live.bundleURL, bundle.pathExtension == "app" {
-        guard LauncherScan.checkMainSeal(bundle: bundle, executable: url, liveHash: liveHash, execution: execution) else {
-            onFailure("macOS could not verify the running executable against the seal of " + bundle.lastPathComponent + ".")
-            return []
-        }
+    if let bundle = live.bundleURL, bundle.pathExtension == "app",
+       let failure = LauncherScan.mainSealFailure(bundle: bundle, executable: url, liveHash: liveHash, execution: execution) {
+        onFailure(failure)
+        return []
     }
     let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime, onFailure: onFailure).map { [$0] } ?? []
     if let signer = ToolLauncher.signer(identifier: identifier), settings.launchers[signer.tool.key] != nil,

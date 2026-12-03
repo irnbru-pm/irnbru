@@ -276,6 +276,10 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
     func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
         let helper = identity.key
         guard launchers.values.contains(where: { $0.selectedHelpers?[helper] != nil }) else { return nil }
+        guard validateSealedResource != nil else {
+            onFailure("The macOS API for verifying a single sealed launcher resource is unavailable.")
+            return nil
+        }
         let file = URL(fileURLWithPath: execution.path).resolvingSymlinksInPath()
         var enclosingParents = Set<String>()
         var app = file.deletingLastPathComponent()
@@ -411,11 +415,19 @@ public struct LauncherScan: Sendable {
         return Self(requirement: parent.requirement, preferences: preferences, designatedRequirement: parent.identity.designated, designatedRequirements: designated)
     }
 
-    static func checkMainSeal(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution) -> Bool {
+    static func mainSealFailure(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution) -> String? {
+        guard validateSealedResource != nil else {
+            return "The macOS API for verifying a single sealed launcher resource is unavailable."
+        }
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
-              sealed(code, resource: executable) else { return false }
-        return matchesLiveCodeHash(execution, file: executable, expected: liveHash)
+              sealed(code, resource: executable) else {
+            return "macOS could not verify that " + executable.lastPathComponent + " is sealed by " + bundle.lastPathComponent + "."
+        }
+        guard matchesLiveCodeHash(execution, file: executable, expected: liveHash) else {
+            return "The running launcher differs from the executable in " + bundle.lastPathComponent + "."
+        }
+        return nil
     }
 
     fileprivate static func identity(at url: URL, nested: Bool = false, fast: Bool = false) -> (code: SecStaticCode, identifier: String, requirement: String, team: String?, identity: SignedLauncherIdentity, runtime: LauncherRuntimeProtection)? {
