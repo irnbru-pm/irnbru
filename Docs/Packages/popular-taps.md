@@ -4,7 +4,7 @@ Homebrew reported 365 days of explicit formula installation attempts for the per
 
 ## Current coverage
 
-IrnBru supports 17 of these 20 requests on Apple Silicon. Sixteen resolve to reviewed tap releases, including Terraform. The qualified Supabase request selects the existing managed Supabase Isotope. The three historical names resolve to their current recipes. The checker matches Homebrew on 18 recipes, including mirrord, whose executable exceeds the publication limit.
+IrnBru supports 17 of these 20 requests on Apple Silicon, accounting for 2,891,406 of the cohort’s 3,217,726 reported installation attempts (89.9%). Sixteen resolve to reviewed tap releases, including Terraform. The qualified Supabase request selects the existing managed Supabase Isotope. The three historical names resolve to their current recipes. The checker matches Homebrew on 18 recipes, including mirrord, whose executable exceeds the publication limit.
 
 Fifteen new tap releases went through worker preparation and the Swift store’s review, sealing, public-link creation and removal in disposable prefixes. OpenCode and OpenCode V2 were tested in separate transactions because they publish the same command. DDEV and OpenCode resolve their core dependencies through the existing catalog. AppleSimulatorUtils uses its checksummed bottle. IDB requires the selected Xcode to meet the formula’s runtime requirement and keeps its resource tree alongside its executables.
 

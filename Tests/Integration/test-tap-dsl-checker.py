@@ -124,3 +124,11 @@ with tempfile.TemporaryDirectory() as tmp:
 
     tunnel = (FORMULA.parent/"tunnel-client.rb").read_text()
     assert checker["compare"]("shipped/tunnel-client", tunnel, brew) == {"status": "match"}
+
+    # The fixture interpreter may model only the reviewed side effects.
+    stripe = (FORMULA.parent/"popular/stripe.rb").read_text()
+    assert checker["compare"]("stripe/stripe-cli/stripe", stripe, brew) == {"status": "match"}
+    clash = stripe.replace('rm Dir["#{bin}/{', 'rm Dir["#{bin}/{stripe,')
+    assert checker["compare"]("stripe/stripe-cli/stripe", clash, brew)["status"] == "unsupported"
+    unexpected_env = sample.replace('bin.install "terraform"', 'ENV["VENDOR_PATH"] = "new"\n    bin.install "terraform"')
+    assert "unsupported install environment" in compare_fixture(unexpected_env)["reason"]
