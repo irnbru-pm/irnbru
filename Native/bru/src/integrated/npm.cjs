@@ -38,7 +38,7 @@ async function main() {
   const change = await globalChange()
   if (change) {
     const bru = '/opt/bru/bin/bru'
-    process.execve(bru, [bru, '__npm', ...change], process.env)
+    process.execve(bru, [bru, '--npm', ...change], process.env)
   } else {
     process.env.PREFIX ??= '/opt/bru'
     runNpm(tool, args)

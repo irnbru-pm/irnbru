@@ -154,6 +154,15 @@ mod tests {
     }
 
     #[test]
+    fn npm_launcher_can_dispatch_protected_operations() {
+        for action in ["install", "uninstall"] {
+            let args = ["--npm", action, "@scope/tool"].map(OsString::from).to_vec();
+            assert_eq!(invocation(OsStr::new("bru"), args.clone()).unwrap().1, args);
+            assert!(invocation(OsStr::new("brew"), args).is_err());
+        }
+    }
+
+    #[test]
     fn supported_shortcuts_preserve_arguments() {
         for program in ["bru", "brew"] {
             for (alias, command) in [

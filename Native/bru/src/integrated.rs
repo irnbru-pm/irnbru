@@ -114,7 +114,7 @@ pub fn run() -> Result<()> {
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     match args.as_slice() {
-        [route, action, specs @ ..] if route == "__npm" && !specs.is_empty() => {
+        [route, action, specs @ ..] if route == "--npm" && !specs.is_empty() => {
             for spec in specs {
                 let (op, name) = match action.as_str() {
                     "install" => ("bottle-install", format!("npm:{spec}")),
