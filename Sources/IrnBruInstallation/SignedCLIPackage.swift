@@ -30,7 +30,9 @@ public enum SignedCLIPackage: String, CaseIterable, Sendable {
 extension InstallationStore {
     // The root installer establishes these invariants before exposing a generation.
     func validateBundlePermissions(_ bundle: URL) throws {
-        let root = bundle.resolvingSymlinksInPath().path
+        guard let resolvedRoot = realpath(bundle.path, nil) else { throw Self.failure() }
+        defer { free(resolvedRoot) }
+        let root = String(cString: resolvedRoot)
         func inspect(_ url: URL) throws {
             var info = stat()
             guard lstat(url.path, &info) == 0, info.st_uid == owner else { throw Self.failure() }
@@ -40,6 +42,13 @@ extension InstallationStore {
                     throw InstallError.message("Invalid link in signed CLI bundle.")
                 }
                 defer { free(resolved) }
+                // Even a link which resolves back inside today must never traverse a
+                // mutable directory outside the generation.
+                var depth = url.deletingLastPathComponent().pathComponents.count - bundle.pathComponents.count
+                for part in link.split(separator: "/") {
+                    if part == ".." { depth -= 1 } else if part != "." { depth += 1 }
+                    guard depth >= 0 else { throw InstallError.message("A signed CLI resource link leaves its bundle.") }
+                }
                 guard String(cString: resolved).hasPrefix(root + "/") else {
                     throw InstallError.message("A signed CLI resource link leaves its bundle.")
                 }

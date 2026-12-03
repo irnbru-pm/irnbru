@@ -156,3 +156,25 @@ import Darwin
     #expect(throws: (any Error).self) { try store.ensureShellPath(in: store.root) }
     #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bru").path))
 }
+
+@Test func isotopePublicationRequiresProtectedResourcesAndContainedLinks() throws {
+    let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+    defer { free(resolved) }
+    let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
+    let bundle = root.appendingPathComponent("CLI.app")
+    try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
+    let resource = bundle.appendingPathComponent("module.py")
+    try Data().write(to: resource)
+    try #require(chmod(resource.path, 0o644) == 0)
+    let link = bundle.appendingPathComponent("module")
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "module.py")
+    try store.validateBundlePermissions(bundle)
+    try #require(chmod(resource.path, 0o666) == 0)
+    #expect(throws: (any Error).self) { try store.validateBundlePermissions(bundle) }
+    try #require(chmod(resource.path, 0o644) == 0)
+    try FileManager.default.removeItem(at: link)
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "..")
+    #expect(throws: (any Error).self) { try store.validateBundlePermissions(bundle) }
+}
