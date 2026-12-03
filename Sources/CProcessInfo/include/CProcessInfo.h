@@ -1,10 +1,13 @@
 #pragma once
 
+#include <bootstrap.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
 #include <xpc/xpc.h>
+
+kern_return_t av_service_lookup_status(const char *service);
 
 // Binds a received message to the kernel execution, not merely a reusable PID.
 bool av_xpc_message_matches_execution(xpc_object_t message, pid_t pid, int version,

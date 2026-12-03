@@ -5,7 +5,8 @@ import Security
 import IrnBruAuthorization
 
 func request(_ operation: String, fields: (xpc_object_t) throws -> Void = { _ in }) throws -> (String, xpc_connection_t) {
-    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.aws", nil, 0)
+    let service = "dev.mxcl.irnbru.aws"
+    let connection = xpc_connection_create_mach_service(service, nil, 0)
     let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
     xpc_connection_set_event_handler(connection) { _ in }
@@ -16,8 +17,7 @@ func request(_ operation: String, fields: (xpc_object_t) throws -> Void = { _ in
     let response = xpc_connection_send_message_with_reply_sync(connection, message)
     guard xpc_get_type(response) == XPC_TYPE_DICTIONARY, xpc_dictionary_get_bool(response, "ok") else {
         xpc_connection_cancel(connection)
-        let text = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-        throw AuthorizationFailure(text ?? "IrnBru approval service is unavailable. Open the menu bar app.")
+        throw approvalServiceFailure(reply: response, service: service)
     }
     return (xpc_dictionary_get_string(response, "value").map(String.init(cString:)) ?? "", connection)
 }

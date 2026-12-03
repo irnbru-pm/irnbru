@@ -26,7 +26,8 @@ func runScript(arguments: [String]) throws -> Int32 {
     let declaration = ["secret", "unbless"].contains(operation) ? nil : try ScriptDeclaration(contents: readBlessedScript(path: path))
     guard requestedInterpreter == nil || requestedInterpreter == declaration?.interpreter else { throw AuthorizationFailure("Interpreter does not match the Script Declaration.") }
     guard getuid() != 0, geteuid() == getuid(), args.count < 1024, args.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script execution context.") }
-    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.scripts", nil, 0)
+    let service = "dev.mxcl.irnbru.scripts"
+    let connection = xpc_connection_create_mach_service(service, nil, 0)
     defer { xpc_connection_cancel(connection) }
     let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify the helper.") }
@@ -36,8 +37,7 @@ func runScript(arguments: [String]) throws -> Int32 {
         data.withUnsafeBytes { xpc_dictionary_set_data(message, "request", $0.baseAddress, $0.count) }
         let response = xpc_connection_send_message_with_reply_sync(connection, message)
         guard xpc_get_type(response) == XPC_TYPE_DICTIONARY, xpc_dictionary_get_bool(response, "ok") else {
-            let error = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-            throw AuthorizationFailure(error ?? "IrnBru approval service is unavailable. Open its menu bar app.")
+            throw approvalServiceFailure(reply: response, service: service)
         }
         guard let value = xpc_dictionary_get_value(response, "contents") else { return Data() }
         guard xpc_get_type(value) == XPC_TYPE_DATA, xpc_data_get_length(value) <= blessedScriptMaximumBytes else { throw AuthorizationFailure("Invalid snapshot.") }

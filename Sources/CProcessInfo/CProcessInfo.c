@@ -12,6 +12,15 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+kern_return_t av_service_lookup_status(const char *service) {
+    mach_port_t port = MACH_PORT_NULL;
+    kern_return_t result = bootstrap_look_up(bootstrap_port, service, &port);
+    if (result == KERN_SUCCESS) {
+        mach_port_deallocate(mach_task_self(), port);
+    }
+    return result;
+}
+
 bool av_peer_pid(int fd, pid_t *pid_out) {
     socklen_t len = sizeof(*pid_out);
     return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, pid_out, &len) == 0;

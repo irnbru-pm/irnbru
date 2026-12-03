@@ -18,7 +18,8 @@ func run() throws -> Int32 {
         payload.append(chunk)
         guard payload.count <= 16 * 1024 * 1024 else { throw AuthorizationFailure("Signing payload exceeds 16 MiB.") }
     }
-    let connection = xpc_connection_create_mach_service("dev.mxcl.irnbru.gpg", nil, 0)
+    let service = "dev.mxcl.irnbru.gpg"
+    let connection = xpc_connection_create_mach_service(service, nil, 0)
     defer { xpc_connection_cancel(connection) }
     let requirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.helper\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
     guard xpc_connection_set_peer_code_signing_requirement(connection, requirement) == 0 else { throw AuthorizationFailure("Cannot verify approval service.") }
@@ -30,8 +31,7 @@ func run() throws -> Int32 {
     guard xpc_get_type(response) == XPC_TYPE_DICTIONARY, xpc_dictionary_get_bool(response, "ok"),
           let value = xpc_dictionary_get_value(response, "signature"), xpc_get_type(value) == XPC_TYPE_DATA,
           xpc_data_get_length(value) <= 1024 * 1024, let bytes = xpc_data_get_bytes_ptr(value) else {
-        let error = xpc_get_type(response) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(response, "error").map(String.init(cString:)) : nil
-        throw AuthorizationFailure(error ?? "IrnBru approval service is unavailable. Open the menu bar app.")
+        throw approvalServiceFailure(reply: response, service: service)
     }
     try FileHandle.standardOutput.write(contentsOf: Data(bytes: bytes, count: xpc_data_get_length(value)))
     fputs("[GNUPG:] SIG_CREATED D 1 10 00 0 0 0 0\n", stderr)
