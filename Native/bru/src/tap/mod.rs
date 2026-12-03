@@ -43,6 +43,7 @@ enum Release {
     AwsRunnerTar,
     AwsSelectorTar,
     MongoToolsZip,
+    TartGuestTar,
 }
 
 macro_rules! enroll {
@@ -59,10 +60,19 @@ macro_rules! enroll {
     };
 }
 
-static FORMULAE: [TapFormula; 6] = [
+static FORMULAE: [TapFormula; 7] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
+    TapFormula {
+        qualified: "openai/tools/tart-guest-agent",
+        store: "tap.openai.tart-guest-agent",
+        name: "tart-guest-agent",
+        revision: "759ebc58d02ea86a07763335ff1a800ebf4411f6",
+        release: Release::TartGuestTar,
+        source: include_str!("tart-guest-agent.rb"),
+        model: OnceLock::new(),
+    },
     TapFormula {
         qualified: "aws/tap/codecatalyst-runner-cli",
         store: "tap.aws.codecatalyst-runner-cli",
@@ -199,6 +209,12 @@ impl TapFormula {
                 ),
                 json!([]),
             ),
+            Release::TartGuestTar => (
+                format!(
+                    "https://github.com/openai/{name}/releases/download/v{version}/{name}-darwin-all.tar.gz"
+                ),
+                json!([]),
+            ),
             Release::AwsSelectorTar => (
                 format!(
                     "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v{version}/{name}-darwin-arm64.tar.gz"
@@ -219,6 +235,8 @@ impl TapFormula {
             || model["url"] != url
             || sha.len() != 64
             || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+            || model.get("requirements").is_some()
+            || model.get("caveats").is_some()
             || model["dependencies"] != json!([])
             || model["conflicts"] != conflicts
         {
@@ -281,7 +299,7 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     download.rewind()?;
     fs::create_dir(staged)?;
     let name = match tap.release {
-        Release::HashiCorpZip | Release::AwsSelectorTar => tap.name,
+        Release::HashiCorpZip | Release::AwsSelectorTar | Release::TartGuestTar => tap.name,
         Release::AwsRunnerTar => "ccr",
         Release::MongoToolsZip => {
             if package.metadata["operations"] != json!([{"copy_tree":"*", "to":""}]) {
@@ -324,17 +342,28 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
                 } else {
                     let reader = flate2::read::GzDecoder::new(&mut download);
                     let mut archive = tar::Archive::new(reader);
-                    let mut entries = archive.entries()?.raw(true);
-                    let member = entries.next().ok_or("empty vendor archive")??;
-                    if !member.header().entry_type().is_file()
-                        || member.path_bytes().as_ref() != name.as_bytes()
-                    {
-                        return Err("unexpected vendor archive member".into());
+                    let mut found = false;
+                    for member in archive.entries()?.raw(true) {
+                        let member = member?;
+                        let path = member.path_bytes();
+                        if !member.header().entry_type().is_file() {
+                            return Err("unexpected vendor archive file type".into());
+                        }
+                        if matches!(tap.release, Release::TartGuestTar)
+                            && matches!(path.as_ref(), b"LICENSE" | b"README.md")
+                            && member.size() <= 1024 * 1024
+                        {
+                            continue;
+                        }
+                        if found || path.as_ref() != name.as_bytes() {
+                            return Err("unexpected vendor archive member".into());
+                        }
+                        let size = member.size();
+                        copy_binary(member, size, &mut file)?;
+                        found = true;
                     }
-                    let size = member.size();
-                    copy_binary(member, size, &mut file)?;
-                    if entries.next().is_some() {
-                        return Err("unexpected extra vendor archive member".into());
+                    if !found {
+                        return Err("missing executable in vendor archive".into());
                     }
                 }
                 file.set_permissions(fs::Permissions::from_mode(0o755))?;

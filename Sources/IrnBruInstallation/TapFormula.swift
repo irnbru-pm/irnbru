@@ -7,11 +7,13 @@ enum TapFormula: String, CaseIterable {
     case awsSelector = "ec2-instance-selector"
     case awsRunner = "codecatalyst-runner-cli"
 
+    case tartGuest = "tart-guest-agent"
     case mongoTools = "mongodb-database-tools"
 
     var tap: String {
         switch self {
         case .awsRunner, .awsSelector: "aws/tap"
+        case .tartGuest: "openai/tools"
         case .mongoTools: "mongodb/brew"
         default: "hashicorp/tap"
         }
@@ -52,6 +54,7 @@ enum TapFormula: String, CaseIterable {
         let expectedURL = switch self {
         case .awsSelector: "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v\(version)/ec2-instance-selector-darwin-arm64.tar.gz"
         case .awsRunner: "https://github.com/aws/codecatalyst-runner-cli/releases/download/\(version)/ccr_Darwin_arm64.tar.gz"
+        case .tartGuest: "https://github.com/openai/tart-guest-agent/releases/download/v\(version)/tart-guest-agent-darwin-all.tar.gz"
         case .mongoTools: "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-macos-arm64-\(version).zip"
         default: "https://releases.hashicorp.com/\(rawValue)/\(version)/\(rawValue)_\(version)_darwin_arm64.zip"
         }
