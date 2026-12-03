@@ -1,4 +1,4 @@
-use super::{Identity, Result, hash, manifest};
+use super::{Identity, Result, hash, manifest_with_limit};
 use crate::rustup::{self, Record, Request};
 use std::{
     collections::BTreeSet,
@@ -8,6 +8,17 @@ use std::{
 };
 
 pub(super) fn prepare(req: Request, names: &[String], output: &Path) -> Result<()> {
+    let active = rustup::root(&rustup::channel(&req.channel)?);
+    prepare_using(req, names, output, Path::new(rustup::MANAGER), &active)
+}
+
+fn prepare_using(
+    req: Request,
+    names: &[String],
+    output: &Path,
+    manager: &Path,
+    active: &Path,
+) -> Result<()> {
     let channel = rustup::channel(&req.channel)?;
     let name = format!("rustup.{channel}");
     if names != [name.as_str()] {
@@ -16,9 +27,8 @@ pub(super) fn prepare(req: Request, names: &[String], output: &Path) -> Result<(
     let work = output.parent().ok_or("missing Rust workspace")?;
     let home = work.join("rustup");
     let host = rustup::host();
-    let active = rustup::root(&channel);
     let previous = if active.try_exists()? {
-        Some(Record::read(&active)?)
+        Some(Record::read(active)?)
     } else {
         None
     };
@@ -55,11 +65,13 @@ pub(super) fn prepare(req: Request, names: &[String], output: &Path) -> Result<(
     }
     let selector = if editing && ["stable", "beta", "nightly"].contains(&channel.as_str()) {
         format!("{}-{}", channel, previous.as_ref().unwrap().date)
+    } else if editing && channel.split('.').count() == 2 && !channel.contains('-') {
+        previous.as_ref().unwrap().version.clone()
     } else {
         channel.clone()
     };
     let qualified = format!("{selector}-{host}");
-    let mut cmd = Command::new(fs::canonicalize(rustup::MANAGER)?);
+    let mut cmd = Command::new(fs::canonicalize(manager)?);
     cmd.env_clear()
         .env("HOME", work)
         .env("TMPDIR", work)
@@ -149,7 +161,7 @@ pub(super) fn prepare(req: Request, names: &[String], output: &Path) -> Result<(
         targets,
     };
     fs::write(tree.join(rustup::RECORD), serde_json::to_vec(&record)?)?;
-    let mut prepared = manifest(&tree, "{}")?;
+    let mut prepared = manifest_with_limit(&tree, "{}", 100_000)?;
     let digest = hash(&serde_json::to_vec(&prepared.entries)?);
     prepared.identity = serde_json::to_string(&Identity {
         recipe: "rust-toolchain-v1".into(),
@@ -180,4 +192,24 @@ pub(super) fn prepare(req: Request, names: &[String], output: &Path) -> Result<(
         )?,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "downloads an official release using the supplied staged Rust manager"]
+    fn prepare_official_distribution() -> Result<()> {
+        let manager = std::env::var_os("IRNBRU_TEST_RUSTUP").ok_or("missing test manager")?;
+        let output =
+            std::env::var_os("IRNBRU_PREPARED_TEST_ROOT").ok_or("missing test workspace")?;
+        let output = Path::new(&output);
+        let req: Request = serde_json::from_str(&std::env::var("IRNBRU_TEST_RUST_REQUEST")?)?;
+        let names = [format!("rustup.{}", req.channel)];
+        let active = std::env::var_os("IRNBRU_TEST_RUST_PREVIOUS")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| output.with_file_name("not-installed"));
+        prepare_using(req, &names, output, Path::new(&manager), &active)
+    }
 }

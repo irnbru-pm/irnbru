@@ -54,7 +54,7 @@ fn manager() -> Result<Command> {
     Ok(cmd)
 }
 
-fn selected() -> Result<String> {
+fn selection() -> Result<(String, Option<PathBuf>)> {
     let output = manager()?.args(["show", "active-toolchain"]).output()?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr)
@@ -63,11 +63,22 @@ fn selected() -> Result<String> {
             .into());
     }
     let text = std::str::from_utf8(&output.stdout)?;
-    rustup::channel(
+    let channel = rustup::channel(
         text.split_whitespace()
             .next()
             .ok_or("use rustup default TOOLCHAIN to select an installed toolchain")?,
-    )
+    )?;
+    let project = text
+        .trim()
+        .split_once(" (overridden by '")
+        .and_then(|(_, path)| path.strip_suffix("')"))
+        .map(PathBuf::from)
+        .filter(|path| path.is_file());
+    Ok((channel, project))
+}
+
+fn selected() -> Result<String> {
+    Ok(selection()?.0)
 }
 
 fn installed_tree(channel: &str) -> Result<PathBuf> {
@@ -81,52 +92,42 @@ fn installed_tree(channel: &str) -> Result<PathBuf> {
     Ok(tree)
 }
 
-fn execute(tool: &str, explicit: Option<String>, args: Vec<OsString>) -> Result<()> {
-    let channel = match explicit {
-        Some(value) => value,
-        None => selected()?,
-    };
-    let tree = installed_tree(&channel)?;
-    // Upstream reports the winning override. Only a winning toolchain file adds requirements.
-    if env::var_os("RUSTUP_TOOLCHAIN").is_none() {
-        let output = manager()?.args(["show", "active-toolchain"]).output()?;
-        let description = std::str::from_utf8(&output.stdout)?.trim();
-        if let Some((name, source)) = description.split_once(" (overridden by '") {
-            if rustup::channel(name)? == channel {
-                if let Some(path) = source
-                    .strip_suffix("')")
-                    .map(Path::new)
-                    .filter(|p| p.is_file())
-                {
-                    let data = fs::read_to_string(path)?;
-                    if let Ok(doc) = toml::from_str::<toml::Value>(&data) {
-                        let record = Record::read(&tree)?;
-                        for (key, command, have) in [
-                            ("components", "component", &record.components),
-                            ("targets", "target", &record.targets),
-                        ] {
-                            if let Some(list) = doc
-                                .get("toolchain")
-                                .and_then(|v| v.get(key))
-                                .and_then(|v| v.as_array())
-                            {
-                                for value in list {
-                                    let item = value
-                                        .as_str()
-                                        .ok_or("invalid project toolchain requirement")?;
-                                    if !have.contains(item) {
-                                        return Err(format!(
-                                            "run rustup {command} add {item} --toolchain {channel}"
-                                        )
-                                        .into());
-                                    }
-                                }
-                            }
-                        }
-                    }
+fn check_requirements(path: &Path, tree: &Path, channel: &str) -> Result<()> {
+    let data = fs::read_to_string(path)?;
+    if path.ends_with("rust-toolchain") && rustup::channel(data.trim()).is_ok() {
+        return Ok(());
+    }
+    let doc: toml::Value = toml::from_str(&data)?;
+    let config = doc
+        .get("toolchain")
+        .ok_or("missing toolchain declaration")?;
+    let record = Record::read(tree)?;
+    for (key, command, have) in [
+        ("components", "component", &record.components),
+        ("targets", "target", &record.targets),
+    ] {
+        if let Some(list) = config.get(key) {
+            for item in list.as_array().ok_or("invalid toolchain requirements")? {
+                let item = item.as_str().ok_or("invalid toolchain requirement")?;
+                if !have.contains(item) {
+                    return Err(
+                        format!("run rustup {command} add {item} --toolchain {channel}").into(),
+                    );
                 }
             }
         }
+    }
+    Ok(())
+}
+
+fn execute(tool: &str, explicit: Option<String>, args: Vec<OsString>) -> Result<()> {
+    let (channel, project) = match explicit {
+        Some(value) => (value, None),
+        None => selection()?,
+    };
+    let tree = installed_tree(&channel)?;
+    if let Some(path) = project {
+        check_requirements(&path, &tree, &channel)?;
     }
     let bin = tree.join("bin");
     let program = bin.join(tool);

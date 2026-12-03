@@ -93,15 +93,15 @@ extension InstallationStore {
             let parts = link.components(separatedBy: "/")
             guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(fd) }
-            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
-            receiptBytes += data.count
+            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+            if names.contains(name) { receiptBytes += data.count }
             guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard identity.name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
             if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
                 throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
             }
-            all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: data))
+            all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: names.contains(name) ? data : nil))
         }
         let bin = try directory("bin", at: root); defer { close(bin) }
         if names.contains("gh"), let digest = try activeDigest(bin) {

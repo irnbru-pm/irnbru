@@ -17,7 +17,7 @@ import IrnBruUI
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let installed = installing && review?.npmPackageName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version }.map(\.name)) : []
+        let installed = installing && review?.rustChannel == nil && review?.npmPackageName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version }.map(\.name)) : []
         installedNames = installed
         let batch = installing && managed.count + bottles.count > 1
         let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
@@ -31,7 +31,7 @@ import IrnBruUI
         let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         sections = [packageRows, paths + (review?.resolved == true ? ["Bottle paths are determined during preparation after approval; publication remains confined to /opt/bru."] : []),
             verification + ordered.flatMap { package in
-                ["\(package.name) · \(review?.removing == true ? "Removed generation" : review?.npmPackageName != nil ? "Prepared tree SHA-256" : "Bottle SHA-256"): \(package.bottleDigest)",
+                ["\(package.name) · \(review?.removing == true ? "Removed generation" : (review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : "Bottle SHA-256"): \(package.bottleDigest)",
                  "\(package.name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
             }]

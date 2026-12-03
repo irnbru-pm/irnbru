@@ -187,7 +187,7 @@ public final class BottleWorker {
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
             guard BottlePlan.validName(name), PreparedGeneration.component(generation) else { throw BottlePlan.invalid() }
             let parent = try store.treeParent(["pkg", name, "unused"], root: root, create: false, protected: false); defer { close(parent) }
-            let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: min(remainingBytes, 8 * 1024 * 1024))
+            let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: min(remainingBytes, PreparedGeneration.manifestLimit(name)))
             remainingBytes -= bytes.count
             let manifest = try PreparedGeneration.decode(bytes)
             guard try manifest.directory == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }

@@ -112,6 +112,13 @@ import IrnBruAuthorization
                 (name == "npm" ? "Activate this prepared version of npm and npx for all users." :
                  "Publish this prepared npm package under /opt/bru for all users.")
         }
+        if let channel = review?.rustChannel {
+            let removing = review?.removing == true
+            let version = review?.packages.first?.version ?? ""
+            window.title = "\(removing ? "Uninstall" : "Publish") Rust \(version) (\(channel))"
+            title.stringValue = window.title
+            status.stringValue = removing ? "Remove this Rust toolchain for all users." : "Publish this prepared toolchain for all users."
+        }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
             timedButton.isHidden = !windowSummary.offersWindowChoice

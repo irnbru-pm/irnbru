@@ -18,7 +18,7 @@ extension InstallationStore {
                       PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
                 guard try manifest.directory == parts[3], identity.name == name,
                       ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else {
@@ -57,7 +57,7 @@ extension InstallationStore {
             guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
                   PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let parent = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(parent) }
-            let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+            let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard try manifest.directory == parts[3], identity.name == name else { throw BottlePlan.invalid() }
             dependencies.formUnion(identity.dependencies.map(\.name))
@@ -116,7 +116,16 @@ extension InstallationStore {
                     throw InstallError.message("Generation identity has different prepared contents.")
                 }
             }
-            return try plan.review(job: job, state: transition.state, previous: transition.previous.map {
+            var changes: [String] = []
+            if let next = plan.generations.first, next.identity.recipe == "rust-toolchain-v1",
+               let old = transition.previous.first(where: { $0.identity.name == next.identity.name }) {
+                let before = RustToolchain.installedArtifacts(old.manifest)
+                let after = RustToolchain.installedArtifacts(next.manifest)
+                for (label, artifacts) in [("Add", after.subtracting(before)), ("Remove", before.subtracting(after))] where !artifacts.isEmpty {
+                    changes.append(label + " " + artifacts.sorted().joined(separator: ", "))
+                }
+            }
+            return try plan.review(job: job, state: transition.state, changes: changes, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
             }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, addingPythonAlias: transition.pythonAlias == true, selectedCommands: transition.selections.selectedCommands)
@@ -137,7 +146,7 @@ extension InstallationStore {
                       PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
                 guard try manifest.directory == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")

@@ -544,6 +544,10 @@ fn safe_path(path: &str) -> bool {
 }
 
 pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
+    manifest_with_limit(root, identity, 32_000)
+}
+
+fn manifest_with_limit(root: &Path, identity: &str, max_entries: usize) -> Result<Manifest> {
     let mut entries = Vec::new();
     let mut total = 0u64;
     for entry in walkdir::WalkDir::new(root)
@@ -558,7 +562,7 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
             .to_str()
             .ok_or("non-UTF8 package path")?
             .to_owned();
-        if !safe_path(&path) || entries.len() >= 32000 {
+        if !safe_path(&path) || entries.len() >= max_entries {
             return Err("unsafe or oversized package tree".into());
         }
         let info = fs::symlink_metadata(entry.path())?;

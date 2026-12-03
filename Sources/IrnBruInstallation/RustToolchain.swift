@@ -9,6 +9,14 @@ public struct RustToolchain: Codable, Sendable {
     let targets: [String]
     public var storeName: String { "rustup." + channel }
 
+    static func installedArtifacts(_ manifest: PreparedGeneration) -> Set<String> {
+        let prefix = "lib/rustlib/manifest-"
+        return Set(manifest.entries.compactMap { entry in
+            guard entry.kind == "file", entry.path.hasPrefix(prefix) else { return nil }
+            return String(entry.path.dropFirst(prefix.count))
+        })
+    }
+
     public init(request: String) throws {
         guard request.utf8.count <= 4096 else { throw BottlePlan.invalid() }
         self = try JSONDecoder().decode(Self.self, from: Data(request.utf8))
@@ -52,5 +60,11 @@ public enum PreparedPackage: Sendable {
             guard plan.generations.count == 1, let item = plan.generations.first,
                   item.identity.recipe == "rust-toolchain-v1", item.identity.name == storeName else { throw BottlePlan.invalid() }
         }
+    }
+}
+
+extension BottleReview {
+    public var rustChannel: String? {
+        requested.hasPrefix("rustup.") && !requested.contains(",") ? String(requested.dropFirst(7)) : nil
     }
 }

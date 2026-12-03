@@ -149,7 +149,30 @@ func sealsRustPreparedBottleArtifacts() throws {
             let result = try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data)
             #expect(try store.sealPreparedGeneration(source: path.deletingPathExtension(), manifest: data) == result)
         }
-        _ = try store.publishBottle(plan, source: input, expectedState: store.bottleState(for: plan)) { true }
+        let job = UUID(), connection = UUID()
+        let review = try store.bottleReview(plan, job: job)
+        var approval = BottleApproval(review: review, connection: connection)
+        try approval.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
+        _ = try store.publishBottle(plan, source: input, expectedState: review.state) { true }
+        if requested.hasPrefix("rustup.") {
+            let bin = root.appendingPathComponent("store/opt/" + requested + "/bin")
+            let project = root.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+            try Data("[package]\nname='probe'\nversion='0.1.0'\nedition='2021'\n".utf8)
+                .write(to: project.appendingPathComponent("Cargo.toml"))
+            try Data("/// ```\n/// assert_eq!(probe::answer(), 42);\n/// ```\npub fn answer() -> u8 { 42 }".utf8)
+                .write(to: project.appendingPathComponent("src/lib.rs"))
+            let process = Process()
+            process.executableURL = bin.appendingPathComponent("cargo")
+            process.currentDirectoryURL = project
+            process.arguments = ["test", "--offline"]
+            process.environment = ["HOME": root.path, "CARGO_HOME": root.appendingPathComponent("cargo").path,
+                                   "PATH": bin.path + ":/usr/bin:/bin", "RUSTC": bin.appendingPathComponent("rustc").path,
+                                   "RUSTDOC": bin.appendingPathComponent("rustdoc").path]
+            try process.run()
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0)
+        }
         for (path, target) in plan.links {
             let published = root.appendingPathComponent("store").appendingPathComponent(path)
             #expect(try FileManager.default.destinationOfSymbolicLink(atPath: published.path) == target)

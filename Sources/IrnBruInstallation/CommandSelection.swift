@@ -78,7 +78,7 @@ extension InstallationStore {
                 guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8 * 1024 * 1024)
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
                 let manifest = try PreparedGeneration.decode(data)
                 guard try manifest.descriptor().name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
                 try family.validate(manifest)

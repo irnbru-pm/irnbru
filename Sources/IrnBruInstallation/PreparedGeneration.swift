@@ -42,12 +42,18 @@ public struct PreparedGeneration: Codable, Sendable {
         }
     }
 
+    static let rustManifestLimit = 24 * 1024 * 1024
+    static func manifestLimit(_ name: String) -> Int {
+        name.hasPrefix("rustup.") ? rustManifestLimit : 8 * 1024 * 1024
+    }
+
     public static func decode(_ data: Data) throws -> Self {
-        guard data.count <= 8 * 1024 * 1024 else { throw invalid() }
+        guard data.count <= rustManifestLimit else { throw invalid() }
         let value = try JSONDecoder().decode(Self.self, from: data)
         guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
-              !value.entries.isEmpty, value.entries.count <= 32000 else { throw invalid() }
+              !value.entries.isEmpty else { throw invalid() }
         let identity = try value.descriptor()
+        guard data.count <= manifestLimit(identity.name), value.entries.count <= (identity.recipe == "rust-toolchain-v1" ? 100_000 : 32_000) else { throw invalid() }
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
         guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
