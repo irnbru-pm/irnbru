@@ -225,7 +225,8 @@ Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
 
 - [Node & npm](Docs/Integrations/node.md) \
   Use `bru upgrade node` for the runtime and `npm install -g npm@latest` for npm and npx.
-  Approve global npm packages in IrnBru to publish them under `/opt/bru` without sudo.
+  Bru prepares global installs in a sandbox with lifecycle scripts disabled. A compromised
+  dependency’s install hook cannot run. Approve the result to publish its commands under `/opt/bru`.
 - [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \

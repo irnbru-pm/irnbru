@@ -28,11 +28,17 @@ tsc --version
 npm uninstall -g typescript
 ```
 
-Review the package version and published paths in IrnBru. A sandboxed worker
-installs the public registry package and its dependencies into a temporary
-directory. After approval, the helper copies the reviewed files into a
-root-owned directory and publishes the commands. Uninstall also requires
-approval. Neither operation needs sudo.
+Bru runs npm under a dedicated, unprivileged preparation account. The worker
+starts with a clean environment and a temporary home. Its sandbox confines
+filesystem writes to the job directory (apart from `/dev/null`). npm uses
+`--ignore-scripts` for the package and its dependencies. A compromised
+dependency therefore cannot use a `postinstall` hook to read your credentials,
+edit your shell startup files, or replace another global command during install.
+
+Review the resolved version and proposed command paths in IrnBru. Only after
+approval does the helper copy the reviewed files into the root-owned store and
+publish the commands. Uninstall also requires approval. Neither operation needs
+sudo. When you later run an approved CLI, it runs with your user permissions.
 
 | TypeScript example | Full path |
 | --- | --- |
