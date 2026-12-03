@@ -1,10 +1,9 @@
 # Package compatibility
 
 IrnBru installs compatible Homebrew core bottles and binary casks on Apple Silicon with macOS 27
-or later. It does not run Homebrew formula Ruby code, build from source, execute
-unreviewed post-install scripts, or start services. Declarative file operations
-run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. Third-party taps and generation cleanup
-are not supported.
+or later. Core installs use JSON metadata. Source builds, unreviewed post-install scripts,
+and service management remain outside the installer. Declarative file operations
+run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. The first supported third-party formula is HashiCorp Terraform.
 
 ## Installing and updating
 
@@ -33,6 +32,17 @@ Manage gh and AWS CLI updates on their tool pages; their versions come from the
 app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
+
+## HashiCorp Terraform
+
+Run `bru install hashicorp/tap/terraform`. IrnBru ships a pinned HashiCorp
+recipe and evaluates it with the system Ruby in a separate read-only sandbox.
+The approval identifies the tap revision. The isolated worker verifies the
+arm64 release ZIP against the approved checksum and prepares the binary and
+Bash, Zsh and Fish completions. The core Terraform formula conflicts with this
+package. Use the same qualified name with `bru upgrade` or `bru uninstall`.
+Update discovery follows the revision shipped in IrnBru. Installing from an
+arbitrary tap or advancing the snapshot from a moving branch is future work.
 
 ## Binary casks
 

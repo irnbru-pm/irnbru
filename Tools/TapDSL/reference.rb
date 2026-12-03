@@ -32,15 +32,21 @@ formula = Formulary.from_contents(name, work/"#{name}.rb", source)
 model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
          "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
-if name == "terraform"
+if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.hashicorp.terraform") }
   File.write("terraform", "archive member\n")
+  File.chmod(0755, "terraform")
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
   formula.install
   model["files"] = Dir.glob("**/*", base: formula.prefix).filter_map do |path|
     file = formula.prefix/path
-    [path, File.read(file)] if file.file?
+    next if file.directory?
+    if file.symlink?
+      [path, {"symlink" => file.readlink.to_s}]
+    else
+      [path, {"bytes" => File.read(file), "executable" => (file.stat.mode & 0111) != 0}]
+    end
   end.to_h
 end
 puts JSON.generate(model)

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -44,31 +45,48 @@ def snapshot(cache, repo):
     return [str(target), revision]
 
 
+def evaluate(argv, source, env):
+    # Both daily inputs can contain executable Ruby. Bound diagnostics as well
+    # as runtime; a pipe without an output limit can exhaust the agent host.
+    def limits():
+        resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (4 << 20, 4 << 20))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        process = subprocess.run(argv, input=source.encode(), stdout=stdout, stderr=stderr,
+                                 timeout=45, env=env, cwd="/", preexec_fn=limits)
+        stdout.seek(0)
+        stderr.seek(0)
+        return process.returncode, stdout.read().decode(), stderr.read(4096).decode(errors="replace")
+
+
 def compare(case, source, brew):
     name = Path(case).stem
     # No credentials, Ruby startup files or developer shell environment.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
     with tempfile.TemporaryDirectory() as temp:
-        request = json.dumps(dict(name=name, work=temp, source=source))
-        reference = json.loads(command(brew, "ruby", REFERENCE, input=request, env=env))
+        request = json.dumps(dict(name=name, work=temp, source=source, install=not case.startswith("core/")))
+        code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
+        if code:
+            raise RuntimeError(f"reference evaluation ({code}): {diagnostic}")
+        reference = json.loads(output)
     args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
             "--disable-gems", "-e", (DSL/"resolve.rb").read_text()]
     if case.startswith("core/"):
         args.append("metadata")
-    result = subprocess.run(args, text=True, capture_output=True, input=source, timeout=20,
-                            cwd="/", env={"HOME": "/var/empty"})
-    if result.returncode:
-        if result.returncode < 0 or not result.stderr:
-            raise RuntimeError(f"Ruby sandbox exited {result.returncode}")
-        return {"status": "unsupported", "reason": result.stderr[:1800]}
-    model = json.loads(result.stdout)
+    code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty"})
+    if code:
+        if code < 0 or not diagnostic:
+            raise RuntimeError(f"Ruby sandbox exited {code}")
+        return {"status": "unsupported", "reason": diagnostic[:1800].replace("Formula/terraform.rb", f"Formula/{name}.rb")}
+    model = json.loads(output)
     if "files" in reference:
         files = {}
         for op in model.pop("operations"):
             if "copy" in op and op["copy"] != "terraform":
                 return {"status": "drift", "field": "archive member", "actual": op["copy"]}
-            files[op["to"]] = op["write"] if "write" in op else "archive member\n"
+            files[op["to"]] = {"bytes": op.get("write", "archive member\n"), "executable": "copy" in op}
         model["files"] = files
     differences = {key: {"homebrew": reference.get(key), "irnbru": model.get(key)}
                    for key in sorted(reference.keys() | model.keys())
@@ -148,25 +166,31 @@ def main():
         if checkpoint.exists() and not args.case:
             results[case] = json.loads(checkpoint.read_text())
             continue
-        if ref:
-            repo, revision = manifest["repos"][ref[0]]
-            source = command("git", "-C", repo, "show", revision+":"+ref[1])+"\n"
-        else:
-            source = (DSL/"terraform.rb").read_text()
         try:
+            if ref:
+                repo, revision = manifest["repos"][ref[0]]
+                source = subprocess.check_output(["git", "-C", repo, "show", revision+":"+ref[1]], timeout=20).decode()
+            else:
+                source = (DSL/"terraform.rb").read_text()
             value = compare(case, source, brew)
         except Exception as error:
             print(f"Incomplete {case}: {error}", file=sys.stderr)
-            return 2
+            results[case] = {"status": "incomplete", "error": str(error)}
+            if args.case:
+                return 2
+            continue
         if args.case:
             print(json.dumps(value, indent=2))
             return int(value["status"] != "match")
         results[case] = value
         save(checkpoint, value)
     counts = {kind: sum(v["status"] == kind for v in results.values())
-              for kind in ("match", "drift", "unsupported")}
+              for kind in ("match", "drift", "unsupported", "incomplete")}
     exit_code = int(counts["match"] != len(results))
-    save(run/"report.json", {"counts": counts, "cases": results, "exit": exit_code})
+    if counts["incomplete"]:
+        exit_code = 2
+    name = "partial.json" if counts["incomplete"] else "report.json"
+    save(run/name, {"counts": counts, "cases": results, "exit": exit_code})
     print(json.dumps(counts))
     return exit_code
 
