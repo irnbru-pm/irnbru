@@ -7,15 +7,14 @@ earlier in PATH cannot handle the request.
 ```sh
 bru i rustup
 /opt/bru/bin/rustup toolchain install stable
-/opt/bru/bin/rustup default stable
 /opt/bru/bin/cargo --version
 ```
 
 Bru uses the minimal profile by default. For Clippy, rustfmt and the standard
 documentation, pass `--profile default`. IrnBru prepares the native toolchain
 in an isolated worker. Review the version, release date, components and targets
-before publishing it for all users. Each user chooses their own default and
-directory overrides. An existing rustup installation keeps its own settings.
+before publishing it for all users. Your first successful install selects that toolchain as your default.
+Later installs preserve your selection. Use `rustup default TOOLCHAIN` to change it. An existing rustup installation keeps its own settings.
 
 ```sh
 rustup toolchain install nightly-2026-11-01

@@ -26,11 +26,38 @@ fn installed() -> Result<Vec<String>> {
     Ok(channels)
 }
 
+fn settings_home() -> Result<PathBuf> {
+    Ok(PathBuf::from(env::var_os("HOME").ok_or("HOME is missing")?)
+        .join(".local/share/irnbru/rustup"))
+}
+
+fn set_default(channel: &str, only_if_unset: bool) -> Result<()> {
+    installed_tree(channel)?;
+    let mut cmd = manager()?;
+    // Serialize an automatic first selection with other installs and explicit default changes.
+    let home = fs::File::open(settings_home()?)?;
+    home.lock()?;
+    cmd.arg("default");
+    if only_if_unset {
+        let result = cmd.output()?;
+        if result.status.success() {
+            return Ok(());
+        }
+        let error = String::from_utf8_lossy(&result.stderr);
+        if error.trim() != "error: no default toolchain is configured" {
+            return Err(error.trim().to_owned().into());
+        }
+    }
+    if !cmd.arg(channel).status()?.success() {
+        return Err("could not select the default Rust toolchain".into());
+    }
+    Ok(())
+}
+
 // Give upstream selection its own settings/overrides and a view of approved toolchains.
 // The selected name is resolved again against the protected store before executing a tool.
 fn manager() -> Result<Command> {
-    let home = PathBuf::from(env::var_os("HOME").ok_or("HOME is missing")?)
-        .join(".local/share/irnbru/rustup");
+    let home = settings_home()?;
     let view = home.join("toolchains");
     fs::create_dir_all(&view)?;
     for channel in installed()? {
@@ -207,6 +234,7 @@ fn change(action: &str, args: &[String], kind: Option<&str>) -> Result<()> {
             return Err("specify a toolchain to install or uninstall".into());
         }
     }
+    let select_default = action == "install" || (action == "update" && !args.is_empty());
     for channel in channels {
         req.channel = channel;
         let (operation, subject) = if action == "uninstall" {
@@ -224,6 +252,9 @@ fn change(action: &str, args: &[String], kind: Option<&str>) -> Result<()> {
                 .as_str()
                 .ok_or("invalid toolchain response")?
         );
+        if select_default {
+            set_default(&req.channel, true)?;
+        }
     }
     Ok(())
 }
@@ -265,7 +296,8 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
             }
             Ok(())
         }
-        ["default", value] | ["override", "set", value] => {
+        ["default", value] => set_default(&rustup::channel(value)?, false),
+        ["override", "set", value] => {
             installed_tree(&rustup::channel(value)?)?;
             Err(manager()?.args(argv).exec().into())
         }

@@ -6,16 +6,20 @@ version=${1:-1.100.1}
 prefix=/opt/bru
 "$prefix/bin/bru" install rustup
 [[ $(readlink "$prefix/bin/rustup") == bru ]]
+project=$(mktemp -d)
+trap 'rm -rf "$project"' EXIT
+cd "$project"
+export HOME="$project/home"
+mkdir -p "$HOME"
+unset RUSTUP_TOOLCHAIN
 "$prefix/bin/rustup" toolchain install "$version" --profile minimal
-root=$("$prefix/bin/rustc" "+$version" --print sysroot)
+[[ $("$prefix/bin/rustup" default) == "$version-"* ]]
+root=$("$prefix/bin/rustc" --print sysroot)
 [[ $root == "$prefix/pkg/rustup.$version/"* ]]
 [[ $(stat -f '%u:%Lp' "$root/bin/rustc") == 0:555 ]]
 [[ -f "$root/.irnbru-receipt.json" ]]
 "$prefix/bin/rustup" toolchain install "$version" --profile minimal
 [[ $("$prefix/bin/rustc" "+$version" --print sysroot) == "$root" ]]
-project=$(mktemp -d)
-trap 'rm -rf "$project"' EXIT
-cd "$project"
 mkdir src
 cat > Cargo.toml <<'TOML'
 [package]
@@ -29,5 +33,6 @@ cat > src/lib.rs <<'RUST'
 /// ```
 pub fn answer() -> u8 { 42 }
 RUST
+"$prefix/bin/cargo" --version
 echo "$version" > rust-toolchain
 env -u RUSTUP_TOOLCHAIN CARGO_HOME="$project/cargo" "$prefix/bin/cargo" test --offline
