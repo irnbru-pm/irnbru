@@ -29,6 +29,8 @@ pub struct Pin {
     #[serde(default)]
     pub(super) libexec_files: Vec<PrivateFile>,
     argument: String,
+    #[serde(default)]
+    bun_install: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -75,7 +77,9 @@ impl Pin {
             vec![json!({"copy":name,"to":bin})]
         };
         for (shell, to) in SHELLS.into_iter().zip(destinations(name)) {
-            ops.push(json!({"run":self.binary,"args":[self.argument,shell],"env":{"SHELL":shell},"to":to}));
+            let mut env=json!({"SHELL":shell});
+            if self.bun_install {env["BUN_INSTALL"]="bin".into();}
+            ops.push(json!({"run":self.binary,"args":[self.argument,shell],"env":env,"to":to}));
         }
         if model["commit"] != self.revision
             || model["formula_sha256"] != self.formula_sha256
@@ -96,8 +100,8 @@ impl Pin {
             .zip(destinations(name))
             .map(|(shell, to)| {
                 format!(
-                    "Run SHELL={shell} {} {} {shell} and save stdout to {to}.",
-                    self.binary, self.argument
+                    "Run {}SHELL={shell} {} {} {shell} and save stdout to {to}.",
+                    if self.bun_install {"BUN_INSTALL=bin "} else {""},self.binary, self.argument
                 )
             })
             .collect()
@@ -232,9 +236,11 @@ pub fn child(args: Vec<String>) -> Result<()> {
     if hex(&digest.finalize()) != spec.binary_sha256 {
         return Err("unexpected completion executable".into());
     }
-    Err(Command::new(exe)
+    let mut cmd = Command::new(exe);
+    cmd.env_clear();
+    if spec.bun_install {cmd.env("BUN_INSTALL",Path::new(stage).join("bin"));}
+    Err(cmd
         .args([&spec.argument, shell])
-        .env_clear()
         .env("SHELL", shell)
         .env("HOME", "/var/empty")
         .exec()

@@ -1,6 +1,7 @@
 import Foundation
 
 enum TapFormula: String, CaseIterable {
+    case opencode, helmDocs = "helm-docs", gogcli, flux, notesmdCLI = "notesmd-cli", remindctl, goplaces, gifgrep, ddev, imsg, bun, opencodeV2 = "opencode-v2", applesimutils
     case terraform, packer
     case terraformLS = "terraform-ls"
 
@@ -12,8 +13,20 @@ enum TapFormula: String, CaseIterable {
     case tartGuest = "tart-guest-agent"
     case mongoTools = "mongodb-database-tools"
 
+    private struct Archive: Decodable {
+        struct Member: Decodable { let to, digest: String; let executable: Bool }
+        let qualified, revision, version, url, sha256: String
+        let dependencies, conflicts: [String]
+        let links: [String: String]?
+        let files: [Member]
+        struct Operation: Decodable { let to: String; let wrapper: String? }
+        let operations: [Operation]
+    }
+    private static let archives = try! JSONDecoder().decode([String: Archive].self, from: Data(PackageResources.PopularArchives_json))
+    private var archive: Archive? { Self.archives[rawValue] }
     var tap: String {
-        switch self {
+        if let archive { return archive.qualified.split(separator: "/").dropLast().joined(separator: "/") }
+        return switch self {
         case .awsRunner, .awsSelector: "aws/tap"
         case .tartGuest, .tart, .orchard, .tunnelClient, .softnet: "openai/tools"
         case .mongoTools: "mongodb/brew"
@@ -22,16 +35,20 @@ enum TapFormula: String, CaseIterable {
     }
     var storeName: String { "tap." + tap.split(separator: "/")[0] + "." + rawValue }
     var executables: Set<String> {
-        switch self {
+        if let archive {
+            return Set(files(version: archive.version).filter { $0.hasPrefix("bin/") }.map { String($0.dropFirst(4)) })
+        }
+        return switch self {
         case .awsRunner: ["ccr"]
         case .mongoTools: ["bsondump", "mongodump", "mongoexport", "mongofiles",
                            "mongoimport", "mongorestore", "mongostat", "mongotop"]
         default: [rawValue]
         }
     }
-    var dependencies: [String] { self == .tart ? [Self.softnet.storeName] : [] }
+    var dependencies: [String] { archive?.dependencies ?? (self == .tart ? [Self.softnet.storeName] : []) }
     private struct CompletionPin: Decodable {
         struct PrivateFile: Decodable { let name: String; let executable: Bool }
+        let bun_install: Bool?
         let libexec_files: [PrivateFile]?
         let revision, version, url, sha256, binary, argument: String
     }
@@ -44,7 +61,23 @@ enum TapFormula: String, CaseIterable {
     }
     static let tartBinary = "libexec/tart.app/Contents/MacOS/tart"
     func executable(_ path: String) -> Bool {
-        path.hasPrefix("bin/") || path == pin?.binary || pin?.libexec_files?.contains { $0.executable && path == "libexec/" + $0.name } == true
+        if let member = archive?.files.first(where: { $0.to == path }) { return member.executable }
+        return path.hasPrefix("bin/") || path == pin?.binary || pin?.libexec_files?.contains { $0.executable && path == "libexec/" + $0.name } == true
+    }
+
+    func validFile(_ entry: PreparedGeneration.Entry) -> Bool {
+        if entry.kind == "directory" { return true }
+        if let target = archive?.links?[entry.path] {
+            return entry.kind == "symlink" && entry.target == target
+        }
+        guard entry.kind == "file", entry.executable == executable(entry.path), entry.owner_writable != true else { return false }
+        return archive?.files.first(where: { $0.to == entry.path }).map { entry.digest == $0.digest } ?? true
+    }
+
+    var archiveConflicts: [String] {
+        (archive?.conflicts ?? []).flatMap { name in
+            [name] + Self.allCases.filter { $0.rawValue == name && $0.tap == tap }.map(\.storeName)
+        }
     }
 
     var conflictsWithCore: Bool { tap == "hashicorp/tap" }
@@ -55,6 +88,13 @@ enum TapFormula: String, CaseIterable {
     }
 
     func files(version: String) -> Set<String> {
+        if let archive {
+            var paths = Set(archive.files.map(\.to))
+            if let links = archive.links { paths.formUnion(links.keys) }
+            paths.formUnion(archive.operations.filter { $0.wrapper != nil }.map(\.to))
+            if pin != nil { paths.formUnion(completionFiles.map(\.path)) }
+            return paths
+        }
         let binaries = Set(executables.map { "bin/" + $0 }).union(pin == nil ? [] : completionFiles.map(\.path))
         if let files = pin?.libexec_files { return binaries.union(files.map { "libexec/" + $0.name }) }
         switch self {
@@ -74,14 +114,16 @@ enum TapFormula: String, CaseIterable {
     }
 
     func reviewed(digest: String, tag: String, notices: [String]) -> Bool {
+        if let archive, digest != archive.sha256 || tag != "tap-" + archive.revision { return false }
         guard let pin else { return true }
         return digest == pin.sha256 && tag == "tap-" + pin.revision
             && completionFiles.allSatisfy { shell, dest in
-                notices.contains("Run SHELL=\(shell) \(pin.binary) \(pin.argument) \(shell) and save stdout to \(dest).")
+                notices.contains("Run \(pin.bun_install == true ? "BUN_INSTALL=bin " : "")SHELL=\(shell) \(pin.binary) \(pin.argument) \(shell) and save stdout to \(dest).")
             }
     }
 
     func valid(version: String, url: String, tag: String) -> Bool {
+        if let archive { return version == archive.version && url == archive.url && tag == "tap-" + archive.revision }
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
         let expectedURL = switch self {
         case .awsSelector: "https://github.com/aws/amazon-ec2-instance-selector/releases/download/v\(version)/ec2-instance-selector-darwin-arm64.tar.gz"

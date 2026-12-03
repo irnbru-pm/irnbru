@@ -15,6 +15,7 @@ use std::{
 
 pub mod completion;
 mod tart;
+mod popular;
 
 const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
@@ -42,6 +43,7 @@ pub struct TapFormula {
 
 #[derive(Clone, Copy)]
 enum Release {
+    Popular(&'static popular::Pin),
     HashiCorpZip,
     AwsRunnerTar,
     AwsSelectorTar,
@@ -118,11 +120,17 @@ static FORMULAE: [TapFormula; 11] = [
 ];
 
 pub fn by_store(store: &str) -> Option<&'static TapFormula> {
-    FORMULAE.iter().find(|formula| formula.store == store)
+    FORMULAE.iter().chain(popular::FORMULAE.iter()).find(|formula| formula.store == store)
 }
 
 pub fn by_qualified(name: &str) -> Option<&'static TapFormula> {
-    FORMULAE.iter().find(|formula| formula.qualified == name)
+    let name = match name {
+        "steipete/tap/gogcli" => "openclaw/tap/gogcli",
+        "steipete/tap/goplaces" => "openclaw/tap/goplaces",
+        "yakitrak/yakitrak/obsidian-cli" => "yakitrak/yakitrak/notesmd-cli",
+        _ => name,
+    };
+    FORMULAE.iter().chain(popular::FORMULAE.iter()).find(|formula| formula.qualified == name)
 }
 
 impl TapFormula {
@@ -136,7 +144,11 @@ impl TapFormula {
             return Err("tap support requires Apple Silicon".into());
         }
         let mut ruby = Command::new("/usr/bin/sandbox-exec");
-        ruby.env_clear().env("HOME", "/var/empty");
+        ruby.env_clear().env("HOME", "/var/empty").env("IRNBRU_TAP", self.qualified.rsplit_once('/').unwrap().0);
+        if let Release::Popular(pin) = self.release {
+            if let Some(tag)=&pin.bottle_tag {ruby.env("IRNBRU_BOTTLE_TAG",tag);}
+            if let Some(members)=&pin.archive_members {ruby.env("IRNBRU_ARCHIVE_MEMBERS",serde_json::to_string(members)?);}
+        }
         // Keep the private tree alive until Ruby exits. Real require_relative and
         // __FILE__ retain their upstream semantics inside the read-only sandbox.
         let _inputs = if matches!(self.release, Release::AwsSelectorTar) {
@@ -212,6 +224,7 @@ impl TapFormula {
         let model = self.resolve().map_err(|e| e.to_string())?;
         let version = model["version"].as_str().ok_or("missing tap version")?;
         let (url, conflicts) = match self.release {
+            Release::Popular(pin) => return pin.package(self,model),
             Release::HashiCorpZip => (
                 format!(
                     "https://releases.hashicorp.com/{name}/{version}/{name}_{version}_darwin_arm64.zip"
@@ -337,10 +350,14 @@ pub async fn prepare(
     let mut download = tempfile::tempfile_in(staged.parent().ok_or("missing job directory")?)?;
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
+    let limit = match tap.release {
+        Release::Popular(pin) => pin.size,
+        _ => 128 * 1024 * 1024,
+    };
     let mut size = 0;
     while let Some(chunk) = response.chunk().await? {
-        size += chunk.len();
-        if size > 128 * 1024 * 1024 {
+        size += chunk.len() as u64;
+        if size > limit {
             return Err("tap download exceeds size limit".into());
         }
         digest.update(&chunk);
@@ -357,6 +374,7 @@ pub async fn prepare(
         return commands.generate(tap, staged);
     }
     let name = match tap.release {
+        Release::Popular(pin) => return pin.install(download,staged,tap,commands),
         Release::ReviewedZip => {
             let spec = completion::pin(tap.store).ok_or("missing ZIP enrollment")?;
             install_private_zip(download, staged, &spec.libexec_files)?;

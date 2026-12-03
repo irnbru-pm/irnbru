@@ -145,3 +145,43 @@ private func checkPublication(_ variable: String, formulae: [TapFormula], previo
     }
 
 }
+
+// Pass separate worker transactions for releases that install the same command.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_POPULAR_OUTPUTS"] != nil))
+func publishesPopularTapArchivesWithCoreDependencies() throws {
+    let paths = try #require(ProcessInfo.processInfo.environment["IRNBRU_POPULAR_OUTPUTS"])
+    for input in paths.split(separator: ":") {
+        let resolved = try #require(realpath(String(input), nil))
+        defer { free(resolved) }
+        let source = URL(fileURLWithPath: String(cString: resolved))
+        let racks = try FileManager.default.contentsOfDirectory(at: source.appendingPathComponent("pkg"), includingPropertiesForKeys: nil)
+        let taps = racks.compactMap { TapFormula(storeName: $0.lastPathComponent) }
+        try #require(!taps.isEmpty)
+        let receipts = try racks.map { rack in
+            let files = try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "json" }
+            return try Data(contentsOf: #require(files.count == 1 ? files.first : nil))
+        }
+        let plan = try BottlePlan(requested: taps.map(\.storeName).joined(separator: "\n"), manifests: receipts, upgrading: false)
+        let parent = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+        defer { free(parent) }
+        let base = URL(fileURLWithPath: String(cString: parent)).appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+        let review = try store.bottleReview(plan, job: UUID())
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        for formula in taps {
+            for command in formula.executables {
+                let publicURL = base.appendingPathComponent("bin/" + command)
+                let kegURL = base.appendingPathComponent("opt/" + formula.storeName + "/bin/" + command)
+                #expect(FileManager.default.isExecutableFile(atPath: publicURL.path))
+                #expect(publicURL.resolvingSymlinksInPath() == kegURL.resolvingSymlinksInPath())
+            }
+        }
+        let removal = try store.removalPlan(taps.map(\.storeName))
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        for command in taps.flatMap(\.executables) {
+            #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("bin/" + command).path))
+        }
+    }
+}

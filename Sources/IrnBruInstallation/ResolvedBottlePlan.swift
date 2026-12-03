@@ -62,6 +62,13 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                 throw InstallError.message("\(formula.tap)/\(formula.rawValue) conflicts with the core \(formula.rawValue) formula.")
             }
         }
+        for formula in TapFormula.allCases where allNames.contains(formula.storeName) {
+            for conflict in formula.archiveConflicts where allNames.contains(conflict) {
+                if names[formula.storeName] != nil || names[conflict] != nil {
+                    throw InstallError.message("\(formula.tap)/\(formula.rawValue) conflicts with \(conflict).")
+                }
+            }
+        }
         for item in installed {
             if let package = names[item.name], (item.source == "homebrew/cask") != (package.cask_binaries != nil) {
                 throw InstallError.message("Package source changed for \(item.name).")
