@@ -2,6 +2,8 @@
 """Exercise the agent entry point, including resume after a tap branch moves."""
 import json
 import os
+import runpy
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -53,3 +55,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert subprocess.run([*cmd, "--replay", folder.name], env=env).returncode == 1
     assert (folder/"report.json").stat().st_mtime_ns == before
     print("Pinned resume, overlapping callers, field-level drift and completed replay passed.")
+
+    # Move both companion files after pinning. A replay must evaluate the
+    # original helper and JSON, even if the current branch would fail to load.
+    checker = runpy.run_path(str(CHECK))
+    shipped = ROOT/"Native/bru/src/tap/aws"
+    shutil.copytree(shipped, upstream, dirs_exist_ok=True)
+    config = upstream/"bottle-configs/ec2-instance-selector.json"
+    helper = upstream/"ConfigProvider/config_provider.rb"
+    data = json.loads(config.read_text())
+    data["version"] = "7.8.9"
+    config.write_text(json.dumps(data))
+    helper.write_text(helper.read_text().replace("@config_data['version']",
+                      "@config_data['version'] + (RUBY_VERSION.start_with?('2.') ? '.1' : '.2')"))
+    run("git", "add", ".", cwd=upstream)
+    commit()
+    revision = run("git", "rev-parse", "HEAD", cwd=upstream)
+    helper.write_text("raise 'wrong revision'")
+    config.write_text("{}")
+    commit()
+    case = "aws/tap/ec2-instance-selector"
+    source, inputs = checker["case_sources"](case, ["aws", "Formula/ec2-instance-selector.rb"],
+                                            {"aws": [str(upstream), revision]})
+    result = checker["compare"](case, source, shutil.which("brew") or "/opt/homebrew/bin/brew", inputs)
+    assert result["differences"] == {"version": {"homebrew": "7.8.9.2", "irnbru": "7.8.9.1"}}, result
+    print("Selector replay evaluated the pinned helper and JSON in both interpreters.")

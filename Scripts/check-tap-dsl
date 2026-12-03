@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DSL = ROOT / "Native/bru/src/tap"
 REFERENCE = ROOT / "Tools/TapDSL/reference.rb"
 TAP = "https://github.com/hashicorp/homebrew-tap.git"
+SELECTOR = "ec2-instance-selector"
+SELECTOR_FILES = ("ConfigProvider/config_provider.rb", "bottle-configs/ec2-instance-selector.json")
 CORE = "https://github.com/Homebrew/homebrew-core.git"
 
 
@@ -73,22 +75,55 @@ def evaluate(argv, source, env):
         return process.returncode, stdout.read().decode(), stderr.read(4096).decode(errors="replace")
 
 
-def compare(case, source, brew):
+def case_sources(case, ref, repos):
+    name = Path(case).name
+    selector = case in ("aws/tap/" + SELECTOR, "shipped/" + SELECTOR)
+    if ref:
+        repo, revision = repos[ref[0]]
+        formula_path = ref[1]
+        paths = [formula_path, *SELECTOR_FILES] if selector else [formula_path]
+        files = {path: subprocess.check_output(["git", "-C", repo, "show", revision + ":" + path],
+                                               timeout=20).decode() for path in paths}
+    elif selector:
+        formula_path = "Formula/" + name + ".rb"
+        files = {path: (DSL/"aws"/path).read_text() for path in [formula_path, *SELECTOR_FILES]}
+    else:
+        return (DSL/(name + ".rb")).read_text(), None
+    return files[formula_path], files if selector else None
+
+
+def write_inputs(root, inputs):
+    for path, contents in inputs.items():
+        target = root/path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(contents)
+
+
+def compare(case, source, brew, inputs=None):
     name = Path(case).stem
     # No credentials, Ruby startup files or developer shell environment.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
     owner = case.split("/")[0] if case.count("/") == 2 else "hashicorp"
-    if case == "shipped/codecatalyst-runner-cli":
+    if case in ("shipped/codecatalyst-runner-cli", "shipped/ec2-instance-selector"):
         owner = "aws"
     if case == "shipped/mongodb-database-tools":
         owner = "mongodb"
     store = name if case.startswith("core/") else f"tap.{owner}.{name}"
-    args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", "/usr/bin/ruby",
-            "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
+    ruby = ["/usr/bin/ruby", "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
     if case.startswith("core/"):
-        args.append("metadata")
-    code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty"})
+        ruby.append("metadata")
+    if inputs:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            write_inputs(root, inputs)
+            profile = (DSL/"resolve.sb").read_text() + (DSL/"tap-inputs.sb").read_text()
+            args = ["/usr/bin/sandbox-exec", "-D", f"TAP_ROOT={root}", "-p", profile, *ruby]
+            code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty",
+                "IRNBRU_FORMULA_PATH": str(root/"Formula"/(name + ".rb"))})
+    else:
+        args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", *ruby]
+        code, output, diagnostic = evaluate(args, source, {"HOME": "/var/empty"})
     if code:
         if code < 0 or not diagnostic:
             raise RuntimeError(f"Ruby sandbox exited {code}")
@@ -110,7 +145,9 @@ def compare(case, source, brew):
             path = f"completions/eksdemo.{ext}"
             members[path] = {"bytes": path + "\n", "executable": False}
     with tempfile.TemporaryDirectory() as temp:
-        request = json.dumps(dict(name=name, work=temp, source=source, owner=owner, members=members, install=not case.startswith("core/")))
+        if inputs:
+            write_inputs(Path(temp), inputs)
+        request = json.dumps(dict(name=name, work=temp, source=source, formula_path="Formula/" + name + ".rb" if inputs else name + ".rb", owner=owner, members=members, install=not case.startswith("core/")))
         code, output, diagnostic = evaluate([brew, "ruby", REFERENCE], request, env)
         if code:
             raise RuntimeError(f"reference evaluation ({code}): {diagnostic}")
@@ -149,7 +186,8 @@ def main():
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", REFERENCE, Path(__file__))}}
+                              (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
+                               *(DSL/"aws"/path for path in SELECTOR_FILES), REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
     suite = args.suite
@@ -176,7 +214,7 @@ def main():
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
         if suite in ("taps", "all"):
-            for name in ("packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
+            for name in (SELECTOR, "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
             for slug, paths in SAMPLES.items():
                 owner, tap = slug.split("/")
@@ -221,12 +259,8 @@ def main():
             results[case] = json.loads(checkpoint.read_text())
             continue
         try:
-            if ref:
-                repo, revision = manifest["repos"][ref[0]]
-                source = subprocess.check_output(["git", "-C", repo, "show", revision+":"+ref[1]], timeout=20).decode()
-            else:
-                source = (DSL/(Path(case).name + ".rb")).read_text()
-            value = compare(case, source, brew)
+            source, inputs = case_sources(case, ref, manifest["repos"])
+            value = compare(case, source, brew, inputs)
         except Exception as error:
             print(f"Incomplete {case}: {error}", file=sys.stderr)
             results[case] = {"status": "incomplete", "error": str(error)}

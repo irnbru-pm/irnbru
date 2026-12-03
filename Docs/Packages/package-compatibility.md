@@ -58,6 +58,15 @@ Apple Silicon. The worker evaluates the pinned AWS tap formula, selects the
 macOS arm64 release, and checks the downloaded tar.gz against its SHA-256.
 The approved archive supplies one executable. Use `ccr --version` to verify it.
 
+## AWS EC2 Instance Selector
+
+`bru install aws/tap/ec2-instance-selector` installs the arm64 command.
+The formula, its Ruby ConfigProvider and its per-formula JSON come from the
+same AWS tap commit. Ruby loads those files from a private, read-only sandbox
+input directory. The worker checks the selected GitHub release archive against
+the arm64 checksum from the JSON before publishing `ec2-instance-selector`.
+Use `ec2-instance-selector --version` to verify the install offline.
+
 ## MongoDB Database Tools
 
 `bru install mongodb/brew/mongodb-database-tools` installs the eight Database Tools

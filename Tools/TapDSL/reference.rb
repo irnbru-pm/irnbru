@@ -28,7 +28,7 @@ profile = <<~SB
 SB
 Dir.chdir(work)
 abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
-formula = Formulary.from_contents(name, work/"#{name}.rb", source)
+formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{name}.rb"), source)
 model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
          "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}

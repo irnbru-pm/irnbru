@@ -24,6 +24,11 @@ func publishesAllMongoDatabaseTools() throws {
     try checkPublication("IRNBRU_MONGO_TOOLS_OUTPUT", formulae: [.mongoTools])
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_EC2_SELECTOR_OUTPUT"] != nil))
+func publishesEc2InstanceSelector() throws {
+    try checkPublication("IRNBRU_EC2_SELECTOR_OUTPUT", formulae: [.awsSelector])
+}
+
 private func checkPublication(_ variable: String, formulae: [TapFormula]) throws {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
