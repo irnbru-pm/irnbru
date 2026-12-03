@@ -17,6 +17,16 @@ Expose the same implementation through `bru services`, `bru --brew services` and
 
 Next add `kill` and `stop --keep` (retain login registration), stop wait options, `--all` with per-service results, `list --debug`, and `cleanup` for proven IrnBru-owned stale entries. Validate environment override files and custom service files separately before offering them. Return a specific unsupported-option or unsupported-scope error for deferred features, including sudo and root-required formulae. Never silently substitute a user agent for a system daemon.
 
+## Services sidebar
+
+Ship **Services** directly below **Packages** in the first release. Wire it into the existing AppKit sidebar in `App.swift` and `ToolNavigation.swift`. Keep the entry visible even when the user has no eligible formulae.
+
+Show one row per canonical formula, including version suffixes. Build the inventory in the helper by combining all installed receipts with supported service definitions (including dependencies and formulae never started) with this user’s IrnBru launchd jobs and login registrations. This includes session-only jobs and stale registrations whose receipt has disappeared. Use this same inventory for the app and CLI.
+
+Show **Formula**, **Status** and **Starts at Login**. A temporary memcached instance should read “Running” and “No”. Offer **Run for This Session**, **Start at Login**, **Restart at Login** and **Stop** where applicable, using the helper’s existing service review path. Show the last exit status for a failed job and explain when a missing installation prevents a start.
+
+Refresh on page selection, after a service action and while the page is visible so CLI operations and process exits appear without reopening it. Preserve the selected formula across refreshes. Distinguish an empty inventory from an unavailable helper.
+
 ## Implementation order
 
 1. **Carry the service definition with the installed bottle.** Extend the existing core JSON resolution, approved bottle plan, prepared manifest and protected receipt with a typed macOS service descriptor and its supported/unsupported disposition. Bind it to the same metadata digest, version and bottle reviewed for publication. Service commands read installed receipts offline. An older receipt can gain a descriptor through ordinary package installation or upgrade. An unsupported service stanza can explain a start failure without blocking an otherwise valid install. Keep the existing preparation checks for required install hooks. [Bottle approval design](../adr/0048-approve-resolved-bottles-before-preparation.md)
@@ -28,6 +38,7 @@ Next add `kill` and `stop --keep` (retain login registration), stop wait options
 
 ## Release checks
 
+- Open Services after installing memcached but before its first start. Verify it appears once as stopped. Run it from the CLI and verify the same row changes to running with login disabled. Promote it to start at login from the app, confirm registration with CLI info, then stop it and verify the eligible row remains. Cover versioned names, stale registrations, empty inventory and helper disconnection.
 - Golden CLI cases cover all three invocation forms, help, malformed arguments, unsupported fields and flags, table and JSON output, and an unavailable helper. Fixture-based tests exercise state transitions and inject failures between each disk and launchd operation.
 - In a disposable signed-in macOS account, install memcached through the signed release path. Exercise run, start, restart and stop. Verify a cache set/get over localhost, check for a single PID after promotion and repeated start, and test persistence by logging out and back in after both run and start.
 - Repeat with stock Homebrew installed and with a second login account. Verify isolation of labels, registrations and cleanup. Report a port collision as a failed service with actionable status. Check canceled approval, a helper restart, concurrent start/stop and a failed bootstrap.
