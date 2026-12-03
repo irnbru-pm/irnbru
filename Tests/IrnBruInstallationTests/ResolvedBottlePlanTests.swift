@@ -76,13 +76,13 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
 
 @Test func terraformTapBindsItsSourceAndRejectsCoreConflicts() throws {
     var package = resolvedFixture()
-    package["name"] = TerraformTap.storeName
+    package["name"] = HashiCorpFormula.terraform.storeName
     package["version"] = "1.17.3"
     package["bottle_url"] = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_arm64.zip"
     package["bottle_tag"] = "tap-" + String(repeating: "a", count: 40)
     let plan = try resolvedPlan(package)
     #expect(throws: (any Error).self) {
-        try plan.review(requested: TerraformTap.storeName, upgrading: false, job: UUID(),
+        try plan.review(requested: HashiCorpFormula.terraform.storeName, upgrading: false, job: UUID(),
             inventory: Data(#"{"packages":[{"name":"terraform","version":"1","path":"/opt/bru/pkg/terraform/1"}]}"#.utf8))
     }
     package["bottle_url"] = "https://example.com/terraform.zip"

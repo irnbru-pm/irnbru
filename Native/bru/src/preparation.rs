@@ -90,7 +90,7 @@ fn progress(output: &Path, message: &str) {
 }
 
 pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<()> {
-    if matches!(package.source, PackageSource::Terraform(_) | PackageSource::Cask(_)) { return Ok(()); }
+    if matches!(package.source, PackageSource::TapArchive(_) | PackageSource::Cask(_)) { return Ok(()); }
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
@@ -101,7 +101,7 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
 
 fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<String,String>>, Vec<String>)> {
     match &package.source {
-        PackageSource::Terraform(_) => Ok((None, vec![format!("Install {} from HashiCorp tap commit {}.", crate::tap::QUALIFIED, crate::tap::REVISION)])),
+        PackageSource::TapArchive(_) => Ok((None, vec![format!("Install {} from HashiCorp tap commit {}.", crate::tap::by_store(&package.formula.name).expect("enrolled tap").qualified, crate::tap::REVISION)])),
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
     }
@@ -253,7 +253,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             .collect::<Result<Vec<_>>>()?;
         let (cask_binaries, preparation_notices) = declarations(package)?;
         let mut identity = Identity {
-            recipe: if matches!(package.source, PackageSource::Terraform(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
+            recipe: if matches!(package.source, PackageSource::TapArchive(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url.clone(),
@@ -290,7 +290,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
-        if matches!(package.source, PackageSource::Terraform(_)) {
+        if matches!(package.source, PackageSource::TapArchive(_)) {
             crate::tap::prepare(package, &staged).await?;
         } else {
             let downloader = if identity.cask_binaries.is_some() {

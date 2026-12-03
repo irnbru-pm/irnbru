@@ -34,7 +34,7 @@ swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
 cp LICENSE Build/Icons/AppIcon.icns "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/HashiCorpTap"
-cp Native/bru/src/tap/{LICENSE-HashiCorp,terraform.rb} "$app/Contents/Resources/HashiCorpTap/"
+cp Native/bru/src/tap/{LICENSE-HashiCorp,terraform.rb,terraform-ls.rb,packer.rb} "$app/Contents/Resources/HashiCorpTap/"
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
 cp Resources/ApprovalChime.m4a Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"

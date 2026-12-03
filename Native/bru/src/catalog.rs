@@ -10,7 +10,7 @@ use zb_core::Formula;
 pub enum PackageSource {
     Homebrew,
     Isotope,
-    Terraform(zb_core::SelectedBottle),
+    TapArchive(zb_core::SelectedBottle),
     Cask(cask::BinaryCask),
 }
 
@@ -24,7 +24,7 @@ pub struct Package {
 impl Package {
     pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
         match &self.source {
-            PackageSource::Terraform(archive) => Ok(archive.clone()),
+            PackageSource::TapArchive(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
             _ => policy::core_bottle(&self.formula),
         }
@@ -95,7 +95,7 @@ impl Catalog {
     // Update discovery is informational: disabled formulae and new hooks must
     // still be reported, without making them eligible for installation.
     pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
-        if name == crate::tap::STORE { return crate::tap::package(); }
+        if let Some(tap) = crate::tap::by_store(name) { return tap.package(); }
         policy::core_name(name)?;
         let metadata = self
             .json(
@@ -180,7 +180,7 @@ impl Catalog {
 
     /// Only a 404 permits discovery fallback; network and policy failures stay errors.
     pub async fn find(&self, name: &str) -> Result<Option<Package>, String> {
-        if name == crate::tap::STORE { return crate::tap::package().map(Some); }
+        if let Some(tap) = crate::tap::by_store(name) { return tap.package().map(Some); }
         policy::core_name(name)?;
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);

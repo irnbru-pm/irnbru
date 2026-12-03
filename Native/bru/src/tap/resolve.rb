@@ -41,19 +41,20 @@ class Formula
     def write(text); @operations << {"write" => text, "to" => @path}; end
   end
   attr_reader :operations
-  def initialize; @operations = []; end
-  def opt_bin; "/opt/bru/opt/tap.hashicorp.terraform/bin"; end
+  def initialize(store); @store, @operations = store, []; end
+  def opt_bin; "/opt/bru/opt/#{@store}/bin"; end
   def bin; Destination.new("bin", operations); end
   def bash_completion; Destination.new("etc/bash_completion.d", operations); end
   def zsh_completion; Destination.new("share/zsh/site-functions", operations); end
   def fish_completion; Destination.new("share/fish/vendor_completions.d", operations); end
 end
 
-eval(STDIN.read, TOPLEVEL_BINDING, "Formula/terraform.rb")
+store = ARGV.shift or abort "missing formula identity"
+eval(STDIN.read, TOPLEVEL_BINDING, "Formula/#{store.split('.').last}.rb")
 klass = Formula.definition or abort "missing formula"
 unsupported = klass.instance_methods(false) - [:install]
 abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?
-package = klass.new
+package = klass.new(store)
 if ARGV == ["metadata"]
   puts JSON.generate(klass.fields)
 else

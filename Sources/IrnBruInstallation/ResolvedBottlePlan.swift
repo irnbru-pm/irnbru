@@ -23,9 +23,9 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
-            if package.name == TerraformTap.storeName {
+            if let formula = HashiCorpFormula(storeName: package.name) {
                 guard package.cask_binaries == nil, package.dependencies.isEmpty, !package.keg_only,
-                      TerraformTap.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag)
+                      formula.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag)
                 else { throw BottlePlan.invalid() }
             } else if let commands = package.cask_binaries {
                 guard package.dependencies.isEmpty, !package.keg_only,
@@ -56,9 +56,10 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let snapshot = try JSONDecoder().decode(Inventory.self, from: inventory)
         let installed = snapshot.packages
         let allNames = Set(installed.map(\.name)).union(names.keys)
-        if allNames.contains("terraform") && allNames.contains(TerraformTap.storeName)
-            && (names["terraform"] != nil || names[TerraformTap.storeName] != nil) {
-            throw InstallError.message("hashicorp/tap/terraform conflicts with the core terraform formula.")
+        for formula in HashiCorpFormula.allCases where allNames.contains(formula.rawValue) && allNames.contains(formula.storeName) {
+            if names[formula.rawValue] != nil || names[formula.storeName] != nil {
+                throw InstallError.message("hashicorp/tap/\(formula.rawValue) conflicts with the core \(formula.rawValue) formula.")
+            }
         }
         for item in installed {
             if let package = names[item.name], (item.source == "homebrew/cask") != (package.cask_binaries != nil) {
@@ -93,7 +94,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
-            guard let actual = prepared[package.name], actual.recipe == (package.name == TerraformTap.storeName ? "tap-archive-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
+            guard let actual = prepared[package.name], actual.recipe == (HashiCorpFormula(storeName: package.name) != nil ? "tap-archive-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest,

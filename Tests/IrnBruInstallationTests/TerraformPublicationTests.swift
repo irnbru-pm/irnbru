@@ -10,7 +10,7 @@ func publishesPreparedTerraformAndItsCompletions() throws {
     let resolved = try #require(realpath(input, nil))
     defer { free(resolved) }
     let source = URL(fileURLWithPath: String(cString: resolved))
-    let name = TerraformTap.storeName
+    let name = HashiCorpFormula.terraform.storeName
     let rack = source.appendingPathComponent("pkg/" + name)
     let receipts = try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
         .filter { $0.pathExtension == "json" }
@@ -26,7 +26,7 @@ func publishesPreparedTerraformAndItsCompletions() throws {
     let inventory = try #require(JSONSerialization.jsonObject(with: store.bottleInventory()) as? [String: Any])
     let packages = try #require(inventory["packages"] as? [[String: Any]])
     #expect(packages.first?["source"] as? String == "hashicorp/tap")
-    for file in TerraformTap.files {
+    for file in HashiCorpFormula.terraform.files {
         #expect(FileManager.default.fileExists(atPath: base.appendingPathComponent(file).path))
     }
     let terraform = Process()
