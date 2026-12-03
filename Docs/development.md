@@ -133,7 +133,7 @@ The root Cargo workspace builds the app’s Rust CLI and preparation worker from
 `Native/bru` with its default `integrated` feature. Cargo outputs go to
 `Build/Cargo`. Run `cargo test --workspace --locked` from the checkout root. It retains bru command normalization and broad core
 resolution (inspectable with `bru plan FORMULA...` in debug builds only), with an explicit gh Isotope override even in
-dependency graphs. `bru list` reads the existing protected publisher's inventory.
+dependency graphs. `bru list` reads active links under `/opt/bru/opt` and `/opt/bru/bin` and displays the version from each selected generation’s receipt.
 Initial publication supports jq, gh and supported general bottles; unsupported mutations never call
 the standalone manager. The original setuid binary and worker are not shipped.
 The target layout and remaining work are in ADR 0028. System etc/var relocation

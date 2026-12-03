@@ -1,0 +1,182 @@
+//! Display the active installation using public links and generation receipts.
+use crate::{Result, catalog::component, policy::core_name};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::Deserialize;
+use std::{fs, io::ErrorKind, path::Path};
+
+type Row = (String, String, String);
+
+#[derive(Deserialize)]
+struct BottleReceipt {
+    identity: String,
+}
+
+#[derive(Deserialize)]
+struct BottleIdentity {
+    name: String,
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct Version {
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct GitHubReceipt {
+    catalog: Version,
+}
+
+#[derive(Deserialize)]
+struct AwsReceipt {
+    manifest: String,
+}
+
+fn receipt<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    let data = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    serde_json::from_slice(&data)
+        .map_err(|e| format!("invalid receipt {}: {e}", path.display()).into())
+}
+
+pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
+    let mut rows = Vec::new();
+    let opt = prefix.join("opt");
+    let entries = match fs::read_dir(&opt) {
+        Ok(entries) => Some(entries),
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries.into_iter().flatten() {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "invalid bottle name")?;
+        core_name(&name)?;
+        let link = match fs::read_link(entry.path()) {
+            Ok(link) => link,
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let generation = link
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid bottle link")?;
+        component(generation)?;
+        if link != Path::new("../pkg").join(&name).join(generation) {
+            return Err(format!("unexpected active link for {name}").into());
+        }
+        let directory = prefix.join("pkg").join(&name).join(generation);
+        let record: BottleReceipt = receipt(&directory.join(".irnbru-receipt.json"))?;
+        let identity: BottleIdentity = serde_json::from_str(&record.identity)?;
+        if identity.name != name {
+            return Err(format!("receipt name differs from active link for {name}").into());
+        }
+        component(&identity.version)?;
+        rows.push((name, identity.version, directory.display().to_string()));
+    }
+    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+
+    for command in [
+        "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase",
+        "railway", "keyring",
+    ] {
+        let bin = prefix.join("bin").join(command);
+        let link = match fs::read_link(&bin) {
+            Ok(link) => link,
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::InvalidInput) => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let package = if command == "aws" { "awscli" } else { command };
+        let Ok(relative) = link.strip_prefix(Path::new("../pkg").join(package)) else {
+            continue;
+        };
+        let Some(generation) = relative.iter().next().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if generation.len() != 64
+            || !generation
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            continue;
+        }
+        let executable = match command {
+            "gh" => "gh".to_owned(),
+            "aws" => "bin/aws".to_owned(),
+            _ => format!(
+                "{}{}.app/Contents/MacOS/{command}",
+                command[..1].to_ascii_uppercase(),
+                &command[1..]
+            ),
+        };
+        if relative != Path::new(generation).join(executable) {
+            continue;
+        }
+        let path = prefix
+            .join("pkg")
+            .join(package)
+            .join(generation)
+            .join("receipt.json");
+        let version = match command {
+            "gh" => receipt::<GitHubReceipt>(&path)?.catalog.version,
+            "aws" => {
+                let manifest = STANDARD.decode(receipt::<AwsReceipt>(&path)?.manifest)?;
+                serde_json::from_slice::<Version>(&manifest)?.version
+            }
+            _ => receipt::<Version>(&path)?.version,
+        };
+        component(&version)?;
+        rows.push((package.into(), version, bin.display().to_string()));
+    }
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn lists_only_active_generations_using_the_installed_version() {
+        let root = tempfile::tempdir().unwrap();
+        let prefix = root.path();
+        let old_bottle = "a".repeat(64);
+        let active = "b".repeat(64);
+        let bottle = prefix.join("pkg/example").join(&old_bottle);
+        let gh = prefix.join("pkg/gh").join(&active);
+        for dir in [
+            prefix.join("bin"),
+            prefix.join("opt"),
+            bottle.clone(),
+            gh.clone(),
+            prefix.join("pkg/example/2.0"),
+            prefix.join("pkg/gh").join("c".repeat(64)),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(
+            bottle.join(".irnbru-receipt.json"),
+            r#"{"identity":"{\"name\":\"example\",\"version\":\"1.0\"}"}"#,
+        )
+        .unwrap();
+        fs::write(gh.join("receipt.json"), r#"{"catalog":{"version":"v3.0"}}"#).unwrap();
+        symlink(
+            format!("../pkg/example/{old_bottle}"),
+            prefix.join("opt/example"),
+        )
+        .unwrap();
+        symlink(format!("../pkg/gh/{active}/gh"), prefix.join("bin/gh")).unwrap();
+        assert_eq!(
+            rows(prefix).unwrap(),
+            vec![
+                ("example".into(), "1.0".into(), bottle.display().to_string()),
+                (
+                    "gh".into(),
+                    "v3.0".into(),
+                    prefix.join("bin/gh").display().to_string()
+                ),
+            ]
+        );
+    }
+}

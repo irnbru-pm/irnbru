@@ -1,5 +1,6 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
 mod install_names;
+mod inventory;
 
 use crate::{
     Result,
@@ -280,24 +281,7 @@ fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&
 }
 
 fn status() -> Result<()> {
-    let inventory = request("bottles", "")?;
-    let mut rows = Vec::new();
-    for package in inventory["packages"]
-        .as_array()
-        .ok_or("invalid bottle inventory")?
-    {
-        rows.push((
-            package["name"].as_str().ok_or("invalid package name")?.to_owned(),
-            package["version"].as_str().ok_or("invalid version")?.to_owned(),
-            package["path"].as_str().ok_or("invalid package path")?.to_owned(),
-        ));
-    }
-    for (package, command) in [("gh", "gh"), ("awscli", "aws"), ("gcloud", "gcloud"), ("cf", "cf"), ("fly", "fly"), ("az", "az"), ("doctl", "doctl"), ("vercel", "vercel"), ("firebase", "firebase"), ("supabase", "supabase"), ("railway", "railway"), ("keyring", "keyring")] {
-        let value = request("state", command)?;
-        if let Some(version) = value["installed"]["version"].as_str() {
-            rows.push((package.to_owned(), version.to_owned(), format!("/opt/bru/bin/{command}")));
-        }
-    }
+    let rows = inventory::rows(std::path::Path::new(crate::PREFIX))?;
     write_columns(&rows, &mut std::io::stdout().lock())
 }
 
