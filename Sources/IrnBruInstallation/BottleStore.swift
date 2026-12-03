@@ -69,7 +69,16 @@ extension InstallationStore {
             for dependency in identity.dependencies { requestedBy[dependency.name, default: []].append(name) }
             var info = stat()
             guard fstat(parent, &info) == 0 else { throw Self.failure() }
-            packages.append(["source": identity.recipe == "tap-archive-v1" ? "hashicorp/tap" : identity.recipe == "rust-toolchain-v1" ? "rustup" : identity.recipe == "npm-global-v1" ? "npm" : identity.cask_binaries == nil ? "homebrew/core" : "homebrew/cask", "name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
+            let source: String
+            switch identity.recipe {
+            case "tap-archive-v1":
+                guard let formula = TapFormula(storeName: name) else { throw BottlePlan.invalid() }
+                source = formula.tap
+            case "rust-toolchain-v1": source = "rustup"
+            case "npm-global-v1": source = "npm"
+            default: source = identity.cask_binaries == nil ? "homebrew/core" : "homebrew/cask"
+            }
+            packages.append(["source": source, "name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
                 "size": String(manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }),
                 "installedAt": String(info.st_birthtimespec.tv_sec)])
         }

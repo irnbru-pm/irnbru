@@ -74,8 +74,8 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(try plan.review(requested: names.joined(separator: "\n"), upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)).packages.count == names.count)
 }
 
-@Test(arguments: HashiCorpFormula.allCases)
-func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: HashiCorpFormula) throws {
+@Test(arguments: TapFormula.allCases.filter(\.conflictsWithCore))
+func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) throws {
     let name = formula.rawValue
     var package = resolvedFixture()
     package["name"] = formula.storeName
@@ -91,5 +91,17 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: HashiCorpFormula
     }
     let other = formula == .packer ? "terraform" : "packer"
     package["bottle_url"] = "https://releases.hashicorp.com/\(other)/1.2.3/\(other)_1.2.3_darwin_arm64.zip"
+    #expect(throws: (any Error).self) { try resolvedPlan(package) }
+}
+
+@Test func awsRunnerRequiresItsArm64ReleaseURL() throws {
+    var package = resolvedFixture()
+    package["name"] = TapFormula.awsRunner.storeName
+    package["version"] = "0.4.17"
+    package["bottle_tag"] = "tap-" + String(repeating: "a", count: 40)
+    let release = "https://github.com/aws/codecatalyst-runner-cli/releases/download/0.4.17/"
+    package["bottle_url"] = release + "ccr_Darwin_arm64.tar.gz"
+    _ = try resolvedPlan(package)
+    package["bottle_url"] = release + "ccr_Darwin_x86_64.tar.gz"
     #expect(throws: (any Error).self) { try resolvedPlan(package) }
 }

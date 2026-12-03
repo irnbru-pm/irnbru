@@ -101,7 +101,10 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
 
 fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<String,String>>, Vec<String>)> {
     match &package.source {
-        PackageSource::TapArchive(_) => Ok((None, vec![format!("Install {} from HashiCorp tap commit {}.", crate::tap::by_store(&package.formula.name).expect("enrolled tap").qualified, crate::tap::REVISION)])),
+        PackageSource::TapArchive(_) => {
+            let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
+            Ok((None, vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)]))
+        }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
     }

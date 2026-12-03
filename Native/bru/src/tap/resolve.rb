@@ -26,6 +26,15 @@ class Formula
     %i[desc homepage version url sha256].each do |field|
       define_method(field) { |value| fields[field.to_s] = value }
     end
+    def license(value)
+      raise "unsupported license expression" unless value.is_a?(String)
+      fields["license"] = value
+    end
+    # This resolver targets macOS on arm64.
+    def on_macos; yield; end
+    def on_linux; end
+    def on_arm; yield; end
+    def on_intel; end
     def conflicts_with(name); fields["conflicts"] << name; end
     def depends_on(name); fields["dependencies"] << name; end
     def test; end
@@ -37,7 +46,13 @@ class Formula
       @path, @operations = path, operations
     end
     def /(leaf); Destination.new("#{@path}/#{leaf}", @operations); end
-    def install(source); @operations << {"copy" => source, "to" => "#{@path}/#{source}"}; end
+    def install(source)
+      files = source.is_a?(Hash) ? source : {source => File.basename(source)}
+      files.each do |from, to|
+        raise "unsupported archive copy" unless from.is_a?(String) && to.is_a?(String)
+        @operations << {"copy" => from, "to" => "#{@path}/#{to}"}
+      end
+    end
     def write(text); @operations << {"write" => text, "to" => @path}; end
   end
   attr_reader :operations
@@ -50,7 +65,7 @@ class Formula
 end
 
 store = ARGV.shift or abort "missing formula identity"
-eval(STDIN.read, TOPLEVEL_BINDING, "Formula/#{store.split('.').last}.rb")
+eval(STDIN.read.force_encoding("UTF-8"), TOPLEVEL_BINDING, "Formula/#{store.split('.').last}.rb")
 klass = Formula.definition or abort "missing formula"
 unsupported = klass.instance_methods(false) - [:install]
 abort "unsupported formula methods: #{unsupported.join(', ')}" unless unsupported.empty?

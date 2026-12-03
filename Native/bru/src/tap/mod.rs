@@ -1,4 +1,4 @@
-//! First enrolled tap. Both the source and its revision travel in the signed worker.
+//! Enrolled vendor archives. Both the source and its revision travel in the signed worker.
 use crate::{
     Result,
     catalog::{Package, PackageSource},
@@ -6,21 +6,30 @@ use crate::{
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Read, Write},
+    io::{Read, Seek, Write},
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
     sync::OnceLock,
 };
 
-pub const REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
+const HASHICORP_REVISION: &str = "2ff7b5689710d69253c25f3a8d81abf68e37ec7f";
 
 pub struct TapFormula {
     pub qualified: &'static str,
     pub store: &'static str,
     name: &'static str,
     source: &'static str,
+    pub revision: &'static str,
+    executable: &'static str,
+    release: Release,
     model: OnceLock<Value>,
+}
+
+#[derive(Clone, Copy)]
+enum Release {
+    HashiCorpZip,
+    AwsRunnerTar,
 }
 
 macro_rules! enroll {
@@ -29,16 +38,29 @@ macro_rules! enroll {
             qualified: concat!("hashicorp/tap/", $name),
             store: concat!("tap.hashicorp.", $name),
             name: $name,
+            executable: $name,
+            revision: HASHICORP_REVISION,
+            release: Release::HashiCorpZip,
             source: include_str!(concat!($name, ".rb")),
             model: OnceLock::new(),
         }
     };
 }
 
-static FORMULAE: [TapFormula; 3] = [
+static FORMULAE: [TapFormula; 4] = [
     enroll!("terraform"),
     enroll!("terraform-ls"),
     enroll!("packer"),
+    TapFormula {
+        qualified: "aws/tap/codecatalyst-runner-cli",
+        store: "tap.aws.codecatalyst-runner-cli",
+        name: "codecatalyst-runner-cli",
+        executable: "ccr",
+        revision: "3072b7a2daaac962100928cbd17cab166c668fe6",
+        release: Release::AwsRunnerTar,
+        source: include_str!("codecatalyst-runner-cli.rb"),
+        model: OnceLock::new(),
+    },
 ];
 
 pub fn by_store(store: &str) -> Option<&'static TapFormula> {
@@ -57,7 +79,7 @@ impl TapFormula {
             return Ok(model);
         }
         if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            return Err("HashiCorp tap support requires Apple Silicon".into());
+            return Err("tap support requires Apple Silicon".into());
         }
         let mut child = Command::new("/usr/bin/sandbox-exec")
             .args([
@@ -91,7 +113,7 @@ impl TapFormula {
             .into());
         }
         let mut model: Value = serde_json::from_slice(&out.stdout)?;
-        model["commit"] = REVISION.into();
+        model["commit"] = self.revision.into();
         model["formula_sha256"] = {
             use sha2::{Digest, Sha256};
             hex(&Sha256::digest(self.source.as_bytes()))
@@ -105,9 +127,20 @@ impl TapFormula {
         let name = self.name;
         let model = self.resolve().map_err(|e| e.to_string())?;
         let version = model["version"].as_str().ok_or("missing tap version")?;
-        let url = format!(
-            "https://releases.hashicorp.com/{name}/{version}/{name}_{version}_darwin_arm64.zip"
-        );
+        let (url, conflicts) = match self.release {
+            Release::HashiCorpZip => (
+                format!(
+                    "https://releases.hashicorp.com/{name}/{version}/{name}_{version}_darwin_arm64.zip"
+                ),
+                json!([name]),
+            ),
+            Release::AwsRunnerTar => (
+                format!(
+                    "https://github.com/aws/codecatalyst-runner-cli/releases/download/{version}/ccr_Darwin_arm64.tar.gz"
+                ),
+                json!([]),
+            ),
+        };
         let sha = model["sha256"].as_str().ok_or("missing tap checksum")?;
         if !version
             .split('.')
@@ -116,7 +149,7 @@ impl TapFormula {
             || sha.len() != 64
             || !sha.bytes().all(|b| b.is_ascii_hexdigit())
             || model["dependencies"] != json!([])
-            || model["conflicts"] != json!([name])
+            || model["conflicts"] != conflicts
         {
             return Err("unsupported tap release requirements".into());
         }
@@ -130,7 +163,7 @@ impl TapFormula {
             source: PackageSource::TapArchive(zb_core::SelectedBottle {
                 url,
                 sha256: sha.into(),
-                tag: format!("tap-{REVISION}"),
+                tag: format!("tap-{}", self.revision),
                 cellar: None,
             }),
         })
@@ -138,9 +171,8 @@ impl TapFormula {
 }
 
 pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
-    let name = by_store(&package.formula.name)
-        .ok_or("unknown enrolled tap formula")?
-        .name;
+    let tap = by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
+    let name = tap.executable;
     let binary = format!("bin/{name}");
     let completions = [
         format!("etc/bash_completion.d/{name}"),
@@ -151,11 +183,23 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     let client = reqwest::Client::builder()
         .https_only(true)
         .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            let url = attempt.url();
+            if attempt.previous().len() == 1
+                && attempt.previous()[0].host_str() == Some("github.com")
+                && url.scheme() == "https"
+                && url.port().is_none()
+                && url.host_str() == Some("release-assets.githubusercontent.com")
+            {
+                attempt.follow()
+            } else {
+                attempt.error("unexpected vendor archive redirect")
+            }
+        }))
         .timeout(std::time::Duration::from_secs(120))
         .build()?;
     let mut response = client.get(archive.url).send().await?.error_for_status()?;
-    let mut zip_file = tempfile::tempfile_in(staged.parent().ok_or("missing job directory")?)?;
+    let mut download = tempfile::tempfile_in(staged.parent().ok_or("missing job directory")?)?;
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
     let mut size = 0;
@@ -165,12 +209,12 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
             return Err("tap download exceeds size limit".into());
         }
         digest.update(&chunk);
-        zip_file.write_all(&chunk)?;
+        download.write_all(&chunk)?;
     }
     if hex(&digest.finalize()) != archive.sha256 {
         return Err("tap archive checksum mismatch".into());
     }
-    let mut archive = zip::ZipArchive::new(zip_file)?;
+    download.rewind()?;
     fs::create_dir(staged)?;
     let mut paths = std::collections::BTreeSet::new();
     for op in package.metadata["operations"]
@@ -183,15 +227,34 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
         }
         match to {
             _ if to == binary && op["copy"] == name => {
-                let member = archive.by_name(name)?;
-                if !member.is_file() || member.size() > 512 * 1024 * 1024 {
-                    return Err("invalid tap binary".into());
-                }
-                let size = member.size();
                 fs::create_dir(staged.join("bin"))?;
                 let mut file = fs::File::create_new(staged.join(to))?;
-                if std::io::copy(&mut member.take(size + 1), &mut file)? != size {
-                    return Err("tap binary size mismatch".into());
+                match tap.release {
+                    Release::HashiCorpZip => {
+                        let mut archive = zip::ZipArchive::new(&mut download)?;
+                        let member = archive.by_name(name)?;
+                        if !member.is_file() {
+                            return Err("invalid tap binary".into());
+                        }
+                        let size = member.size();
+                        copy_binary(member, size, &mut file)?;
+                    }
+                    Release::AwsRunnerTar => {
+                        let reader = flate2::read::GzDecoder::new(&mut download);
+                        let mut archive = tar::Archive::new(reader);
+                        let mut entries = archive.entries()?.raw(true);
+                        let member = entries.next().ok_or("empty vendor archive")??;
+                        if !member.header().entry_type().is_file()
+                            || member.path_bytes().as_ref() != name.as_bytes()
+                        {
+                            return Err("unexpected vendor archive member".into());
+                        }
+                        let size = member.size();
+                        copy_binary(member, size, &mut file)?;
+                        if entries.next().is_some() {
+                            return Err("unexpected extra vendor archive member".into());
+                        }
+                    }
                 }
                 file.set_permissions(fs::Permissions::from_mode(0o755))?;
             }
@@ -208,6 +271,16 @@ pub async fn prepare(package: &Package, staged: &Path) -> Result<()> {
     }
     if !paths.contains(binary.as_str()) {
         return Err("incomplete tap install method".into());
+    }
+    Ok(())
+}
+
+fn copy_binary(member: impl Read, size: u64, file: &mut fs::File) -> Result<()> {
+    if size == 0 || size > 512 * 1024 * 1024 {
+        return Err("invalid tap binary size".into());
+    }
+    if std::io::copy(&mut member.take(size + 1), file)? != size {
+        return Err("tap binary size mismatch".into());
     }
     Ok(())
 }

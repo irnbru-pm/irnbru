@@ -82,13 +82,13 @@ public struct PreparedGeneration: Codable, Sendable {
         guard (identity.recipe == "binary-cask-v1") == (identity.cask_binaries != nil) else { throw invalid() }
         guard (identity.recipe == "npm-global-v1") == identity.name.hasPrefix("npm.") else { throw invalid() }
         guard (identity.recipe == "rust-toolchain-v1") == identity.name.hasPrefix("rustup.") else { throw invalid() }
-        let tap = HashiCorpFormula(storeName: identity.name)
+        let tap = TapFormula(storeName: identity.name)
         guard (identity.recipe == "tap-archive-v1") == (tap != nil) else { throw invalid() }
         if let tap {
             guard identity.keg_only == false, identity.dependencies.isEmpty,
                   tap.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag),
                   Set(value.entries.filter { $0.kind != "directory" }.map(\.path)) == tap.files,
-                  value.entries.allSatisfy({ $0.kind == "directory" || ($0.kind == "file" && $0.executable == ($0.path == "bin/" + tap.rawValue) && $0.owner_writable != true) })
+                  value.entries.allSatisfy({ $0.kind == "directory" || ($0.kind == "file" && $0.executable == ($0.path == "bin/" + tap.executable) && $0.owner_writable != true) })
             else { throw invalid() }
         } else if identity.recipe == "rust-toolchain-v1" {
             guard identity.keg_only == true, identity.dependencies.isEmpty, identity.bottle_tag == "rustup",

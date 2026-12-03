@@ -14,7 +14,12 @@ func publishesPackerAndTerraformLsTogether() throws {
     try checkPublication("IRNBRU_HASHICORP_PAIR_OUTPUT", formulae: [.packer, .terraformLS])
 }
 
-private func checkPublication(_ variable: String, formulae: [HashiCorpFormula]) throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_AWS_RUNNER_OUTPUT"] != nil))
+func publishesCodeCatalystRunnerAsCcr() throws {
+    try checkPublication("IRNBRU_AWS_RUNNER_OUTPUT", formulae: [.awsRunner])
+}
+
+private func checkPublication(_ variable: String, formulae: [TapFormula]) throws {
     let input = try #require(ProcessInfo.processInfo.environment[variable])
     let resolved = try #require(realpath(input, nil))
     defer { free(resolved) }
@@ -37,9 +42,9 @@ private func checkPublication(_ variable: String, formulae: [HashiCorpFormula]) 
     let packages = try #require(inventory["packages"] as? [[String: Any]])
     for formula in formulae {
         let package = try #require(packages.first { $0["name"] as? String == formula.storeName })
-        #expect(package["source"] as? String == "hashicorp/tap")
+        #expect(package["source"] as? String == formula.tap)
         let version = try #require(package["version"] as? String)
-        let binary = "bin/" + formula.rawValue
+        let binary = "bin/" + formula.executable
         for file in formula.files where file != binary {
             let text = try String(contentsOf: base.appendingPathComponent(file), encoding: .utf8)
             #expect(text.contains("/opt/bru/opt/" + formula.storeName + "/" + binary))
