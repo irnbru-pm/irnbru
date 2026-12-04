@@ -151,7 +151,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let scroll = packages.table.enclosingScrollView!
     let description = try #require(packages.table.tableColumn(withIdentifier: .init("Description")))
     let oldDescriptionWidth = description.width
-    #expect(oldDescriptionWidth >= 200)
+    #expect(oldDescriptionWidth >= description.minWidth)
     #expect(abs(packages.table.frame.width - scroll.contentSize.width) < 1)
     let oldHeight = scroll.frame.height
     let oldBottom = scroll.frame.minY
@@ -176,6 +176,10 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(abs(rightInset - 13) < 1)
     #expect(card.frame.height > 24)
 
+    window.setContentSize(NSSize(width: 740, height: 600))
+    packages.view.layoutSubtreeIfNeeded()
+    #expect(abs(description.width - oldDescriptionWidth) < 1)
+    #expect(abs(packages.table.frame.width - scroll.contentSize.width) < 1)
 }
 
 @Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {

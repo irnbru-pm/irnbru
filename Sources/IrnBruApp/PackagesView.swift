@@ -906,6 +906,14 @@ private final class VersionCell: NSTableCellView {
 }
 
 private final class PackagesClipView: NSClipView {
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        guard bounds.width > 0, let table = documentView as? NSTableView,
+              table.frame.width > bounds.width else { return }
+        // AppKit can keep the initial column widths even after the clip view is narrower.
+        table.sizeLastColumnToFit()
+    }
+
     override func scroll(to newOrigin: NSPoint) {
         super.scroll(to: NSPoint(x: 0, y: newOrigin.y))
     }
