@@ -1146,5 +1146,94 @@
       "share/zsh/site-functions/_mtell": "7dd949180e0b34be191b64c504e2928235d69d4580f2b03ed95b021b53ea032c",
       "share/fish/vendor_completions.d/mtell.fish": "4f00daeefd96ceb78b58b3086fd72366b4a275910d49cd94996c4d1fc20ee12d"
     }
+  },
+  "omp": {
+    "qualified": "can1357/tap/omp",
+    "store": "tap.can1357.omp",
+    "revision": "040fc67ee480f2e57ec306f6d4a6339ed273e31b",
+    "formula_sha256": "753bc89f9be6f265ee0ef9467d178fb9fe6f552bd74715ae2a363622d0db1a6b",
+    "size": 254940464,
+    "archive_members": [
+      "omp-darwin-arm64"
+    ],
+    "requirements": [],
+    "files": [
+      {
+        "member": "omp-darwin-arm64",
+        "to": "bin/omp",
+        "executable": true,
+        "digest": "5cc012eaac4ad9e59cb8f766e6f3f266a0245634cec15837b98eb29c9b3a26e2"
+      }
+    ],
+    "generated": {
+      "etc/bash_completion.d/omp": {
+        "resource": "omp.bash",
+        "size": 27271,
+        "digest": "49110e9be6c01360f80ba1bcaf357a759ded7ed9c1ae481884fd043ed231b664"
+      },
+      "share/zsh/site-functions/_omp": {
+        "resource": "omp.zsh",
+        "size": 42236,
+        "digest": "84f6b077a3793c4fd1ab8ad1077b00e6b9c417a24094fa223f34791ad16503ac"
+      },
+      "share/fish/vendor_completions.d/omp.fish": {
+        "resource": "omp.fish",
+        "size": 57433,
+        "digest": "bd2db4d4a6ae5ee47302eafad4d7109cb51e0b69b557db4076c61f2497b3d028"
+      }
+    },
+    "version": "19.4.2",
+    "url": "https://build.stencil.so/d/omp/20261203-162143-fc690c5/omp-darwin-arm64",
+    "sha256": "5cc012eaac4ad9e59cb8f766e6f3f266a0245634cec15837b98eb29c9b3a26e2",
+    "using": "nounzip",
+    "dependencies": [],
+    "conflicts": [],
+    "operations": [
+      {
+        "copy": "omp-darwin-arm64",
+        "to": "bin/omp"
+      },
+      {
+        "chmod": 365,
+        "to": "bin/omp"
+      },
+      {
+        "run": "bin/omp",
+        "args": [
+          "completions",
+          "bash"
+        ],
+        "env": {
+          "SHELL": "bash",
+          "HOME": "buildpath"
+        },
+        "to": "etc/bash_completion.d/omp"
+      },
+      {
+        "run": "bin/omp",
+        "args": [
+          "completions",
+          "zsh"
+        ],
+        "env": {
+          "SHELL": "zsh",
+          "HOME": "buildpath"
+        },
+        "to": "share/zsh/site-functions/_omp"
+      },
+      {
+        "run": "bin/omp",
+        "args": [
+          "completions",
+          "fish"
+        ],
+        "env": {
+          "SHELL": "fish",
+          "HOME": "buildpath"
+        },
+        "to": "share/fish/vendor_completions.d/omp.fish"
+      }
+    ],
+    "download_url": "https://github.com/can1357/oh-my-pi/releases/download/v19.4.2/omp-darwin-arm64"
   }
 }

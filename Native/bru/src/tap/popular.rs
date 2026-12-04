@@ -22,6 +22,7 @@ pub(super) struct Pin {
     sha256: String,
     pub size: u64,
     pub download_url: Option<String>,
+    using: Option<String>,
     formula_sha256: String,
     dependencies: Vec<String>,
     conflicts: Vec<String>,
@@ -128,7 +129,17 @@ impl Pin {
             }
             None => model["url"] == self.url && model["sha256"] == self.sha256,
         };
-        if !artifact_ok
+        if self.using.as_deref() == Some("nounzip")
+            && self.download_url.as_ref().is_some_and(|url| {
+                !model["mirrors"]
+                    .as_array()
+                    .is_some_and(|mirrors| mirrors.contains(&json!(url)))
+            })
+        {
+            return Err("reviewed raw download mirror is absent from the formula".into());
+        }
+        if model.get("using").and_then(Value::as_str) != self.using.as_deref()
+            || !artifact_ok
             || model["version"] != self.version
             || model["commit"] != self.revision
             || model["formula_sha256"] != self.formula_sha256
@@ -142,7 +153,12 @@ impl Pin {
                 tap.qualified
             ));
         }
-        if self.operations.iter().any(|op| op.get("run").is_some()) {
+        if self.operations.iter().any(|op| {
+            op.get("run").is_some()
+                && !op["to"]
+                    .as_str()
+                    .is_some_and(|dest| self.generated.contains_key(dest))
+        }) {
             super::completion::pin(tap.store)
                 .ok_or("missing reviewed command")?
                 .validate(tap.name, model)?;
@@ -212,7 +228,17 @@ impl Pin {
                 }))?;
                 Ok(())
             };
-        if self.url.ends_with(".zip") {
+        if self.using.as_deref() == Some("nounzip") {
+            let name = self
+                .url
+                .rsplit('/')
+                .next()
+                .ok_or("missing raw download name")?;
+            let size = download.metadata()?.len();
+            copy(name, true, size, &mut &download)?;
+        } else if self.using.is_some() {
+            return Err("unsupported download strategy".into());
+        } else if self.url.ends_with(".zip") {
             let mut z = zip::ZipArchive::new(download)?;
             for i in 0..z.len() {
                 let mut m = z.by_index(i)?;
@@ -242,6 +268,20 @@ impl Pin {
             return Err("reviewed archive member missing".into());
         }
         for op in &self.operations {
+            if let Some(mode) = op["chmod"].as_u64() {
+                let dest = op["to"].as_str().ok_or("missing mode destination")?;
+                let member = self
+                    .files
+                    .iter()
+                    .find(|m| m.to == dest)
+                    .ok_or("unreviewed mode destination")?;
+                if !matches!(mode, 0o444 | 0o644 | 0o555 | 0o755)
+                    || member.executable != (mode & 0o111 != 0)
+                {
+                    return Err("unsupported reviewed file mode".into());
+                }
+                fs::set_permissions(stage.join(dest), fs::Permissions::from_mode(mode as u32))?;
+            }
             if let Some(target) = op["wrapper"].as_str() {
                 super::write_wrapper(stage, tap, target)?;
             }
