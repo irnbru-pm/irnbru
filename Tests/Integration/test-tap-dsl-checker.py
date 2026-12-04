@@ -163,3 +163,23 @@ with tempfile.TemporaryDirectory() as tmp:
          "--disable-gems", "-e", (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
         python_recipe, secure_env)
     assert code and "requires Python virtualenv build" in error, error
+
+    # Comparing these declarations must never authorize their installation effects.
+    for declaration, marker, trailer in [
+        ('post_install_steps { unless_path_exists("state", base: :var) { run "setup", base: :bin } }',
+         'post-install steps', ''),
+        ('fails_with :clang do\n        build 1500\n      end', 'compiler constraint', ''),
+        ('depends_on arch: :arm64', 'architecture requirement', ''),
+        ('keg_only :versioned_formula', 'keg_only', ''),
+        ('link_overwrite "bin/example"', 'link_overwrite', ''),
+        ('patch :DATA', 'patch', '\n__END__\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n'),
+        ('disable! date: "2020-01-01", because: :unmaintained', 'disabled release', ''),
+    ]:
+        source = python_recipe.replace("      revision 2", "      " + declaration + "\n      revision 2") + trailer
+        comparison = checker["compare"]("core/example", source, brew)
+        assert comparison == {"status": "match"}, (marker, comparison)
+        code, _, error = checker["evaluate"](
+            ["/usr/bin/sandbox-exec", "-f", ROOT/"Native/bru/src/tap/resolve.sb", "/usr/bin/ruby",
+             "--disable-gems", "-e", (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
+            source, secure_env)
+        assert code and marker + " requires review for installation" in error, (marker, error)
