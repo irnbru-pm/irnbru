@@ -231,6 +231,34 @@ with an empty output directory and store name `formula.fluxcd.tap.flux`.
 The additional argv and confinement checks are in
 `Tests/Integration/test-direct-formula-completions.sh`.
 
+### Bun in the direct execution survey
+
+Bun 1.4.5’s arm64 ZIP contains a directory and one regular executable,
+`bun-darwin-aarch64/bun`. The worker stages a single enclosing directory’s
+contents at the build root. The existing member-count and expanded-size limits
+apply, and the extractor rejects nested paths, multiple roots and ZIP symlinks.
+
+The first direct run prepared Bun and all three completions, but comparison
+with Homebrew found a missing `bin/bunx`. Bun’s completion generator had tried
+to create that alias beside the running executable. Seatbelt denied the write,
+and Bun still exited successfully. The survey now permits symlink creation
+beside the read-only vendor snapshot. The worker accepts an alias only when
+it points to the verified executable and the staged executable matches that
+digest. It emits a relative sibling link and includes both public command
+paths in publication review.
+
+A fresh generic run of `oven-sh/bun/bun` at tap commit
+`4225f9924d9c92085e77034362f3b7216b56760d` passed sealing and publication
+in a disposable prefix. The executable and all three completion files matched
+Homebrew byte for byte and in executable bits. Both installs resolved `bunx`
+to `bun`.
+
+The top 20 reached **11/20 prepared and 10/20 published**, up one in each
+column. OpenCode passed on retry after a release transfer failed. Supabase
+prepared and stopped at its reserved command. Mirrord’s release transfer
+failed in the guest. The other first failures were the same as in the
+preceding survey.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
