@@ -283,6 +283,14 @@ with Homebrew. Production rejects those steps before entering the block.
   cases atomically, retry incomplete cases, and coordinate overlapping callers.
   Replaying a completed run returns its report. A changed input creates a new
   run; a transient fetch failure leaves the check incomplete.
+- **Upstream Ruby compatibility (planned).** On each daily run, pin the
+  current Homebrew/brew commit and report changes since the shipped pin to
+  the upstream `.rb` files the sandboxed formula runner loads. Exercise the
+  runner against that candidate revision under the shipped sandbox policy.
+  Run current, commit-pinned core and tap formulae through the shipped runner
+  as well, and compare representative installs, including shell completions,
+  with Homebrew at the candidate revision. Report changed file paths and a
+  replay command for each failure so a maintainer can review the pin update.
 - **Core comparison.** On each supported target, compare our evaluated model
   with pinned Homebrew's own evaluation of the same core recipes. Cover the
   whole catalog, including new formulae. Compare versions/revisions, bottle or
