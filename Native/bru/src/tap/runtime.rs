@@ -16,6 +16,10 @@ pub(super) struct Runtime {
 
 impl Runtime {
     pub fn open() -> Result<Self> {
+        Self::open_in(&std::env::temp_dir())
+    }
+
+    pub fn open_in(parent: &Path) -> Result<Self> {
         let executable = std::env::current_exe()?;
         let contents = executable
             .ancestors()
@@ -30,7 +34,7 @@ impl Runtime {
         let source = contents.join("Helpers/FormulaRuby.app");
         let snapshot = tempfile::Builder::new()
             .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()?;
+            .tempdir_in(parent)?;
         let bundle = snapshot.path().canonicalize()?.join("FormulaRuby.app");
         if !Command::new("/bin/cp")
             .env_clear()
@@ -52,6 +56,7 @@ impl Runtime {
         let requirement = include_str!("ruby-requirement.txt")
             .trim()
             .replace("{sha256}", pin["sha256"].as_str().unwrap());
+        let requirement = format!("{requirement} and info[IrnBruHomebrewRevision] = \"{}\"", include_str!("brew-revision.txt").trim());
         if !Command::new("/usr/bin/codesign")
             .env_clear()
             .args(["--verify", "--strict"])

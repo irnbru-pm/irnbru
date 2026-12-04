@@ -1,0 +1,441 @@
+//! File-only vendor formulae. The network worker never evaluates Ruby and the
+//! two Ruby processes have no network, approval descriptor or live prefix.
+use super::runtime::Runtime;
+use crate::{
+    Result,
+    catalog::{Package, PackageSource, component},
+    preparation::hash,
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::{Read, Seek, Write},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        process::CommandExt,
+    },
+    path::Path,
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+
+pub fn store_name(qualified: &str) -> Option<String> {
+    let parts: Vec<_> = qualified.split('/').collect();
+    if parts.len() != 3
+        || !parts.iter().all(|s| {
+            s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                && s.bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        })
+    {
+        return None;
+    }
+    let store = format!("formula.{}", parts.join("."));
+    (store.len() <= 128).then_some(store)
+}
+
+pub fn qualified(store: &str) -> Option<String> {
+    let name = store.strip_prefix("formula.")?.replace('.', "/");
+    (store_name(&name).as_deref() == Some(store)).then_some(name)
+}
+
+struct Interpreter {
+    child: Child,
+    stdout: File,
+    stderr: File,
+}
+impl Drop for Interpreter {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+impl Interpreter {
+    fn start(runtime: &Runtime, job: &Path, store: &str, phase: &str) -> Result<Self> {
+        let resources = runtime.library.parent().unwrap();
+        let extension = resources.with_file_name("Frameworks").join("fiddle.bundle");
+        let stdout = tempfile::tempfile_in(job)?;
+        let stderr = tempfile::tempfile_in(job)?;
+        let mut profile = include_str!("resolve.sb").to_owned();
+        profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
+        if phase == "install" {
+            profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid)");
+        }
+        let mut cmd = Command::new("/usr/bin/sandbox-exec");
+        for (key, path) in [
+            ("RUBY", runtime.binary.clone()),
+            ("RUBY_STDLIB", runtime.library.clone()),
+            ("RES", resources.to_owned()),
+            ("FIDDLE", extension),
+            ("ARCHIVE", job.join("archive")),
+            ("KEG", job.join("keg")),
+        ] {
+            cmd.arg("-D").arg(format!("{key}={}", path.display()));
+        }
+        let mac = Command::new("/usr/bin/sw_vers")
+            .env_clear()
+            .arg("-productVersion")
+            .output()?;
+        if !mac.status.success() {
+            return Err("cannot identify macOS release".into());
+        }
+        cmd.arg("-p")
+            .arg(profile)
+            .arg(&runtime.binary)
+            .arg("--disable=gems,rubyopt")
+            .arg("-I")
+            .arg(&runtime.library)
+            .arg("-I")
+            .arg(&runtime.arch_library)
+            .arg("-e")
+            .arg(include_str!("homebrew.rb"))
+            .arg(resources)
+            .arg(job)
+            .arg(store)
+            .arg(std::str::from_utf8(&mac.stdout)?.trim())
+            .arg(phase)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", "/var/empty")
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(stdout.try_clone()?)
+            .stderr(stderr.try_clone()?);
+        unsafe {
+            cmd.pre_exec(|| {
+                for fd in 3..libc::getdtablesize() {
+                    libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                }
+                for (kind, limit) in [
+                    (libc::RLIMIT_CPU, 20),
+                    (libc::RLIMIT_FSIZE, 384 * 1024 * 1024),
+                ] {
+                    if libc::setrlimit(
+                        kind,
+                        &libc::rlimit {
+                            rlim_cur: limit,
+                            rlim_max: limit,
+                        },
+                    ) != 0
+                    {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        Ok(Self {
+            child: cmd.spawn()?,
+            stdout,
+            stderr,
+        })
+    }
+
+    fn evaluate(mut self, source: &str) -> Result<Vec<u8>> {
+        let mut pipe = self.child.stdin.take().unwrap();
+        pipe.write_all(&serde_json::to_vec(&json!({"source":source}))?)?;
+        drop(pipe);
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = self.child.try_wait()? {
+                break status;
+            }
+            if start.elapsed() > Duration::from_secs(40) {
+                return Err("formula evaluation timed out".into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        if !status.success() {
+            self.stderr.rewind()?;
+            let mut diagnostic = String::new();
+            Read::by_ref(&mut self.stderr)
+                .take(2048)
+                .read_to_string(&mut diagnostic)?;
+            return Err(format!(
+                "sandboxed formula failed: {}",
+                diagnostic.lines().next().unwrap_or("no diagnostic")
+            )
+            .into());
+        }
+        if self.stdout.metadata()?.len() > 64 * 1024 {
+            return Err("formula output exceeds limit".into());
+        }
+        self.stdout.rewind()?;
+        let mut bytes = Vec::new();
+        self.stdout.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+}
+
+pub struct Job {
+    root: tempfile::TempDir,
+    resolve: Option<Interpreter>,
+    install: Option<Interpreter>,
+    source: String,
+}
+#[derive(Default)]
+pub struct Jobs {
+    jobs: BTreeMap<String, Job>,
+    runtime: Option<Runtime>,
+}
+impl Jobs {
+    pub fn start(&mut self, output: &Path, store: &str) -> Result<()> {
+        if self.jobs.contains_key(store) {
+            return Ok(());
+        }
+        if self.jobs.len() >= 8 {
+            return Err("too many formula runtimes in one transaction".into());
+        }
+        let parent = std::path::absolute(output)?
+            .parent()
+            .ok_or("missing job parent")?
+            .canonicalize()?;
+        let runtime = match &self.runtime {
+            Some(r) => r,
+            None => self.runtime.insert(Runtime::open_in(&parent)?),
+        };
+        let root = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir_in(parent)?;
+        let resolve = Interpreter::start(runtime, root.path(), store, "resolve")?;
+        let install = Interpreter::start(runtime, root.path(), store, "install")?;
+        self.jobs.insert(
+            store.into(),
+            Job {
+                root,
+                resolve: Some(resolve),
+                install: Some(install),
+                source: String::new(),
+            },
+        );
+        Ok(())
+    }
+    pub async fn resolve(&mut self, catalog: &mut crate::catalog::Catalog) -> Result<()> {
+        for (store, job) in &mut self.jobs {
+            let name = qualified(store).ok_or("invalid formula identity")?;
+            let parts: Vec<_> = name.split('/').collect();
+            let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
+            let response = catalog
+                .json(
+                    &format!("https://api.github.com/repos/{repo}/commits/HEAD"),
+                    2 << 20,
+                )
+                .await?
+                .ok_or("tap HEAD not found")?;
+            let rev = response["sha"].as_str().ok_or("missing tap revision")?;
+            if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("invalid tap revision".into());
+            }
+            let url = format!(
+                "https://raw.githubusercontent.com/{repo}/{rev}/Formula/{}.rb",
+                parts[2]
+            );
+            job.source = catalog
+                .text(&url, 256 * 1024)
+                .await?
+                .ok_or("formula not found at pinned tap revision")?;
+            catalog
+                .dynamic
+                .insert(store.clone(), job.package(store, parts[2], rev)?);
+        }
+        Ok(())
+    }
+    pub async fn prepare(&mut self, package: &Package, stage: &Path) -> Result<()> {
+        let job = self
+            .jobs
+            .get_mut(&package.formula.name)
+            .ok_or("missing formula job")?;
+        let archive = package.archive()?;
+        let path = job.root.path();
+        let mut download = tempfile::tempfile_in(path)?;
+        let url = reqwest::Url::parse(&archive.url)?;
+        let domain = url.domain().ok_or("invalid artifact host")?;
+        let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
+            .await?
+            .filter(|a| match a.ip() {
+                std::net::IpAddr::V4(ip) => {
+                    let a = ip.octets();
+                    !ip.is_private()
+                        && !ip.is_loopback()
+                        && !ip.is_link_local()
+                        && !ip.is_documentation()
+                        && a[0] != 0
+                        && a[0] < 224
+                        && !(a[0] == 100 && (64..128).contains(&a[1]))
+                        && !(a[0] == 198 && (18..20).contains(&a[1]))
+                        && !(a[0] == 192 && a[1] == 0)
+                }
+                _ => false,
+            })
+            .collect();
+        if addrs.is_empty() {
+            return Err("no public IPv4 artifact address".into());
+        }
+        let client = reqwest::Client::builder()
+            .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
+            .https_only(true)
+            .no_proxy()
+            .resolve_to_addrs(domain, &addrs)
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(180))
+            .build()?;
+        let mut response = client.get(url).send().await?;
+        if !response.status().is_success() {
+            return Err(format!("artifact download returned {}", response.status()).into());
+        }
+        let mut bytes = 0;
+        let mut digest = Sha256::new();
+        while let Some(chunk) = response.chunk().await? {
+            bytes += chunk.len();
+            if bytes > 256 * 1024 * 1024 {
+                return Err("vendor ZIP exceeds limit".into());
+            }
+            digest.update(&chunk);
+            download.write_all(&chunk)?;
+        }
+        if super::hex(&digest.finalize()) != archive.sha256 {
+            return Err("vendor ZIP checksum mismatch".into());
+        }
+        job.install_zip(download, stage)
+    }
+}
+
+impl Job {
+    fn package(&mut self, store: &str, name: &str, rev: &str) -> Result<Package> {
+        let mut model: Value =
+            serde_json::from_slice(&self.resolve.take().unwrap().evaluate(&self.source)?)?;
+        let version = model["version"]
+            .as_str()
+            .ok_or("missing version")?
+            .to_owned();
+        component(&version)?;
+        let url = model["url"].as_str().ok_or("missing URL")?.to_owned();
+        let parsed = reqwest::Url::parse(&url)?;
+        if parsed.scheme() != "https"
+            || parsed.domain().is_none()
+            || parsed.port().is_some()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.fragment().is_some()
+            || !parsed.path().ends_with(".zip")
+            || url.len() > 2048
+        {
+            return Err("formula requires a direct HTTPS vendor ZIP".into());
+        }
+        let sha = model["sha256"]
+            .as_str()
+            .ok_or("missing archive checksum")?
+            .to_owned();
+        if sha.len() != 64
+            || !sha.bytes().all(|c| c.is_ascii_hexdigit())
+            || version.len() > 100
+            || ![json!([]), json!([name])].contains(&model["conflicts"])
+        {
+            return Err("unsupported formula identity or conflicts".into());
+        }
+        model["revision"] = rev.into();
+        model["formula_sha256"] = hash(self.source.as_bytes()).into();
+        let formula = serde_json::from_value(
+            json!({"name":store,"versions":{"stable":version},"dependencies":[],"bottle":{"stable":{"files":{}}}}),
+        )?;
+        Ok(Package {
+            formula,
+            metadata: model,
+            source: PackageSource::Formula(zb_core::SelectedBottle {
+                url,
+                sha256: sha,
+                tag: format!("commit-{rev}"),
+                cellar: None,
+            }),
+        })
+    }
+    fn install_zip(&mut self, mut download: File, stage: &Path) -> Result<()> {
+        let path = self.root.path();
+        download.rewind()?;
+        let unpack = path.join("archive");
+        fs::create_dir(&unpack)?;
+        let mut zip = zip::ZipArchive::new(download)?;
+        if zip.len() > 256 {
+            return Err("too many vendor ZIP members".into());
+        }
+        let mut total = 0u64;
+        for i in 0..zip.len() {
+            let mut member = zip.by_index(i)?;
+            let filename = member.name()?.into_owned();
+            component(&filename)?;
+            let mode = member.unix_mode().unwrap_or(0o100644);
+            if mode & 0o170000 != 0o100000 || member.size() > 384 << 20 {
+                return Err("expected a bounded regular ZIP member".into());
+            }
+            total += member.size();
+            if total > 512 << 20 {
+                return Err("expanded ZIP exceeds limit".into());
+            }
+            let dest = unpack.join(filename);
+            let mut file = File::create_new(&dest)?;
+            let size = member.size();
+            if std::io::copy(&mut member.by_ref().take(size + 1), &mut file)? != size {
+                return Err("invalid ZIP member size".into());
+            }
+            file.set_permissions(fs::Permissions::from_mode(if mode & 0o111 != 0 {
+                0o755
+            } else {
+                0o644
+            }))?;
+        }
+        let keg = path.join("keg");
+        fs::create_dir(&keg)?;
+        self.install
+            .take()
+            .ok_or("formula job already consumed")?
+            .evaluate(&self.source)?;
+        for e in walkdir::WalkDir::new(&keg).max_depth(16) {
+            let e = e?;
+            if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
+                return Err("unsupported formula output type".into());
+            }
+        }
+        fs::rename(keg, stage)?;
+        Ok(())
+    }
+}
+
+/// Unprivileged local replay, using the shipping interpreter and no installer IPC.
+/// Both the source and archive are supplied by the caller. The destination is new.
+pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -> Result<()> {
+    crate::integrated::require_normal_user()?;
+    let store = store_name(qualified).ok_or("invalid qualified formula")?;
+    let temp = tempfile::tempdir()?;
+    let mut jobs = Jobs::default();
+    jobs.start(&temp.path().join("out"), &store)?;
+    let job = jobs.jobs.get_mut(&store).unwrap();
+    File::open(source)?
+        .take(256 * 1024 + 1)
+        .read_to_string(&mut job.source)?;
+    if job.source.len() > 256 * 1024 {
+        return Err("formula source exceeds limit".into());
+    }
+    let pin = hash(job.source.as_bytes());
+    let package = job.package(&store, qualified.rsplit('/').next().unwrap(), &pin[..40])?;
+    let mut archive = tempfile::tempfile_in(temp.path())?;
+    let mut input = File::open(zip)?.take((256 << 20) + 1);
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let n = input.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        digest.update(&buffer[..n]);
+        archive.write_all(&buffer[..n])?;
+    }
+    if archive.metadata()?.len() > 256 << 20
+        || super::hex(&digest.finalize()) != package.archive()?.sha256
+    {
+        return Err("preview ZIP checksum mismatch".into());
+    }
+    fs::create_dir(destination)?;
+    job.install_zip(archive, &destination.join("keg"))
+}

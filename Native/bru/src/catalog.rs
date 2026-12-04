@@ -11,6 +11,7 @@ pub enum PackageSource {
     Homebrew,
     Isotope,
     TapArchive(zb_core::SelectedBottle),
+    Formula(zb_core::SelectedBottle),
     Cask(cask::BinaryCask),
 }
 
@@ -24,7 +25,7 @@ pub struct Package {
 impl Package {
     pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
         match &self.source {
-            PackageSource::TapArchive(archive) => Ok(archive.clone()),
+            PackageSource::TapArchive(archive) | PackageSource::Formula(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
             _ => policy::core_bottle(&self.formula),
         }
@@ -55,6 +56,7 @@ const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 mod migration;
 
 pub struct Catalog {
+    pub(crate) dynamic: BTreeMap<String, Package>,
     client: reqwest::Client,
     base_url: String,
     freshness_base_url: String,
@@ -64,6 +66,7 @@ impl Catalog {
     #[cfg(test)]
     pub(crate) fn for_update_test(base_url: String) -> Self {
         Self {
+            dynamic: BTreeMap::new(),
             client: reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -77,6 +80,7 @@ impl Catalog {
     pub fn new() -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
+            .user_agent("IrnBru")
             .https_only(true)
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -87,6 +91,7 @@ impl Catalog {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             client,
+            dynamic: BTreeMap::new(),
             freshness_base_url: "https://pkg.so/brew".into(),
             base_url: "https://formulae.brew.sh/api/formula".into(),
         })
@@ -181,6 +186,8 @@ impl Catalog {
     /// Only a 404 permits discovery fallback; network and policy failures stay errors.
     pub async fn find(&self, name: &str) -> Result<Option<Package>, String> {
         if let Some(tap) = crate::tap::by_store(name) { return tap.package().map(Some); }
+        if let Some(package) = self.dynamic.get(name) {return Ok(Some(package.clone()))}
+        if crate::tap::homebrew::qualified(name).is_some() {return Err("qualified formula requires its isolated runner".into())}
         policy::core_name(name)?;
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
@@ -225,13 +232,13 @@ impl Catalog {
         Ok(matches)
     }
 
-    async fn json(&self, url: &str, limit: usize) -> Result<Option<Value>, String> {
+    pub(crate) async fn json(&self, url: &str, limit: usize) -> Result<Option<Value>, String> {
         self.text(url, limit)
             .await?
             .map(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
             .transpose()
     }
-    async fn text(&self, url: &str, limit: usize) -> Result<Option<String>, String> {
+    pub(crate) async fn text(&self, url: &str, limit: usize) -> Result<Option<String>, String> {
         crate::cancel::until(async {
             let mut response = self
                 .client
@@ -426,6 +433,7 @@ mod tests {
 
     fn local(server: &MockServer) -> Catalog {
         Catalog {
+            dynamic: BTreeMap::new(),
             client: reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -583,6 +591,7 @@ mod tests {
             let _ = stream.write_all(b"0\r\n\r\n");
         });
         let catalog = Catalog {
+            dynamic: BTreeMap::new(),
             client: reqwest::Client::builder().no_proxy().build().unwrap(),
             freshness_base_url: format!("http://{address}/brew"),
             base_url: format!("http://{address}"),
@@ -656,6 +665,7 @@ mod isotope_tests {
             .mount(&server)
             .await;
         let catalog = Catalog {
+            dynamic: BTreeMap::new(),
             client: reqwest::Client::new(),
             freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),
@@ -689,6 +699,7 @@ mod isotope_alias_tests {
             .mount(&server)
             .await;
         let catalog = Catalog {
+            dynamic: BTreeMap::new(),
             client: reqwest::Client::new(),
             freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),

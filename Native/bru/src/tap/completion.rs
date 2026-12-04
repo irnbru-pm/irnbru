@@ -152,7 +152,7 @@ impl Drop for Runner {
 }
 
 #[derive(Default)]
-pub struct Commands(BTreeMap<String, Vec<Runner>>);
+pub struct Commands(BTreeMap<String, Vec<Runner>>, pub crate::tap::homebrew::Jobs);
 
 impl Commands {
     pub fn start(&mut self, output: &Path, store: &str) -> Result<()> {

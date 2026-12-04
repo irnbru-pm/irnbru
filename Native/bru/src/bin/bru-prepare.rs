@@ -35,6 +35,12 @@ fn run() -> bru::Result<()> {
         output_path
     };
     let mut commands = bru::tap::completion::Commands::default();
+    for name in &names {
+        if bru::tap::homebrew::qualified(name).is_some() {
+            if unsafe { libc::getuid()==0 || libc::getuid()!=libc::geteuid() } {return Err("formula preparation requires unprivileged identity".into())}
+            commands.1.start(&stage_root,name)?;
+        }
+    }
     let mut pending: Vec<_> = names
         .iter()
         .filter_map(|name| bru::tap::by_store(name))

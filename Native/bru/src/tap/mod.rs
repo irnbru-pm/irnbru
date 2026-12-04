@@ -15,6 +15,7 @@ use std::{
 
 pub mod completion;
 mod runtime;
+pub mod homebrew;
 mod tart;
 mod popular;
 

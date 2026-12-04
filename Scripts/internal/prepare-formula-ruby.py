@@ -43,6 +43,36 @@ def archive_path():
     return cache/filename
 
 
+def homebrew_library(resources):
+    revision = (ROOT/"Native/bru/src/tap/brew-revision.txt").read_text().strip()
+    cache = ROOT/"Build"/("brew-reference-" + revision)
+    reference = ROOT/"Build/tap-dsl-checks"/cache.name
+    checkout = reference if reference.is_dir() else cache
+    if not checkout.exists():
+        with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            subprocess.run(["git", "-C", tmp, "fetch", "-q", "--depth=1",
+                            "https://github.com/Homebrew/brew.git", revision], check=True)
+            Path(tmp).rename(checkout)
+    # Read committed bytes, independently of the checkout's working tree.
+    with tempfile.TemporaryFile() as tree:
+        subprocess.run(["git", "-C", checkout, "archive", revision, "LICENSE.txt", "Library/Homebrew"], stdout=tree, check=True)
+        tree.seek(0)
+        with tarfile.open(fileobj=tree) as archive:
+            for member in archive:
+                path = Path(member.name)
+                if not member.isfile() or not (path.suffix == ".rb" or path.name.startswith(("LICENSE", "COPYING"))):
+                    continue
+                dest = resources/"brew"/path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as src, dest.open("xb") as out:
+                    shutil.copyfileobj(src, out)
+    gems = resources/"brew/Library/Homebrew/vendor/gems"
+    # Materialize the pinned upstream directory alias as ordinary sealed files.
+    shutil.copytree(next(gems.glob("mechanize-*")), gems/"mechanize")
+    return revision
+
+
 def build(bundle, identity):
     resources = bundle/"Contents/Resources"
     binary = bundle/"Contents/MacOS/ruby"
@@ -58,8 +88,12 @@ def build(bundle, identity):
             for member in archive:
                 if member.name == prefix + "bin/ruby":
                     dest = binary
+                elif member.name.startswith(prefix+"lib/ruby/gems/") and "/extensions/" in member.name and member.name.endswith("/fiddle.bundle") and ".dSYM/" not in member.name:
+                    dest = bundle/"Contents/Frameworks/fiddle.bundle"
                 elif member.name.startswith(library) and member.name.endswith(".rb"):
                     dest = resources/"stdlib"/member.name.removeprefix(library)
+                elif member.name.startswith(prefix + "lib/ruby/gems/") and "/lib/" in member.name[len(prefix+"lib/ruby/gems/"):] and member.name.endswith(".rb"):
+                    dest = resources/"gems"/member.name.removeprefix(prefix+"lib/ruby/gems/")
                 elif member.name in (prefix + "COPYING", prefix + "COPYING.ja", prefix + "sbom.spdx.json"):
                     dest = resources/Path(member.name).name
                 else:
@@ -69,11 +103,13 @@ def build(bundle, identity):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(member) as src, dest.open("xb") as out:
                     shutil.copyfileobj(src, out)
+    extension = bundle/"Contents/Frameworks/fiddle.bundle"
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", extension], check=True)
     binary.chmod(0o755)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(dict(
         CFBundleIdentifier="dev.mxcl.irnbru.formula-ruby", CFBundlePackageType="APPL",
         CFBundleExecutable="ruby", CFBundleVersion=PIN["version"], CFBundleShortVersionString=PIN["version"],
-        IrnBruRubyArchive=PIN["sha256"])))
+        IrnBruHomebrewRevision=homebrew_library(resources), IrnBruRubyArchive=PIN["sha256"])))
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", bundle], check=True)
     requirement = (ROOT/"Native/bru/src/tap/ruby-requirement.txt").read_text().strip().format(**PIN)
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, bundle], check=True)

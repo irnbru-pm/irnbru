@@ -90,7 +90,7 @@ fn progress(output: &Path, message: &str) {
 }
 
 pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<()> {
-    if matches!(package.source, PackageSource::TapArchive(_) | PackageSource::Cask(_)) { return Ok(()); }
+    if matches!(package.source, PackageSource::TapArchive(_) | PackageSource::Formula(_) | PackageSource::Cask(_)) { return Ok(()); }
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
@@ -101,6 +101,13 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
 
 fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<String,String>>, Vec<String>)> {
     match &package.source {
+        PackageSource::Formula(archive) => {
+            let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
+            let mut notices=vec![format!("Run {qualified} from {} in a file-only sandbox.",archive.tag),
+                format!("Download {}. Publish the CLI and shell completions from this tap.",archive.url)];
+            if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}
+            Ok((None,notices))
+        }
         PackageSource::TapArchive(_) => {
             let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
             let mut notices = vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)];
@@ -132,7 +139,8 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
             return npm::prepare(serde_json::from_slice(&fs::read(request)?)?, names, output);
         }
     }
-    let catalog = Catalog::new()?;
+    let mut catalog = Catalog::new()?;
+    commands.1.resolve(&mut catalog).await?;
     let mut sources = BTreeMap::new();
     if crate::preparation_sandbox::active() {
         #[derive(Deserialize)]
@@ -264,7 +272,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             .collect::<Result<Vec<_>>>()?;
         let (cask_binaries, preparation_notices) = declarations(package)?;
         let mut identity = Identity {
-            recipe: if matches!(package.source, PackageSource::TapArchive(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
+            recipe: if matches!(package.source, PackageSource::Formula(_)) { "homebrew-formula-v1" } else if matches!(package.source, PackageSource::TapArchive(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url.clone(),
@@ -301,7 +309,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
-        if matches!(package.source, PackageSource::TapArchive(_)) {
+        if matches!(package.source, PackageSource::Formula(_)) {
+            commands.1.prepare(package,&staged).await?;
+        } else if matches!(package.source, PackageSource::TapArchive(_)) {
             crate::tap::prepare(package, &staged, commands).await?;
         } else {
             let downloader = if identity.cask_binaries.is_some() {
@@ -383,7 +393,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if prepared_bytes > 4 * 1024 * 1024 * 1024 {
             return Err("preparation job exceeds storage budget".into());
         }
-        identity.preparation_digest = Some(if identity.cask_binaries.is_some() || identity.recipe == "tap-archive-v1" { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
+        identity.preparation_digest = Some(if identity.cask_binaries.is_some() || matches!(identity.recipe.as_str(), "tap-archive-v1" | "homebrew-formula-v1") { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
         if bytes.len() > 128 * 1024 {
             return Err("generation identity exceeds size limit".into());
@@ -417,7 +427,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        if identity.cask_binaries.is_none() && identity.recipe != "tap-archive-v1" {
+        if identity.cask_binaries.is_none() && !matches!(identity.recipe.as_str(), "tap-archive-v1" | "homebrew-formula-v1") {
             let mappings = vec![
                 (
                     output

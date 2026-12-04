@@ -1,0 +1,63 @@
+# The worker starts this process inside Seatbelt before delivering any tap source.
+require "json"
+require "rbconfig"
+resources, work, store, macos, phase = ARGV
+stdlib = File.join(resources, "stdlib")
+RbConfig::CONFIG["rubylibdir"] = stdlib
+RbConfig::CONFIG["archdir"] = File.join(stdlib, RbConfig::CONFIG.fetch("arch"))
+brew = File.join(resources, "brew")
+lib = File.join(brew, "Library")
+$LOAD_PATH.unshift(File.join(lib, "Homebrew"), File.join(resources, "../Frameworks"))
+$LOAD_PATH.concat(Dir[File.join(resources, "gems/*/gems/*/lib")])
+ENV.update({
+  "HOMEBREW_PREFIX" => "/opt/bru", "HOMEBREW_CELLAR" => "/opt/bru/pkg",
+  "HOMEBREW_CASKROOM" => "/var/empty", "HOMEBREW_CACHE" => work, "HOMEBREW_LOGS" => work,
+  "HOMEBREW_TEMP" => work, "HOMEBREW_BREW_FILE" => File.join(lib, "Homebrew/global.rb"),
+  "HOMEBREW_LIBRARY" => lib, "HOMEBREW_REPOSITORY" => brew,
+  "HOMEBREW_DEFAULT_PREFIX" => "/opt/homebrew", "HOMEBREW_GENERIC_DEFAULT_PREFIX" => "/usr/local",
+  "HOMEBREW_DEFAULT_REPOSITORY" => brew, "HOMEBREW_DEFAULT_CACHE" => work,
+  "HOMEBREW_DEFAULT_LOGS" => work, "HOMEBREW_DEFAULT_TEMP" => work,
+  "HOMEBREW_BUNDLER_VERSION" => "4.0.20", "HOMEBREW_REQUIRED_RUBY_VERSION" => "4.0",
+  "HOMEBREW_RUBY_WARNINGS" => "-W0", "HOMEBREW_RUBY_DISABLE_OPTIONS" => "--disable=gems,rubyopt",
+  "HOMEBREW_USER_CONFIG_HOME" => "/var/empty",
+  "HOMEBREW_OS_VERSION" => "macOS #{macos}",
+  "HOMEBREW_SYSTEM" => "Macintosh", "HOMEBREW_PROCESSOR" => "arm64", "HOMEBREW_PHYSICAL_PROCESSOR" => "arm64",
+  "HOMEBREW_MACOS_VERSION" => macos, "HOMEBREW_MACOS_NEWEST_SUPPORTED" => "27",
+  "HOMEBREW_MACOS_NEWEST_UNSUPPORTED" => "28", "HOMEBREW_MACOS_OLDEST_SUPPORTED" => "15",
+  "HOMEBREW_MACOS_OLDEST_ALLOWED" => "11", "HOMEBREW_VERSION" => "5",
+  "HOMEBREW_API_DEFAULT_DOMAIN" => "https://formulae.brew.sh/api",
+  "HOMEBREW_BOTTLE_DEFAULT_DOMAIN" => "https://ghcr.io/v2/homebrew/core",
+  "HOMEBREW_BREW_DEFAULT_GIT_REMOTE" => "https://github.com/Homebrew/brew",
+  "HOMEBREW_CORE_DEFAULT_GIT_REMOTE" => "https://github.com/Homebrew/homebrew-core",
+  "HOMEBREW_HELP_MESSAGE" => "", "HOMEBREW_BREWED_CURL_PATH" => "/usr/bin/curl",
+  "HOMEBREW_CURL_HEADER_FILE_MIN_VERSION" => "7.55.0", "HOMEBREW_USER_AGENT_CURL" => "IrnBru",
+  "HOMEBREW_NO_BOOTSNAP" => "1", "HOMEBREW_NO_AUTO_UPDATE" => "1"
+})
+# The signed runner targets arm64 Darwin. Seed Homebrew’s sysctl cache so
+# architecture selection does not need to launch a subprocess.
+module Hardware
+  class CPU
+    @properties = {["hw.cputype"] => "16777228", ["hw.optional.arm64"] => "1"}
+  end
+end
+require "global"
+require "formulary"
+owner, tap, name = store.delete_prefix("formula.").split(".")
+request = JSON.parse(STDIN.read)
+formula = Formulary.from_contents(name, Pathname(work)/"#{name}.rb", request.fetch("source"), tap: Tap.fetch(owner, tap))
+if phase == "resolve"
+  raise "formula dependencies require review" unless formula.deps.empty? && formula.requirements.empty?
+  raise "formula resources and patches require review" unless formula.resources.empty? && formula.stable.patches.empty?
+  raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
+  raise "unsupported keg-only formula" if formula.keg_only?
+  puts JSON.generate(version: formula.version.to_s, url: formula.stable.url, sha256: formula.stable.checksum.to_s,
+                     conflicts: formula.conflicts.map(&:name), service: formula.class.service?)
+else
+  keg = Pathname(work)/"keg"
+  archive = Pathname(work)/"archive"
+  formula.define_singleton_method(:prefix) { keg }
+  formula.define_singleton_method(:buildpath) { archive }
+  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/store }
+  [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
+  Dir.chdir(archive) { formula.install }
+end

@@ -125,6 +125,8 @@ pub fn run() -> Result<()> {
                 *name = "supabase".to_owned();
             } else if let Some(tap) = crate::tap::by_qualified(name) {
                 *name = tap.store.to_owned();
+            } else if let Some(store) = crate::tap::homebrew::store_name(name) {
+                *name = store;
             }
         }
     }
@@ -156,6 +158,7 @@ pub fn run() -> Result<()> {
             let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
                 use crate::catalog::PackageSource;
                 let (version, source) = match package.source {
+                    PackageSource::Formula(_) => (package.formula.effective_version(), "third-party formula"),
                     PackageSource::TapArchive(_) => (package.formula.effective_version(), crate::tap::by_store(&package.formula.name).expect("enrolled tap").qualified),
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
@@ -180,6 +183,9 @@ pub fn run() -> Result<()> {
             } else {
                 println!("{}", serde_json::to_string(&result)?);
             }
+        }
+        [tap,preview,name,formula,archive,destination] if tap=="tap" && preview=="preview" => {
+            crate::tap::homebrew::preview(name,formula.as_ref(),archive.as_ref(),destination.as_ref())?;
         }
         [command] if command == "list" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
