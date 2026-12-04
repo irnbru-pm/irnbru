@@ -33,6 +33,7 @@ mkdir -p "$helper/Contents/Resources"
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
 cp -R Native/bru/src/tap/popular "$app/Contents/Resources/PopularTaps"
+cp Native/bru/src/tap/LICENSE-Homebrew "$app/Contents/Resources/"
 cp LICENSE Build/Icons/AppIcon.icns "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/HashiCorpTap"
 cp Native/bru/src/tap/{LICENSE-HashiCorp,terraform.rb,terraform-ls.rb,packer.rb} "$app/Contents/Resources/HashiCorpTap/"

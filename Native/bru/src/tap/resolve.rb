@@ -1,5 +1,66 @@
 # Input is a single formula from a pinned tap. Run under resolve.sb.
 require "json"
+require "digest/sha2"
+require "uri"
+
+# URL version rules adapted from Homebrew/brew b8443ca5951c6e793802490f83ebfab3c45aa338.
+# Keep rule order in sync with Library/Homebrew/version.rb. See LICENSE-Homebrew.
+module TapVersion
+  NUMERIC_WITH_OPTIONAL_DOTS = /(?:\d+(?:\.\d+)*)/.source.freeze
+  NUMERIC_WITH_DOTS = /(?:\d+(?:\.\d+)+)/.source.freeze
+  MINOR_OR_PATCH = /(?:\d+(?:\.\d+){1,2})/.source.freeze
+  CONTENT_SUFFIX = /(?:[._-](?i:bin|dist|stable|src|sources?|final|full))/.source.freeze
+  PRERELEASE_SUFFIX = /(?:[._-]?(?i:alpha|beta|pre|rc)\.?\d{,2})/.source.freeze
+  RULES = [
+    [:stem, /(?:^|[._-]?)v?(\d{4}-\d{2}-\d{2})/],
+    [:url, %r{github\.com/.+/(?:zip|tar)ball/(?:v|\w+-)?((?:\d+[._-])+\d*)$}],
+    [:url, %r{github\.com/.+/releases/download/(?:[rvV]_?)?(#{NUMERIC_WITH_DOTS})/}o],
+    [:url, /[_-]([Rr]\d+[AaBb]\d*(?:-\d+)?)/],
+    [:stem, /((?:\d+_)+\d+)$/, :underscores],
+    [:stem, /[_-](#{NUMERIC_WITH_DOTS}-(?:p|P|rc|RC)?\d+)#{CONTENT_SUFFIX}?$/o],
+    [:stem, /^v?(#{NUMERIC_WITH_DOTS}(?:-#{NUMERIC_WITH_OPTIONAL_DOTS})+)/o],
+    [:url, /[-v](#{NUMERIC_WITH_OPTIONAL_DOTS})$/o],
+    [:stem, /-(\d+-\d+)/],
+    [:stem, /-(#{NUMERIC_WITH_OPTIONAL_DOTS})$/o],
+    [:stem, /-(#{NUMERIC_WITH_OPTIONAL_DOTS}(?:.post\d+)?)$/o],
+    [:stem, /-(#{NUMERIC_WITH_OPTIONAL_DOTS}(?:[abc]|rc|RC)\d*)$/o],
+    [:stem, /-(#{NUMERIC_WITH_OPTIONAL_DOTS}-(?:alpha|beta|rc)\d*)$/o],
+    [:stem, /-(#{MINOR_OR_PATCH})-w(?:in)?(?:32|64)$/o],
+    [:stem, /\.(#{MINOR_OR_PATCH})\+opam$/o],
+    [:stem, /[_-](#{MINOR_OR_PATCH}(?:-\d+)?)[._-](?:i[36]86|x86|x64(?:[_-](?:32|64))?)$/o],
+    [:stem, /[-.vV]?(#{NUMERIC_WITH_DOTS}#{PRERELEASE_SUFFIX})/o],
+    [:stem, /(#{NUMERIC_WITH_OPTIONAL_DOTS})$/o],
+    [:stem, /[-vV](#{NUMERIC_WITH_DOTS}[abc]?)#{CONTENT_SUFFIX}$/o],
+    [:stem, /-(#{NUMERIC_WITH_DOTS})-/o],
+    [:stem, /_(#{NUMERIC_WITH_OPTIONAL_DOTS}[abc]?)\.orig$/o],
+    [:stem, /-v?(\d[^-]+)/],
+    [:stem, /_v?(\d[^_]+)/],
+    [:url, %r{/(?:[rvV]_?)?(\d+\.\d+(?:\.\d+){,2})}],
+    [:stem, /\.v(\d+[a-z]?)/],
+    [:url, /[-.vV]?(#{NUMERIC_WITH_DOTS}#{PRERELEASE_SUFFIX}?)/o],
+  ].freeze
+
+  def self.detect(value)
+    url = URI.decode_www_form_component(value)
+    path = url.match?(%r{(?:sourceforge\.net|sf\.net)/.*/download$}) ? ::File.dirname(url) : url
+    basename = ::File.basename(path)
+    ext = basename[/\.(?:tar|cpio|pax)\.(?:gz|bz2|lz|xz|zst|Z)\z/]
+    unless ext
+      ext = if basename.match?(/\.[^a-zA-Z]+$/) || (basename.match?(/\b\d+\.\d+[^.]*\z/) && !basename.end_with?(".7z"))
+        ""
+      else
+        ::File.extname(basename)
+      end
+    end
+    stem = basename.delete_suffix(ext)
+    RULES.each do |kind, regex, transform|
+      match = regex.match(kind == :stem ? stem : url)
+      next unless match && !match[1].empty?
+      return transform == :underscores ? match[1].tr("_", ".") : match[1]
+    end
+    nil
+  end
+end
 
 module OS
   def self.mac?; true; end
@@ -29,10 +90,25 @@ class Formula
   class Resource
     attr_reader :fields
     def initialize; @fields = {}; end
-    def url(value); @fields["url"] = value; end
+    def url(value, **specs)
+      raise "unsupported resource URL options" unless (specs.keys - [:tag, :branch, :revision]).empty?
+      @fields["url"] = value
+      @fields["url_specs"] = specs.transform_keys(&:to_s) unless specs.empty?
+    end
     def sha256(value); @fields["sha256"] = value; end
+    def livecheck(&block); end
     def version(value); @fields["version"] = value; end
     def mirror(value); (@fields["mirrors"] ||= []) << value; end
+  end
+  class PatchResource < Resource
+    def file(path)
+      raise "invalid patch file" unless path.is_a?(String) && !path.start_with?("/") &&
+        path.split("/", -1).none? { |part| ["", ".", ".."].include?(part) }
+      @fields["file"] = path
+    end
+    def type(value); @fields["type"] = value; end
+    def resolves(*values); (@fields["resolves"] ||= []).concat(values); end
+    def apply(*files); (@fields["apply"] ||= []).concat(files); end
   end
   class << self
     attr_reader :definition
@@ -51,8 +127,13 @@ class Formula
       raise "expected a single version" unless args.length == 1
       fields["version"] = args.first
     end
-    def url(value, using: nil)
+    def url(value, using: nil, **specs)
       raise "unsupported download strategy" unless [nil, :nounzip].include?(using)
+      unless specs.empty?
+        metadata_only!("source download options")
+        raise "unsupported URL options" unless (specs.keys - [:tag, :revision, :branch]).empty?
+        fields["url_specs"] = specs.transform_keys(&:to_s)
+      end
       fields["url"] = value
       fields["using"] = using.to_s if using
     end
@@ -70,14 +151,70 @@ class Formula
       raise "invalid compatibility version" unless value.is_a?(Integer) && value >= 0
       fields["compatibility_version"] = value
     end
+    def metadata_only!(feature)
+      raise "#{feature} requires review for installation" unless ARGV == ["metadata"]
+    end
+    def link_overwrite(*paths)
+      metadata_only!("link_overwrite")
+      (fields["link_overwrite"] ||= []).concat(paths.flatten)
+      fields["link_overwrite"].uniq!
+      fields["link_overwrite"].sort!
+    end
+    def keg_only(reason, explanation = "")
+      metadata_only!("keg_only")
+      fields["keg_only"] = {"reason" => reason.is_a?(Symbol) ? reason.inspect : reason, "explanation" => explanation}
+    end
+    def deprecate!(date:, because:, replacement_formula: nil, replacement_cask: nil)
+      metadata_only!("deprecated release")
+      fields["deprecate"] = {"date" => date, "reason" => because, "replacement_formula" => replacement_formula, "replacement_cask" => replacement_cask}
+    end
+    def disable!(date:, because:, replacement_formula: nil, replacement_cask: nil)
+      metadata_only!("disabled release")
+      fields["disable"] = {"date" => date, "reason" => because, "replacement_formula" => replacement_formula, "replacement_cask" => replacement_cask}
+    end
+    def pypi_packages(package_name: nil, extra_packages: [], exclude_packages: [], dependencies: [])
+      fields["pypi_packages"] = {"package_name" => package_name, "extra_packages" => Array(extra_packages),
+        "exclude_packages" => Array(exclude_packages), "dependencies" => Array(dependencies)}
+    end
+    def patch(strip = :p1, source = nil, &definition)
+      metadata_only!("patch")
+      if strip == :DATA
+        source, strip = :DATA, :p1
+      elsif strip.is_a?(String)
+        source, strip = strip, :p1
+      end
+      raise "unsupported patch strip" unless /\Ap[0-9]+\z/.match?(strip.to_s)
+      patch = {"strip" => strip}
+      if definition && !source
+        spec = PatchResource.new
+        spec.instance_eval(&definition)
+        if spec.fields["file"]
+          raise "local patch has external download options" unless (spec.fields.keys - %w[file type resolves]).empty?
+          patch["local"] = spec.fields
+        else
+          raise "patch requires URL and checksum" unless spec.fields["url"] && spec.fields["sha256"]
+          patch["resource"] = spec.fields
+        end
+      elsif source == :DATA
+        patch["data"] = true
+      elsif source.is_a?(String)
+        patch["inline_sha256"] = Digest::SHA256.hexdigest(source)
+      else
+        raise "unsupported patch declaration"
+      end
+      (fields["patches"] ||= []) << patch
+    end
     def resource(name, type = nil, &definition)
       raise "invalid resource" unless name.is_a?(String) && definition && [nil, :test].include?(type)
       resources = fields["resources"] ||= {}
       raise "duplicate resource" if resources.key?(name)
       resource = Resource.new
       resource.instance_eval(&definition)
-      raise "resource requires URL and SHA-256" unless resource.fields["url"].is_a?(String) &&
-        /\A[0-9a-f]{64}\z/.match?(resource.fields["sha256"].to_s)
+      hashed = /\A[0-9a-f]{64}\z/.match?(resource.fields["sha256"].to_s)
+      unless resource.fields["url"].is_a?(String) && hashed
+        metadata_only!("resource without an archive checksum")
+        raise "missing resource URL" unless resource.fields["url"].is_a?(String)
+      end
       resource.fields["test"] = true if type == :test
       resources[name] = resource.fields
     end
@@ -117,6 +254,7 @@ class Formula
     def stable(&block); class_eval(&block); end
     def head(*args, **options, &block); end
     def livecheck(&block); end
+    def no_autobump!(because:); fields["no_autobump"] = because; end
     def preserve_rpath; fields["preserve_rpath"] = true; end
     def uses_from_macos(value, since: nil)
       name, tags = value.is_a?(Hash) && value.size == 1 ? value.first : [value, []]
@@ -134,6 +272,9 @@ class Formula
         fields["dependencies"] << value
       when :macos
         (fields["requirements"] ||= []) << "macos"
+      when :linux
+        metadata_only!("Linux requirement")
+        (fields["requirements"] ||= []) << "linux"
       when Hash
         if value.size == 1 && value.keys.first.is_a?(String)
           name, tags = value.first
@@ -141,6 +282,10 @@ class Formula
           raise "unsupported dependency tags" unless !tags.empty? && (tags - [:build, :test, :no_linkage]).empty?
           fields["dependencies"] << name if (tags & [:build, :test]).empty?
           (fields["tagged_dependencies"] ||= []) << {"name" => name, "tags" => tags}
+          return
+        end
+        if value == {xcode: :build}
+          (fields["requirements"] ||= []) << "build: xcode"
           return
         end
         if value.keys == [:xcode] && value[:xcode].is_a?(String) && /\A\d+\.\d+\z/.match?(value[:xcode])
@@ -350,7 +495,8 @@ class Formula
 end
 
 store = ARGV.shift or abort "missing formula identity"
-eval(STDIN.read.force_encoding("UTF-8"), TOPLEVEL_BINDING, ENV.fetch("IRNBRU_FORMULA_PATH") { "Formula/#{store.split('.').last}.rb" })
+source = STDIN.read.force_encoding("UTF-8")
+eval(source, TOPLEVEL_BINDING, ENV.fetch("IRNBRU_FORMULA_PATH") { "Formula/#{store.split('.').last}.rb" })
 klass = Formula.definition or abort "missing formula"
 declared = klass.instance_methods(false) + klass.private_instance_methods(false)
 unsupported = declared - [:initialize, :install, :caveats, :test]
@@ -362,12 +508,18 @@ unless unsupported.empty?
   end
 end
 fields = klass.fields
+Array(fields["patches"]).each do |patch|
+  next unless patch.delete("data")
+  _, data = source.split(/^__END__\r?\n/, 2)
+  abort "missing embedded patch" unless data
+  patch["data_sha256"] = Digest::SHA256.hexdigest(data)
+end
 if !fields.key?("version")
-  url = fields["url"].to_s
-  # Prefer a version at the end of an archive basename, then a GitHub release tag.
-  archive = %r{(?:[-/@]|/v)(\d+(?:\.\d+)+)(?:-src)?\.(?:tar\.(?:gz|bz2|xz)|tgz|zip)\z}.match(url)
-  release = %r{\Ahttps://github\.com/[^/]+/[^/]+/releases/download/v?(\d+(?:\.\d+)+)/[^/?#]+\z}.match(url)
-  fields["version"] = (archive || release)[1] if archive || release
+  detected = TapVersion.detect(fields.dig("url_specs", "tag") || fields["url"].to_s)
+  fields["version"] = detected if detected
+end
+(fields["resources"] || {}).each_value do |resource|
+  resource["version"] ||= TapVersion.detect(resource.dig("url_specs", "tag") || resource["url"]) || fields["version"]
 end
 package = klass.new(store)
 fields["caveats"] = package.caveats if declared.include?(:caveats)
