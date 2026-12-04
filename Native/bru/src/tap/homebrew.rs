@@ -943,6 +943,26 @@ mod tests {
     }
 
     #[test]
+    fn repository_move_preserves_release_and_asset() {
+        let origin =
+            reqwest::Url::parse("https://github.com/old/repo/releases/download/v1/tool.tar.gz")
+                .unwrap();
+        let moved = "https://github.com/new/repo/releases/download/v1/tool.tar.gz";
+        assert_eq!(
+            moved_github_release(&origin, moved).unwrap().as_str(),
+            moved
+        );
+        for other in [
+            moved.replace("/v1/", "/v2/"),
+            moved.replace("tool.tar.gz", "other.tar.gz"),
+            moved.replace("github.com", "example.com"),
+            format!("{moved}?token=a"),
+        ] {
+            assert!(moved_github_release(&origin, &other).is_none());
+        }
+    }
+
+    #[test]
     fn only_github_release_downloads_can_redirect_to_the_asset_host() {
         let release =
             reqwest::Url::parse("https://github.com/org/tool/releases/download/v1/tool.tar.gz")
