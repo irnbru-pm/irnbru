@@ -139,3 +139,33 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
     }
 }
+
+@Test func publicationApprovalBindsTheStagedCompanionNames() throws {
+    let store = "formula.vendor.tools.widget", tag = "commit-" + String(repeating: "a", count: 40)
+    let url = "https://example.com/widget.zip"
+    let digest = String(repeating: "b", count: 64)
+    let notices = ["Run vendor/tools/widget from \(tag) in a file-only sandbox.",
+                   "Download \(url). Publish the CLI and shell completions from this tap."]
+    let identity = PreparedGeneration.Identity(recipe: "homebrew-formula-v1", name: store, version: "1.0",
+        bottle_url: url, bottle_digest: digest, bottle_tag: tag, metadata_digest: digest, dependencies: [],
+        preparation_digest: digest, preparation_notices: notices, keg_only: false)
+    let encoded = String(decoding: try JSONEncoder().encode(identity), as: UTF8.self)
+    let job = UUID(), connection = UUID()
+    func review(_ companion: String) throws -> BottleReview {
+        let dir = PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
+        let files = ["widget", companion].map {
+            PreparedGeneration.Entry(path: "bin/" + $0, kind: "file", digest: digest, size: 8, executable: true, target: nil)
+        }
+        let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files)
+        let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
+        #expect(plan.commandGroupsForReview == [["/opt/bru/bin/widget", "/opt/bru/bin/" + companion]])
+        return try plan.review(job: job, state: "fixture")
+    }
+    let expected = try review("widget-helper"), changed = try review("widget-other")
+    #expect(expected.destinations.contains("/opt/bru/bin/widget-helper"))
+    #expect(expected.digest != changed.digest)
+    var approval = BottleApproval(review: expected, connection: connection)
+    #expect(throws: (any Error).self) {
+        try approval.consume(job: job.uuidString, digest: changed.digest, connection: connection, connected: true)
+    }
+}
