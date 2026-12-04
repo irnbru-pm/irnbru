@@ -452,6 +452,19 @@ impl Job {
             if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
                 return Err("unsupported formula output type".into());
             }
+            // Shells source completion files. Vendor archive modes sometimes mark them executable.
+            let relative = e.path().strip_prefix(&keg)?;
+            if e.file_type().is_file()
+                && [
+                    "etc/bash_completion.d",
+                    "share/zsh/site-functions",
+                    "share/fish/vendor_completions.d",
+                ]
+                .iter()
+                .any(|directory| relative.parent() == Some(Path::new(directory)))
+            {
+                fs::set_permissions(e.path(), fs::Permissions::from_mode(0o644))?;
+            }
         }
         fs::rename(keg, stage)?;
         Ok(())
