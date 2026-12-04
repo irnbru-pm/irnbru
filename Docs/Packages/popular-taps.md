@@ -26,6 +26,47 @@ Requesting `aws/tap/eksdemo` installs its three supplied completions and resolve
 | `metalbear-co/mirrord/mirrord` | The recipe matches. Its 414,047,184-byte executable exceeds the 384 MiB maximum for a published file. |
 | `antoniorodr/memo/memo` | The formula creates a Python virtual environment and installs source resources through the build backend. The release requires Mistune ≥3.3.3 and urllib3 ≥2.8.0. The formula pins Mistune 3.2.0 and omits urllib3. [Release dependencies](https://github.com/antoniorodr/memo/blob/v0.7.0/pyproject.toml) |
 
+## Generic Homebrew runner survey
+
+On December 4, 2026, the signed worker at IrnBru revision `e82c7ea` prepared
+**1 of the 20** through the generic `formula.owner.tap.name` path. Each request
+used a fresh output directory and live tap resolution. Terraform 1.17.3 also
+passed store review, sealing and publication in a disposable prefix, and its
+executable reported `darwin_arm64`. The managed Supabase route, historical
+aliases and package-specific tap entries were bypassed for this survey.
+
+| First result from the live worker | Count | Current recipe names |
+|---|---:|---|
+| Prepared | 1 | terraform |
+| Archive URL rejected by ZIP-only policy | 7 | helm-docs, gogcli, goplaces, gifgrep, supabase, flux, omp (raw executable) |
+| Formula at tap root missed by lookup under `Formula/` | 5 | opencode, opencode-v2, mirrord, stripe, notesmd-cli |
+| Dependency or platform requirement rejected | 4 | memo, ddev, imsg, remindctl |
+| GitHub repository lookup returned HTTP 301 | 2 | idb-companion, applesimutils |
+| Release asset download returned HTTP 302 | 1 | bun |
+
+We also replayed the twenty sources from checker snapshot
+`696e1b2f43c9c2b2a787` through the installed CLI to distinguish discovery
+failures from formula restrictions. Both OpenCode recipes then stopped on
+dependencies. Stripe encountered a UTF-8 decoding error. Three ZIP recipes
+(Terraform, Bun and mirrord) reached local archive checksum verification.
+
+To isolate archive handling, we downloaded six arm64 GitHub release tarballs,
+checked each SHA-256 against the sandboxed formula resolution, and staged regular
+archive files in private directories. The same Homebrew bootstrap and install
+sandbox ran all six unmodified install methods with subprocesses disabled.
+
+| Result in the private keg | Additional production requirement |
+|---|---|
+| `bin/helm-docs`, `bin/goplaces`, `bin/gifgrep` | Bounded GitHub release-asset redirects and regular-file tar.gz extraction, including leading `./` |
+| `bin/notesmd-cli` | Also discover the formula at the root of the pinned tap commit |
+| `bin/gog` | Review and reserve a command whose name differs from the formula's |
+| `bin/supabase` | Existing managed Supabase owns the public command |
+
+These six results cover the install method only. The experimental fetch and
+unpack happened outside the shipping worker. Generic vendor tarball delivery
+would immediately target three additional installs with the existing publication
+rules. Flux would still require executable-generated completions.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
