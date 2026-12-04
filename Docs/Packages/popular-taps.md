@@ -194,6 +194,43 @@ contents and executable bits for the CLI, the Bash completion (492,414 bytes),
 the Zsh completion (7,695 bytes) and the Fish completion (9,509 bytes). All four
 public files also matched the protected generic receipt.
 
+### Direct Homebrew execution in a disposable VM
+
+In the `survey-direct-exec` worker, Homebrew runs the verified executable with
+the arguments and environment selected by its own shell completion helper.
+Seatbelt permits execution of the private archive snapshot. The staged copy
+must match it. Homebrew’s `popen` forks and puts the child in a process group.
+The experiment uses a disposable macOS VM and refuses privileged install jobs.
+
+Flux 2.10.1 produced the same executable and all three completion files as
+an independent Homebrew install of tap revision
+`1b009eef1143599662739a19c82dea2060322157`. A rewritten formula requested
+`--version` through the completion helper and received `flux version 2.10.1`.
+The probe also verified that the formula could not read a private file outside
+staging, modify the vendor snapshot or execute a modified staged copy.
+
+**10/20 prepared and 9/20 published** in disposable prefixes, the same cohort
+as the reviewed completion runner. Supabase stopped at its reserved public
+command. The other ten stopped before completion execution.
+
+| First observed failure | Formulae |
+|---|---|
+| GitHub tap repository lookup returned HTTP 301 | applesimutils, idb-companion |
+| Platform requirement requires review | imsg, remindctl |
+| ZIP contains a directory entry | bun |
+| Formula declares a conflict the resolver cannot represent | opencode-v2 |
+| Formula declares source resources | memo |
+| Raw executable download | omp |
+| Formula metadata failed to encode as JSON under US-ASCII | stripe |
+| Release response body could not be read in the guest | mirrord |
+
+To repeat the direct run, build `bru-prepare` with Cargo feature
+`survey-direct-exec`, place it under the survey app’s `Contents/MacOS` alongside
+its signed `Contents/Helpers/FormulaRuby.app`, and run the worker in a fresh VM
+with an empty output directory and store name `formula.fluxcd.tap.flux`.
+The additional argv and confinement checks are in
+`Tests/Integration/test-direct-formula-completions.sh`.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
