@@ -140,7 +140,7 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
         }
     }
     let mut catalog = Catalog::new()?;
-    commands.1.resolve(&mut catalog).await?;
+    commands.formulas.resolve(&mut catalog).await?;
     let mut sources = BTreeMap::new();
     if crate::preparation_sandbox::active() {
         #[derive(Deserialize)]
@@ -310,7 +310,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
-            commands.1.prepare(package,&staged).await?;
+            commands.formulas.prepare(package,&staged).await?;
         } else if matches!(package.source, PackageSource::TapArchive(_)) {
             crate::tap::prepare(package, &staged, commands).await?;
         } else {

@@ -3,7 +3,7 @@ use std::path::Path;
 
 // New commands must be chosen carefully to preserve established abbreviations.
 const COMMANDS: &[&str] = &[
-    "install", "uninstall", "upgrade", "list", "outdated", "doctor",
+    "install", "uninstall", "upgrade", "list", "outdated", "doctor", "tap",
     #[cfg(debug_assertions)]
     "plan",
 ];

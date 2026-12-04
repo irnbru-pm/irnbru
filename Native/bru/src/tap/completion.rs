@@ -152,11 +152,14 @@ impl Drop for Runner {
 }
 
 #[derive(Default)]
-pub struct Commands(BTreeMap<String, Vec<Runner>>, pub crate::tap::homebrew::Jobs);
+pub struct Commands {
+    runners: BTreeMap<String, Vec<Runner>>,
+    pub formulas: crate::tap::homebrew::Jobs,
+}
 
 impl Commands {
     pub fn start(&mut self, output: &Path, store: &str) -> Result<()> {
-        if self.0.contains_key(store) {
+        if self.runners.contains_key(store) {
             return Ok(());
         }
         let output = std::path::absolute(output)?;
@@ -187,7 +190,7 @@ impl Commands {
                 output: stdout,
             });
         }
-        self.0.insert(store.to_owned(), runners);
+        self.runners.insert(store.to_owned(), runners);
         Ok(())
     }
 }
@@ -285,7 +288,7 @@ pub fn child(args: Vec<String>) -> Result<()> {
 impl Commands {
     pub(super) fn generate(&mut self, tap: &super::TapFormula, stage: &Path) -> Result<()> {
         let runners = self
-            .0
+            .runners
             .remove(tap.store)
             .ok_or("completion runners unavailable")?;
         let spec = pin(tap.store).ok_or("unreviewed completion command")?;

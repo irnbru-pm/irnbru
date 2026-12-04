@@ -104,14 +104,12 @@ impl Interpreter {
             .stdout(stdout.try_clone()?)
             .stderr(stderr.try_clone()?);
         unsafe {
-            cmd.pre_exec(|| {
+            let file_limit = if phase == "resolve" { 65536 } else { 384 << 20 };
+            cmd.pre_exec(move || {
                 for fd in 3..libc::getdtablesize() {
                     libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
                 }
-                for (kind, limit) in [
-                    (libc::RLIMIT_CPU, 20),
-                    (libc::RLIMIT_FSIZE, 384 * 1024 * 1024),
-                ] {
+                for (kind, limit) in [(libc::RLIMIT_CPU, 20), (libc::RLIMIT_FSIZE, file_limit)] {
                     if libc::setrlimit(
                         kind,
                         &libc::rlimit {
@@ -391,8 +389,18 @@ impl Job {
             .take()
             .ok_or("formula job already consumed")?
             .evaluate(&self.source)?;
-        for e in walkdir::WalkDir::new(&keg).max_depth(16) {
+        if !fs::symlink_metadata(&keg)?.is_dir() {
+            return Err("invalid formula output root".into());
+        }
+        for (index, e) in walkdir::WalkDir::new(&keg)
+            .follow_root_links(false)
+            .into_iter()
+            .enumerate()
+        {
             let e = e?;
+            if index > 32 || e.depth() > 5 {
+                return Err("formula output exceeds the file-only profile".into());
+            }
             if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
                 return Err("unsupported formula output type".into());
             }

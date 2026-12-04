@@ -174,7 +174,7 @@ if tag = request["bottle_tag"]
 end
 if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
-  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
+  formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/request.fetch("opt_store", "tap.#{request.fetch('owner')}.#{name}") }
   stage = work/"archive"
   formula.define_singleton_method(:buildpath) { stage }
   stage.mkpath

@@ -56,7 +56,7 @@ def homebrew_library(resources):
             Path(tmp).rename(checkout)
     # Read committed bytes, independently of the checkout's working tree.
     with tempfile.TemporaryFile() as tree:
-        subprocess.run(["git", "-C", checkout, "archive", revision, "LICENSE.txt", "Library/Homebrew"], stdout=tree, check=True)
+        subprocess.run(["git", "--no-replace-objects", "-C", checkout, "archive", revision, "LICENSE.txt", "Library/Homebrew"], stdout=tree, check=True)
         tree.seek(0)
         with tarfile.open(fileobj=tree) as archive:
             for member in archive:

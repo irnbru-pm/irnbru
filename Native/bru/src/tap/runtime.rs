@@ -59,7 +59,7 @@ impl Runtime {
         let requirement = format!("{requirement} and info[IrnBruHomebrewRevision] = \"{}\"", include_str!("brew-revision.txt").trim());
         if !Command::new("/usr/bin/codesign")
             .env_clear()
-            .args(["--verify", "--strict"])
+            .args(["--verify", "--strict", "--deep"])
             .arg(format!("-R={requirement}"))
             .arg(&bundle)
             .status()?
