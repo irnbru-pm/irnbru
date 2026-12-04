@@ -159,6 +159,20 @@ starting with that name followed by a hyphen, up to 16 commands total. Each must
 be a regular executable. Approval for a multi-command install binds the complete
 prepared manifests, destinations and installation state.
 
+### After review of differently named commands
+
+At IrnBru revision `166add3`, the generic runner prepared **9/20** and published
+**8/20** in disposable prefixes, up from 7/20. Gogcli joined DDEV, gifgrep,
+goplaces, helm-docs, notesmd-cli, OpenCode and Terraform. Supabase prepared
+successfully. Its public command remains reserved for the managed package.
+
+The live `bru install openclaw/tap/gogcli` ran the formula from tap commit
+`cf0057f4cfc0e168f170ce8992d7dbbef77b83c7`. The helper showed the formula
+and its staged public command, `/opt/bru/bin/gog`, together in the publication
+review. That path was absent while approval was pending. After approval it
+resolved to the root-owned executable in the 0.48.2 generation, matched the
+SHA-256 in its protected receipt, and reported `v0.48.2`.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
