@@ -94,7 +94,9 @@ struct TapFormula: Hashable {
         }
     }
 
-    var conflictsWithCore: Bool { tap == "hashicorp/tap" }
+    var conflictsWithCore: Bool {
+        archive?.conflicts.contains(rawValue) ?? (tap == "hashicorp/tap")
+    }
 
     init?(storeName: String) {
         guard let formula = Self.allCases.first(where: { $0.storeName == storeName }) else { return nil }

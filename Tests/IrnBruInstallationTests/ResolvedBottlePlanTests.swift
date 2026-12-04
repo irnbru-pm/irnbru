@@ -74,7 +74,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(try plan.review(requested: names.joined(separator: "\n"), upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)).packages.count == names.count)
 }
 
-@Test(arguments: TapFormula.allCases.filter(\.conflictsWithCore))
+@Test(arguments: [TapFormula.terraform, .packer, .terraformLS])
 func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) throws {
     let name = formula.rawValue
     var package = resolvedFixture()
@@ -104,4 +104,12 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     _ = try resolvedPlan(package)
     package["bottle_url"] = release + "ccr_Darwin_x86_64.tar.gz"
     #expect(throws: (any Error).self) { try resolvedPlan(package) }
+}
+
+
+@Test func archiveConflictsComeFromTheRecipe() throws {
+    let enos = try #require(TapFormula(storeName: "tap.hashicorp.enos"))
+    #expect(!enos.conflictsWithCore)
+    let opencodeV2 = try #require(TapFormula(storeName: "tap.anomalyco.opencode-v2"))
+    #expect(opencodeV2.archiveConflicts.contains("tap.anomalyco.opencode"))
 }
