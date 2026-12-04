@@ -1,6 +1,6 @@
 # IrnBru integration plan
 
-Remaining work as of December 3, 2026.
+Remaining work as of December 4, 2026.
 
 ## Remaining local product work
 
@@ -9,29 +9,40 @@ Remaining work as of December 3, 2026.
    dedicated VoiceOver testing, logout/login, real AWS STS/MFA, a clean Mac and
    longer energy profiling. Exercise a live Homebrew upgrade that changes a
    dependency and record the cancellation result.
-3. Handle caller cancellation consistently across approval gates. If the caller
-   aborts a tool call while its approval is pending (including process exit or
-   connection loss), invalidate that exact request and promptly remove its approval
-   window from the screen. Increment an in-memory Canceled counter in the menu
-   bar exactly once, separately from automatic denials and manual approvals; do
-   not introduce persistent history. A late approval or duplicate cancellation
-   must neither authorize the canceled operation nor count it again. Preserve
-   the existing commit boundary for operations already committed. Verify caller
-   aborts, disconnects, concurrent requests, and approval/cancellation races;
-   unrelated approval windows must remain open. This does not add a timeout.
-4. Decide release packaging and rollout after the local product passes. Existing
+3. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
-5. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
+4. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
    executable and explain that a process running as root can replace it. Use the
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
-6. Ask for confirmation when the user chooses menu-bar Quit while a persistent
+5. Ask for confirmation when the user chooses menu-bar Quit while a persistent
    gate is running or an approval request is pending, including one from a
    Blessed Script. Name the active gate or pending approval so the user can see
    what quitting would interrupt. Make **Keep Running** the default and preserve
    the active work if selected. Verify that **Quit** stops the services and
    that quitting while idle skips the prompt.
+
+### Completed: caller cancellation
+
+Disconnecting a caller invalidates its outstanding approvals. Other connections
+from the same process keep their requests. The helper also checks for process
+exit while a decision is pending. Each canceled manual review increments the
+session-only **Canceled** menu-bar count once. A late decision cannot approve
+the request. A disconnect after commit leaves the committed operation intact.
+
+Approval cards normally close on cancellation. An open configuration menu or
+sheet stays available until the user finishes configuring the gate, including
+for Blessed Scripts. The underlying request is already invalid. Package
+approval-only windows close; package progress windows can show the failure
+with a **Close** button. There is no approval timeout.
+
+[Helper race tests](../../Tests/IrnBruHelperTests/CallerCancellationTests.swift)
+cover sibling connections, duplicate disconnects, process exit, a late click,
+configuration, and disconnect during authentication.
+[Transaction tests](../../Tests/IrnBruAuthorizationTests/AuthorizationTransactionTests.swift)
+cover cancellation on both sides of commit. The live dependency-changing
+Homebrew upgrade remains part of the release regression pass above.
 
 ### Approval window UI polish before 1.0
 
