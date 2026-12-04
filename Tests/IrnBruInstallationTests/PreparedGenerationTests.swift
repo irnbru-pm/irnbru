@@ -193,3 +193,18 @@ func sealsRustPreparedBottleArtifacts() throws {
         else { #expect(throws: (any Error).self) { try PreparedGeneration.decode(bytes) } }
     }
 }
+
+@Test func sandboxedFormulaPublicationBindsTheCommandAndCompletionPaths() throws {
+    let formula = try #require(SandboxedFormula("formula.example.tools.widget"))
+    func entry(_ path: String, _ kind: String = "file", executable: Bool = false) -> PreparedGeneration.Entry {
+        .init(path: path, kind: kind, digest: nil, size: 16, executable: executable, target: nil)
+    }
+    let binary = entry("bin/widget", executable: true)
+    let completion = entry("etc/bash_completion.d/widget")
+    #expect(formula.valid(entries: [binary, completion]))
+    #expect(!formula.valid(entries: [completion]))
+    for extra in [entry("bin/another", executable: true), entry("etc/profile"),
+                  entry("etc/bash_completion.d/widget", executable: true), entry("share/zsh/site-functions/_widget", "symlink")] {
+        #expect(!formula.valid(entries: [binary, extra]))
+    }
+}
