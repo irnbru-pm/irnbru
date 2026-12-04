@@ -100,6 +100,77 @@ class Formula
     def version(value); @fields["version"] = value; end
     def mirror(value); (@fields["mirrors"] ||= []) << value; end
   end
+  # Records declarative hooks for comparison. Nothing here invokes a hook or writes to disk.
+  class PostInstallSteps
+    attr_reader :steps
+    def initialize
+      @steps, @guards, @next_guard = [], [], 0
+    end
+    private def record(step)
+      step["guards"] = @guards.dup unless @guards.empty?
+      @steps << step
+    end
+    private def guarded(condition)
+      @next_guard += 1
+      @guards.push(condition.merge("id" => @next_guard.to_s))
+      yield
+    ensure
+      @guards.pop
+    end
+    {if_path_exists: "if_exists", unless_path_exists: "unless_exists"}.each do |name, condition|
+      define_method(name) do |path, base: nil, &block|
+        guarded(path_spec(path, base).merge("condition" => condition), &block)
+      end
+    end
+    [:macos, :linux].each do |platform|
+      define_method("on_#{platform}") { |&block| guarded({"condition" => "on", "value" => platform}, &block) }
+    end
+
+    def path_spec(path, base)
+      raise "unsupported post-install path" unless path.is_a?(String) && !path.empty?
+      {"path" => path, "base" => base}.compact
+    end
+
+    [:mkdir_p, :touch].each do |action|
+      define_method(action) { |path, base: nil| record({"type" => action, "path" => path_spec(path, base)}) }
+    end
+    def run(command, args: [], base: nil)
+      step = {"type" => "run", "command" => path_spec(command, base)}
+      step["args"] = args.map(&:to_s) unless args.empty?
+      record(step)
+    end
+    def install_gzipped_executable(source, target, source_base: :prefix, target_base: :prefix)
+      raise "unsupported implicit absolute path" if [source, target].any? { |p| p.start_with?("/", "~", "{{") }
+      record({"type" => "install_gzipped_executable", "source" => path_spec(source, source_base),
+                "target" => path_spec(target, target_base)})
+    end
+    {compile_gsettings_schemas: ["compile_gsettings_schemas", "share/glib-2.0/schemas"],
+     update_gtk_icon_cache: ["gtk_update_icon_cache", "share/icons/hicolor"],
+     update_gio_modules_cache: ["gio_querymodules", "lib/gio/modules"],
+     update_mime_database: ["update_mime_database", "share/mime"],
+     update_desktop_database: ["update_desktop_database", "share/applications"]}.each do |action, (type, path)|
+      define_method(action) { record({"type" => type, "path" => path_spec(path, :homebrew_prefix)}) }
+    end
+    [:configure_gcc_runtime, :configure_glibc_runtime, :configure_clang_system, :configure_php].each do |action|
+      define_method(action) { record({"type" => action}) }
+    end
+  end
+  class CompilerFailure
+    attr_reader :fields
+    def initialize(spec)
+      if spec.is_a?(Hash) && spec.keys == [:gcc]
+        @fields = {"type" => "gcc", "version" => "#{spec[:gcc]}.999", "exact_major" => true}
+      elsif spec.is_a?(Symbol)
+        @fields = {"type" => spec.to_s, "version" => "9999", "exact_major" => false}
+      else
+        raise "unsupported compiler constraint"
+      end
+    end
+    def version(value); @fields["version"] = value.to_s; end
+    alias build version
+    # Homebrew discards the explanatory cause after parsing it.
+    def cause(_message); end
+  end
   class PatchResource < Resource
     def file(path)
       raise "invalid patch file" unless path.is_a?(String) && !path.start_with?("/") &&
@@ -266,6 +337,19 @@ class Formula
         (since.nil? || known.include?(since))
       (fields["system_dependencies"] ||= []) << {"name" => name, "tags" => tags, "bounds" => since ? {"since" => since} : {}}
     end
+    def post_install_steps(&block)
+      metadata_only!("post-install steps")
+      raise "expected post-install block" unless block
+      recorder = PostInstallSteps.new
+      recorder.instance_eval(&block)
+      (fields["post_install_steps"] ||= []).concat(recorder.steps)
+    end
+    def fails_with(spec, &block)
+      metadata_only!("compiler constraint")
+      constraint = CompilerFailure.new(spec)
+      constraint.instance_eval(&block) if block
+      (fields["compiler_failures"] ||= []) << constraint.fields
+    end
     def depends_on(value)
       case value
       when String
@@ -282,6 +366,11 @@ class Formula
           raise "unsupported dependency tags" unless !tags.empty? && (tags - [:build, :test, :no_linkage]).empty?
           fields["dependencies"] << name if (tags & [:build, :test]).empty?
           (fields["tagged_dependencies"] ||= []) << {"name" => name, "tags" => tags}
+          return
+        end
+        if value.keys == [:arch] && [:arm64, :arm, :intel, :x86_64, :ppc].include?(value[:arch])
+          metadata_only!("architecture requirement")
+          (fields["requirements"] ||= []) << "arch: #{value[:arch]}"
           return
         end
         if value == {xcode: :build}

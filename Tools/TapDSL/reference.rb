@@ -54,9 +54,17 @@ end
 Dir.chdir(work)
 abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
 formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{name}.rb"), source)
-model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
+model = {"version" => formula.version.to_s, "url" => formula.stable.url,
          "dependencies" => formula.deps.reject { |dep| dep.build? || dep.test? }.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
+model["sha256"] = formula.stable.checksum.to_s if formula.stable.checksum
+unless formula.stable.compiler_failures.empty?
+  model["compiler_failures"] = formula.stable.compiler_failures.map do |failure|
+    {"type" => failure.type, "version" => failure.version.to_s,
+     "exact_major" => failure.instance_variable_get(:@exact_major_match)}
+  end
+end
+model["post_install_steps"] = formula.class.post_install_steps if formula.post_install_steps_defined?
 if info = formula.pypi_packages_info
   model["pypi_packages"] = {"package_name" => info.package_name, "extra_packages" => info.extra_packages,
     "exclude_packages" => info.exclude_packages, "dependencies" => info.dependencies}
@@ -136,6 +144,8 @@ requirements = formula.requirements.map do |req|
     req.version ? "build: xcode >= #{req.version}" : "build: xcode"
   elsif req.is_a?(XcodeRequirement)
     "xcode >= #{req.version}"
+  elsif req.is_a?(ArchRequirement)
+    "arch: #{req.arch}"
   elsif req.is_a?(MacOSRequirement)
     req.version ? "macos #{req.comparator} #{req.version.to_sym}" : "macos"
   else
