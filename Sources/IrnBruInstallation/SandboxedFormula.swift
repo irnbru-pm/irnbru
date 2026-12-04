@@ -20,7 +20,7 @@ struct SandboxedFormula {
               tag.dropFirst(7).utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               let address = URLComponents(string: url), address.scheme == "https", address.host?.isEmpty == false,
               address.user == nil, address.password == nil, address.port == nil, address.fragment == nil,
-              address.path.hasSuffix(".zip") else { return false }
+              (address.path.hasSuffix(".zip") || address.path.hasSuffix(".tar.gz")) else { return false }
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
         return notices == required || notices == required + ["The formula declares a service. Installation does not start it."]

@@ -125,7 +125,7 @@ pub fn run() -> Result<()> {
                 *name = "supabase".to_owned();
             } else if let Some(tap) = crate::tap::by_qualified(name) {
                 *name = tap.store.to_owned();
-            } else if let Some(store) = crate::tap::homebrew::store_name(name) {
+            } else if let Some(store) = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)) {
                 *name = store;
             }
         }

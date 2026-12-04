@@ -125,13 +125,17 @@ pub fn by_store(store: &str) -> Option<&'static TapFormula> {
     FORMULAE.iter().chain(popular::FORMULAE.iter()).find(|formula| formula.store == store)
 }
 
-pub fn by_qualified(name: &str) -> Option<&'static TapFormula> {
-    let name = match name {
+pub fn canonical_qualified(name: &str) -> &str {
+    match name {
         "steipete/tap/gogcli" => "openclaw/tap/gogcli",
         "steipete/tap/goplaces" => "openclaw/tap/goplaces",
         "yakitrak/yakitrak/obsidian-cli" => "yakitrak/yakitrak/notesmd-cli",
         _ => name,
-    };
+    }
+}
+
+pub fn by_qualified(name: &str) -> Option<&'static TapFormula> {
+    let name = canonical_qualified(name);
     FORMULAE.iter().chain(popular::FORMULAE.iter()).find(|formula| formula.qualified == name)
 }
 

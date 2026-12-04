@@ -28,33 +28,6 @@
     ],
     "store": "tap.anomalyco.opencode"
   },
-  "helm-docs": {
-    "qualified": "norwoodj/tap/helm-docs",
-    "revision": "7acbc60c7124d52ac872c8e0bfb10e2cd9737dc9",
-    "version": "1.14.2",
-    "url": "https://github.com/norwoodj/helm-docs/releases/download/v1.14.2/helm-docs_1.14.2_Darwin_arm64.tar.gz",
-    "sha256": "2d8399db5b33d240d5f8985241bcf5483563150b968e3229823822979f3e4b8b",
-    "size": 3151365,
-    "formula_sha256": "0b69b6ea812b545fef7506f19671b3286aec7ee302090af120f0c4ac0ba71646",
-    "dependencies": [],
-    "conflicts": [],
-    "requirements": [],
-    "operations": [
-      {
-        "copy": "helm-docs",
-        "to": "bin/helm-docs"
-      }
-    ],
-    "files": [
-      {
-        "member": "helm-docs",
-        "to": "bin/helm-docs",
-        "executable": true,
-        "digest": "911f2763de0201b4870b3468247ef794d9401aa8d4aa285089bbee040d4ae9c4"
-      }
-    ],
-    "store": "tap.norwoodj.helm-docs"
-  },
   "gogcli": {
     "qualified": "openclaw/tap/gogcli",
     "revision": "cf0057f4cfc0e168f170ce8992d7dbbef77b83c7",
@@ -202,60 +175,6 @@
       }
     ],
     "store": "tap.steipete.remindctl"
-  },
-  "goplaces": {
-    "qualified": "openclaw/tap/goplaces",
-    "revision": "cf0057f4cfc0e168f170ce8992d7dbbef77b83c7",
-    "version": "0.5.0",
-    "url": "https://github.com/openclaw/goplaces/releases/download/v0.5.0/goplaces_0.5.0_darwin_arm64.tar.gz",
-    "sha256": "9c39b7d62d8fc53a6d178a39e9fc53d3684f04326996308b68b39ba87422a4e7",
-    "size": 3352047,
-    "formula_sha256": "27b7d3eb68faded476a2a3160a3172eb49fabc7909d54f79cf57f190e42d5e13",
-    "dependencies": [],
-    "conflicts": [],
-    "requirements": [],
-    "operations": [
-      {
-        "copy": "goplaces",
-        "to": "bin/goplaces"
-      }
-    ],
-    "files": [
-      {
-        "member": "goplaces",
-        "to": "bin/goplaces",
-        "executable": true,
-        "digest": "51b525f9762c75c9b3736ef9b671387e4b6688898c66486dc7f76874aa19b681"
-      }
-    ],
-    "store": "tap.openclaw.goplaces"
-  },
-  "gifgrep": {
-    "qualified": "steipete/tap/gifgrep",
-    "revision": "0a20ac71d59cebdb9f6198ffce8dea9bce449356",
-    "version": "0.4.6",
-    "url": "https://github.com/steipete/gifgrep/releases/download/v0.4.6/gifgrep_0.4.6_darwin_arm64.tar.gz",
-    "sha256": "42c6450120164d44f926e7c788af3ad42cbe7e0962cc2c5044d9e2d31e921a39",
-    "size": 3608102,
-    "formula_sha256": "b53033cbd96f0eac8fc5750f30b09482e880656a3d8bee5c5c473451b86e5283",
-    "dependencies": [],
-    "conflicts": [],
-    "requirements": [],
-    "operations": [
-      {
-        "copy": "gifgrep",
-        "to": "bin/gifgrep"
-      }
-    ],
-    "files": [
-      {
-        "member": "gifgrep",
-        "to": "bin/gifgrep",
-        "executable": true,
-        "digest": "8cd93a652423ecf4eaf78455258f02bfa0289f92c06f427ea749f2e3a3a05222"
-      }
-    ],
-    "store": "tap.steipete.gifgrep"
   },
   "ddev": {
     "qualified": "ddev/ddev/ddev",

@@ -249,55 +249,97 @@ impl Jobs {
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
-        let domain = url.domain().ok_or("invalid artifact host")?;
-        let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
-            .await?
-            .filter(|a| match a.ip() {
-                std::net::IpAddr::V4(ip) => {
-                    let a = ip.octets();
-                    !ip.is_private()
-                        && !ip.is_loopback()
-                        && !ip.is_link_local()
-                        && !ip.is_documentation()
-                        && a[0] != 0
-                        && a[0] < 224
-                        && !(a[0] == 100 && (64..128).contains(&a[1]))
-                        && !(a[0] == 198 && (18..20).contains(&a[1]))
-                        && !(a[0] == 192 && a[1] == 0)
-                }
-                _ => false,
-            })
-            .collect();
-        if addrs.is_empty() {
-            return Err("no public IPv4 artifact address".into());
+        let is_tar = url.path().ends_with(".tar.gz");
+        let mut response = artifact_request(&url).await?;
+        if response.status().is_redirection() {
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .ok_or("missing release redirect location")?
+                .to_str()?;
+            let asset = github_release_redirect(&url, location)?;
+            response = artifact_request(&asset).await?;
         }
-        let client = reqwest::Client::builder()
-            .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
-            .https_only(true)
-            .no_proxy()
-            .resolve_to_addrs(domain, &addrs)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(180))
-            .build()?;
-        let mut response = client.get(url).send().await?;
         if !response.status().is_success() {
             return Err(format!("artifact download returned {}", response.status()).into());
         }
         let mut bytes = 0;
         let mut digest = Sha256::new();
-        while let Some(chunk) = response.chunk().await? {
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(reqwest::Error::without_url)?
+        {
             bytes += chunk.len();
             if bytes > 256 * 1024 * 1024 {
-                return Err("vendor ZIP exceeds limit".into());
+                return Err("vendor archive exceeds limit".into());
             }
             digest.update(&chunk);
             download.write_all(&chunk)?;
         }
         if super::hex(&digest.finalize()) != archive.sha256 {
-            return Err("vendor ZIP checksum mismatch".into());
+            return Err("vendor archive checksum mismatch".into());
         }
-        job.install_zip(download, stage)
+        job.install_archive(download, stage, is_tar)
     }
+}
+
+// Pin DNS separately for each hop. Neither request uses a proxy, credentials or automatic redirects.
+async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
+    let domain = url.domain().ok_or("invalid artifact host")?;
+    let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
+        .await?
+        .filter(|a| match a.ip() {
+            std::net::IpAddr::V4(ip) => {
+                let a = ip.octets();
+                !ip.is_private()
+                    && !ip.is_loopback()
+                    && !ip.is_link_local()
+                    && !ip.is_documentation()
+                    && a[0] != 0
+                    && a[0] < 224
+                    && !(a[0] == 100 && (64..128).contains(&a[1]))
+                    && !(a[0] == 198 && (18..20).contains(&a[1]))
+                    && !(a[0] == 192 && a[1] == 0)
+            }
+            _ => false,
+        })
+        .collect();
+    if addrs.is_empty() {
+        return Err("no public IPv4 artifact address".into());
+    }
+    let client = reqwest::Client::builder()
+        .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
+        .https_only(true)
+        .no_proxy()
+        .resolve_to_addrs(domain, &addrs)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(180))
+        .build()?;
+    Ok(client
+        .get(url.clone())
+        .send()
+        .await
+        .map_err(reqwest::Error::without_url)?)
+}
+
+fn github_release_redirect(origin: &reqwest::Url, location: &str) -> Result<reqwest::Url> {
+    let parts: Vec<_> = origin.path().trim_start_matches('/').split('/').collect();
+    let target = reqwest::Url::parse(location)?;
+    if origin.host_str() != Some("github.com")
+        || !matches!(parts.as_slice(), [owner, repo, "releases", "download", tag, asset]
+            if [owner, repo, tag, asset].iter().all(|s| !s.is_empty()))
+        || target.scheme() != "https"
+        || target.host_str() != Some("release-assets.githubusercontent.com")
+        || target.port().is_some()
+        || !target.username().is_empty()
+        || target.password().is_some()
+        || target.fragment().is_some()
+        || location.len() > 8192
+    {
+        return Err("unexpected GitHub release redirect".into());
+    }
+    Ok(target)
 }
 
 impl Job {
@@ -317,10 +359,10 @@ impl Job {
             || !parsed.username().is_empty()
             || parsed.password().is_some()
             || parsed.fragment().is_some()
-            || !parsed.path().ends_with(".zip")
+            || !(parsed.path().ends_with(".zip") || parsed.path().ends_with(".tar.gz"))
             || url.len() > 2048
         {
-            return Err("formula requires a direct HTTPS vendor ZIP".into());
+            return Err("formula requires an HTTPS vendor ZIP or tar.gz".into());
         }
         let sha = model["sha256"]
             .as_str()
@@ -349,39 +391,15 @@ impl Job {
             }),
         })
     }
-    fn install_zip(&mut self, mut download: File, stage: &Path) -> Result<()> {
+    fn install_archive(&mut self, mut download: File, stage: &Path, is_tar: bool) -> Result<()> {
         let path = self.root.path();
         download.rewind()?;
         let unpack = path.join("archive");
         fs::create_dir(&unpack)?;
-        let mut zip = zip::ZipArchive::new(download)?;
-        if zip.len() > 256 {
-            return Err("too many vendor ZIP members".into());
-        }
-        let mut total = 0u64;
-        for i in 0..zip.len() {
-            let mut member = zip.by_index(i)?;
-            let filename = member.name()?.into_owned();
-            component(&filename)?;
-            let mode = member.unix_mode().unwrap_or(0o100644);
-            if mode & 0o170000 != 0o100000 || member.size() > 384 << 20 {
-                return Err("expected a bounded regular ZIP member".into());
-            }
-            total += member.size();
-            if total > 512 << 20 {
-                return Err("expanded ZIP exceeds limit".into());
-            }
-            let dest = unpack.join(filename);
-            let mut file = File::create_new(&dest)?;
-            let size = member.size();
-            if std::io::copy(&mut member.by_ref().take(size + 1), &mut file)? != size {
-                return Err("invalid ZIP member size".into());
-            }
-            file.set_permissions(fs::Permissions::from_mode(if mode & 0o111 != 0 {
-                0o755
-            } else {
-                0o644
-            }))?;
+        if is_tar {
+            unpack_tar(download, &unpack)?;
+        } else {
+            unpack_zip(download, &unpack)?;
         }
         let keg = path.join("keg");
         fs::create_dir(&keg)?;
@@ -408,6 +426,82 @@ impl Job {
         fs::rename(keg, stage)?;
         Ok(())
     }
+}
+
+fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(download)?;
+    if zip.len() > 256 {
+        return Err("too many vendor ZIP members".into());
+    }
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let mut member = zip.by_index(i)?;
+        let filename = member.name()?.into_owned();
+        component(&filename)?;
+        let mode = member.unix_mode().unwrap_or(0o100644);
+        if mode & 0o170000 != 0o100000 || member.size() > 384 << 20 {
+            return Err("expected a bounded regular ZIP member".into());
+        }
+        total += member.size();
+        if total > 512 << 20 {
+            return Err("expanded ZIP exceeds limit".into());
+        }
+        let dest = unpack.join(filename);
+        let mut file = File::create_new(&dest)?;
+        let size = member.size();
+        if std::io::copy(&mut member.by_ref().take(size + 1), &mut file)? != size {
+            return Err("invalid ZIP member size".into());
+        }
+        file.set_permissions(fs::Permissions::from_mode(if mode & 0o111 != 0 {
+            0o755
+        } else {
+            0o644
+        }))?;
+    }
+    Ok(())
+}
+
+// Only flat, regular files and the optional tar root directory are admitted.
+// Raw headers prevent hidden extension records from bypassing the entry and size limits.
+fn unpack_tar(download: File, unpack: &Path) -> Result<()> {
+    let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(download));
+    let mut total = 0u64;
+    for (index, member) in tar.entries()?.raw(true).enumerate() {
+        if index >= 256 {
+            return Err("too many vendor tar members".into());
+        }
+        let mut member = member?;
+        let header = member.header();
+        let raw = header.path_bytes();
+        let path = std::str::from_utf8(&raw)?;
+        if header.entry_type().is_dir() && matches!(path, "." | "./") && member.size() == 0 {
+            continue;
+        }
+        let filename = path.strip_prefix("./").unwrap_or(path);
+        component(filename)?;
+        let size = member.size();
+        if !header.entry_type().is_file() || size > 384 << 20 || total + size > 512 << 20 {
+            return Err("expected a bounded regular tar member".into());
+        }
+        total += size;
+        let permissions = if header.mode()? & 0o111 != 0 {
+            0o755
+        } else {
+            0o644
+        };
+        let mut file = File::create_new(unpack.join(filename))?;
+        if std::io::copy(&mut member, &mut file)? != size {
+            return Err("truncated tar member".into());
+        }
+        file.set_permissions(fs::Permissions::from_mode(permissions))?;
+    }
+    // Consume bounded zero padding and verify the gzip trailer.
+    let mut padding = Vec::new();
+    tar.into_inner().take(65537).read_to_end(&mut padding)?;
+    if padding.len() > 65536 || padding.iter().any(|&byte| byte != 0) {
+        return Err("invalid trailing tar data".into());
+    }
+    Ok(())
 }
 
 /// Unprivileged local replay, using the shipping interpreter and no installer IPC.
@@ -442,8 +536,71 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
     if archive.metadata()?.len() > 256 << 20
         || super::hex(&digest.finalize()) != package.archive()?.sha256
     {
-        return Err("preview ZIP checksum mismatch".into());
+        return Err("preview archive checksum mismatch".into());
     }
     fs::create_dir(destination)?;
-    job.install_zip(archive, &destination.join("keg"))
+    job.install_archive(
+        archive,
+        &destination.join("keg"),
+        reqwest::Url::parse(&package.archive()?.url)?
+            .path()
+            .ends_with(".tar.gz"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_github_release_downloads_can_redirect_to_the_asset_host() {
+        let release =
+            reqwest::Url::parse("https://github.com/org/tool/releases/download/v1/tool.tar.gz")
+                .unwrap();
+        let asset = "https://release-assets.githubusercontent.com/asset?token=test";
+        assert!(github_release_redirect(&release, asset).is_ok());
+        for target in [
+            "https://example.com/asset",
+            "http://release-assets.githubusercontent.com/a",
+            "https://release-assets.githubusercontent.com:8443/a",
+            "https://user@release-assets.githubusercontent.com/a",
+        ] {
+            assert!(github_release_redirect(&release, target).is_err());
+        }
+        for origin in [
+            "https://example.com/org/tool/releases/download/v1/tool.tar.gz",
+            "https://github.com/org/tool",
+        ] {
+            assert!(github_release_redirect(&reqwest::Url::parse(origin).unwrap(), asset).is_err());
+        }
+    }
+
+    #[test]
+    fn vendor_tar_accepts_one_regular_copy_and_rejects_duplicates_and_links() {
+        for (second, success) in [
+            (None, true),
+            (Some(tar::EntryType::Regular), false),
+            (Some(tar::EntryType::Symlink), false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = tempfile::tempfile().unwrap();
+            let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+            let mut builder = tar::Builder::new(gz);
+            for kind in std::iter::once(tar::EntryType::Regular).chain(second) {
+                let mut h = tar::Header::new_ustar();
+                h.set_size(0);
+                h.set_mode(0o755);
+                h.set_entry_type(kind);
+                builder
+                    .append_data(
+                        &mut h,
+                        if kind.is_file() { "tool" } else { "link" },
+                        std::io::empty(),
+                    )
+                    .unwrap();
+            }
+            let mut archive = builder.into_inner().unwrap().finish().unwrap();
+            archive.rewind().unwrap();
+            assert_eq!(unpack_tar(archive, dir.path()).is_ok(), success);
+        }
+    }
 }
