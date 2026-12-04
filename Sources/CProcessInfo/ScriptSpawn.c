@@ -24,7 +24,11 @@ int av_spawn_script(const char *interpreter, char *const argv[], char *const env
         }
     }
     if (!error) error = posix_spawnattr_setflags(&attr, flags);
-    if (!error && script_fd >= 0) error = posix_spawn_file_actions_adddup2(&actions, script_fd, 3);
+    if (!error && script_fd >= 0) {
+        // A same-descriptor dup2 leaves close-on-exec set.
+        if (script_fd == 3) error = posix_spawn_file_actions_addinherit_np(&actions, 3);
+        else error = posix_spawn_file_actions_adddup2(&actions, script_fd, 3);
+    }
     for (int fd = 0; fd < 3 && !error; ++fd) {
         if (fcntl(fd, F_GETFD) != -1) error = posix_spawn_file_actions_addinherit_np(&actions, fd);
     }
