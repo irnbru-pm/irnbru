@@ -20,7 +20,7 @@ public struct NpmPackage: Sendable {
         self.spec = spec
     }
 
-    static func fromStoreName(_ key: String) throws -> Self {
+    public static func fromStoreName(_ key: String) throws -> Self {
         guard key.hasPrefix("npm.") else { throw BottlePlan.invalid() }
         let package = try Self(String(key.dropFirst(4)).replacingOccurrences(of: "+", with: "/"))
         guard package.storeName == key else { throw BottlePlan.invalid() }

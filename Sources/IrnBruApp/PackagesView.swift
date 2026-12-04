@@ -26,6 +26,9 @@ import SwiftUI
         var latestVersion: String = ""
         var installedDigest: String? = nil
         var isManagedTool = false
+        var packagePrefix = ""
+        var shortName: String?
+        var formulaName: String { shortName ?? name }
 
         var installReason: String? {
             switch installType {
@@ -40,6 +43,23 @@ import SwiftUI
         struct Package: Decodable {
             let name: String; let version: String
             let source: String?; let size: String?; let installedAt: String?; let requestedBy: String?
+
+            var presentation: (source: String, prefix: String, shortName: String?) {
+                switch source {
+                case "npm":
+                    let package = try? NpmPackage.fromStoreName(name)
+                    return ("npm registry", "npm/", package?.name)
+                case "homebrew/core", nil: return ("Homebrew core", "", nil)
+                case "homebrew/cask": return ("Homebrew cask", "", nil)
+                case "rustup": return ("Rust distribution", "", nil)
+                case let tap?:
+                    guard let owner = tap.split(separator: "/").first, tap.contains("/") else {
+                        return (tap, "", nil)
+                    }
+                    let storePrefix = "tap.\(owner)."
+                    return (tap, tap + "/", name.hasPrefix(storePrefix) ? String(name.dropFirst(storePrefix.count)) : nil)
+                }
+            }
         }
         let packages: [Package]
         let dependencies: [String]?
@@ -190,7 +210,7 @@ import SwiftUI
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
-        for (name, width) in [("Package", 110.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
+        for (name, width) in [("Package", 200.0), ("Formula Name", 140.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
             column.minWidth = name == "Size" ? 55 : 85
@@ -519,7 +539,8 @@ import SwiftUI
             let totalSizes = inventory.totalSizes()
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
-                return Row(name: package.name, version: package.version, source: package.source == "rustup" ? "Rust distribution" : package.source == "npm" ? "npm registry" : package.source == "homebrew/cask" ? "Homebrew cask" : "Homebrew core",
+                let presentation = package.presentation
+                return Row(name: package.name, version: package.version, source: presentation.source,
                     updates: update?.text ?? "Not checked",
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
                     majorUpgradeDeadline: deadline(package: package.name, installed: package.version,
@@ -532,7 +553,8 @@ import SwiftUI
                     requestedBy: package.requestedBy ?? "",
                     installType: dependencyNames.map { $0.contains(package.name) ? "Dependency" : "Explicit" } ?? "",
                     license: checked[package.name]?.license ?? "",
-                    latestVersion: checked[package.name]?.latest ?? "")
+                    latestVersion: checked[package.name]?.latest ?? "",
+                    packagePrefix: presentation.prefix, shortName: presentation.shortName)
             }
         }
         for package in ManagedPackage.allCases where package != .jq {
@@ -721,7 +743,7 @@ import SwiftUI
                 case "License": lhs = left.license; rhs = right.license
                 case "Latest version": lhs = left.latestVersion; rhs = right.latestVersion
                 case "Status": lhs = left.updates; rhs = right.updates
-                default: lhs = left.name; rhs = right.name
+                default: lhs = left.formulaName; rhs = right.formulaName
                 }
                 let comparison = lhs.localizedStandardCompare(rhs)
                 if comparison != .orderedSame {
@@ -759,7 +781,8 @@ import SwiftUI
         let text: String
         var sizeUnit: String?
         switch column.identifier.rawValue {
-        case "Package": text = item.name
+        case "Package": text = item.packagePrefix + item.formulaName
+        case "Formula Name": text = item.formulaName
         case "Installed": text = item.version
         case "Source": text = item.source
         case "Description": text = item.description
@@ -806,6 +829,10 @@ import SwiftUI
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
+        if column.identifier.rawValue == "Package", !item.packagePrefix.isEmpty {
+            value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+                               range: NSRange(location: 0, length: item.packagePrefix.utf16.count))
+        }
         func colorRevisionSuffix(of version: String) {
             guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count

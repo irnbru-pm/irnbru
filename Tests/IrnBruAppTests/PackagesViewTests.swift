@@ -824,3 +824,41 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(error.visibleRect.width > 0)
     #expect(error.visibleRect.height > 0)
 }
+
+@Test @MainActor func packageColumnsShowSourceAndSortByUnqualifiedName() throws {
+    _ = NSApplication.shared
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data("""
+        {"packages":[
+            {"name":"tap.openai.tart","source":"openai/tools","version":"1"},
+            {"name":"npm.@openai+codex","source":"npm","version":"1"},
+            {"name":"curl","source":"homebrew/core","version":"1"},
+            {"name":"npm.acorn","source":"npm","version":"1"}
+        ]}
+        """.utf8)
+    packages.apply(snapshot)
+    func value(_ title: String, _ index: Int) throws -> NSAttributedString {
+        let column = try #require(packages.table.tableColumn(withIdentifier: .init(title)))
+        let cell = try #require(packages.tableView(packages.table, viewFor: column, row: index) as? NSTableCellView)
+        return try #require(cell.textField?.attributedStringValue)
+    }
+
+    let expected = [
+        ("npm/", "@openai/codex", "npm registry"), ("npm/", "acorn", "npm registry"),
+        ("", "curl", "Homebrew core"), ("openai/tools/", "tart", "openai/tools"),
+    ]
+    for (index, (prefix, name, source)) in expected.enumerated() {
+        let package = try value("Package", index)
+        #expect(package.string == prefix + name)
+        #expect(try value("Formula Name", index).string == name)
+        #expect(try value("Source", index).string == source)
+        if !prefix.isEmpty {
+            var range = NSRange()
+            #expect(package.attribute(.foregroundColor, at: 0, effectiveRange: &range) as? NSColor == .secondaryLabelColor)
+            #expect(range == NSRange(location: 0, length: prefix.utf16.count))
+        }
+    }
+    packages.table.sortDescriptors = [NSSortDescriptor(key: "Formula Name", ascending: false)]
+    #expect(packages.displayedRows.map(\.formulaName) == expected.reversed().map { $0.1 })
+}
