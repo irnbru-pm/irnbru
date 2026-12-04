@@ -173,6 +173,27 @@ review. That path was absent while approval was pending. After approval it
 resolved to the root-owned executable in the 0.48.2 generation, matched the
 SHA-256 in its protected receipt, and reported `v0.48.2`.
 
+### After reviewed completion calls
+
+The signed generic worker prepared **10/20** and published **9/20** in
+disposable prefixes. Flux gained one in each column. All eight previously
+published formulae passed again. Supabase prepared successfully and its
+public command remained reserved for the managed package.
+
+The live install of `fluxcd/tap/flux` ran Homebrew’s formula from commit
+`1b009eef1143599662739a19c82dea2060322157`. The helper disclosed the
+completion invocations before download. The worker ran each requested
+`flux completion <shell>` with `SHELL` set to the same shell, using a private
+copy of the executable from the checksummed archive. Each child had the existing
+completion sandbox’s 10-second CPU and 2 MiB output limits. Homebrew’s Ruby
+helper received the child’s stdout and wrote the corresponding completion file.
+
+After the enrolled install was replaced, `/opt/bru/bin/flux --version` reported
+2.10.1. A separate Homebrew install of the same formula produced identical
+contents and executable bits for the CLI, the Bash completion (492,414 bytes),
+the Zsh completion (7,695 bytes) and the Fish completion (9,509 bytes). All four
+public files also matched the protected generic receipt.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
