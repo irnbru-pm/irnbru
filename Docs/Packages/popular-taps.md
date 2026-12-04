@@ -301,6 +301,24 @@ prefixes. AppleSimUtils accounted for both gains. Supabase prepared but its
 public command is reserved. The runtime requirement check still stopped
 `idb-companion`, `imsg`, and `remindctl`.
 
+### Runtime requirements and private command trees
+
+The signed app installed `facebook/fb/idb-companion` 1.7.8 on macOS 27.2.1
+with selected Xcode 27.2 using the generic runner and tap commit
+`ab35cebf62ec5983606c674bf2bc7158e9aea7d9`. The formula requires macOS
+15 or later and full Xcode 26.0 or later. Ruby evaluated its install in
+the sandbox. The helper reviewed `/opt/bru/bin/idb_companion` and
+`/opt/bru/bin/idb-repl`. Both links resolved into the private keg’s
+`libexec` directory, both version commands passed, and all 32 private files
+matched the release in content and executable bits.
+
+On the same macOS 26.4 survey VM, the top 20 reached **13/20 prepared and
+12/20 published**, up one each from the bottle run. The VM has Command Line
+Tools only, so it correctly rejected idb-companion at the Xcode requirement.
+The gain on that machine was `remindctl`. The `imsg` formula also passed
+its platform check and stopped at its nested ZIP layout. Supabase’s reserved
+public command remained the only publication failure.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
