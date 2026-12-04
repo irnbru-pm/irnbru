@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
     formula.parent.mkdir()
     # The two interpreters will resolve different dependencies in this fixture.
     original = FORMULA.read_text()
-    formula.write_text(original.replace('  conflicts_with', '  depends_on "wrong" if RUBY_VERSION.start_with?("2.")\n  conflicts_with'))
+    formula.write_text(original.replace('  conflicts_with', '  depends_on "wrong" if defined?(TapVersion)\n  conflicts_with'))
     run("git", "add", ".", cwd=upstream)
     def commit():
         run("git", "-c", "user.name=Test", "-c", "user.email=test@localhost",
@@ -183,11 +183,12 @@ with tempfile.TemporaryDirectory() as tmp:
     result = checker["compare"]("example/tools/example", python_recipe, brew)
     assert result == {"status": "requires_build", "builds": ["virtualenv_install_with_resources"],
                       "resources": ["library"]}, result
-    secure_env = {"PATH": "/usr/bin:/bin", "HOME": "/var/empty"}
-    code, _, error = checker["evaluate"](
-        ["/usr/bin/sandbox-exec", "-f", ROOT/"Native/bru/src/tap/resolve.sb", "/usr/bin/ruby",
-         "--disable-gems", "-e", (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
-        python_recipe, secure_env)
+    def shipping_eval(source):
+        with checker["pinned_runtime"]() as runtime:
+            return checker["evaluate"]([*checker["ruby_command"](runtime), "-e",
+                (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
+                source, {"HOME": "/var/empty"})
+    code, _, error = shipping_eval(python_recipe)
     assert code and "requires Python virtualenv build" in error, error
 
     # Comparing these declarations must never authorize their installation effects.
@@ -204,8 +205,5 @@ with tempfile.TemporaryDirectory() as tmp:
         source = python_recipe.replace("      revision 2", "      " + declaration + "\n      revision 2") + trailer
         comparison = checker["compare"]("core/example", source, brew)
         assert comparison == {"status": "match"}, (marker, comparison)
-        code, _, error = checker["evaluate"](
-            ["/usr/bin/sandbox-exec", "-f", ROOT/"Native/bru/src/tap/resolve.sb", "/usr/bin/ruby",
-             "--disable-gems", "-e", (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
-            source, secure_env)
+        code, _, error = shipping_eval(source)
         assert code and marker + " requires review for installation" in error, (marker, error)

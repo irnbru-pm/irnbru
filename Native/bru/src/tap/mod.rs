@@ -14,6 +14,7 @@ use std::{
 };
 
 pub mod completion;
+mod runtime;
 mod tart;
 mod popular;
 
@@ -143,8 +144,11 @@ impl TapFormula {
         if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             return Err("tap support requires Apple Silicon".into());
         }
+        let runtime = runtime::Runtime::open()?;
         let mut ruby = Command::new("/usr/bin/sandbox-exec");
-        ruby.env_clear()
+        ruby.arg("-D").arg(format!("RUBY={}", runtime.binary.display()))
+            .arg("-D").arg(format!("RUBY_STDLIB={}", runtime.library.display()))
+            .env_clear()
             .env("HOME", "/var/empty")
             .env("IRNBRU_TAP", self.qualified.rsplit_once('/').unwrap().0);
         if let Release::Popular(pin) = self.release {
@@ -183,9 +187,11 @@ impl TapFormula {
             None
         };
         let mut child = ruby
+            .arg(&runtime.binary)
+            .arg("--disable=gems,rubyopt")
+            .arg("-I").arg(&runtime.library)
+            .arg("-I").arg(&runtime.arch_library)
             .args([
-                "/usr/bin/ruby",
-                "--disable-gems",
                 "-e",
                 include_str!("resolve.rb"),
                 self.store,

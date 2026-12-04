@@ -1,0 +1,64 @@
+//! Snapshot the signed runtime before verifying it so an app update cannot mix
+//! an interpreter from one release with Ruby sources from another.
+use super::Result;
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+pub(super) struct Runtime {
+    _snapshot: tempfile::TempDir,
+    pub binary: PathBuf,
+    pub library: PathBuf,
+    pub arch_library: PathBuf,
+}
+
+impl Runtime {
+    pub fn open() -> Result<Self> {
+        let executable = std::env::current_exe()?;
+        let contents = executable
+            .ancestors()
+            .find(|path| {
+                path.file_name().is_some_and(|name| name == "Contents")
+                    && path
+                        .parent()
+                        .and_then(Path::extension)
+                        .is_some_and(|ext| ext == "app")
+            })
+            .unwrap_or(Path::new("/Applications/IrnBru.app/Contents"));
+        let source = contents.join("Helpers/FormulaRuby.app");
+        let snapshot = tempfile::tempdir()?;
+        let bundle = snapshot.path().canonicalize()?.join("FormulaRuby.app");
+        if !Command::new("/bin/cp")
+            .env_clear()
+            .args(["-cR"])
+            .arg(&source)
+            .arg(&bundle)
+            .status()?
+            .success()
+        {
+            return Err("unable to copy the bundled formula Ruby runtime".into());
+        }
+        let pin: serde_json::Value = serde_json::from_str(include_str!("ruby-pin.json"))?;
+        let requirement = include_str!("ruby-requirement.txt")
+            .trim()
+            .replace("{sha256}", pin["sha256"].as_str().unwrap());
+        if !Command::new("/usr/bin/codesign")
+            .env_clear()
+            .args(["--verify", "--strict"])
+            .arg(format!("-R={requirement}"))
+            .arg(&bundle)
+            .status()?
+            .success()
+        {
+            return Err("formula Ruby runtime signature or release pin mismatch".into());
+        }
+        let library = bundle.join("Contents/Resources/stdlib");
+        Ok(Self {
+            _snapshot: snapshot,
+            binary: bundle.join("Contents/MacOS/ruby"),
+            arch_library: library.join(pin["arch"].as_str().unwrap()),
+            library,
+        })
+    }
+}

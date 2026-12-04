@@ -1,0 +1,1 @@
+identifier "dev.mxcl.irnbru.formula-ruby" and anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU" and info[IrnBruRubyArchive] = "{sha256}"

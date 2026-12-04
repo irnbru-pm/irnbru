@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the shipping Ruby DSL with Homebrew, with resumable pinned inputs."""
 import argparse
+from contextlib import ExitStack, contextmanager
 from datetime import date
 import fcntl
 import hashlib
@@ -155,7 +156,35 @@ def write_inputs(root, inputs):
         target.write_text(contents)
 
 
-def compare(case, source, brew, inputs=None):
+RUBY_PIN = json.loads((DSL/"ruby-pin.json").read_bytes())
+INSTALLED_RUNTIME = Path("/Applications/IrnBru.app/Contents/Helpers/FormulaRuby.app")
+
+
+@contextmanager
+def pinned_runtime():
+    with tempfile.TemporaryDirectory() as temp:
+        bundle = Path(temp).resolve()/"FormulaRuby.app"
+        command("/bin/cp", "-cR", INSTALLED_RUNTIME, bundle)
+        requirement = (DSL/"ruby-requirement.txt").read_text().strip().format(**RUBY_PIN)
+        command("/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, bundle)
+        yield bundle
+
+
+def ruby_command(bundle, root=None):
+    binary = bundle/"Contents/MacOS/ruby"
+    library = bundle/"Contents/Resources/stdlib"
+    argv = ["/usr/bin/sandbox-exec", "-D", f"RUBY={binary}", "-D", f"RUBY_STDLIB={library}"]
+    profile = (DSL/"resolve.sb").read_text()
+    if root:
+        argv.extend(["-D", f"TAP_ROOT={root}"])
+        profile += (DSL/"tap-inputs.sb").read_text()
+    return [*argv, "-p", profile, binary, "--disable=gems,rubyopt", "-I", library, "-I", library/RUBY_PIN["arch"]]
+
+
+def compare(case, source, brew, inputs=None, runtime=None):
+    if runtime is None:
+        with pinned_runtime() as runtime:
+            return compare(case, source, brew, inputs, runtime)
     name = Path(case).name
     # No credentials, Ruby startup files or developer shell environment.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HOMEBREW_DEVELOPER": "1",
@@ -168,7 +197,7 @@ def compare(case, source, brew, inputs=None):
     if case in ("shipped/tunnel-client", "shipped/orchard", "shipped/tart", "shipped/tart-guest-agent", "shipped/softnet"):
         owner = "openai"
     store = name if case.startswith("core/") else f"tap.{owner}.{name}"
-    ruby = ["/usr/bin/ruby", "--disable-gems", "-e", (DSL/"resolve.rb").read_text(), store]
+    ruby = ["-e", (DSL/"resolve.rb").read_text(), store]
     if case.startswith("core/"):
         ruby.append("metadata")
     ruby_env = {"HOME": "/var/empty", "IRNBRU_TAP": case.rsplit("/", 1)[0]}
@@ -218,12 +247,11 @@ def compare(case, source, brew, inputs=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             write_inputs(root, inputs)
-            profile = (DSL/"resolve.sb").read_text() + (DSL/"tap-inputs.sb").read_text()
-            args = ["/usr/bin/sandbox-exec", "-D", f"TAP_ROOT={root}", "-p", profile, *ruby]
+            args = [*ruby_command(runtime, root), *ruby]
             code, output, diagnostic = evaluate(args, source, {**ruby_env,
                 "IRNBRU_FORMULA_PATH": str(root/"Formula"/(name + ".rb"))})
     else:
-        args = ["/usr/bin/sandbox-exec", "-f", DSL/"resolve.sb", *ruby]
+        args = [*ruby_command(runtime), *ruby]
         code, output, diagnostic = evaluate(args, source, ruby_env)
     if code:
         if code < 0 or not diagnostic:
@@ -285,10 +313,10 @@ def compare(case, source, brew, inputs=None):
 
 
 def compare_pinned(task):
-    case, ref, repos, brew = task
+    case, ref, repos, brew, runtime = task
     try:
         source, inputs = case_sources(case, ref, repos)
-        return case, compare(case, source, brew, inputs)
+        return case, compare(case, source, brew, inputs, runtime)
     except Exception as error:
         return case, {"status": "incomplete", "error": str(error)}
 
@@ -321,7 +349,7 @@ def issue_changes(previous, current):
     return changes
 
 
-def main():
+def main(stack):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
     parser.add_argument("--suite", choices=["terraform", "taps", "popular", "core", "all"], default="terraform")
@@ -341,10 +369,13 @@ def main():
             report = json.loads(archived.read_bytes())
             print(json.dumps(report["counts"]))
             return report["exit"]
+    runtime = stack.enter_context(pinned_runtime())
     brew = reference_brew(state)
     environment = {"brew": command("git", "-C", command(brew, "--repository"), "rev-parse", "HEAD"),
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
-                   "ruby": command("/usr/bin/ruby", "-v"),
+                   "ruby": command(*ruby_command(runtime), "-v", env={"HOME": "/var/empty"}),
+                   "ruby_archive": RUBY_PIN["sha256"],
+                   "ruby_identity": command("bash", ROOT/"Scripts/internal/signed-code-identity.sh", runtime),
                    "engine": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
                               (DSL/"resolve.rb", DSL/"resolve.sb", DSL/"tart.rb", DSL/"orchard.rb", DSL/"tunnel-client.rb", DSL/"tart-guest-agent.rb", DSL/"softnet.rb", DSL/"terraform.rb", DSL/"packer.rb", DSL/"terraform-ls.rb", DSL/"codecatalyst-runner-cli.rb", DSL/"mongodb-database-tools.rb", DSL/"tap-inputs.sb", DSL/"aws/Formula/ec2-instance-selector.rb",
                                *(DSL/"aws"/path for path in SELECTOR_FILES), REFERENCE, Path(__file__))}}
@@ -437,7 +468,7 @@ def main():
         if checkpoint.exists() and not args.case:
             results[case] = json.loads(checkpoint.read_text())
         else:
-            pending.append((case, ref, manifest["repos"], brew))
+            pending.append((case, ref, manifest["repos"], brew, runtime))
 
     def record(comparison):
         case, value = comparison
@@ -482,7 +513,8 @@ def main():
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        with ExitStack() as stack:
+            sys.exit(main(stack))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Incomplete DSL check: {error}", file=sys.stderr)
         sys.exit(2)

@@ -30,6 +30,7 @@ app="$output/IrnBru.app"
 helper="$app/Contents/Library/LoginItems/IrnBru Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 mkdir -p "$helper/Contents/Resources"
+python3 Scripts/internal/prepare-formula-ruby.py "$app/Contents/Helpers/FormulaRuby.app" "$identity"
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
 cp -R Native/bru/src/tap/popular "$app/Contents/Resources/PopularTaps"
