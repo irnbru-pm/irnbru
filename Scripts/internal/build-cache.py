@@ -97,5 +97,9 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        if sys.argv[1] != 'read':
+            print(f'Build cache {sys.argv[1]} failed: {error}', file=sys.stderr)
+            if isinstance(error, subprocess.CalledProcessError) and error.output:
+                print(error.output.decode(errors='replace').rstrip(), file=sys.stderr)
         sys.exit(1)
