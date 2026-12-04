@@ -268,6 +268,23 @@ esac
             self.assertEqual(uploads, [c["ARTIFACT"], c["MANIFEST"]])
             self.assertFalse(remote["value"]["draft"])
 
+    def test_cloud_credential_failure_stops_publication_before_push(self):
+        c = self.context
+        c["args"].commit = "b" * 40
+        c.update(source=Path("/fixture/source"), clean=lambda: None, git=lambda *args: c["args"].commit)
+        output = Path("/fixture/release")
+        for tool in ("firebase", "railway", "supabase", "vercel"):
+            with self.subTest(tool=tool):
+                c["select_tool"](tool)
+
+                def run(*args, **kwargs):
+                    self.assertEqual(args[1:], ("Tests/Integration/test-cloud-workers.py", output / c["ARTIFACT"]))
+                    raise RuntimeError("credential check failed")
+
+                c["run"] = run
+                with self.assertRaisesRegex(RuntimeError, "credential check failed"):
+                    c["publish"](output)
+
     def test_conflicting_draft_asset_is_not_overwritten(self):
         c = self.context
         c["args"].commit = "b" * 40

@@ -6,7 +6,7 @@ Each signed launcher starts a fixed worker with a private socket pair. The worke
 
 The helper downloads each signed archive from its pinned GitHub release at installation. The privileged installer verifies the archive digest, bundle signature and launcher code hash before publishing it. Vercel and Firebase bundle Node, Supabase bundles Bun, and Railway builds from Cargo.lock. [Release pins](../../Isotopes/README.md) · [Release builder](isotope-builder.md)
 
-To exercise downloaded release archives with a disposable home and broker, pass them to the worker tests.
+The release builder runs the worker tests against the signed archive with a disposable home and broker before pushing the release branch or tag. To run the same tests on downloaded archives, pass them to the test script.
 
 ```sh
 python3 Tests/Integration/test-cloud-workers.py Build/release-verification/{vercel,firebase,supabase,railway}/*.tar.gz

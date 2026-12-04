@@ -290,6 +290,9 @@ def publish(output):
     clean()
     if git("rev-parse", "HEAD") != args.commit:
         raise RuntimeError("Source changed while building.")
+    if PACKAGE in ("firebase", "railway", "supabase", "vercel"):
+        checks = run(sys.executable, "Tests/Integration/test-cloud-workers.py", output / ARTIFACT)
+        print(checks.stdout, end="", flush=True)
     # Exact source and distinct lightweight tag; never force either ref.
     destination = f"git@github.com:{FORK}.git"
     run("git", "push", "--atomic", destination,
