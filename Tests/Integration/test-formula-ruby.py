@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as temp, checker["pinned_runtime"]() as runti
     probe = """
 require 'json'
 require 'digest'
+require 'socket'
 def version = RUBY_VERSION
 def denied
   yield
@@ -26,12 +27,12 @@ rescue Errno::EPERM, Errno::EACCES
 end
 puts JSON.generate([version, Digest::SHA256.hexdigest('abc'),
   denied { File.read(ARGV[0]) }, denied { File.write(ARGV[1], 'unexpected') },
-  denied { Process.spawn('/usr/bin/true') }])
+  denied { Process.spawn('/usr/bin/true') }, denied { TCPServer.new('127.0.0.1', 0) }])
 """
     result = subprocess.check_output([*checker["ruby_command"](runtime), "-e", probe, canary,
                                       work / "created"], env={}, text=True)
     assert json.loads(result) == [checker["RUBY_PIN"]["version"],
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", True, True, True], result
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", True, True, True, True], result
     assert not (work / "created").exists()
 
     contents = work / "IrnBru.app/Contents"
