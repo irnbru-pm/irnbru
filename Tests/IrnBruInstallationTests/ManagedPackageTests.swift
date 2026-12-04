@@ -7,7 +7,7 @@ import Testing
     #expect(ManagedPackage.gh.candidate == Catalog.current)
     #expect(ManagedPackage.jq.candidate == nil)
     #expect(ManagedPackage.gh.source == "IrnBru Isotope")
-    #expect(ManagedPackage.gcloud.source == "Vendor’d")
+    #expect(ManagedPackage.gcloud.source == "Vendor")
     #expect(ManagedPackage.az.source == "IrnBru Isotope")
     #expect(ManagedPackage.jq.source == "Homebrew core")
     #expect(ManagedPackage.gh.command == "/opt/bru/bin/gh")
@@ -35,7 +35,7 @@ import Testing
     let aws = ManagedPackage(rawValue: "aws")
     #expect(aws?.candidate?.digest == AWSCatalog.artifactDigest)
     #expect(aws?.command == "/opt/bru/bin/aws")
-    #expect(aws?.source == "Vendor’d")
+    #expect(aws?.source == "Vendor")
     for alias in ["aws", "awscli"] {
         #expect(ManagedPackage(installName: alias) == aws)
         #expect(ManagedPackage(installName: alias)?.candidate?.digest == AWSCatalog.artifactDigest)

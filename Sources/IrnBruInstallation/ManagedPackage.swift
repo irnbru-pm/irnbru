@@ -11,7 +11,7 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
     public var name: String { self == .keyring ? "Keyring" : self == .jq ? "jq" : self == .az ? "Azure CLI" : self == .doctl ? "doctl" : self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : rawValue.capitalized + " CLI" }
     public var source: String {
         switch self {
-        case .aws, .gcloud: "Vendor’d"
+        case .aws, .gcloud: "Vendor"
         case .jq: "Homebrew core"
         default: "IrnBru Isotope"
         }
