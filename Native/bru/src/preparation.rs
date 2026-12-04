@@ -661,7 +661,7 @@ fn manifest_with_limit(root: &Path, identity: &str, max_entries: usize) -> Resul
     })
 }
 
-fn reject_build_paths(
+pub(crate) fn reject_build_paths(
     root: &Path,
     mappings: &[(String, String)],
     build_prefix: &str,

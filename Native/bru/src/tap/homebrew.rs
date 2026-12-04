@@ -324,7 +324,7 @@ impl Jobs {
         if super::hex(&digest.finalize()) != archive.sha256 {
             return Err("vendor archive checksum mismatch".into());
         }
-        job.install_archive(download, stage, is_tar)
+        job.install_archive(download, stage, is_tar, package)
     }
 }
 
@@ -476,13 +476,31 @@ impl Job {
             }),
         })
     }
-    fn install_archive(&mut self, mut download: File, stage: &Path, is_tar: bool) -> Result<()> {
+    fn install_archive(
+        &mut self,
+        mut download: File,
+        stage: &Path,
+        is_tar: bool,
+        package: &Package,
+    ) -> Result<()> {
         let path = self.root.path();
         download.rewind()?;
+        if package.metadata["bottle_tag"].is_string() {
+            if !is_tar {
+                return Err("expected a gzip bottle".into());
+            }
+            let keg = path.join("keg");
+            fs::create_dir(&keg)?;
+            let root = format!("{}/{}", self.name, package.formula.effective_version());
+            unpack_tar(download, &keg, Some(&root))?;
+            crate::preparation::reject_build_paths(&keg, &[], "/opt/homebrew")?;
+            fs::rename(keg, stage)?;
+            return Ok(());
+        }
         let unpack = path.join("archive");
         fs::create_dir(&unpack)?;
         if is_tar {
-            unpack_tar(download, &unpack)?;
+            unpack_tar(download, &unpack, None)?;
         } else {
             unpack_zip(download, &unpack)?;
         }
@@ -647,9 +665,34 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
     Ok(())
 }
 
-// Only flat, regular files and the optional tar root directory are admitted.
+// Finder metadata is outside the file-only profile. A resource fork can contain
+// package payload, so a sidecar carrying one must fail the pour.
+fn check_appledouble(data: &[u8]) -> Result<()> {
+    if data.len() < 26 || !data.starts_with(&[0, 5, 22, 7, 0, 2, 0, 0]) {
+        return Err("invalid AppleDouble header".into());
+    }
+    let count = u16::from_be_bytes([data[24], data[25]]) as usize;
+    let descriptors = data
+        .get(26..26 + count * 12)
+        .ok_or("invalid AppleDouble index")?;
+    for entry in descriptors.chunks_exact(12) {
+        let number = |bytes: &[u8]| u32::from_be_bytes(bytes.try_into().unwrap()) as usize;
+        let kind = number(&entry[..4]);
+        let offset = number(&entry[4..8]);
+        let length = number(&entry[8..]);
+        if offset < 26 + descriptors.len()
+            || offset + length > data.len()
+            || !(kind == 9 || (kind == 2 && length == 0))
+        {
+            return Err("unsupported AppleDouble payload".into());
+        }
+    }
+    Ok(())
+}
+
+// Vendor tarballs are flat. Bottle paths must descend from the selected keg.
 // Raw headers prevent hidden extension records from bypassing the entry and size limits.
-fn unpack_tar(download: File, unpack: &Path) -> Result<()> {
+fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Result<()> {
     let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(download));
     let mut total = 0u64;
     for (index, member) in tar.entries()?.raw(true).enumerate() {
@@ -657,6 +700,29 @@ fn unpack_tar(download: File, unpack: &Path) -> Result<()> {
             return Err("too many vendor tar members".into());
         }
         let mut member = member?;
+        if bottle_root.is_some() && member.header().entry_type().is_pax_local_extensions() {
+            if member.size() > 65536 {
+                return Err("oversized bottle metadata".into());
+            }
+            let mut data = Vec::new();
+            member.read_to_end(&mut data)?;
+            // Consume only timestamps and extended attributes. Path and size overrides
+            // change the meaning of the following raw header and require separate support.
+            for record in tar::PaxExtensions::new(&data) {
+                let record = record?;
+                let key = record.key()?;
+                if !matches!(key, "mtime" | "atime" | "ctime")
+                    && !matches!(
+                        key,
+                        "LIBARCHIVE.xattr.com.apple.provenance"
+                            | "SCHILY.xattr.com.apple.provenance"
+                    )
+                {
+                    return Err("unsupported bottle PAX metadata".into());
+                }
+            }
+            continue;
+        }
         let header = member.header();
         let raw = header.path_bytes();
         let path = std::str::from_utf8(&raw)?;
@@ -664,7 +730,48 @@ fn unpack_tar(download: File, unpack: &Path) -> Result<()> {
             continue;
         }
         let filename = path.strip_prefix("./").unwrap_or(path);
-        component(filename)?;
+        let relative = if let Some(root) = bottle_root {
+            if header.entry_type().is_file()
+                && filename
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|n| n.starts_with("._"))
+            {
+                let mut data = Vec::new();
+                if member.size() > 65536 {
+                    return Err("oversized AppleDouble metadata".into());
+                }
+                member.read_to_end(&mut data)?;
+                check_appledouble(&data)?;
+                continue;
+            }
+            let directory = header.entry_type().is_dir() && member.size() == 0;
+            let entry = filename.trim_end_matches('/');
+            if directory
+                && (entry == root || Some(entry) == root.split_once('/').map(|(rack, _)| rack))
+            {
+                continue;
+            }
+            let relative = entry
+                .strip_prefix(root)
+                .and_then(|suffix| suffix.strip_prefix('/'))
+                .ok_or("unexpected bottle keg root")?;
+            if relative.split('/').count() > 5 {
+                return Err("bottle path exceeds depth limit".into());
+            }
+            for part in relative.split('/') {
+                component(part)?;
+            }
+            if directory {
+                fs::create_dir_all(unpack.join(relative))?;
+                continue;
+            }
+            fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
+            relative
+        } else {
+            component(filename)?;
+            filename
+        };
         let size = member.size();
         if !header.entry_type().is_file() || size > 384 << 20 || total + size > 512 << 20 {
             return Err("expected a bounded regular tar member".into());
@@ -675,7 +782,7 @@ fn unpack_tar(download: File, unpack: &Path) -> Result<()> {
         } else {
             0o644
         };
-        let mut file = File::create_new(unpack.join(filename))?;
+        let mut file = File::create_new(unpack.join(relative))?;
         if std::io::copy(&mut member, &mut file)? != size {
             return Err("truncated tar member".into());
         }
@@ -731,6 +838,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         reqwest::Url::parse(&package.archive()?.url)?
             .path()
             .ends_with(".tar.gz"),
+        &package,
     )
 }
 
@@ -875,7 +983,7 @@ mod tests {
             }
             let mut archive = builder.into_inner().unwrap().finish().unwrap();
             archive.rewind().unwrap();
-            assert_eq!(unpack_tar(archive, dir.path()).is_ok(), success);
+            assert_eq!(unpack_tar(archive, dir.path(), None).is_ok(), success);
         }
     }
 }

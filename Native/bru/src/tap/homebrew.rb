@@ -14,6 +14,7 @@ ENV.update({
   "HOMEBREW_CASKROOM" => "/var/empty", "HOMEBREW_CACHE" => work, "HOMEBREW_LOGS" => work,
   "HOMEBREW_TEMP" => work, "HOMEBREW_BREW_FILE" => File.join(lib, "Homebrew/global.rb"),
   "HOMEBREW_LIBRARY" => lib, "HOMEBREW_REPOSITORY" => brew,
+  "HOMEBREW_MACOS_ARM_DEFAULT_PREFIX" => "/opt/homebrew",
   "HOMEBREW_DEFAULT_PREFIX" => "/opt/homebrew", "HOMEBREW_GENERIC_DEFAULT_PREFIX" => "/usr/local",
   "HOMEBREW_DEFAULT_REPOSITORY" => brew, "HOMEBREW_DEFAULT_CACHE" => work,
   "HOMEBREW_DEFAULT_LOGS" => work, "HOMEBREW_DEFAULT_TEMP" => work,
@@ -46,16 +47,26 @@ owner, tap, name = store.delete_prefix("formula.").split(".")
 request = JSON.parse(STDIN.read)
 formula = Formulary.from_contents(name, Pathname(work)/"#{name}.rb", request.fetch("source"), tap: Tap.fetch(owner, tap))
 if phase == "resolve"
-  raise "formula platform requirements require review" unless formula.requirements.empty?
-  dependencies = formula.deps.map do |dep|
+  bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
+    candidate = formula.bottle_for_tag(Utils::Bottles.tag)
+    # The file-only pour checks for unresolved references to the standard ARM prefix.
+    candidate if candidate && [:any, :any_skip_relocation, "/opt/homebrew/Cellar"].include?(candidate.cellar)
+  end
+  requirements = formula.requirements.reject { |req| bottle && req.tags == [:build] }
+  raise "formula platform requirements require review" unless requirements.empty?
+  dependencies = formula.deps.reject { |dep| bottle && dep.tags == [:build] }.map do |dep|
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty? && dep.tap.nil?
     dep.name
   end
   raise "formula resources and patches require review" unless formula.resources.empty? && formula.stable.patches.empty?
   raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
-  puts JSON.generate(version: formula.version.to_s, url: formula.stable.url, sha256: formula.stable.checksum.to_s,
-                     dependencies: dependencies, conflicts: formula.conflicts.map(&:name), service: formula.class.service?)
+  artifact = bottle ? bottle.resource : formula.stable
+  metadata = { version: (bottle ? formula.pkg_version : formula.version).to_s,
+               url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
+               conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
+  metadata[:bottle_tag] = bottle.tag.to_s if bottle
+  puts JSON.generate(metadata)
 else
   keg = Pathname(work)/"keg"
   archive = Pathname(work)/"archive"
