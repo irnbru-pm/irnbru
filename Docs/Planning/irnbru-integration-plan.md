@@ -17,6 +17,22 @@ Remaining work as of December 4, 2026.
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
 
+### Onboarding and release regression checks
+
+- [ ] On a clean Mac, set up Homebrew with a test GitHub account and AWS profile,
+  then migrate both through onboarding. Watch the progress count during a
+  multi-package migration. In a fresh terminal and a relaunched GUI agent,
+  check which `gh` and `aws` executables run and verify the account identity
+  through each managed tool. Use the results to check the onboarding PATH advice.
+- [ ] Select an unsupported RSA key during SSH setup. Verify the UI explains
+  which encrypted OpenSSH keys IrnBru accepts and how to enroll one. Follow
+  the [SSH guide](../Integrations/ssh-agent.md) with a supported key and verify
+  signing still works with the encrypted key file in place.
+- [ ] Queue a burst of GitHub CLI approvals and approve them in succession.
+  Record the request count, click-to-dismiss times, and app and helper CPU use
+  during the burst and after the queue drains. Check that the next card accepts
+  input promptly and CPU use returns to baseline.
+
 ### Completed: menu-bar Quit
 
 Menu-bar Quit names the work it would interrupt: the running SSH agent, a
@@ -55,6 +71,11 @@ Homebrew upgrade remains part of the release regression pass above.
   lists in light and dark appearances. Verify that the decision buttons stay
   visible, keyboard focus follows the reading order, and VoiceOver announces
   the request and available actions clearly.
+- [ ] Exercise a one-time approval, a timed approval window, and a persistent
+  launcher rule. Before confirming, the user should be able to tell which
+  future requests each choice covers. Verify that the default action grants
+  no persistent permission and that broadening a saved rule shows the added
+  authority and requires confirmation.
 
 ### Planned classification of nested Verified Launchers
 
@@ -95,6 +116,28 @@ after endorsement. Repeat after revocation and from a different parent.
 Confirm that a direct Codex approval window cannot authorize the hook, and
 that a substituted script or ambiguous interpreter invocation requires review
 or denial even while a matching direct grant is active.
+
+Use the verified lifecycle-hook case in the launch copy and
+[Node guide](../Integrations/node.md). Explain that project-local `npm i` runs
+directly, how managed global npm installs are prepared, and what approval the
+user sees when a project hook calls managed `gh` with and without endorsement.
+
+## Publishing and updating IrnBru
+
+- [ ] Publish a GitHub build provenance attestation for the distributed,
+  notarized DMG and a software bill of materials (SBOM) for its contents.
+  Compare the SBOM with the bundled helpers, runtimes, and dependencies.
+  Download the release, verify the attestation against the DMG digest and
+  IrnBru repository, and check that the SBOM identifies that same release.
+  Exercise both new and resumed drafts through [the publisher](../../Scripts/publish.sh).
+- [ ] Decide and document how a user on IrnBru 1.0 gets the next app release.
+  Include where they see release notes and whether **Upgrade All** includes
+  the app. Rehearse the chosen path with two signed builds and verify the
+  updated app and helper work together afterward.
+- [ ] Review the public README, onboarding copy, compatibility guide, and
+  [1.0 architecture decisions](../adr/README.md) against the release build.
+  Check the repository and release contents for stray temporary files and
+  logs. Resolve the cask scope discrepancy below before publication.
 
 ## Release gate for launcher and helper versions
 
@@ -308,8 +351,10 @@ Platform block support subsequently brought the same pinned core metadata compar
 
 ## Outside the scope of IrnBru
 
-Casks are permanently outside the scope of IrnBru. A separate tool called
-`cask` could manage them independently.
+General cask management was scoped to a separate tool called `cask`. IrnBru
+already installs [certain binary casks](../Packages/package-compatibility.md#binary-casks).
+Before release, settle which casks 1.0 supports and use the same description
+in onboarding and the public docs.
 
 ## Deferred
 
