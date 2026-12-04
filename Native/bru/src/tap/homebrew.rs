@@ -559,12 +559,30 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
     if zip.len() > 256 {
         return Err("too many vendor ZIP members".into());
     }
+    // Homebrew stages from inside a single enclosing directory. Only peel
+    // that component when every member belongs to the same directory.
+    let mut root = None;
+    let mut explicit_directory = false;
     let mut total = 0u64;
     for i in 0..zip.len() {
         let mut member = zip.by_index(i)?;
-        let filename = member.name()?.into_owned();
-        component(&filename)?;
+        let path = member.name()?.into_owned();
+        let (parent, filename) = path.split_once('/').unwrap_or(("", &path));
+        if path.contains('/') {
+            component(parent)?;
+        }
+        if root.get_or_insert_with(|| parent.to_owned()) != parent {
+            return Err("expected flat ZIP or a single enclosing directory".into());
+        }
         let mode = member.unix_mode().unwrap_or(0o100644);
+        if filename.is_empty() && !parent.is_empty() {
+            if explicit_directory || mode & 0o170000 != 0o040000 || member.size() != 0 {
+                return Err("invalid ZIP wrapper directory".into());
+            }
+            explicit_directory = true;
+            continue;
+        }
+        component(filename)?;
         if mode & 0o170000 != 0o100000 || member.size() > 384 << 20 {
             return Err("expected a bounded regular ZIP member".into());
         }
@@ -724,6 +742,41 @@ mod tests {
             "https://github.com/org/tool",
         ] {
             assert!(github_release_redirect(&reqwest::Url::parse(origin).unwrap(), asset).is_err());
+        }
+    }
+
+    #[test]
+    fn vendor_zip_stages_regular_files_inside_one_wrapper() {
+        use zip::write::SimpleFileOptions;
+        for (members, success) in [
+            (vec!["release/", "release/tool"], true),
+            (vec!["release/tool", "release/docs"], true),
+            (vec!["tool"], true),
+            (vec!["release/tool", "other/docs"], false),
+            (vec!["tool", "release/other"], false),
+            (vec!["release/sub/tool"], false),
+            (vec!["../tool"], false),
+            (vec!["/tool"], false),
+            (vec!["release/link"], false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+            for path in members {
+                let options = SimpleFileOptions::default().unix_permissions(0o755);
+                if path.ends_with('/') {
+                    writer.add_directory(path, options).unwrap();
+                } else if path.ends_with("/link") {
+                    writer.add_symlink(path, "tool", options).unwrap();
+                } else {
+                    writer.start_file(path, options).unwrap();
+                    writer.write_all(b"test").unwrap();
+                }
+            }
+            let result = unpack_zip(writer.finish().unwrap(), dir.path());
+            assert_eq!(result.is_ok(), success, "{result:?}");
+            if success {
+                assert_eq!(fs::read(dir.path().join("tool")).unwrap(), b"test");
+            }
         }
     }
 
