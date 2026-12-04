@@ -278,6 +278,29 @@ after HTTP 403 responses. OpenCode also succeeded on a second download.
 Mirrord stopped during its release transfer. Four formulae now reach the
 platform-requirement check, including these two, `imsg` and `remindctl`.
 
+### Tap bottles and build-only requirements
+
+For a generic tap install, the bundled Homebrew runtime selects a compatible
+bottle for the current ARM Mac, including bottles built on an older macOS.
+Only a selected bottle skips declarations tagged solely `:build`. Source
+installs retain the build requirement check. Both paths stop on unsupported
+runtime requirements. The worker verifies the selected archive’s SHA-256
+and pours its keg without calling the formula’s source `install` method.
+
+The file-only pour accepts regular files from the selected formula and
+version directory. It ignores archive timestamps and macOS provenance
+metadata, rejects nonempty resource forks, and checks for unresolved Homebrew
+prefixes before publication. The existing helper reviews the public commands.
+
+The signed app installed `wix/brew/applesimutils` 0.9.12 from commit
+`8f636f84541e08e850f455d7cffdfbd7ba305d3f` without a package-specific
+entry. Its public executable under `/opt/bru/bin` matched the ARM64 Big Sur
+bottle member byte for byte and passed both `--version` and `--help`.
+The top 20 reached **12/20 prepared and 11/20 published** in disposable
+prefixes. AppleSimUtils accounted for both gains. Supabase prepared but its
+public command is reserved. The runtime requirement check still stopped
+`idb-companion`, `imsg`, and `remindctl`.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
