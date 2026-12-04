@@ -327,7 +327,12 @@ class Formula
     def livecheck(&block); end
     def no_autobump!(because:); fields["no_autobump"] = because; end
     def preserve_rpath; fields["preserve_rpath"] = true; end
-    def uses_from_macos(value, since: nil)
+    def uses_from_macos(value = nil, since: nil, **dependencies)
+      # Ruby 3+ passes an unbraced "name" => :build as a keyword argument.
+      unless dependencies.empty?
+        raise "invalid system dependency arguments" unless value.nil?
+        value = dependencies
+      end
       name, tags = value.is_a?(Hash) && value.size == 1 ? value.first : [value, []]
       tags = Array(tags)
       # The signed installer targets macOS 27+. Unknown bounds require review.

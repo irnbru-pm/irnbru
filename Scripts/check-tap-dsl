@@ -165,6 +165,9 @@ def pinned_runtime():
     with tempfile.TemporaryDirectory() as temp:
         bundle = Path(temp).resolve()/"FormulaRuby.app"
         command("/bin/cp", "-cR", INSTALLED_RUNTIME, bundle)
+        if bundle.is_symlink() or any(path.is_symlink() or not (path.is_dir() or path.is_file())
+                                      for path in bundle.rglob("*")):
+            raise ValueError("unexpected file type in formula Ruby runtime")
         requirement = (DSL/"ruby-requirement.txt").read_text().strip().format(**RUBY_PIN)
         command("/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, bundle)
         yield bundle
