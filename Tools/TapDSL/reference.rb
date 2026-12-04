@@ -55,8 +55,32 @@ Dir.chdir(work)
 abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
 formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{name}.rb"), source)
 model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
-         "dependencies" => formula.deps.map(&:name), "conflicts" => formula.conflicts.map(&:name),
+         "dependencies" => formula.deps.reject { |dep| dep.build? || dep.test? }.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
+if request["metadata"]
+  declared = formula.class.instance_methods(false) + formula.class.private_instance_methods(false)
+  other = declared - [:initialize, :install, :caveats, :test]
+  model["other_methods"] = other.map(&:to_s).sort unless other.empty?
+end
+system_deps = formula.declared_deps.select(&:uses_from_macos?)
+model["system_dependencies"] = system_deps.map { |dep| {"name" => dep.name, "tags" => dep.tags, "bounds" => dep.bounds} } unless system_deps.empty?
+tagged = formula.deps.reject { |dep| dep.tags.empty? }
+model["tagged_dependencies"] = tagged.map { |dep| {"name" => dep.name, "tags" => dep.tags} } unless tagged.empty?
+model["revision"] = formula.revision unless formula.revision.zero?
+model["compatibility_version"] = formula.class.compatibility_version if formula.class.compatibility_version
+model["mirrors"] = formula.stable.mirrors unless formula.stable.mirrors.empty?
+model["using"] = formula.stable.using if formula.stable.using
+offline = [:build, :test, :postinstall].reject { |p| formula.class.network_access_allowed?(p) }
+model["offline_phases"] = offline unless offline.empty?
+unless formula.resources.empty?
+  model["resources"] = formula.resources.to_h do |r|
+    fields = {"url" => r.url, "sha256" => r.checksum.to_s}
+    fields["test"] = true if r.test?
+    fields["version"] = r.version.to_s if r.version && !r.version.detected_from_url? && r.version != formula.version
+    fields["mirrors"] = r.mirrors unless r.mirrors.empty?
+    [r.name, fields]
+  end
+end
 model["service_declared"] = true if formula.class.service?
 model["preserve_rpath"] = true if formula.preserve_rpath?
 model["version_scheme"] = formula.version_scheme unless formula.version_scheme.zero?
@@ -82,6 +106,7 @@ if request.fetch("install")
   formula.define_singleton_method(:prefix) { work/"keg" }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt/tap.#{request.fetch('owner')}.#{name}") }
   stage = work/"archive"
+  formula.define_singleton_method(:buildpath) { stage }
   stage.mkpath
   Dir.chdir(stage)
   request.fetch("members").each do |path, member|
@@ -90,6 +115,13 @@ if request.fetch("install")
     File.chmod(member.fetch("executable") ? 0755 : 0644, path)
   end
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
+  if request["record_builds"]
+    # Independently observe the loaded Homebrew mixin and its call in the recipe.
+    raise "missing virtualenv implementation" unless formula.is_a?(Language::Python::Virtualenv)
+    formula.define_singleton_method(:virtualenv_install_with_resources) do
+      (model["required_builds"] ||= []) << "virtualenv_install_with_resources"
+    end
+  end
   if request["record_commands"]
     # Exercise Homebrew's shell selection, environment, argv and output routing.
     # Survey inputs never get permission to execute an archive member.
@@ -102,6 +134,7 @@ if request.fetch("install")
     Utils.define_singleton_method(:safe_popen_read) do |env, args:, **_options|
       tool, *argv = args
       env = {"SHELL" => env.fetch("SHELL"), "BUN_INSTALL" => "bin"} if ENV["BUN_INSTALL"] == formula.bin.to_s
+      env = env.merge("HOME" => "buildpath") if ENV["HOME"] == stage.to_s
       JSON.generate([env, [Pathname(tool).relative_path_from(formula.prefix).to_s, *argv]])
     end
   end
@@ -118,6 +151,9 @@ if request.fetch("install")
       [path, {"bytes" => File.read(file), "executable" => (file.stat.mode & 0111) != 0}]
     end
   end.to_h
+  Array(request["mode_paths"]).each do |path|
+    model.fetch("files").fetch(path)["mode"] = (formula.prefix/path).stat.mode & 0777
+  end
 end
 formula.define_singleton_method(:etc) { Pathname("/opt/bru/etc") }
 caveats = formula.caveats

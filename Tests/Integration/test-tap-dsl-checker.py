@@ -132,3 +132,34 @@ with tempfile.TemporaryDirectory() as tmp:
     assert checker["compare"]("stripe/stripe-cli/stripe", clash, brew)["status"] == "unsupported"
     unexpected_env = sample.replace('bin.install "terraform"', 'ENV["VENDOR_PATH"] = "new"\n    bin.install "terraform"')
     assert "unsupported install environment" in compare_fixture(unexpected_env)["reason"]
+
+    # Review source-build declarations without executing a build backend.
+    python_recipe = """class Example < Formula
+      include Language::Python::Virtualenv
+      desc "Example"
+      homepage "https://example.com"
+      url "https://example.com/example-1.2.tar.xz"
+      sha256 "%s"
+      license any_of: ["MIT", "Apache-2.0"]
+      revision 2
+      depends_on "python@3.13"
+      depends_on "cmake" => [:build, :test]
+      uses_from_macos "bison" => :build
+      resource "library" do
+        url "https://example.com/library-3.4.tgz"
+        sha256 "%s"
+      end
+      deny_network_access!
+      def install
+        virtualenv_install_with_resources
+      end
+    end""" % ("a" * 64, "b" * 64)
+    result = checker["compare"]("example/tools/example", python_recipe, brew)
+    assert result == {"status": "requires_build", "builds": ["virtualenv_install_with_resources"],
+                      "resources": ["library"]}, result
+    secure_env = {"PATH": "/usr/bin:/bin", "HOME": "/var/empty"}
+    code, _, error = checker["evaluate"](
+        ["/usr/bin/sandbox-exec", "-f", ROOT/"Native/bru/src/tap/resolve.sb", "/usr/bin/ruby",
+         "--disable-gems", "-e", (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
+        python_recipe, secure_env)
+    assert code and "requires Python virtualenv build" in error, error
