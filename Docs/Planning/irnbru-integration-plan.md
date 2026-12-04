@@ -148,12 +148,23 @@ first tell the request will exceed it.
   to approved bottle contents, protected files or affected link ownership are
   still detected before activation.
 
-## Next increment: third-party tap formulae
+## Required for 1.0: third-party tap formulae
 
-Support explicitly enrolled taps through an IrnBru-maintained Homebrew formula
-DSL running in Ruby. Keep core on its JSON path. Support bottles and vendor
-archives on Apple Silicon; see the [bottle survey](../Packages/tap-parser-survey-2026-11-23.tsv)
-and [vendor archive survey](../Packages/tap-vendor-archive-survey.md) for the initial cases.
+Users must be able to explicitly enroll an arbitrary third-party tap and
+manage its compatible Apple Silicon formulae without IrnBru shipping a new
+catalog entry for each tap or release. Resolve bottles and vendor archives
+from pinned tap revisions through the sandboxed Ruby DSL. Core formulae
+continue to resolve through JSON.
+
+**Release check.** On a Mac without Homebrew installed, enroll a tap absent
+from the shipped catalog. Install a qualified formula, verify its dependencies
+and receipt, detect a newer tap revision, review and apply the upgrade, then
+uninstall it. Exercise both general bottle selection and a vendor archive,
+including a formula whose name also exists in core.
+
+The [bottle survey](../Packages/tap-parser-survey-2026-11-23.tsv) and
+[vendor archive survey](../Packages/tap-vendor-archive-survey.md) document
+the initial cases.
 
 1. **Resolve a pinned formula.** Enroll the repository explicitly. Bind the
    qualified name, aliases, tap commit and formula path throughout dependency
@@ -189,7 +200,7 @@ Tart tap tests cover release digest and install-method parity with Homebrew,
 outdated detection, a two-revision upgrade and uninstall. Tart 2.42.0 adds reviewed vendor execution for Bash, Zsh and Fish
 completion generation. Each invocation is bound to the pinned release, runs
 in a dedicated sandbox and writes its captured stdout to the reviewed path.
-AppleSimulatorUtils exercises a reviewed tap bottle. General tap bottle selection and arbitrary tap enrollment remain open. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
+AppleSimulatorUtils exercises a reviewed tap bottle. General tap bottle selection and arbitrary tap enrollment remain open 1.0 release requirements. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
 
 ### Deliverable: re-entrant daily DSL compatibility script
 
