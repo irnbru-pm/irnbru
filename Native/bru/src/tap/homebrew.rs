@@ -958,6 +958,34 @@ mod tests {
     }
 
     #[test]
+    fn bottle_tar_requires_the_selected_keg_and_regular_payload_files() {
+        for (path, kind, success) in [
+            ("tool/1.0/bin/alias", tar::EntryType::Regular, true),
+            ("tool/1.1/bin/alias", tar::EntryType::Regular, false),
+            ("other/1.0/bin/alias", tar::EntryType::Regular, false),
+            ("tool/1.0/bin/alias", tar::EntryType::Symlink, false),
+            ("tool/1.0/bin/alias", tar::EntryType::Link, false),
+            ("tool/1.0/bin/._alias", tar::EntryType::Regular, false),
+        ] {
+            let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+                tempfile::tempfile().unwrap(),
+                flate2::Compression::fast(),
+            ));
+            let mut header = tar::Header::new_ustar();
+            header.set_entry_type(kind);
+            header.set_mode(0o755);
+            header.set_size(1);
+            builder.append_data(&mut header, path, &b"x"[..]).unwrap();
+            let mut archive = builder.into_inner().unwrap().finish().unwrap();
+            archive.rewind().unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let result = unpack_tar(archive, dir.path(), Some("tool/1.0"));
+            assert_eq!(result.is_ok(), success, "{path} {kind:?}: {result:?}");
+            assert_eq!(dir.path().join("bin/alias").exists(), success);
+        }
+    }
+
+    #[test]
     fn vendor_tar_accepts_one_regular_copy_and_rejects_duplicates_and_links() {
         for (second, success) in [
             (None, true),
