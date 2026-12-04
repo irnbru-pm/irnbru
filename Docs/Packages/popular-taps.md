@@ -12,7 +12,9 @@ Bun and Flux generate completions in the reviewed subprocess sandbox. Homebrew a
 
 OMP 19.4.2 installs a checksum-pinned raw executable. Its completion generator extracts a native addon at startup. We generated its three completion files in an offline disposable macOS guest and bundled them with the signed release manifest. An independent Homebrew installation in a fresh guest produced the same four files and executable bits. Flux’s live executable and three published completions under `/opt/bru` also match the Homebrew output.
 
-Outside this cohort, six Cirrus Labs releases passed publication and comparison with Homebrew: `chacha`, `cirrus`, `gitlab-tart-executor`, `mtell`, `omni-cache`, and `setup-info-generator`. Requesting the GitLab executor resolves Tart and its Softnet dependency transitively.
+Outside this cohort, seven Cirrus Labs releases passed publication and comparison with Homebrew: `chacha`, `cirrus`, `gitlab-tart-executor`, `mtell`, `omni-cache`, `setup-info-generator`, and `otelcol-contrib`. Requesting the GitLab executor resolves Tart and its Softnet dependency transitively.
+
+Requesting `aws/tap/eksdemo` installs its three supplied completions and resolves `weaveworks/tap/eksctl`, `aws-iam-authenticator`, and `kubernetes-cli`. The EKS CLI uses `Utils.popen_read` to capture Bash and Zsh completions. The installer invokes the pinned executable directly with the literal arguments and no `SHELL` override. Both files matched Homebrew in a disconnected macOS guest. The three released commands for `hashicorp/tap/enos` try to resolve a local gRPC listener. Its signed resources contain the completions generated offline. Requesting Enos resolves its Terraform dependency.
 
 | Remaining request | Reason |
 |---|---|
