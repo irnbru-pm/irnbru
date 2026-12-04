@@ -194,7 +194,12 @@ esac
             self.assertIn("cloudflare/cf cf@1.0.0-rc.4 -> irnbru-pm/cf v1.0.0-rc.4-irnbru.1", cf.stdout)
             self.assertIn("Existing release requires verification", cf.stdout)
             self.assertFalse((root / "clones").exists())
-            daily = subprocess.run(command + ["--all"], cwd=SCRIPT.parents[1], env=env, capture_output=True, text=True)
+            for tool in self.context["TOOLS"]:
+                pin = root / "Isotopes" / ("fly" if tool == "flyctl" else tool) / "release.json"
+                pin.parent.mkdir(parents=True)
+                release = "v0.5.16-irnbru.2" if tool == "flyctl" else "v0.0.0-irnbru.1"
+                pin.write_text(json.dumps({"release": release}))
+            daily = subprocess.run(command + ["--all"], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(daily.returncode, 0, daily.stderr)
             self.assertIn("Azure/azure-cli azure-cli-2.93.0 -> irnbru-pm/azure-cli v2.93.0-irnbru.1", daily.stdout)
             self.assertIn("digitalocean/doctl v2.8.0 -> irnbru-pm/doctl v2.8.0-irnbru.1", daily.stdout)
