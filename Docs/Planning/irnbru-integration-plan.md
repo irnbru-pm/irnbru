@@ -281,6 +281,8 @@ syntax error. Across core and taps, run `41405c5f230a280579a2` completed all
 8,813 comparisons with 7,969 matches, 817 unsupported cases, 26 differences
 and one source build.
 
+Platform block support subsequently brought the same pinned core metadata comparison to 8,079 matches, 652 unsupported and 26 differences. The [DSL gap breakdown](../Packages/core-dsl-gaps.md) groups all 814 original rejections and records the comparison.
+
 ## Outside the scope of IrnBru
 
 Casks are permanently outside the scope of IrnBru. A separate tool called

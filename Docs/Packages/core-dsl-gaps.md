@@ -18,6 +18,18 @@ The signed Ruby 4.0.10 baseline compared 8,757 core formulae at `7e25ba55f330` w
 | Other formula helpers and constants | 8 | `chocolate-doom`, `crystal`, `nest` |
 | Formula and dependency lookups | 6 | `fastlane`, `guile-gnutls`, `haskell-language-server` |
 
+## Platform block results
+
+The December 4 rerun used the baseline’s 25 repository revisions and the same signed Ruby 4.0.10 on Apple Silicon with macOS 27.2.1. The DSL selected the active OS, architecture and named macOS release blocks inside the formula sandbox. Of the 203 formulae in this group, 162 matched Homebrew and 41 reached another missing feature. Twenty-two of those now stop at path helpers, bringing that group to 214.
+
+| Core metadata result | Before | After |
+| --- | ---: | ---: |
+| Match | 7,917 | 8,079 |
+| Unsupported | 814 | 652 |
+| Field differences | 26 | 26 |
+
+All 8,813 core and tap comparisons completed. Every previous match still matched. Run `Scripts/check-tap-dsl --compare-to 41405c5f230a280579a2 --jobs 8` to evaluate these pinned inputs again, or `Scripts/check-tap-dsl --replay 51a376d98d117ffc01cf` to read the completed result.
+
 ## Formulae by first error
 
 <details>
