@@ -849,7 +849,7 @@ import SwiftUI
         }
         let font = isSize
             ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-            : NSFont.systemFont(ofSize: 13, weight: column.identifier.rawValue == "Package" ? .medium : .regular)
+            : NSFont.systemFont(ofSize: 13)
         value.addAttribute(.font, value: font, range: NSRange(location: 0, length: value.length))
         if let sizeUnit {
             value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
