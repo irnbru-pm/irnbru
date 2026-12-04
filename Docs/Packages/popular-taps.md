@@ -101,6 +101,25 @@ the archive against the approved checksum before extraction. Tar inputs allow
 flat regular files with an optional leading `./`. The existing file, member
 count and expanded-size limits also apply to tarballs.
 
+### After root-level formula discovery
+
+At revision `969f76d`, generic preparation succeeded for **7/20**, and **5/20**
+passed review, sealing and publication in disposable prefixes. The five were
+Terraform, helm-docs, goplaces, gifgrep and notesmd-cli. Gogcli and Supabase
+again reached preparation and failed publication review.
+
+The live command `bru install yakitrak/yakitrak/notesmd-cli` installed 0.3.9
+from root-level `notesmd-cli.rb` at tap commit
+`9d2ba45929571f10c018030fcfeefd3cd1258f9b`. The helper published a
+`homebrew-formula-v1` receipt, the public executable matched its SHA-256, and
+`/opt/bru/bin/notesmd-cli --version` reported `v0.3.9`.
+
+All five formerly missed root-level recipes were discovered. Both OpenCode
+recipes now stop at their ripgrep dependency. Mirrord reaches the 384 MiB
+per-file limit. Stripe stops while Ruby decodes UTF-8 input as US-ASCII.
+Only a 404 for `Formula/<name>.rb` triggers the root lookup, and both URLs
+use the same resolved commit.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
