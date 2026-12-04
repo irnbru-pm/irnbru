@@ -24,6 +24,7 @@ TAP = "https://github.com/hashicorp/homebrew-tap.git"
 SELECTOR = "ec2-instance-selector"
 SELECTOR_FILES = ("ConfigProvider/config_provider.rb", "bottle-configs/ec2-instance-selector.json")
 CORE = "https://github.com/Homebrew/homebrew-core.git"
+BREW_REPOSITORY = "https://github.com/Homebrew/brew.git"
 BREW_REFERENCE = "b8443ca5951c6e793802490f83ebfab3c45aa338"
 
 
@@ -103,7 +104,7 @@ def reference_brew(state):
             repo = Path(temp)/"repo"
             command("git", "init", "-q", repo)
             command("git", "-C", repo, "fetch", "-q", "--depth=1",
-                    "https://github.com/Homebrew/brew.git", BREW_REFERENCE)
+                    BREW_REPOSITORY, BREW_REFERENCE)
             command("git", "-C", repo, "checkout", "-q", "--detach", BREW_REFERENCE)
             repo.rename(checkout)
     if command("git", "-C", checkout, "rev-parse", "HEAD") != BREW_REFERENCE:
@@ -403,6 +404,10 @@ def main():
                     cases["core/"+Path(path).stem] = ["core", path]
         manifest = dict(day=str(date.today()), environment=environment, repos=repos, cases=cases,
                         previous_run=prior_id, irnbru=command("git", "-C", ROOT, "rev-parse", "HEAD"), suite=suite)
+        if Path(brew).parent.parent == state/("brew-reference-" + BREW_REFERENCE):
+            # Advertise new reference versions for review without executing unpinned tool code.
+            upstream = command("git", "ls-remote", "--exit-code", BREW_REPOSITORY, "HEAD").split()[0]
+            manifest["reference_upstream"] = upstream
         key = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:20]
         run = state/key
         run.mkdir(exist_ok=True)
@@ -411,6 +416,9 @@ def main():
         temp.write_text(key)
         temp.replace(active)
     manifest = json.loads((run/"manifest.json").read_text())
+    upstream = manifest.get("reference_upstream")
+    if upstream and upstream != manifest["environment"]["brew"]:
+        print(f"Homebrew reference {manifest['environment']['brew']} (upstream {upstream} available for review).")
     print(f"Replay: {Path(__file__).resolve()} --state {state} --replay {run.name}", flush=True)
     if (run/"report.json").exists() and not args.case:
         report = json.loads((run/"report.json").read_text())

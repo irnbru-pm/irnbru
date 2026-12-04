@@ -182,7 +182,7 @@ AppleSimulatorUtils exercises a reviewed tap bottle. General tap bottle selectio
 ### Deliverable: re-entrant daily DSL compatibility script
 
 The Terraform increment provides [the agent entry point](../../Scripts/check-tap-dsl).
-Run `Scripts/check-tap-dsl` on Apple Silicon. The checker uses an installed Homebrew when available. Otherwise it checks out the pinned Homebrew reference inside its state directory and prepares Homebrew’s checksummed portable Ruby there. It checks the shipped recipe and the pinned tip of the live tap.
+Run `Scripts/check-tap-dsl` on Apple Silicon. The checker uses an installed Homebrew when available. Otherwise it checks out the pinned Homebrew reference inside its state directory and prepares Homebrew’s checksummed portable Ruby there. A new run records upstream Homebrew HEAD and reports when the reference is due for review. It checks the shipped recipe and the pinned tip of the live tap.
 `--suite all` also enumerates a pinned core checkout and compares metadata for
 each formula. Unsupported calls are reported and counted. Core comparisons cover stable release metadata, including resource and patch declarations, dependency scopes, licensing, and bottle checksums. Tap comparisons also cover modeled installation operations. See the [measured popular tap coverage](../Packages/popular-taps.md) for release-level installation results. The shipped app uses system Ruby. The checker uses Homebrew as its reference.
 
