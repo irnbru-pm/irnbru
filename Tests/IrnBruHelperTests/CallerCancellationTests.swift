@@ -18,6 +18,25 @@ import Testing
         return request.id
     }
 
+    @Test func menuQuitKeepsOrStopsThePendingGate() throws {
+        let gate = ToolApprovals(counts: ApprovalCounts())
+        defer { gate.cancelAll() }
+        var replies = 0
+        _ = try enqueue(on: gate, connection: RequestCancellation()) { result, human in
+            #expect(throws: (any Error).self) { try result.get() }
+            #expect(!human)
+            replies += 1
+        }
+        let stop = { gate.cancelAll() }
+        MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { alert in
+            #expect(alert.informativeText.contains("GitHub CLI approval"))
+            return .alertFirstButtonReturn
+        }, stop: stop)
+        #expect(replies == 0 && gate.quitInterruptions.count == 1)
+        MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { _ in .alertSecondButtonReturn }, stop: stop)
+        #expect(replies == 1 && gate.quitInterruptions.isEmpty)
+    }
+
     @Test func disconnectLeavesSiblingConnectionFromSameProcessPending() async throws {
         let counts = ApprovalCounts(), first = RequestCancellation(), second = RequestCancellation()
         let gate = ToolApprovals(counts: counts)

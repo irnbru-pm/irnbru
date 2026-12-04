@@ -7,6 +7,7 @@ import IrnBruAuthorization
     private let authentication: ToolApprovals
     private var configuration = SSHAgentConfiguration()
     private(set) var gates: [String: ToolApprovals] = [:]
+    var isRunning: Bool { socket != nil }
     private var socket: SSHSocket?
     private var failure: String?
     private var startupFailure: Error?

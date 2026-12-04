@@ -16,12 +16,13 @@ Remaining work as of December 4, 2026.
    executable and explain that a process running as root can replace it. Use the
    actual verification method so vendor-signed launchers installed in the same
    directory receive the usual signed-launcher presentation.
-5. Ask for confirmation when the user chooses menu-bar Quit while a persistent
-   gate is running or an approval request is pending, including one from a
-   Blessed Script. Name the active gate or pending approval so the user can see
-   what quitting would interrupt. Make **Keep Running** the default and preserve
-   the active work if selected. Verify that **Quit** stops the services and
-   that quitting while idle skips the prompt.
+
+### Completed: menu-bar Quit
+
+Menu-bar Quit names the work it would interrupt: the running SSH agent, a
+registered Blessed Script gate, an open approval window, or a pending credential,
+script, or package approval. **Keep Running** is the default. **Quit** stops the
+helper services and closes IrnBru. Quitting while idle skips the confirmation.
 
 ### Completed: caller cancellation
 

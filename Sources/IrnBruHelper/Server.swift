@@ -410,7 +410,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard let installed = state.installed, state.updateAvailable else { reply("\(tool) is already current.", nil); return }
                 let revision = approvals.currentRevision
                 let caller = callerReview()
-                caller.begin()
+                caller.begin("Upgrade " + tool)
                 defer { caller.finish() }
                 try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
                     self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
@@ -531,7 +531,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if automatic {
                     operation.beginApprovedOperation()
                 } else {
-                    caller.begin()
+                    caller.begin(operation.window.title)
                     try await operation.review(pending, managed: candidates, requested: Set(names), windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
                     packageProgress("Authenticating approval…")
                     try await approvals.authenticate()
@@ -601,7 +601,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
                 let caller = callerReview()
-                caller.begin()
+                caller.begin("Install " + package.name)
                 defer { caller.finish() }
                 if reviewPackageInstall {
                     try await PackageReview.confirm(package, willPresent: packageApprovalNotice) {

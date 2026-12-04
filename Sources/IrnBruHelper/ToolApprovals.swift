@@ -457,6 +457,14 @@ struct GateHistory {
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
+    var quitInterruptions: [String] {
+        let requests = pending.values.map { entry in
+            let origin = entry.script.scoped ? " · Blessed Script" : ""
+            return tool.title + " approval · " + Self.operationTitle(entry.request) + origin
+        }
+        return requests + (windows.summaries() + reviewWindows.summaries()).map { "Approval window · " + $0.name }
+    }
+
     func enqueue(_ entry: Pending, notify: () -> Void) {
         pending[entry.request.id] = entry
         order.append(entry.request.id)

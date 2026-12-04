@@ -36,29 +36,31 @@ import IrnBruAuthorization
 @MainActor final class CallerReview {
     private let isConnected: () -> Bool
     private let counts: ApprovalCounts
-    private var pending = false
+    private let id = UUID()
+    private static var pending: [UUID: String] = [:]
+    static var pendingNames: [String] { Array(pending.values) }
 
     init(counts: ApprovalCounts = .shared, isConnected: @escaping () -> Bool) {
         self.counts = counts
         self.isConnected = isConnected
     }
 
-    func begin() { pending = true }
+    func begin(_ name: String) { Self.pending[id] = name }
 
     func validate() throws {
         guard isConnected() else {
-            if pending { counts.record(.canceled); pending = false }
+            if Self.pending.removeValue(forKey: id) != nil { counts.record(.canceled) }
             throw RequesterDisconnected()
         }
     }
 
     func accept() throws {
         try validate()
-        pending = false
+        Self.pending.removeValue(forKey: id)
     }
 
     func finish() {
-        if pending { try? validate(); pending = false }
+        if Self.pending[id] != nil { try? validate(); Self.pending.removeValue(forKey: id) }
     }
 }
 

@@ -49,6 +49,9 @@ private final class ScriptPeer: @unchecked Sendable {
         let interpreter: ProcessExecution
         let cancellation: RequestCancellation
     }
+    var runningScriptNames: [String] {
+        executions.values.map { "Blessed Script gate · " + URL(fileURLWithPath: $0.blessing.path).lastPathComponent }
+    }
     private var executions: [ProcessExecution: Execution] = [:]
     private let runnerRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists"
 
@@ -389,7 +392,7 @@ private final class ScriptPeer: @unchecked Sendable {
         let ticket = try authentication?.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
             revision: revision, binding: [blessing.digest, evidence.workingDirectory] + endorsements + arguments)
         if authentication?.allowsReview(ticket) == true { return .automatic }
-        caller.begin()
+        caller.begin(confirm + " · " + URL(fileURLWithPath: blessing.path).lastPathComponent)
         let id = UUID()
         var finish: ((ReviewDecision) -> Void)?
         let resolve: (ReviewDecision) -> Void = { decision in

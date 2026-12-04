@@ -21,7 +21,7 @@ import IrnBruAuthorization
     let counts = ApprovalCounts()
     var connected = true
     let canceled = CallerReview(counts: counts) { connected }
-    canceled.begin()
+    canceled.begin("Run Blessed Script · demo.sh")
     connected = false
     #expect(throws: RequesterDisconnected.self) { try canceled.validate() }
     #expect(throws: RequesterDisconnected.self) { try canceled.accept() }
@@ -30,7 +30,7 @@ import IrnBruAuthorization
 
     connected = true
     let accepted = CallerReview(counts: counts) { connected }
-    accepted.begin()
+    accepted.begin("Install node")
     try accepted.accept()
     connected = false
     accepted.finish()

@@ -27,6 +27,8 @@ import Security
     private var appURL: URL!
     private var terminationSignal: DispatchSourceSignal?
     private var quitting = false
+    private var confirmingQuit = false
+    private var quitInterruptions: () -> [String] = { [] }
     private let log = Logger(subsystem: Identity.helper, category: "lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -126,6 +128,11 @@ import Security
                 self?.updateWindowItems()
             }
         }
+        quitInterruptions = {
+            let requests = (gates + Array(ssh.gates.values)).flatMap(\.quitInterruptions)
+            return requests + CallerReview.pendingNames + BlessingService.shared.runningScriptNames
+                + (ssh.isRunning ? ["SSH agent"] : [])
+        }
         ssh.gateCreated = observe
         (gates + Array(ssh.gates.values)).forEach(observe)
         endWindow = { id in
@@ -213,7 +220,12 @@ import Security
     @objc private func openApp() {
         NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
-    @objc private func quitAll() { shutDown(quitApp: true) }
+    @objc private func quitAll() {
+        guard !quitting, !confirmingQuit else { return }
+        confirmingQuit = true
+        defer { confirmingQuit = false }
+        MenuBarQuit.request(interruptions: quitInterruptions()) { shutDown(quitApp: true) }
+    }
 
     private func shutDown(quitApp: Bool) {
         guard !quitting else { return }
@@ -238,6 +250,33 @@ import Security
             try? await Task.sleep(for: .seconds(2))
             NSApp.terminate(nil)
         }
+    }
+}
+
+@MainActor enum MenuBarQuit {
+    static func request(interruptions: [String], present: (NSAlert) -> NSApplication.ModalResponse = { alert in
+        NSApp.activate()
+        return alert.runModal()
+    }, stop: () -> Void) {
+        if !interruptions.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Quit IrnBru?"
+            let names = interruptions.sorted()
+            var lines = names.prefix(4).map { name in
+                let line = name.components(separatedBy: .newlines).joined(separator: " ")
+                return "• " + (line.count > 100 ? String(line.prefix(99)) + "…" : line)
+            }
+            if names.count > lines.count { lines.append("… and \(names.count - lines.count) more") }
+            alert.informativeText = "Quitting would interrupt the following work.\n\n" + lines.joined(separator: "\n")
+            let keepRunning = alert.addButton(withTitle: "Keep Running")
+            let quit = alert.addButton(withTitle: "Quit")
+            quit.hasDestructiveAction = true
+            quit.keyEquivalent = ""
+            keepRunning.keyEquivalent = "\r"
+            alert.window.defaultButtonCell = keepRunning.cell as? NSButtonCell
+            guard present(alert) == .alertSecondButtonReturn else { return }
+        }
+        stop()
     }
 }
 
