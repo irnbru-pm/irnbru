@@ -97,6 +97,20 @@ requirements = formula.requirements.map do |req|
   end
 end
 model["requirements"] = requirements unless requirements.empty?
+if request["metadata"] && formula.stable.bottle_defined?
+  spec = formula.bottle_specification
+  files = spec.collector.tags.to_h do |tag|
+    bottle = spec.collector.specification_for(tag)
+    entry = {"sha256" => bottle.checksum.to_s}
+    entry["cellar"] = bottle.cellar unless bottle.cellar == tag.default_cellar
+    entry["manifest_sha256"] = bottle.manifest_checksum.to_s if bottle.manifest_checksum
+    [tag.to_sym, entry]
+  end
+  meta = {"files" => files, "rebuild" => spec.rebuild}
+  meta["root_url"] = spec.root_url unless spec.root_url == BottleSpecification.new.root_url
+  meta["manifest_sha256"] = spec.manifest_sha256 if spec.manifest_sha256
+  model["bottle_metadata"] = meta
+end
 if tag = request["bottle_tag"]
   spec = formula.bottle_specification
   checksum = spec.checksums.find { |item| item.fetch("tag") == tag.to_sym }.fetch("digest")

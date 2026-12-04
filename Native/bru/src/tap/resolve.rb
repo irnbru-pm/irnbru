@@ -165,7 +165,12 @@ class Formula
       fields["service_declared"] = true
     end
     def bottle(&block)
-      return if ARGV.last == "metadata" && !ENV["IRNBRU_BOTTLE_TAG"]
+      if ARGV == ["metadata"] && !ENV["IRNBRU_BOTTLE_TAG"]
+        spec = BottleMetadata.new
+        spec.instance_eval(&block)
+        fields["bottle_metadata"] = spec.fields
+        return
+      end
       raise "bottle stanza requires a reviewed target" unless ENV["IRNBRU_BOTTLE_TAG"]
       bottle = Bottle.new
       bottle.instance_eval(&block)
@@ -174,6 +179,31 @@ class Formula
     def test; end
   end
 
+  # Compare the full declaration during metadata surveys. Selected downloads
+  # continue to require their own signed URL, target and content digest.
+  class BottleMetadata
+    attr_reader :fields
+    def initialize; @fields = {"files" => {}, "rebuild" => 0}; end
+    def root_url(url); @fields["root_url"] = url; end
+    def rebuild(value)
+      raise "invalid bottle rebuild" unless value.is_a?(Integer) && value >= 0
+      @fields["rebuild"] = value
+    end
+    def digest(value)
+      raise "invalid bottle checksum" unless value.is_a?(String) && /\A[0-9a-fA-F]{64}\z/.match?(value)
+      value.downcase
+    end
+    def manifest_sha256(value); @fields["manifest_sha256"] = digest(value); end
+    def sha256(cellar: nil, manifest_sha256: nil, **tags)
+      raise "expected one bottle tag" unless tags.size == 1
+      tag, checksum = tags.first
+      file = {"sha256" => digest(checksum)}
+      file["cellar"] = cellar if cellar
+      file["manifest_sha256"] = digest(manifest_sha256) if manifest_sha256
+      raise "duplicate bottle tag" if @fields["files"].key?(tag)
+      @fields["files"][tag] = file
+    end
+  end
   class Bottle
     def root_url(url); @root = url; end
     def sha256(**tags)

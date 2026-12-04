@@ -5,6 +5,7 @@ from datetime import date
 import fcntl
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import platform
@@ -250,11 +251,21 @@ def compare(case, source, brew, inputs=None):
     return {"status": "match"}
 
 
+def compare_pinned(task):
+    case, ref, repos, brew = task
+    try:
+        source, inputs = case_sources(case, ref, repos)
+        return case, compare(case, source, brew, inputs)
+    except Exception as error:
+        return case, {"status": "incomplete", "error": str(error)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
     parser.add_argument("--suite", choices=["terraform", "taps", "popular", "core", "all"], default="terraform")
     parser.add_argument("--replay", help="run ID to inspect or resume")
+    parser.add_argument("--jobs", type=int, choices=range(1, 9), default=4, help="parallel formula comparisons")
     parser.add_argument("--case", help="recheck one case from a pinned run")
     args = parser.parse_args()
     state = args.state.resolve()
@@ -341,28 +352,40 @@ def main():
         raise RuntimeError("restore the recorded Homebrew, DSL and runtime versions to resume this run")
     if args.case and args.case not in manifest["cases"]:
         parser.error("unknown case")
+    if manifest["environment"] != environment:
+        raise RuntimeError("the pinned checker environment changed; start a new run or restore the pinned environment")
     results = {}
+    pending = []
     for case, ref in manifest["cases"].items():
         if args.case and case != args.case:
             continue
         checkpoint = run/(case.replace("/", "--") + ".json")
         if checkpoint.exists() and not args.case:
             results[case] = json.loads(checkpoint.read_text())
-            continue
-        try:
-            source, inputs = case_sources(case, ref, manifest["repos"])
-            value = compare(case, source, brew, inputs)
-        except Exception as error:
-            print(f"Incomplete {case}: {error}", file=sys.stderr)
-            results[case] = {"status": "incomplete", "error": str(error)}
-            if args.case:
-                return 2
-            continue
-        if args.case:
-            print(json.dumps(value, indent=2))
-            return int(value["status"] != "match")
+        else:
+            pending.append((case, ref, manifest["repos"], brew))
+
+    def record(comparison):
+        case, value = comparison
         results[case] = value
-        save(checkpoint, value)
+        if value["status"] == "incomplete":
+            print(f"Incomplete {case}: {value['error']}", file=sys.stderr)
+        elif not args.case:
+            save(run/(case.replace("/", "--") + ".json"), value)
+
+    if len(pending) <= 1 or args.jobs == 1:
+        for task in pending:
+            record(compare_pinned(task))
+    else:
+        # evaluate() sets resource limits before exec. Keep subprocess parents
+        # single-threaded, and let one writer own checkpoints.
+        with multiprocessing.get_context("spawn").Pool(min(len(pending), args.jobs)) as pool:
+            for comparison in pool.imap_unordered(compare_pinned, pending):
+                record(comparison)
+    if args.case:
+        value = results[args.case]
+        print(json.dumps(value, indent=2))
+        return 2 if value["status"] == "incomplete" else int(value["status"] != "match")
     counts = {kind: sum(v["status"] == kind for v in results.values())
               for kind in ("match", "drift", "requires_build", "unsupported", "incomplete")}
     exit_code = int(counts["match"] != len(results))
