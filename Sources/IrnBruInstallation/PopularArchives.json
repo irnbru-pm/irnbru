@@ -902,5 +902,249 @@
         "digest": "b117b9172d77c9c1b5d606bf0d74f7273a47a038ec056032ffceb7a0dacf4dbd"
       }
     }
+  },
+  "gitlab-tart-executor": {
+    "qualified": "cirruslabs/cli/gitlab-tart-executor",
+    "store": "tap.cirruslabs.gitlab-tart-executor",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "1.28.0",
+    "url": "https://github.com/cirruslabs/gitlab-tart-executor/releases/download/1.28.0/gitlab-tart-executor-darwin-arm64.tar.gz",
+    "sha256": "5b7dea840cdbabcbf3806da1d95d58c3b125dc6385b9eace86fb746c52796103",
+    "size": 5507195,
+    "formula_sha256": "3143a81dbfa4711e3fb85dd37535df5956c90b149fde9c970dfffd38f952819f",
+    "dependencies": [
+      "openai/tools/tart"
+    ],
+    "conflicts": [],
+    "requirements": [
+      "macos"
+    ],
+    "operations": [
+      {
+        "copy": "gitlab-tart-executor",
+        "to": "bin/gitlab-tart-executor"
+      }
+    ],
+    "files": [
+      {
+        "member": "gitlab-tart-executor",
+        "to": "bin/gitlab-tart-executor",
+        "executable": true,
+        "digest": "f9caad6e54bcdc4baa350909d1c3bb02f479945012e739dabd59db0742e83468"
+      }
+    ]
+  },
+  "chacha": {
+    "qualified": "cirruslabs/cli/chacha",
+    "store": "tap.cirruslabs.chacha",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "0.16.3",
+    "url": "https://github.com/cirruslabs/chacha/releases/download/v0.16.3/chacha-darwin-arm64.tar.gz",
+    "sha256": "3183aca8888bc3758d2205c85ea4cb0fa609d3ed21464b3f7bde58a6da676cc1",
+    "size": 12456202,
+    "formula_sha256": "a3523151eef7e14d84c938022d9a15f6f12664ca69ef6c2afde520ce8c168cf3",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [],
+    "operations": [
+      {
+        "copy": "chacha",
+        "to": "bin/chacha"
+      }
+    ],
+    "files": [
+      {
+        "member": "chacha",
+        "to": "bin/chacha",
+        "executable": true,
+        "digest": "aec33571f5308a17e35b19e5467995ab62bdc383f70b1ba1d726206662fd2603"
+      }
+    ]
+  },
+  "omni-cache": {
+    "qualified": "cirruslabs/cli/omni-cache",
+    "store": "tap.cirruslabs.omni-cache",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "1.3.0",
+    "url": "https://github.com/cirruslabs/omni-cache/releases/download/v1.3.0/omni-cache-darwin-arm64.tar.gz",
+    "sha256": "924a11fc8f1c6da407517c842412e9f6c75ce15fdb8ec2efdfe32e16f163d569",
+    "size": 19162765,
+    "formula_sha256": "aa129081157701137fdd09635db37643da200d00684614c9425e71dad0ad2ab8",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [],
+    "operations": [
+      {
+        "copy": "omni-cache",
+        "to": "bin/omni-cache"
+      }
+    ],
+    "files": [
+      {
+        "member": "omni-cache",
+        "to": "bin/omni-cache",
+        "executable": true,
+        "digest": "a57b804bfa524e0abe83bfcc3c372618fa41d5099e956c99eeda377a18ee75dd"
+      }
+    ]
+  },
+  "setup-info-generator": {
+    "qualified": "cirruslabs/cli/setup-info-generator",
+    "store": "tap.cirruslabs.setup-info-generator",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "0.1.1",
+    "url": "https://github.com/cirruslabs/setup-info-generator/releases/download/0.1.1/setup-info-generator-darwin-arm64.tar.gz",
+    "sha256": "0a337bf18d7379bb7e182f50b6fa5d5e8c0b22cc459e221fdb6baa7f0161a07e",
+    "size": 902664,
+    "formula_sha256": "f15b8489b4cc2451f118cae63d37df24d2aca52dee45b6360e4456b9184e31da",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [],
+    "operations": [
+      {
+        "copy": "setup-info-generator",
+        "to": "bin/setup-info-generator"
+      }
+    ],
+    "files": [
+      {
+        "member": "setup-info-generator",
+        "to": "bin/setup-info-generator",
+        "executable": true,
+        "digest": "6ff53eaeba346e76b084b220dda0ac1933d601bc549e781a2d53535090395ed2"
+      }
+    ]
+  },
+  "cirrus": {
+    "qualified": "cirruslabs/cli/cirrus",
+    "store": "tap.cirruslabs.cirrus",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "1.0.0",
+    "url": "https://github.com/cirruslabs/cirrus-cli/releases/download/v1.0.0/cirrus-darwin-arm64.tar.gz",
+    "sha256": "cf2b56e7afcf0cd0999acf08fc7ce8c0e8dbf5e641eadf9fafb22e9e0af95efb",
+    "size": 28255786,
+    "formula_sha256": "636f7a019b18f77d125b31d0c8f2bcb3daa8e6a8e3420bed441842075928b587",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [],
+    "operations": [
+      {
+        "copy": "cirrus",
+        "to": "bin/cirrus"
+      },
+      {
+        "run": "bin/cirrus",
+        "args": [
+          "completion",
+          "bash"
+        ],
+        "env": {
+          "SHELL": "bash"
+        },
+        "to": "etc/bash_completion.d/cirrus"
+      },
+      {
+        "run": "bin/cirrus",
+        "args": [
+          "completion",
+          "zsh"
+        ],
+        "env": {
+          "SHELL": "zsh"
+        },
+        "to": "share/zsh/site-functions/_cirrus"
+      },
+      {
+        "run": "bin/cirrus",
+        "args": [
+          "completion",
+          "fish"
+        ],
+        "env": {
+          "SHELL": "fish"
+        },
+        "to": "share/fish/vendor_completions.d/cirrus.fish"
+      }
+    ],
+    "files": [
+      {
+        "member": "cirrus",
+        "to": "bin/cirrus",
+        "executable": true,
+        "digest": "7ebc0cc4643bf216b25afd3b67b018fe89bcfa9f12b3b8f79507eaf1b31114c4"
+      }
+    ],
+    "output_digests": {
+      "etc/bash_completion.d/cirrus": "77de243f17ab5a57b77e3e09b13cf1463007f22857657abf9e84edb785117410",
+      "share/zsh/site-functions/_cirrus": "223a48e4d0c033f7c887313f5b16625160339880088ca5c7ff2073c0c096e7c3",
+      "share/fish/vendor_completions.d/cirrus.fish": "d0a754487ea829b18db317d11dcdd41c80610c75b10c534553879a8ccd616fee"
+    }
+  },
+  "mtell": {
+    "qualified": "cirruslabs/cli/mtell",
+    "store": "tap.cirruslabs.mtell",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "0.4.2",
+    "url": "https://github.com/cirruslabs/mtell/releases/download/0.4.2/mtell-darwin-arm64.tar.gz",
+    "sha256": "00bb54471369c23b75e8aa249b1f7c4c85edc2ae4eea8e01f2616f560e7aa01f",
+    "size": 7799194,
+    "formula_sha256": "6258498b3039811653d7eab2572376ef1765b13314b79280462dc9add7e6fd98",
+    "dependencies": [],
+    "conflicts": [],
+    "requirements": [
+      "macos"
+    ],
+    "operations": [
+      {
+        "copy": "mtell",
+        "to": "bin/mtell"
+      },
+      {
+        "run": "bin/mtell",
+        "args": [
+          "completion",
+          "bash"
+        ],
+        "env": {
+          "SHELL": "bash"
+        },
+        "to": "etc/bash_completion.d/mtell"
+      },
+      {
+        "run": "bin/mtell",
+        "args": [
+          "completion",
+          "zsh"
+        ],
+        "env": {
+          "SHELL": "zsh"
+        },
+        "to": "share/zsh/site-functions/_mtell"
+      },
+      {
+        "run": "bin/mtell",
+        "args": [
+          "completion",
+          "fish"
+        ],
+        "env": {
+          "SHELL": "fish"
+        },
+        "to": "share/fish/vendor_completions.d/mtell.fish"
+      }
+    ],
+    "files": [
+      {
+        "member": "mtell",
+        "to": "bin/mtell",
+        "executable": true,
+        "digest": "d049a199e1d2aac771631423bb4978189d33d0d5e46a18e4acf489524165f0ce"
+      }
+    ],
+    "output_digests": {
+      "etc/bash_completion.d/mtell": "02ec06b932c169cf38dd97b0d7bbcdec318cc7933e530855d6a44d9e9f93c466",
+      "share/zsh/site-functions/_mtell": "7dd949180e0b34be191b64c504e2928235d69d4580f2b03ed95b021b53ea032c",
+      "share/fish/vendor_completions.d/mtell.fish": "4f00daeefd96ceb78b58b3086fd72366b4a275910d49cd94996c4d1fc20ee12d"
+    }
   }
 }

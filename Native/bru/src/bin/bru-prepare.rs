@@ -35,24 +35,32 @@ fn run() -> bru::Result<()> {
         output_path
     };
     let mut commands = bru::tap::completion::Commands::default();
-    for tap in names.iter().filter_map(|name| bru::tap::by_store(name)) {
+    let mut pending: Vec<_> = names
+        .iter()
+        .filter_map(|name| bru::tap::by_store(name))
+        .collect();
+    let mut resolved = std::collections::BTreeSet::new();
+    while let Some(tap) = pending.pop() {
+        if !resolved.insert(tap.store) {
+            continue;
+        }
         if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() } {
             return Err("tap resolution requires an unprivileged worker".into());
         }
         if isolated && unsafe { libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        let model = tap.resolve()?;
+        // Resolve and validate the whole reviewed tap closure before the
+        // network worker loses permission to launch Ruby or completion runners.
+        let package = tap.package()?;
+        pending.extend(
+            package
+                .formula
+                .runtime_dependencies()
+                .iter()
+                .filter_map(|dep| bru::tap::by_store(dep)),
+        );
         if bru::tap::completion::pin(tap.store).is_some() {
-            tap.package()?; // Validate the complete plan before reserving any runners.
-            for dep in model["dependencies"]
-                .as_array()
-                .ok_or("missing dependencies")?
-            {
-                bru::tap::by_qualified(dep.as_str().ok_or("invalid dependency")?)
-                    .ok_or("unenrolled dependency")?
-                    .resolve()?;
-            }
             commands.start(&stage_root, tap.store)?;
         }
     }

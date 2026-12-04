@@ -162,7 +162,9 @@ func publishesPopularTapArchivesWithCoreDependencies() throws {
                 .filter { $0.pathExtension == "json" }
             return try Data(contentsOf: #require(files.count == 1 ? files.first : nil))
         }
-        let plan = try BottlePlan(requested: taps.map(\.storeName).joined(separator: "\n"), manifests: receipts, upgrading: false)
+        struct WorkerPlan: Decodable { let requested: [String] }
+        let roots = try JSONDecoder().decode(WorkerPlan.self, from: Data(contentsOf: source.appendingPathComponent("plan.json"))).requested
+        let plan = try BottlePlan(requested: roots.joined(separator: "\n"), manifests: receipts, upgrading: false)
         let parent = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
         defer { free(parent) }
         let base = URL(fileURLWithPath: String(cString: parent)).appendingPathComponent(UUID().uuidString)

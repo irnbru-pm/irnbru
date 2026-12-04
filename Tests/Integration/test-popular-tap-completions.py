@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare real Homebrew installs with bru-prepare output for Bun, Flux and Stripe.
+"""Compare real Homebrew installs with single-binary vendor release preparations.
 
-Pass one or more worker output directories containing the three packages.
+Pass one or more worker output directories containing the requested packages.
 """
 import argparse
 import hashlib
@@ -15,13 +15,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("outputs", nargs="+", type=Path)
+parser.add_argument("--formula", action="append", help="pin to check (repeatable, defaults to Bun, Flux and Stripe)")
 args = parser.parse_args()
 archives = json.loads((ROOT / "Sources/IrnBruInstallation/PopularArchives.json").read_bytes())
 brew = shutil.which("brew")
 if not brew:
     parser.error("Homebrew is required on PATH")
 
-for name in ("bun", "flux", "stripe"):
+for name in args.formula or ("bun", "flux", "stripe"):
     pin = archives[name]
     kegs = [out / "pkg" / pin["store"] / pin["version"] for out in args.outputs]
     keg = next((path for path in kegs if path.is_dir()), None)
@@ -34,7 +35,8 @@ for name in ("bun", "flux", "stripe"):
         shutil.copy2(keg / "bin" / name, archive / name)
         request = dict(name=name, owner=pin["qualified"].split("/")[0], work=str(work),
                        source=(ROOT / f"Native/bru/src/tap/popular/{name}.rb").read_text(),
-                       members={}, real_completions=True, digest_files=True, install=True)
+                       members={}, real_completions=any("run" in op or "file_command" in op for op in pin["operations"]),
+                       digest_files=True, install=True)
         env = {"HOME": os.environ["HOME"], "PATH": "/usr/bin:/bin", "HOMEBREW_DEVELOPER": "1",
                "HOMEBREW_LOGS": str(work / "logs"), "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
         output = subprocess.check_output([brew, "ruby", ROOT / "Tools/TapDSL/reference.rb"],

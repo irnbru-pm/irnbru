@@ -147,7 +147,24 @@ impl Pin {
                 .ok_or("missing reviewed command")?
                 .validate(tap.name, model)?;
         }
-        let formula=serde_json::from_value(json!({"name":tap.store,"versions":{"stable":self.version},"dependencies":self.dependencies,"bottle":{"stable":{"files":{}}}})).map_err(|e|e.to_string())?;
+        let dependencies = self
+            .dependencies
+            .iter()
+            .map(|name| {
+                if name.contains('/') {
+                    super::by_qualified(name)
+                        .map(|tap| tap.store)
+                        .ok_or_else(|| format!("unenrolled tap dependency: {name}"))
+                } else {
+                    Ok(name.as_str())
+                }
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let formula = serde_json::from_value(json!({
+            "name": tap.store, "versions": {"stable": self.version},
+            "dependencies": dependencies, "bottle": {"stable": {"files": {}}}
+        }))
+        .map_err(|e| e.to_string())?;
         Ok(Package {
             formula,
             metadata: model.clone(),
@@ -174,10 +191,10 @@ impl Pin {
             |name: &str, regular: bool, size: u64, stream: &mut dyn Read| -> Result<()> {
                 let name = name.strip_prefix("./").unwrap_or(name);
                 // AppleDouble sidecars can carry an executable mode in macOS bottles.
-            if name.split('/').any(|part| part.starts_with("._")) {
-                return Ok(());
-            }
-            if !selected.contains(name) {
+                if name.split('/').any(|part| part.starts_with("._")) {
+                    return Ok(());
+                }
+                if !selected.contains(name) {
                     return Ok(());
                 }
                 let f = remaining.remove(name).ok_or("duplicate reviewed member")?;

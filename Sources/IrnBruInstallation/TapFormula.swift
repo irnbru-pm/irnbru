@@ -49,7 +49,12 @@ struct TapFormula: Hashable {
         default: [rawValue]
         }
     }
-    var dependencies: [String] { archive?.dependencies ?? (self == .tart ? [Self.softnet.storeName] : []) }
+    var dependencies: [String] {
+        guard let archive else { return self == .tart ? [Self.softnet.storeName] : [] }
+        return archive.dependencies.map { name in
+            Self.allCases.first { $0.tap + "/" + $0.rawValue == name }?.storeName ?? name
+        }
+    }
     private struct CompletionPin: Decodable {
         struct PrivateFile: Decodable { let name: String; let executable: Bool }
         let bun_install: Bool?

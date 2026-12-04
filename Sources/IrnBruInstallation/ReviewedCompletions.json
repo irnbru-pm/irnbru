@@ -64,5 +64,25 @@
     "binary_sha256": "e2984124f1514e1e6bbda20adedbf07a02c443c6a5828853a15c7c7abf78e19f",
     "argument": "completions",
     "bun_install": true
+  },
+  "tap.cirruslabs.cirrus": {
+    "formula_sha256": "636f7a019b18f77d125b31d0c8f2bcb3daa8e6a8e3420bed441842075928b587",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "1.0.0",
+    "url": "https://github.com/cirruslabs/cirrus-cli/releases/download/v1.0.0/cirrus-darwin-arm64.tar.gz",
+    "sha256": "cf2b56e7afcf0cd0999acf08fc7ce8c0e8dbf5e641eadf9fafb22e9e0af95efb",
+    "binary": "bin/cirrus",
+    "binary_sha256": "7ebc0cc4643bf216b25afd3b67b018fe89bcfa9f12b3b8f79507eaf1b31114c4",
+    "argument": "completion"
+  },
+  "tap.cirruslabs.mtell": {
+    "formula_sha256": "6258498b3039811653d7eab2572376ef1765b13314b79280462dc9add7e6fd98",
+    "revision": "2ff5eda824175c48ae0057f764ca38d8ed72dc84",
+    "version": "0.4.2",
+    "url": "https://github.com/cirruslabs/mtell/releases/download/0.4.2/mtell-darwin-arm64.tar.gz",
+    "sha256": "00bb54471369c23b75e8aa249b1f7c4c85edc2ae4eea8e01f2616f560e7aa01f",
+    "binary": "bin/mtell",
+    "binary_sha256": "d049a199e1d2aac771631423bb4978189d33d0d5e46a18e4acf489524165f0ce",
+    "argument": "completion"
   }
 }
