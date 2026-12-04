@@ -151,6 +151,9 @@ impl TapFormula {
             .env_clear()
             .env("HOME", "/var/empty")
             .env("IRNBRU_TAP", self.qualified.rsplit_once('/').unwrap().0);
+        #[cfg(target_os = "macos")]
+        ruby.env("IRNBRU_MACOS_MAJOR", zb_core::macos_major_version()
+            .ok_or("unable to identify host macOS release")?.to_string());
         if let Release::Popular(pin) = self.release {
             pin.check_host()?;
             if let Some(tag) = &pin.bottle_tag {

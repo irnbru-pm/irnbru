@@ -93,7 +93,8 @@ fn is_compatible_linux_bottle_tag(tag: &str) -> bool {
 pub fn macos_major_version() -> Option<u32> {
     static VERSION: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     *VERSION.get_or_init(|| {
-        let output = std::process::Command::new("sw_vers")
+        let output = std::process::Command::new("/usr/bin/sw_vers")
+            .env_clear()
             .arg("-productVersion")
             .output()
             .ok()?;

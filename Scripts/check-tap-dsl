@@ -203,7 +203,7 @@ def compare(case, source, brew, inputs=None, runtime=None):
     ruby = ["-e", (DSL/"resolve.rb").read_text(), store]
     if case.startswith("core/"):
         ruby.append("metadata")
-    ruby_env = {"HOME": "/var/empty", "IRNBRU_TAP": case.rsplit("/", 1)[0]}
+    ruby_env = {"HOME": "/var/empty", "IRNBRU_MACOS_MAJOR": platform.mac_ver()[0].split(".")[0], "IRNBRU_TAP": case.rsplit("/", 1)[0]}
     # Known archive layout, independent of the operations the formula requested.
     executable = "ccr" if name == "codecatalyst-runner-cli" and owner == "aws" else name
     if case == "anomalyco/tap/opencode-v2":
@@ -356,7 +356,9 @@ def main(stack):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
     parser.add_argument("--suite", choices=["terraform", "taps", "popular", "core", "all"], default="terraform")
-    parser.add_argument("--replay", help="run ID to inspect or resume")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--replay", help="run ID to inspect or resume")
+    source.add_argument("--compare-to", metavar="RUN", help="rerun a completed suite at its recorded repository revisions with the current DSL")
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=4, help="parallel formula comparisons")
     parser.add_argument("--case", help="recheck one case from a pinned run")
     args = parser.parse_args()
@@ -384,11 +386,22 @@ def main(stack):
                                *(DSL/"aws"/path for path in SELECTOR_FILES), REFERENCE, Path(__file__))}}
     if environment["arch"] != "arm64":
         raise RuntimeError("comparison requires Apple Silicon")
-    suite = args.suite
+    baseline = None
+    if args.compare_to:
+        if not re.fullmatch(r"[0-9a-f]{20}", args.compare_to):
+            parser.error("invalid comparison run ID")
+        origin = state/args.compare_to
+        baseline = json.loads((origin/"manifest.json").read_bytes())
+        if not (origin/"report.json").is_file():
+            parser.error("comparison requires a completed run")
+        for key in ("arch", "macOS", "brew"):
+            if environment[key] != baseline["environment"][key]:
+                parser.error(f"comparison requires the original {key}")
+    suite = baseline["suite"] if baseline else args.suite
     active = state/("active-" + suite)
     if args.replay:
         run = state/args.replay
-    elif active.exists():
+    elif active.exists() and not baseline:
         run = state/active.read_text().strip()
     else:
         run = None
@@ -403,14 +416,14 @@ def main(stack):
     if run is None:
         repos = {}
         cases = {}
-        if suite in ("terraform", "all"):
+        if not baseline and suite in ("terraform", "all"):
             repos["tap"] = snapshot(state, TAP)
             cases["tap/terraform"] = ["tap", "Formula/terraform.rb"]
             cases["shipped/terraform"] = None
-        if suite in ("taps", "all"):
+        if not baseline and suite in ("taps", "all"):
             for name in (SELECTOR, "tunnel-client", "orchard", "tart", "tart-guest-agent", "softnet", "packer", "terraform-ls", "codecatalyst-runner-cli", "mongodb-database-tools"):
                 cases[f"shipped/{name}"] = None
-        if suite in ("popular", "taps", "all"):
+        if not baseline and suite in ("popular", "taps", "all"):
             samples = dict(POPULAR) if suite != "taps" else {}
             if suite != "popular":
                 for slug, paths in SAMPLES.items():
@@ -431,14 +444,16 @@ def main(stack):
                         raise RuntimeError(f"no formulae discovered in {slug}")
                 for path in paths:
                     cases[f"{owner}/{tap.removeprefix('homebrew-')}/{Path(path).stem}"] = [slug, path]
-        if suite in ("core", "all"):
+        if not baseline and suite in ("core", "all"):
             repo, rev = repos["core"] = snapshot(state, CORE)
             for path in command("git", "-C", repo, "ls-tree", "-r", "--name-only", rev, "Formula").splitlines():
                 if path.endswith(".rb"):
                     cases["core/"+Path(path).stem] = ["core", path]
+        if baseline:
+            repos, cases, prior_id = baseline["repos"], baseline["cases"], args.compare_to
         manifest = dict(day=str(date.today()), environment=environment, repos=repos, cases=cases,
                         previous_run=prior_id, irnbru=command("git", "-C", ROOT, "rev-parse", "HEAD"), suite=suite)
-        if Path(brew).parent.parent == state/("brew-reference-" + BREW_REFERENCE):
+        if not baseline and Path(brew).parent.parent == state/("brew-reference-" + BREW_REFERENCE):
             # Advertise new reference versions for review without executing unpinned tool code.
             upstream = command("git", "ls-remote", "--exit-code", BREW_REPOSITORY, "HEAD").split()[0]
             manifest["reference_upstream"] = upstream
@@ -446,9 +461,10 @@ def main(stack):
         run = state/key
         run.mkdir(exist_ok=True)
         save(run/"manifest.json", manifest)
-        temp = active.with_suffix(".tmp")
-        temp.write_text(key)
-        temp.replace(active)
+        if not baseline:
+            temp = active.with_suffix(".tmp")
+            temp.write_text(key)
+            temp.replace(active)
     manifest = json.loads((run/"manifest.json").read_text())
     upstream = manifest.get("reference_upstream")
     if upstream and upstream != manifest["environment"]["brew"]:

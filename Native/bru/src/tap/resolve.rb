@@ -86,8 +86,58 @@ module Language
   end
 end
 
+# Platform blocks select declarations and caveat text for the current Apple
+# Silicon host. Their bodies keep the DSL receiver and all its existing limits.
+module TapPlatform
+  RELEASES = {big_sur: 11, monterey: 12, ventura: 13, sonoma: 14,
+              sequoia: 15, tahoe: 26, golden_gate: 27}.freeze
+
+  def on_macos; yield; end
+  def on_linux; skipped_platform_block; end
+  def on_arm; yield; end
+  def on_intel; skipped_platform_block; end
+
+  private def skipped_platform_block; nil; end
+
+  private def macos_matches?(release, bound)
+    target = RELEASES.fetch(release)
+    current = Integer(ENV.fetch("IRNBRU_MACOS_MAJOR"), 10)
+    raise "unreviewed macOS release" unless RELEASES.value?(current)
+    case bound
+    when nil then current == target
+    when :or_newer then current >= target
+    when :or_older then current <= target
+    else raise "unknown macOS version bound: #{bound.inspect}"
+    end
+  end
+
+  RELEASES.each_key do |release|
+    define_method("on_#{release}") do |bound = nil, &block|
+      macos_matches?(release, bound) ? block.call : skipped_platform_block
+    end
+  end
+
+  def on_system(linux, macos:)
+    raise "unsupported on_system selector" unless linux == :linux && macos.is_a?(Symbol)
+    release, _, bound = macos.to_s.partition(/_(?=or_)/)
+    matches = macos_matches?(release.to_sym, bound.empty? ? nil : bound.to_sym)
+    matches ? yield : skipped_platform_block
+  end
+end
+
 class Formula
+  extend TapPlatform
+  include TapPlatform
+
   class Resource
+    include TapPlatform
+    private def skipped_platform_block
+      @skipped_platform = true
+      nil
+    end
+    def inactive_for_metadata?
+      ARGV == ["metadata"] && @skipped_platform && !fields["url"] && !fields["file"]
+    end
     attr_reader :fields
     def initialize; @fields = {}; end
     def url(value, **specs)
@@ -259,6 +309,7 @@ class Formula
       if definition && !source
         spec = PatchResource.new
         spec.instance_eval(&definition)
+        return if spec.inactive_for_metadata?
         if spec.fields["file"]
           raise "local patch has external download options" unless (spec.fields.keys - %w[file type resolves]).empty?
           patch["local"] = spec.fields
@@ -277,17 +328,17 @@ class Formula
     end
     def resource(name, type = nil, &definition)
       raise "invalid resource" unless name.is_a?(String) && definition && [nil, :test].include?(type)
-      resources = fields["resources"] ||= {}
-      raise "duplicate resource" if resources.key?(name)
+      raise "duplicate resource" if fields.fetch("resources", {}).key?(name)
       resource = Resource.new
       resource.instance_eval(&definition)
+      return if resource.inactive_for_metadata?
       hashed = /\A[0-9a-f]{64}\z/.match?(resource.fields["sha256"].to_s)
       unless resource.fields["url"].is_a?(String) && hashed
         metadata_only!("resource without an archive checksum")
         raise "missing resource URL" unless resource.fields["url"].is_a?(String)
       end
       resource.fields["test"] = true if type == :test
-      resources[name] = resource.fields
+      (fields["resources"] ||= {})[name] = resource.fields
     end
     NETWORK_PHASES = [:build, :test, :postinstall].freeze
     def allow_network_access!(phases = [])
@@ -308,11 +359,6 @@ class Formula
         fields["offline_phases"] = NETWORK_PHASES.select { |p| denied.include?(p) }.map(&:to_s)
       end
     end
-    # This resolver targets macOS on arm64.
-    def on_macos; yield; end
-    def on_linux; end
-    def on_arm; yield; end
-    def on_intel; end
     def conflicts_with(name, because: nil)
       raise "invalid conflict" unless name.is_a?(String) && (because.nil? || because.is_a?(String))
       fields["conflicts"] << name
