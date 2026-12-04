@@ -140,7 +140,13 @@ private struct LifecycleError: LocalizedError {
         var lease: LifecycleConnection?
         defer { lease?.close() }
         if bridge {
-            try InstallerRegistration.registerIfNeeded(status: maintenance.status) { try maintenance.register() }
+            // A previous update may have left a registered bridge running from a
+            // replaced executable. Probe it before asking it to take any locks.
+            if maintenance.status == .enabled, await generation(InstallationIdentity.maintenance) == nil {
+                try await InstallerRegistration.refresh(maintenance)
+            } else {
+                try InstallerRegistration.registerIfNeeded(status: maintenance.status) { try maintenance.register() }
+            }
             guard maintenance.status == .enabled else {
                 throw LifecycleError("Approve IrnBru in System Settings → Login Items & Extensions to finish the helper update.")
             }
@@ -188,8 +194,8 @@ private struct LifecycleError: LocalizedError {
         }
     }
 
-    private static func generation() async -> String? {
-        let connection = LifecycleConnection(InstallationIdentity.lifecycle)
+    private static func generation(_ name: String = InstallationIdentity.lifecycle) async -> String? {
+        let connection = LifecycleConnection(name)
         defer { connection.close() }
         return try? await connection.request(.generation)
     }

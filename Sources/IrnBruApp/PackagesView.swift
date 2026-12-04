@@ -445,7 +445,10 @@ import SwiftUI
         else { beginUpdateCheck() }
     }
     @objc private func configureInstaller() { enableInstaller() }
+    private var helperStatus: String?
+
     func invalidate(message: String = "Open General to reconnect the menu helper.") {
+        helperStatus = message
         lastSnapshot = nil; dependencies = []; request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
         hasCurrentInventory = false
         refreshItem.isEnabled = false; installItem.isEnabled = false
@@ -466,8 +469,11 @@ import SwiftUI
     private func beginUpdateCheck() { loadSnapshot(force: true) }
     private func loadSnapshot(force: Bool) {
         guard !upgrading, !installerBusy, pending == 0 else { return }
-        // The app owns connection status, including updates waiting on a package review.
-        guard let peer = peer() else { return }
+        guard let peer = peer() else {
+            if helperStatus == nil { invalidate() }
+            return
+        }
+        helperStatus = nil
         let id = request
         pending = 1
         peer.packageSnapshot(refresh: force) { [weak self] data, failure in
@@ -494,6 +500,7 @@ import SwiftUI
     }
 
     func apply(_ snapshot: PackageSnapshot, installerStatus: SMAppService.Status = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status) {
+        helperStatus = nil
         lastSnapshot = snapshot
         checking = snapshot.refreshing
         if let data = snapshot.updates, let updates = try? JSONDecoder().decode(Updates.self, from: data) {

@@ -13,6 +13,7 @@ import ServiceManagement
     private var requestID = UUID()
     private var starting = false
     private let launchedAt = ContinuousClock.now
+    private var receivedSnapshot = false
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
@@ -232,10 +233,9 @@ import ServiceManagement
     }
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshBundledCLIIfEnabled()
-        guard let onboarding else { return }
-        onboarding.updateHelperStatus("")
+        onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
-        else { onboarding.connected() }
+        else if receivedSnapshot { onboarding?.connected() }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil)
@@ -427,6 +427,7 @@ import ServiceManagement
     private func connect() {
         requestID = UUID()
         let id = requestID
+        receivedSnapshot = false
         connection?.invalidate()
         let peer = NSXPCConnection(machServiceName: Identity.service)
         peer.setCodeSigningRequirement(Identity.requirement(for: Identity.helper))
@@ -464,7 +465,6 @@ import ServiceManagement
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             guard let self, self.requestID == id else { return }
             self.disconnected("Helper did not respond. Reconnect to try again.")
-            self.connection?.invalidate()
         }
     }
     private func receive(_ data: Data?, error: String?) {
@@ -473,6 +473,7 @@ import ServiceManagement
             disconnected(error ?? "Invalid engine response.")
             return
         }
+        receivedSnapshot = true
         if !measuredFirstConnection {
             measuredFirstConnection = true
             log.info("Launch to first snapshot: \(String(describing: self.launchedAt.duration(to: .now)), privacy: .public)")
@@ -488,6 +489,8 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
     }
     private func disconnected(_ message: String) {
+        let reconnect = receivedSnapshot
+        receivedSnapshot = false
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
@@ -499,6 +502,7 @@ import ServiceManagement
         previous?.invalidate()
         login.isEnabled = false
         status.stringValue = "Engine unavailable\n\(message)\nNo credential operations can proceed."
+        if reconnect { start(recover: false) }
     }
     @objc private func changeLogin() {
         guard let connection else { return }
