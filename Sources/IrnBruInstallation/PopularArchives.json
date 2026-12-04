@@ -120,33 +120,6 @@
       "share/fish/vendor_completions.d/flux.fish": "60d231ffdaaf34e6f5f18ac58c7dc7e18e19c574c431d25b384a062daa03bfaf"
     }
   },
-  "notesmd-cli": {
-    "qualified": "yakitrak/yakitrak/notesmd-cli",
-    "revision": "9d2ba45929571f10c018030fcfeefd3cd1258f9b",
-    "version": "0.3.9",
-    "url": "https://github.com/Yakitrak/notesmd-cli/releases/download/v0.3.9/notesmd-cli_0.3.9_darwin_all.tar.gz",
-    "sha256": "ff52f51085896b039acccaa6e659cf71d0953240c1a66f0ca585dd18b1542b13",
-    "size": 3895077,
-    "formula_sha256": "2943645c8db1c429a22ef01315c5bf0ac29cf1a1464d34ebfebae2b7874e6cb7",
-    "dependencies": [],
-    "conflicts": [],
-    "requirements": [],
-    "operations": [
-      {
-        "copy": "notesmd-cli",
-        "to": "bin/notesmd-cli"
-      }
-    ],
-    "files": [
-      {
-        "member": "notesmd-cli",
-        "to": "bin/notesmd-cli",
-        "executable": true,
-        "digest": "d567848cbbdd486ecaacf661c3510b67e75874c59b7d06338c2b46e69816fd27"
-      }
-    ],
-    "store": "tap.yakitrak.notesmd-cli"
-  },
   "remindctl": {
     "qualified": "steipete/tap/remindctl",
     "revision": "0a20ac71d59cebdb9f6198ffce8dea9bce449356",

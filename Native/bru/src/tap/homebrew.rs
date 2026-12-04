@@ -226,14 +226,8 @@ impl Jobs {
             if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err("invalid tap revision".into());
             }
-            let url = format!(
-                "https://raw.githubusercontent.com/{repo}/{rev}/Formula/{}.rb",
-                parts[2]
-            );
-            job.source = catalog
-                .text(&url, 256 * 1024)
-                .await?
-                .ok_or("formula not found at pinned tap revision")?;
+            let snapshot = format!("https://raw.githubusercontent.com/{repo}/{rev}");
+            job.source = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
             catalog
                 .dynamic
                 .insert(store.clone(), job.package(store, parts[2], rev)?);
@@ -282,6 +276,22 @@ impl Jobs {
         }
         job.install_archive(download, stage, is_tar)
     }
+}
+
+async fn pinned_formula_source(
+    catalog: &crate::catalog::Catalog,
+    snapshot: &str,
+    name: &str,
+) -> Result<String> {
+    for path in [format!("Formula/{name}.rb"), format!("{name}.rb")] {
+        if let Some(source) = catalog
+            .text(&format!("{snapshot}/{path}"), 256 * 1024)
+            .await?
+        {
+            return Ok(source);
+        }
+    }
+    Err("formula not found at pinned tap revision".into())
 }
 
 // Pin DNS separately for each hop. Neither request uses a proxy, credentials or automatic redirects.
@@ -551,6 +561,33 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn root_lookup_only_follows_a_missing_formula_in_the_same_snapshot() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        for status in [200, 404, 503] {
+            let server = MockServer::start().await;
+            Mock::given(path("/revision/Formula/tool.rb"))
+                .respond_with(ResponseTemplate::new(status).set_body_string("preferred"))
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(path("/revision/tool.rb"))
+                .respond_with(ResponseTemplate::new(200).set_body_string("root"))
+                .expect(if status == 404 { 1 } else { 0 })
+                .mount(&server)
+                .await;
+            let catalog = crate::catalog::Catalog::for_update_test(server.uri());
+            let result =
+                pinned_formula_source(&catalog, &format!("{}/revision", server.uri()), "tool")
+                    .await;
+            match status {
+                200 => assert_eq!(result.unwrap(), "preferred"),
+                404 => assert_eq!(result.unwrap(), "root"),
+                _ => assert!(result.is_err()),
+            }
+        }
+    }
+
     #[test]
     fn only_github_release_downloads_can_redirect_to_the_asset_host() {
         let release =
