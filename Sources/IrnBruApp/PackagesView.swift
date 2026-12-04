@@ -29,6 +29,7 @@ import SwiftUI
         var packagePrefix = ""
         var shortName: String?
         var formulaName: String { shortName ?? name }
+        var packageName: String { packagePrefix + formulaName }
 
         var installReason: String? {
             switch installType {
@@ -51,7 +52,9 @@ import SwiftUI
                     return ("npm registry", "npm/", package?.name)
                 case "homebrew/core", nil: return ("Homebrew core", "", nil)
                 case "homebrew/cask": return ("Homebrew cask", "", nil)
-                case "rustup": return ("Rust distribution", "", nil)
+                case "rustup":
+                    let channel = name.trimmingPrefix("rustup.")
+                    return ("rustup", "rustup/", "rust@" + channel)
                 case let tap?:
                     guard let owner = tap.split(separator: "/").first, tap.contains("/") else {
                         return (tap, "", nil)
@@ -781,7 +784,7 @@ import SwiftUI
         let text: String
         var sizeUnit: String?
         switch column.identifier.rawValue {
-        case "Package": text = item.packagePrefix + item.formulaName
+        case "Package": text = item.packageName
         case "Formula Name": text = item.formulaName
         case "Installed": text = item.version
         case "Source": text = item.source

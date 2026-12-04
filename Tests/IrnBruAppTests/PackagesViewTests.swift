@@ -834,6 +834,8 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
             {"name":"tap.openai.tart","source":"openai/tools","version":"1"},
             {"name":"npm.@openai+codex","source":"npm","version":"1"},
             {"name":"curl","source":"homebrew/core","version":"1"},
+            {"name":"rustup.stable","source":"rustup","version":"1.85.0"},
+            {"name":"rustup.1.84.1","source":"rustup","version":"1.84.1"},
             {"name":"npm.acorn","source":"npm","version":"1"}
         ]}
         """.utf8)
@@ -846,7 +848,8 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 
     let expected = [
         ("npm/", "@openai/codex", "npm registry"), ("npm/", "acorn", "npm registry"),
-        ("", "curl", "Homebrew core"), ("openai/tools/", "tart", "openai/tools"),
+        ("", "curl", "Homebrew core"), ("rustup/", "rust@1.84.1", "rustup"),
+        ("rustup/", "rust@stable", "rustup"), ("openai/tools/", "tart", "openai/tools"),
     ]
     for (index, (prefix, name, source)) in expected.enumerated() {
         let package = try value("Package", index)
