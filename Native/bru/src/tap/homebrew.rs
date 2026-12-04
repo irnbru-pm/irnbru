@@ -46,11 +46,19 @@ pub fn qualified(store: &str) -> Option<String> {
 
 struct Interpreter {
     child: Child,
+    direct: bool,
     stdout: File,
     stderr: File,
 }
 impl Drop for Interpreter {
     fn drop(&mut self) {
+        if self.direct && matches!(self.child.try_wait(), Ok(None)) {
+            // Stop the main group on interruption. Homebrew can create child
+            // groups; the disposable VM owns their lifetime.
+            unsafe {
+                libc::kill(-(self.child.id() as i32), libc::SIGKILL);
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -63,6 +71,10 @@ impl Interpreter {
         let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
+        let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
+        if direct {
+            profile.push_str(include_str!("survey-direct.sb"));
+        }
         if phase == "install" {
             profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid)");
@@ -76,6 +88,10 @@ impl Interpreter {
             ("ARCHIVE", job.join("archive")),
             ("KEG", job.join("keg")),
             ("VENDOR", job.join("vendor")),
+            (
+                "TOOL",
+                job.join("vendor").join(store.rsplit('.').next().unwrap()),
+            ),
             ("ANSWERS", job.join("answers")),
             ("REQUESTS", job.join("requests")),
         ] {
@@ -102,7 +118,7 @@ impl Interpreter {
             .arg(job)
             .arg(store)
             .arg(std::str::from_utf8(&mac.stdout)?.trim())
-            .arg(phase)
+            .arg(if direct { "direct-install" } else { phase })
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", "/var/empty")
@@ -110,6 +126,9 @@ impl Interpreter {
             .stdin(Stdio::piped())
             .stdout(stdout.try_clone()?)
             .stderr(stderr.try_clone()?);
+        if direct {
+            cmd.process_group(0);
+        }
         unsafe {
             let file_limit = if phase == "resolve" { 65536 } else { 384 << 20 };
             cmd.pre_exec(move || {
@@ -133,6 +152,7 @@ impl Interpreter {
         }
         Ok(Self {
             child: cmd.spawn()?,
+            direct,
             stdout,
             stderr,
         })
@@ -219,7 +239,10 @@ impl Jobs {
         for dir in ["vendor", "answers", "requests"] {
             fs::create_dir(root.path().join(dir))?;
         }
-        for shell in SHELLS {
+        for shell in SHELLS
+            .into_iter()
+            .filter(|_| !cfg!(feature = "survey-direct-exec"))
+        {
             completions.insert(
                 shell,
                 Runner::start(root.path(), store, &root.path().join("vendor"), shell)?,

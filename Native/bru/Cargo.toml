@@ -36,6 +36,7 @@ tempfile.workspace = true
 cc = "1"
 
 [features]
+survey-direct-exec = []
 default = ["integrated"]
 integrated = ["zb_io/system-config"]
 

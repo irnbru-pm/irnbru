@@ -63,19 +63,33 @@ else
   formula.define_singleton_method(:buildpath) { archive }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/store }
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
-  # Homebrew builds the command and writes the returned stdout itself. A request
-  # signals one fixed sandboxed child; no argv or environment crosses into it.
-  Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, parameter, env, **|
-    shell = env["SHELL"]
-    raise "unreviewed completion invocation" unless %w[bash zsh fish].include?(shell) &&
-      env == { "SHELL" => shell } && commands.map(&:to_s) + Array(parameter) == [(keg/"bin"/name).to_s, "completion", shell]
-    raise "completion executable differs from vendor archive" unless
-      FileUtils.compare_file(keg/"bin"/name, Pathname(work)/"vendor"/name)
-    signal = Pathname(work)/"requests"/shell
-    File.open(signal, File::CREAT | File::EXCL | File::WRONLY) {} # one invocation per shell
-    answer = Pathname(work)/"answers"/shell
-    sleep 0.02 until answer.file?
-    answer.binread
+  if phase == "direct-install"
+    # Only redirect the staged executable to its read-only archive snapshot.
+    # Homebrew retains control of argv, environment, popen and stdout.
+    original = Utils::ShellCompletion.method(:generate_completion_output)
+    vendor = Pathname(work)/"vendor"/name
+    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, *args, **options|
+      if commands.first.to_s == (keg/"bin"/name).to_s
+        raise "completion executable differs from vendor archive" unless FileUtils.compare_file(commands.first, vendor)
+        commands = [vendor, *commands.drop(1)]
+      end
+      original.call(commands, *args, **options)
+    end
+  else
+    # Homebrew builds the command and writes the returned stdout itself. A request
+    # signals one fixed sandboxed child; no argv or environment crosses into it.
+    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, parameter, env, **|
+      shell = env["SHELL"]
+      raise "unreviewed completion invocation" unless %w[bash zsh fish].include?(shell) &&
+        env == { "SHELL" => shell } && commands.map(&:to_s) + Array(parameter) == [(keg/"bin"/name).to_s, "completion", shell]
+      raise "completion executable differs from vendor archive" unless
+        FileUtils.compare_file(keg/"bin"/name, Pathname(work)/"vendor"/name)
+      signal = Pathname(work)/"requests"/shell
+      File.open(signal, File::CREAT | File::EXCL | File::WRONLY) {} # one invocation per shell
+      answer = Pathname(work)/"answers"/shell
+      sleep 0.02 until answer.file?
+      answer.binread
+    end
   end
   Dir.chdir(archive) { formula.install }
 end

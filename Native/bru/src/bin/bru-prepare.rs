@@ -24,6 +24,18 @@ fn run() -> bru::Result<()> {
         return Ok(());
     }
     let isolated = output == "--isolated";
+    #[cfg(feature = "survey-direct-exec")]
+    {
+        let vm = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "kern.hv_vmm_present"])
+            .output()?;
+        if isolated || !vm.status.success() || vm.stdout != b"1\n" {
+            return Err(
+                "direct execution survey requires a disposable VM and standalone preparation"
+                    .into(),
+            );
+        }
+    }
     if isolated {
         output = args.next().ok_or("missing isolated job")?;
     }
