@@ -208,3 +208,36 @@ func sealsRustPreparedBottleArtifacts() throws {
         #expect(!formula.valid(entries: [binary, extra]))
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_GENERIC_TAR_OUTPUT"] != nil))
+func publishesGenericTarReleasesAndRunsTheirPublicCommands() throws {
+    let source = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_GENERIC_TAR_OUTPUT"]))
+    let names = ["formula.norwoodj.tap.helm-docs", "formula.openclaw.tap.goplaces", "formula.steipete.tap.gifgrep"]
+    let data = try names.map { name in
+        let rack = source.appendingPathComponent("pkg/" + name)
+        let files = try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+        return try Data(contentsOf: #require(files.count == 1 ? files.first : nil))
+    }
+    let plan = try BottlePlan(requested: names.joined(separator: "\n"), manifests: data)
+    try generationFixture { root, store, _, _ in
+        let review = try store.bottleReview(plan, job: UUID())
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        for generation in plan.generations {
+            let identity = generation.identity
+            #expect(identity.recipe == "homebrew-formula-v1")
+            let formula = try #require(SandboxedFormula(identity.name))
+            let process = Process()
+            process.executableURL = root.appendingPathComponent("store/bin/" + formula.name)
+            process.arguments = ["--version"]
+            process.environment = ["HOME": root.path]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = output
+            try process.run()
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0 && text.contains(identity.version))
+        }
+    }
+}
