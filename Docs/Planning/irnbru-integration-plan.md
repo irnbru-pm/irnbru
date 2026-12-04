@@ -252,7 +252,7 @@ syntax error in the system Ruby. We repeated the metadata comparison for all
 742 with Homebrew's portable Ruby 4.0.10 and the IrnBru DSL. The resolver ran under the same
 deny-by-default profile with read access to that runtime and permission to
 execute its interpreter. Of those recipes, 665 matched Homebrew and 77 reached
-another unsupported feature. All five matching control recipes matched again.
+another unsupported feature. Four additional control recipes matched on both runtimes.
 The production installer uses the system Ruby. Shipping a separate interpreter
 requires binding its executable and standard library to the signed release
 and maintaining its security updates.
