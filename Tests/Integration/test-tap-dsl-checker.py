@@ -70,6 +70,12 @@ with tempfile.TemporaryDirectory() as tmp:
     new_report = json.loads((latest/"report.json").read_text())
     assert new_report["previous_run"] == folder.name
     assert new_report["changes"] == {"introduced": [], "resolved": ["tap/terraform"], "changed": [], "removed": []}
+    comparison = subprocess.run([*cmd, "--compare-to", folder.name], capture_output=True, text=True, env=env)
+    assert comparison.returncode == 1, comparison
+    pinned_id = comparison.stdout.split("--replay ")[1].splitlines()[0]
+    pinned = json.loads((state/pinned_id/"report.json").read_bytes())
+    assert pinned["previous_run"] == folder.name and pinned["cases"] == report["cases"]
+    assert (state/"active-terraform").read_text() == latest.name
     def rejected(address, function):
         return {"status": "unsupported", "reason": f"Formula/tool.rb:5: undefined method `{function}' for #<Tool:{address}>"}
     changes = checker["issue_changes"]({"same": rejected("0x123", "system"), "diff": rejected("0x123", "system")},
@@ -187,7 +193,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with checker["pinned_runtime"]() as runtime:
             return checker["evaluate"]([*checker["ruby_command"](runtime), "-e",
                 (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
-                source, {"HOME": "/var/empty"})
+                source, {"HOME": "/var/empty", "IRNBRU_MACOS_MAJOR": "27"})
     code, _, error = shipping_eval(python_recipe)
     assert code and "requires Python virtualenv build" in error, error
 
@@ -207,3 +213,44 @@ with tempfile.TemporaryDirectory() as tmp:
         assert comparison == {"status": "match"}, (marker, comparison)
         code, _, error = shipping_eval(source)
         assert code and marker + " requires review for installation" in error, (marker, error)
+
+    platform_recipe = """class Example < Formula
+      desc "Platform fixture"
+      homepage "https://example.com"
+      url "https://example.com/example-1.0.tgz"
+      sha256 "%s"
+      on_system :linux, macos: :tahoe_or_newer do
+        on_arm { depends_on "foo" }
+      end
+      on_golden_gate { depends_on "bar" }
+      on_tahoe(:or_older) { raise "inactive release" }
+      resource "active" do
+        on_macos do
+          url "https://example.com/active-1.0.tgz"
+          sha256 "%s"
+        end
+      end
+      resource("linux-only") { on_linux { raise "inactive resource" } }
+      patch do
+        on_intel { raise "inactive patch" }
+      end
+      def caveats
+        on_arm { on_macos { return "arm64 macOS" } }
+      end
+      def install
+        bin.install "example"
+      end
+    end""" % ("a" * 64, "b" * 64)
+    assert checker["compare"]("core/example", platform_recipe, brew) == {"status": "match"}
+    linux_caveats = platform_recipe.replace('on_arm { on_macos { return "arm64 macOS" } }',
+                                           'on_linux { return "Linux only" }')
+    assert checker["compare"]("core/example", linux_caveats, brew) == {"status": "match"}
+    for before, after, marker in [
+        ("on_tahoe(:or_older)", "on_tahoe(:older)", "unknown macOS version bound"),
+        (":tahoe_or_newer", ":unreviewed_or_newer", "key not found"),
+        ("on_system :linux", "on_system :arm", "unsupported on_system selector"),
+        ('depends_on "bar"', 'post_install_steps { touch "state", base: :var }', "requires review"),
+    ]:
+        code, _, diagnostic = shipping_eval(platform_recipe.replace(before, after))
+        assert code and marker in diagnostic, diagnostic
+    print("Checked host selection, inactive resources and patches, and install-time rejection.")

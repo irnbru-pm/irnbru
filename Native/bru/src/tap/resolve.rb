@@ -694,7 +694,10 @@ end
   resource["version"] ||= TapVersion.detect(resource.dig("url_specs", "tag") || resource["url"]) || fields["version"]
 end
 package = klass.new(store)
-fields["caveats"] = package.caveats if declared.include?(:caveats)
+if declared.include?(:caveats)
+  caveats = package.caveats
+  fields["caveats"] = caveats if caveats
+end
 if ARGV == ["metadata"]
   puts JSON.generate(klass.fields)
 else
