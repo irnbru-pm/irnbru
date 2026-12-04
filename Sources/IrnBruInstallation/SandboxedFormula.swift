@@ -14,6 +14,10 @@ struct SandboxedFormula {
         owner = parts[1]; tap = parts[2]; name = parts[3]
     }
 
+    var completionNotice: String {
+        "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."
+    }
+
     func valid(version: String, url: String, tag: String, notices: [String]) -> Bool {
         guard PreparedGeneration.component(version), version.utf8.count <= 100,
               tag.hasPrefix("commit-"), tag.utf8.count == 47,
@@ -23,9 +27,8 @@ struct SandboxedFormula {
               (address.path.hasSuffix(".zip") || address.path.hasSuffix(".tar.gz")) else { return false }
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
-        let completion = "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."
         let service = "The formula declares a service. Installation does not start it."
-        return [required, required + [completion]].contains { notices == $0 || notices == $0 + [service] }
+        return [required, required + [completionNotice]].contains { notices == $0 || notices == $0 + [service] }
     }
 
     func commands(in entries: [PreparedGeneration.Entry]) -> [String] {

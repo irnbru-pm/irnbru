@@ -26,6 +26,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             if package.name.hasPrefix("formula.") {
                 guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(coreBottles.contains),
                       package.cask_binaries == nil, !package.keg_only,
+                      package.notices.contains(live.completionNotice),
                       live.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag, notices: package.notices)
                 else { throw BottlePlan.invalid() }
             } else if let formula = TapFormula(storeName: package.name) {

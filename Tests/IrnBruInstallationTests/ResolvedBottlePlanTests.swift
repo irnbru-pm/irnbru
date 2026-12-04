@@ -124,7 +124,8 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         package["bottle_url"] = url
         package["dependencies"] = dependencies
         package["notices"] = ["Run vendor/tools/\(name) from \(tag) in a file-only sandbox.",
-                              "Download \(url). Publish the CLI and shell completions from this tap."]
+                              "Download \(url). Publish the CLI and shell completions from this tap.",
+                              "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."]
         return package
     }
     let consumer = formula("consumer", dependencies: ["fixture"])
@@ -134,6 +135,10 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     #expect(review.packages.map(\.name) == ["fixture", "formula.vendor.tools.consumer"])
     #expect(throws: (any Error).self) { try resolvedPlan(consumer) }
     let other = formula("other", dependencies: [])
+    _ = try resolvedPlan(other)
+    var undisclosed = other
+    undisclosed["notices"] = Array((other["notices"] as! [String]).dropLast())
+    #expect(throws: (any Error).self) { try resolvedPlan(undisclosed) }
     let nested = formula("consumer", dependencies: ["formula.vendor.tools.other"])
     #expect(throws: (any Error).self) {
         try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
