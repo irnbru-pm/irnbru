@@ -189,11 +189,11 @@ with tempfile.TemporaryDirectory() as tmp:
     result = checker["compare"]("example/tools/example", python_recipe, brew)
     assert result == {"status": "requires_build", "builds": ["virtualenv_install_with_resources"],
                       "resources": ["library"]}, result
-    def shipping_eval(source):
+    def shipping_eval(source, major="27"):
         with checker["pinned_runtime"]() as runtime:
             return checker["evaluate"]([*checker["ruby_command"](runtime), "-e",
                 (ROOT/"Native/bru/src/tap/resolve.rb").read_text(), "tap.example.example"],
-                source, {"HOME": "/var/empty", "IRNBRU_MACOS_MAJOR": "27"})
+                source, {"HOME": "/var/empty", "IRNBRU_MACOS_MAJOR": major})
     code, _, error = shipping_eval(python_recipe)
     assert code and "requires Python virtualenv build" in error, error
 
@@ -254,3 +254,18 @@ with tempfile.TemporaryDirectory() as tmp:
         code, _, diagnostic = shipping_eval(platform_recipe.replace(before, after))
         assert code and marker in diagnostic, diagnostic
     print("Checked host selection, inactive resources and patches, and install-time rejection.")
+
+    install_recipe = """class Example < Formula
+      def install
+        on_sequoia(:or_older) { bin.install "legacy" }
+        on_tahoe { bin.install "tahoe" }
+        on_system(:linux, macos: :golden_gate_or_newer) { on_arm { bin.install "current" } }
+        on_intel { raise "wrong architecture" }
+      end
+    end"""
+    for major, binary in [("15", "legacy"), ("26", "tahoe"), ("27", "current")]:
+        code, output, diagnostic = shipping_eval(install_recipe, major)
+        assert code == 0, diagnostic
+        assert json.loads(output)["operations"] == [{"copy": binary, "to": "bin/" + binary}]
+    code, _, diagnostic = shipping_eval(install_recipe, "28")
+    assert code and "unreviewed macOS release" in diagnostic, diagnostic
