@@ -103,3 +103,17 @@ import Testing
     #expect(metadata.source == .pkgSo)
     #expect(metadata.summary == "GitHub CLI")
 }
+
+@Test func inspectorLinksRevisionOnlyCoreUpdatesToFormulaHistory() {
+    func history(_ name: String, _ installed: String, _ update: String?, source: String = "Homebrew core") -> String? {
+        PackagesView.Row(name: name, version: installed, source: source, updates: "", updateVersion: update)
+            .formulaRevisionHistoryURL?.absoluteString
+    }
+    let base = "https://github.com/Homebrew/homebrew-core/commits/HEAD/Formula"
+    #expect(history("node", "26.14.0", "26.14.0_1") == "\(base)/n/node.rb")
+    #expect(history("libpng", "1.6_9", "1.6_10") == "\(base)/lib/libpng.rb")
+    #expect(history("python@3.13", "3.13.1", "3.13.2_1") == nil)
+    #expect(history("node", "26.14.0_1", "26.14.0_1") == nil)
+    #expect(history("node", "26.14.0", nil) == nil)
+    #expect(history("node", "26.14.0", "26.14.0_1", source: "someone/tools") == nil)
+}

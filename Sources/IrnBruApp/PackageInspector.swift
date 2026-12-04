@@ -51,7 +51,9 @@ private struct PackageInspectorDetails: View {
                 if let repository = metadata?.repository {
                     Link(destination: repository) { linkLabel("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
                 }
-                if let version = row.updateVersion, version != row.version, let notes = metadata?.releaseNotesURL {
+                if let history = row.formulaRevisionHistoryURL {
+                    Link(destination: history) { linkLabel("Formula History", systemImage: "clock.arrow.circlepath") }
+                } else if let version = row.updateVersion, version != row.version, let notes = metadata?.releaseNotesURL {
                     Link(destination: notes) { linkLabel("Release Notes", systemImage: "doc.text") }
                 }
                 if let folder = PackageInspectorMetadata.installedFolder(row.name, digest: row.installedDigest) {
@@ -153,6 +155,24 @@ private struct PackageInspectorDetails: View {
         } icon: {
             Image(systemName: systemImage).frame(width: linkIconWidth)
         }
+    }
+}
+
+extension PackagesView.Row {
+    var formulaRevisionHistoryURL: URL? {
+        let revisionSuffix = #/(.+)_([0-9]+)/#
+        guard source == Self.homebrewCoreSource, BottlePlan.validName(name),
+              let update = updateVersion?.wholeMatch(of: revisionSuffix),
+              let newRevision = Int(update.2) else { return nil }
+        let installed = version.wholeMatch(of: revisionSuffix)
+        guard (installed?.1 ?? version[...]) == update.1,
+              newRevision > (installed.flatMap { Int($0.2) } ?? 0) else { return nil }
+
+        var directory = URL(string: "https://github.com/Homebrew/homebrew-core/commits/HEAD/Formula")!
+        if let first = name.first, first.isLetter {
+            directory.append(component: name.hasPrefix("lib") ? "lib" : String(first))
+        }
+        return directory.appending(component: "\(name).rb")
     }
 }
 
