@@ -445,13 +445,13 @@ import SwiftUI
         else { beginUpdateCheck() }
     }
     @objc private func configureInstaller() { enableInstaller() }
-    func invalidate() {
+    func invalidate(message: String = "Open General to reconnect the menu helper.") {
         lastSnapshot = nil; dependencies = []; request = UUID(); checking = false; upgrading = false; pending = 0; rows = []; checked = [:]; table.reloadData(); updateUpgradeButton()
         hasCurrentInventory = false
         refreshItem.isEnabled = false; installItem.isEnabled = false
         updateBadges(nil)
         showToast(nil, key: "refreshing")
-        showToast("Reconnect to the helper to view installed packages.", key: "status")
+        showToast(message, key: "status")
     }
     func pollSnapshot() {
         guard checking || (navigationWindow ?? view.window)?.isVisible == true else { return }
@@ -466,7 +466,8 @@ import SwiftUI
     private func beginUpdateCheck() { loadSnapshot(force: true) }
     private func loadSnapshot(force: Bool) {
         guard !upgrading, !installerBusy, pending == 0 else { return }
-        guard let peer = peer() else { invalidate(); return }
+        // The app owns connection status, including updates waiting on a package review.
+        guard let peer = peer() else { return }
         let id = request
         pending = 1
         peer.packageSnapshot(refresh: force) { [weak self] data, failure in

@@ -408,11 +408,15 @@ import ServiceManagement
         guard !starting else { return }
         starting = true
         status.stringValue = "Connecting to helper…"
+        if connection == nil { packagesView.invalidate(message: status.stringValue) }
         login.isEnabled = false
         Task {
             defer { starting = false }
             do {
                 if InstallerUpdate.menuHelperNeedsRestart {
+                    let message = "Updating the menu helper. Finish or cancel any pending package review so the update can continue."
+                    status.stringValue = message
+                    packagesView.invalidate(message: message)
                     try await InstallerUpdate.ensureCurrent()
                 }
                 try await LaunchAgent(appURL: Bundle.main.bundleURL).start(recover: recover)
@@ -487,7 +491,7 @@ import ServiceManagement
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
         githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
-        scriptsView.invalidate(); keyringCredentials.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate()
+        scriptsView.invalidate(); keyringCredentials.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate(message: "\(message) Open General to reconnect.")
         deadline?.cancel()
         requestID = UUID()
         let previous = connection

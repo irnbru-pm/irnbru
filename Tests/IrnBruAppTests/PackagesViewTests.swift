@@ -34,6 +34,18 @@ import Testing
     #expect(requests == 1)
 }
 
+@Test @MainActor func packageRefreshPreservesHelperUpdateStatusUntilConnected() {
+    _ = NSApplication.shared
+    let packages = makePackagesView()
+    let message = "Waiting for a package review"
+    packages.invalidate(message: message)
+    packages.refresh()
+    #expect(packages.toastMessages == [message])
+    #expect(!packages.refreshItem.isEnabled)
+    packages.apply(PackageSnapshot())
+    #expect(!packages.toastMessages.contains(message))
+}
+
 @Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
     _ = NSApplication.shared
     let view = makePackagesView()
