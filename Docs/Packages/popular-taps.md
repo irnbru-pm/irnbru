@@ -67,6 +67,40 @@ unpack happened outside the shipping worker. Generic vendor tarball delivery
 would immediately target three additional installs with the existing publication
 rules. Flux would still require executable-generated completions.
 
+### After generic release redirects and tar.gz support
+
+At revision `edcd544`, the signed generic worker prepared **6/20** current
+recipes. **4/20 passed review, sealing and publication** in disposable prefixes.
+The three tarball releases used upstream formulae and the
+`homebrew-formula-v1` receipt. Their signed package-specific entries and
+bundled Ruby formulae have been removed.
+
+| Published generic recipe | Verified version |
+|---|---|
+| `hashicorp/tap/terraform` | 1.17.3 |
+| `norwoodj/tap/helm-docs` | 1.14.2 |
+| `openclaw/tap/goplaces` | 0.5.0 |
+| `steipete/tap/gifgrep` | 0.4.6 |
+
+The worker also prepared **gogcli** and **Supabase**, but their manifests failed
+publication review. Gogcli supplies `bin/gog`, and Supabase's public command
+is reserved for the managed package. The other fourteen stopped during preparation:
+
+| First failure | Recipes |
+|---|---|
+| Formula stored at the tap root | opencode, opencode-v2, mirrord, stripe, notesmd-cli |
+| Dependency or platform requirement | memo, ddev, imsg, remindctl |
+| Repository lookup redirects | idb-companion, applesimutils |
+| Raw executable download | omp |
+| Nested ZIP directory | bun |
+| Subprocess for completion generation | flux |
+
+Only official GitHub release-download URLs may redirect, once, to the HTTPS
+release asset host. The worker pins public addresses for each request and checks
+the archive against the approved checksum before extraction. Tar inputs allow
+flat regular files with an optional leading `./`. The existing file, member
+count and expanded-size limits also apply to tarballs.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
