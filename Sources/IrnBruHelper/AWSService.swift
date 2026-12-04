@@ -82,8 +82,11 @@ private final class AWSPeer: @unchecked Sendable {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     if xpc_get_type(message) == XPC_TYPE_ERROR {
-                        peer.cancellation.cancel(); self.registrations.removeValue(forKey: peer.execution)
-                        self.authorizations = self.authorizations.filter { $0.value.evidence.ancestors.first != peer.execution }
+                        self.approvals.disconnected(peer.cancellation)
+                        if self.registrations[peer.execution]?.cancellation === peer.cancellation {
+                            self.registrations.removeValue(forKey: peer.execution)
+                            self.authorizations = self.authorizations.filter { $0.value.evidence.ancestors.first != peer.execution }
+                        }
                     } else { self.handle(message, peer: peer) }
                 }
             }
@@ -164,7 +167,7 @@ private final class AWSPeer: @unchecked Sendable {
     }
     private func authorize(_ evidence: ExecutionEvidence, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) throws {
         let script = try BlessingService.shared.context(for: evidence)
-        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, notify: {}, finish: { [weak self] result, _ in
+        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
             guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
             switch result {
             case .failure(let error): finish(.failure(error))

@@ -27,7 +27,7 @@ struct GateHistory {
         fileprivate let script: BlessingService.Context
         fileprivate let verification: ExecutionVerification
     }
-    private struct Pending {
+    struct Pending {
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
         let task: AgentTaskIdentity
@@ -60,6 +60,7 @@ struct GateHistory {
         return .error
     }
 
+    private let counts: ApprovalCounts
     let tool: CredentialTool
     let gateID: String
     private let sshKeyName: String?
@@ -215,7 +216,8 @@ struct GateHistory {
     var isAvailable: Bool { startupError == nil }
     var openDetails: () -> Void = {}
 
-    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil) {
+    init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, counts: ApprovalCounts = .shared) {
+        self.counts = counts
         self.tool = tool; self.credentialKey = sshCredential?.secretName
         sshKeyName = sshCredential?.name
         gateID = sshCredential?.gateID ?? tool.rawValue
@@ -305,7 +307,7 @@ struct GateHistory {
                 }
             if let denialReason {
                 failure = .denied
-                ApprovalCounts.shared.record(.automaticDenial)
+                counts.record(.automaticDenial)
                 throw AuthorizationFailure(denialReason)
             }
             var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
@@ -313,7 +315,7 @@ struct GateHistory {
                 script: script, validateContext: validateContext, finish: finish)
             if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
-                ApprovalCounts.shared.record(.automaticApproval)
+                counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
                 finish(.success(result), false); return
             }
@@ -335,7 +337,7 @@ struct GateHistory {
                         do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
                         catch { closeApprovalWindows() }
                     }
-                    ApprovalCounts.shared.record(.automaticApproval)
+                    counts.record(.automaticApproval)
                     record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                     finish(.success(result), false); return
                 }
@@ -348,9 +350,7 @@ struct GateHistory {
                     : "This operation falls outside the permissions verified for this script execution."
             }
             if let failure = evidence.launcherVerificationFailure { entry.approvalReason = failure }
-            pending[request.id] = entry
-            order.append(request.id)
-            notify(); refreshCards()
+            enqueue(entry, notify: notify)
         } catch {
             record(failure ?? failureOutcome(error, cancellation: cancellation), operation: operationTitle,
                 evidence: evidence, launcher: launchers.first, message: error.localizedDescription)
@@ -457,6 +457,13 @@ struct GateHistory {
         summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
         return summary
     }
+    func enqueue(_ entry: Pending, notify: () -> Void) {
+        pending[entry.request.id] = entry
+        order.append(entry.request.id)
+        notify()
+        refreshCards()
+    }
+
     private func takePending(_ id: UUID, preserveConfiguration: Bool = false) -> Pending? {
         guard let entry = pending.removeValue(forKey: id) else { return nil }
         order.removeAll { $0 == id }
@@ -476,7 +483,7 @@ struct GateHistory {
             do { verification = try await verifyDecision(waiting) }
             catch {
                 if pending[id]?.windowScope == scope, windows.allows(scope) {
-                    cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation), message: error.localizedDescription)
+                    cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation), message: error.localizedDescription, callerCanceled: callerCanceled(waiting, error: error))
                 }
                 continue
             }
@@ -484,10 +491,11 @@ struct GateHistory {
             guard windows.allows(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
             do {
                 let result = try fulfill(entry, verification: verification)
-                ApprovalCounts.shared.record(.automaticApproval)
+                counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                 entry.finish(.success(result), false)
             } catch {
+                if callerCanceled(entry, error: error) { counts.record(.canceled) }
                 record(failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
                 entry.finish(.failure(error), false)
             }
@@ -501,6 +509,8 @@ struct GateHistory {
         refreshCards()
         var failure: GateEvent.Outcome?
         do {
+            try entry.cancellation.validate()
+            try entry.request.evidence.target.validate()
             guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
             if action == "deny" { failure = .denied; throw AuthorizationFailure("You denied this request. Run the command again to request approval.") }
             if action == "denyTwoMinutes" {
@@ -514,6 +524,7 @@ struct GateHistory {
             }
             let reviewedGeneration = windowGeneration
             try await authenticate()
+            try entry.cancellation.validate()
             let verification = try await verifyDecision(entry)
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
@@ -542,10 +553,11 @@ struct GateHistory {
                     Task { await approveWaitingSSHRequests(in: scope) }
                 }
             }
-            ApprovalCounts.shared.record(.manualApproval)
+            counts.record(.manualApproval)
             record(.allowed, entry: entry, message: openedWindow ? "Approved by user for 2 minutes." : "Approved by user.")
             entry.finish(.success(result), true)
         } catch {
+            if failure == nil && callerCanceled(entry, error: error) { counts.record(.canceled) }
             record(failure ?? failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
             entry.finish(.failure(error), true)
             throw error
@@ -707,8 +719,11 @@ struct GateHistory {
         denials.cancel(id)
         publishWindows()
     }
-    func cancel(_ execution: ProcessExecution) {
-        for (id, entry) in pending where entry.request.evidence.target == execution { cancel(id, message: "Requester disconnected.") }
+    func disconnected(_ connection: RequestCancellation) {
+        connection.cancel()
+        for (id, entry) in pending where entry.cancellation === connection {
+            cancel(id, message: "Requester disconnected.", callerCanceled: true)
+        }
     }
     func cancelAll() {
         stopped = true
@@ -717,12 +732,18 @@ struct GateHistory {
         for id in Array(cards.keys) { closeCard(id) }
         timer?.invalidate()
     }
-    private func cancel(_ id: UUID, outcome: GateEvent.Outcome = .cancelled, message: String) {
+    private func cancel(_ id: UUID, outcome: GateEvent.Outcome = .cancelled, message: String, callerCanceled: Bool = false) {
         guard let entry = takePending(id, preserveConfiguration: outcome == .cancelled && !stopped) else { return }
+        if callerCanceled { counts.record(.canceled) }
         record(outcome, entry: entry, message: message)
         entry.finish(.failure(AuthorizationFailure(message)), false)
         refreshCards()
     }
+    private func callerCanceled(_ entry: Pending, error: Error) -> Bool {
+        error is RequesterDisconnected || (try? entry.cancellation.validate()) == nil ||
+            (try? entry.request.evidence.target.validate()) == nil
+    }
+
     private func expire() {
         for (id, card) in cards where pending[id] == nil && !card.isConfiguring { closeCard(id) }
         refreshCards()
@@ -740,7 +761,7 @@ struct GateHistory {
                 if tool == .ssh { try evidence.validateProcess() }
                 else { try evidence.target.validate() }
             }
-            catch { cancel(id, message: "Requester exited or changed.") }
+            catch { cancel(id, message: "Requester exited or changed.", callerCanceled: callerCanceled(entry, error: error)) }
         }
     }
     private func load(_ key: String) throws -> CredentialValue? {

@@ -44,8 +44,7 @@ private final class GitHubPeer: @unchecked Sendable {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     if xpc_get_type(message) == XPC_TYPE_ERROR {
-                        peer.cancellation.cancel()
-                        self.approvals.cancel(peer.execution)
+                        self.approvals.disconnected(peer.cancellation)
                     } else { self.handle(message, peer: peer) }
                 }
             }

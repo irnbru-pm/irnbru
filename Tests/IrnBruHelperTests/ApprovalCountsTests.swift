@@ -9,8 +9,9 @@ import Testing
     counts.record(.automaticApproval)
     counts.record(.automaticDenial)
     counts.record(.manualApproval)
-    #expect(counts.rows.map(\.label) == ["Auto-approvals", "Auto-denials", "Manual approvals"])
-    #expect(counts.rows.map(\.count) == [2, 1, 1])
+    counts.record(.canceled)
+    #expect(counts.rows.map(\.label) == ["Auto-approvals", "Auto-denials", "Manual approvals", "Canceled"])
+    #expect(counts.rows.map(\.count) == [2, 1, 1, 1])
     #expect(flashes == 2)
-    #expect(ApprovalCounts().rows.map(\.count) == [0, 0, 0])
+    #expect(ApprovalCounts().rows.map(\.count) == [0, 0, 0, 0])
 }

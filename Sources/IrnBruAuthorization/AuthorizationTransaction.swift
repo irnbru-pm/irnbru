@@ -1,12 +1,17 @@
 import Foundation
 import Synchronization
 
+public struct RequesterDisconnected: LocalizedError, Sendable {
+    public init() {}
+    public var errorDescription: String? { "The requester disconnected." }
+}
+
 public final class RequestCancellation: Sendable {
     private let canceled = Mutex(false)
     public init() {}
     public func cancel() { canceled.withLock { $0 = true } }
     public func validate() throws {
-        guard !canceled.withLock({ $0 }) else { throw AuthorizationFailure("The requester disconnected.") }
+        guard !canceled.withLock({ $0 }) else { throw RequesterDisconnected() }
     }
 }
 

@@ -47,7 +47,7 @@ import IrnBruInstallation
         xpc_connection_set_target_queue(peer, .main)
         xpc_connection_set_event_handler(peer) { [weak self] message in
             MainActor.assumeIsolated {
-                guard xpc_get_type(message) == XPC_TYPE_DICTIONARY else { cancellation.cancel(); self?.approvals.cancel(execution); return }
+                guard xpc_get_type(message) == XPC_TYPE_DICTIONARY else { self?.approvals.disconnected(cancellation); return }
                 guard let response = xpc_dictionary_create_reply(message) else { return }
                 do {
                     guard let self, av_xpc_message_matches_execution(message, execution.pid, execution.version, execution.uid, execution.session) else {

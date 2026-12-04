@@ -3,10 +3,12 @@ import AppKit
 // Session-only totals; never retain request details or participate in authorization.
 @MainActor final class ApprovalCounts {
     static let shared = ApprovalCounts()
-    enum Outcome { case automaticApproval, automaticDenial, manualApproval }
+    enum Outcome { case automaticApproval, automaticDenial, manualApproval, canceled }
     private(set) var automaticApprovals = 0
     private(set) var automaticDenials = 0
     private(set) var manualApprovals = 0
+
+    private(set) var canceled = 0
 
     var didAutoApprove: () -> Void = {}
 
@@ -17,13 +19,15 @@ import AppKit
             didAutoApprove()
         case .automaticDenial: automaticDenials += 1
         case .manualApproval: manualApprovals += 1
+        case .canceled: canceled += 1
         }
     }
 
     var rows: [(label: String, count: Int)] {
         [("Auto-approvals", automaticApprovals),
          ("Auto-denials", automaticDenials),
-         ("Manual approvals", manualApprovals)]
+         ("Manual approvals", manualApprovals),
+         ("Canceled", canceled)]
     }
 }
 

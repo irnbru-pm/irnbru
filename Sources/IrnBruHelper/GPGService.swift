@@ -210,7 +210,7 @@ private final class GPGPeer: @unchecked Sendable {
             xpc_connection_set_target_queue(event, .main)
             xpc_connection_set_event_handler(event) { [weak self] message in MainActor.assumeIsolated {
                 guard let self else { return }
-                if xpc_get_type(message) == XPC_TYPE_ERROR { peer.cancellation.cancel(); self.approvals.cancel(peer.execution) }
+                if xpc_get_type(message) == XPC_TYPE_ERROR { self.approvals.disconnected(peer.cancellation) }
                 else { self.handle(message, peer: peer) }
             } }
             xpc_connection_activate(event)

@@ -1,0 +1,83 @@
+import AppKit
+import Testing
+@testable import IrnBruAuthorization
+@testable import IrnBruHelper
+
+@Suite(.serialized) @MainActor struct CallerCancellationTests {
+    private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
+                         finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
+        _ = NSApplication.shared
+        let evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
+        let script = try BlessingService.shared.captureContext(for: evidence)
+        gate.enqueue(.init(gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
+            request: request, cancellation: connection, machineRevision: nil, policyRevision: gate.currentRevision,
+            performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
+        return request.id
+    }
+
+    @Test func disconnectLeavesSiblingConnectionFromSameProcessPending() async throws {
+        let counts = ApprovalCounts(), first = RequestCancellation(), second = RequestCancellation()
+        let gate = ToolApprovals(counts: counts)
+        defer { gate.cancelAll() }
+        var firstReplies = 0, secondReplies = 0
+        let canceled = try enqueue(on: gate, connection: first) { result, human in
+            #expect(throws: (any Error).self) { try result.get() }
+            #expect(!human)
+            firstReplies += 1
+        }
+        let sibling = try enqueue(on: gate, connection: second) { _, human in
+            #expect(human)
+            secondReplies += 1
+        }
+        gate.disconnected(first)
+        gate.disconnected(first)
+        await #expect(throws: (any Error).self) { try await gate.decide(id: canceled, action: "allowOnce", configuration: nil) }
+        #expect(firstReplies == 1 && secondReplies == 0)
+        #expect(counts.canceled == 1)
+        await #expect(throws: (any Error).self) { try await gate.decide(id: sibling, action: "deny", configuration: nil) }
+        gate.disconnected(second)
+        #expect(secondReplies == 1 && counts.canceled == 1)
+    }
+
+    @Test func disconnectDuringAuthenticationInvalidatesClaimedDecision() async throws {
+        let counts = ApprovalCounts(), connection = RequestCancellation()
+        let gate = ToolApprovals(counts: counts)
+        defer { gate.cancelAll() }
+        var replies = 0
+        let id = try enqueue(on: gate, connection: connection) { result, _ in
+            #expect(throws: RequesterDisconnected.self) { try result.get() }
+            replies += 1
+        }
+        gate.machineAuthentication = { gate.disconnected(connection) }
+        await #expect(throws: RequesterDisconnected.self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
+        gate.machineAuthentication = nil
+        gate.disconnected(connection)
+        #expect(replies == 1 && counts.canceled == 1 && counts.manualApprovals == 0)
+    }
+
+    @Test func processExitRemovesPendingRequestWithoutDisconnectNotification() async throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = ["30"]
+        try child.run()
+        defer { if child.isRunning { child.terminate() } }
+        let counts = ApprovalCounts(), connection = RequestCancellation()
+        let gate = ToolApprovals(counts: counts)
+        defer { gate.cancelAll() }
+        var replies = 0
+        let id = try enqueue(on: gate, connection: connection, pid: child.processIdentifier) { result, _ in
+            #expect(throws: (any Error).self) { try result.get() }
+            replies += 1
+        }
+        child.terminate()
+        child.waitUntilExit()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while replies == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(replies == 1 && counts.canceled == 1)
+        gate.disconnected(connection)
+        await #expect(throws: (any Error).self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
+        #expect(counts.canceled == 1)
+    }
+}
