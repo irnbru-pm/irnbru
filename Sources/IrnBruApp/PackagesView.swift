@@ -27,6 +27,7 @@ import SwiftUI
         var installedDigest: String? = nil
         var isManagedTool = false
         var packagePrefix = ""
+        var customization: String?
         var shortName: String?
         var formulaName: String { shortName ?? name }
         var packageName: String { packagePrefix + formulaName }
@@ -44,6 +45,8 @@ import SwiftUI
         struct Package: Decodable {
             let name: String; let version: String
             let source: String?; let size: String?; let installedAt: String?; let requestedBy: String?
+
+            let customization: String?
 
             var presentation: (source: String, prefix: String, shortName: String?) {
                 switch source {
@@ -557,7 +560,7 @@ import SwiftUI
                     installType: dependencyNames.map { $0.contains(package.name) ? "Dependency" : "Explicit" } ?? "",
                     license: checked[package.name]?.license ?? "",
                     latestVersion: checked[package.name]?.latest ?? "",
-                    packagePrefix: presentation.prefix, shortName: presentation.shortName)
+                    packagePrefix: presentation.prefix, customization: package.customization, shortName: presentation.shortName)
             }
         }
         for package in ManagedPackage.allCases where package != .jq {
@@ -579,7 +582,8 @@ import SwiftUI
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
-                    latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true))
+                    latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true,
+                    customization: "IrnBru integrates \(package.name) with its credential controls."))
             }
         }
         let now = Date.now
@@ -835,6 +839,12 @@ import SwiftUI
         if column.identifier.rawValue == "Package", !item.packagePrefix.isEmpty {
             value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                range: NSRange(location: 0, length: item.packagePrefix.utf16.count))
+        }
+        if column.identifier.rawValue == "Package", item.customization != nil {
+            value.append(NSAttributedString(string: "†", attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: paragraph,
+            ]))
         }
         func colorRevisionSuffix(of version: String) {
             guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }

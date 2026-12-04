@@ -865,3 +865,19 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Formula Name", ascending: false)]
     #expect(packages.displayedRows.map(\.formulaName) == expected.reversed().map { $0.1 })
 }
+
+@Test @MainActor func customizationFootnoteMarksOnlyThePackageDisplayName() throws {
+    _ = NSApplication.shared
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data(#"{"packages":[{"name":"rustup","version":"1","customization":"IrnBru provides the launchers."}]}"#.utf8)
+    packages.apply(snapshot)
+    let row = try #require(packages.rows.first)
+    #expect(row.formulaName == "rustup")
+    #expect(row.customization == "IrnBru provides the launchers.")
+    let column = try #require(packages.table.tableColumn(withIdentifier: .init("Package")))
+    let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
+    let value = try #require(cell.textField?.attributedStringValue)
+    #expect(value.string == "rustup†")
+    #expect(value.attribute(.foregroundColor, at: value.length - 1, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+}
