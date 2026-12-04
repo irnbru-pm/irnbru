@@ -87,7 +87,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let live = SandboxedFormula(identity.name)
         guard (identity.recipe == "homebrew-formula-v1") == identity.name.hasPrefix("formula.") else { throw invalid() }
         if identity.recipe == "homebrew-formula-v1" {
-            guard let live, identity.keg_only == false, identity.dependencies.isEmpty,
+            guard let live, identity.keg_only == false,
                   live.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag, notices: notices),
                   live.valid(entries: value.entries) else { throw invalid() }
         } else if let tap {

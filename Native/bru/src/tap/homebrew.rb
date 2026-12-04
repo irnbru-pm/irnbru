@@ -46,12 +46,16 @@ owner, tap, name = store.delete_prefix("formula.").split(".")
 request = JSON.parse(STDIN.read)
 formula = Formulary.from_contents(name, Pathname(work)/"#{name}.rb", request.fetch("source"), tap: Tap.fetch(owner, tap))
 if phase == "resolve"
-  raise "formula dependencies require review" unless formula.deps.empty? && formula.requirements.empty?
+  raise "formula platform requirements require review" unless formula.requirements.empty?
+  dependencies = formula.deps.map do |dep|
+    raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty? && dep.tap.nil?
+    dep.name
+  end
   raise "formula resources and patches require review" unless formula.resources.empty? && formula.stable.patches.empty?
   raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
   puts JSON.generate(version: formula.version.to_s, url: formula.stable.url, sha256: formula.stable.checksum.to_s,
-                     conflicts: formula.conflicts.map(&:name), service: formula.class.service?)
+                     dependencies: dependencies, conflicts: formula.conflicts.map(&:name), service: formula.class.service?)
 else
   keg = Pathname(work)/"keg"
   archive = Pathname(work)/"archive"

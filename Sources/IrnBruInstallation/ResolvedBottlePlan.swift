@@ -20,11 +20,11 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)
         guard !packages.isEmpty, packages.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
-        var seen = Set<String>()
+        var seen = Set<String>(), coreBottles = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             if package.name.hasPrefix("formula.") {
-                guard let live = SandboxedFormula(package.name), package.dependencies.isEmpty,
+                guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(coreBottles.contains),
                       package.cask_binaries == nil, !package.keg_only,
                       live.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag, notices: package.notices)
                 else { throw BottlePlan.invalid() }
@@ -37,6 +37,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                 guard package.dependencies.isEmpty, !package.keg_only,
                       PreparedGeneration.validCask(commands, name: package.name, url: package.bottle_url) else { throw BottlePlan.invalid() }
             } else {
+                coreBottles.insert(package.name)
                 guard package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
                       package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }) else { throw BottlePlan.invalid() }
             }

@@ -90,7 +90,7 @@ struct TapFormula: Hashable {
 
     var archiveConflicts: [String] {
         (archive?.conflicts ?? []).flatMap { name in
-            [name] + Self.allCases.filter { $0.rawValue == name && $0.tap == tap }.map(\.storeName)
+            [name, "formula." + tap.replacingOccurrences(of: "/", with: ".") + "." + name] + Self.allCases.filter { $0.rawValue == name && $0.tap == tap }.map(\.storeName)
         }
     }
 

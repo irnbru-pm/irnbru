@@ -334,7 +334,11 @@ impl Catalog {
         let mut packages = self.collect(names, true, 2048, installed).await?;
         for package in packages.values() {
             for dep in package.formula.runtime_dependencies() {
-                if matches!(packages.get(&dep).map(|p| &p.source), Some(PackageSource::Cask(_))) {
+                let source = packages.get(&dep).map(|p| &p.source);
+                if matches!(package.source, PackageSource::Formula(_)) && source != Some(&PackageSource::Homebrew) {
+                    return Err(format!("{dep}: sandboxed formula dependencies must be Homebrew core bottles"));
+                }
+                if matches!(source, Some(PackageSource::Cask(_))) {
                     return Err(format!("{dep}: casks cannot satisfy formula dependencies"));
                 }
             }

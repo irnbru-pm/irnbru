@@ -385,10 +385,30 @@ impl Job {
         {
             return Err("unsupported formula identity or conflicts".into());
         }
+        let dependencies: Vec<String> = serde_json::from_value(
+            model
+                .as_object_mut()
+                .ok_or("invalid formula metadata")?
+                .remove("dependencies")
+                .ok_or("missing dependencies")?,
+        )?;
+        for dep in &dependencies {
+            crate::policy::core_name(dep)?;
+            if dep.len() > 128
+                || ["tap.", "formula.", "npm.", "rustup."]
+                    .iter()
+                    .any(|prefix| dep.starts_with(prefix))
+            {
+                return Err("expected a bare core dependency".into());
+            }
+        }
+        if !dependencies.is_empty() {
+            model["dependencies"] = json!(dependencies);
+        }
         model["revision"] = rev.into();
         model["formula_sha256"] = hash(self.source.as_bytes()).into();
         let formula = serde_json::from_value(
-            json!({"name":store,"versions":{"stable":version},"dependencies":[],"bottle":{"stable":{"files":{}}}}),
+            json!({"name":store,"versions":{"stable":version},"dependencies":dependencies,"bottle":{"stable":{"files":{}}}}),
         )?;
         Ok(Package {
             formula,

@@ -111,5 +111,31 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     let enos = try #require(TapFormula(storeName: "tap.hashicorp.enos"))
     #expect(!enos.conflictsWithCore)
     let opencodeV2 = try #require(TapFormula(storeName: "tap.anomalyco.opencode-v2"))
-    #expect(opencodeV2.archiveConflicts.contains("tap.anomalyco.opencode"))
+    #expect(opencodeV2.archiveConflicts.contains("formula.anomalyco.tap.opencode"))
+}
+
+@Test func genericFormulaDependenciesMustResolveToReviewedCoreBottles() throws {
+    func formula(_ name: String, dependencies: [String]) -> [String: Any] {
+        var package = resolvedFixture()
+        let tag = "commit-" + String(repeating: "a", count: 40)
+        let url = "https://example.com/\(name).zip"
+        package["name"] = "formula.vendor.tools." + name
+        package["bottle_tag"] = tag
+        package["bottle_url"] = url
+        package["dependencies"] = dependencies
+        package["notices"] = ["Run vendor/tools/\(name) from \(tag) in a file-only sandbox.",
+                              "Download \(url). Publish the CLI and shell completions from this tap."]
+        return package
+    }
+    let consumer = formula("consumer", dependencies: ["fixture"])
+    let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [resolvedFixture(), consumer]))
+    let review = try plan.review(requested: "formula.vendor.tools.consumer", upgrading: false,
+                                 job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
+    #expect(review.packages.map(\.name) == ["fixture", "formula.vendor.tools.consumer"])
+    #expect(throws: (any Error).self) { try resolvedPlan(consumer) }
+    let other = formula("other", dependencies: [])
+    let nested = formula("consumer", dependencies: ["formula.vendor.tools.other"])
+    #expect(throws: (any Error).self) {
+        try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
+    }
 }

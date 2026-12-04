@@ -71,6 +71,9 @@ public struct BottlePlan: Sendable {
             for dependency in item.identity.dependencies {
                 guard let resolved = values[dependency.name], resolved.identity.cask_binaries == nil,
                       item.identity.isVersioned || resolved.manifest.generation == dependency.generation else { throw Self.invalid() }
+                if item.identity.recipe == "homebrew-formula-v1", resolved.identity.recipe != "full-bottle-v7" {
+                    throw Self.invalid()
+                }
                 try visit(dependency.name)
             }
             active.remove(name); visited.insert(name); ordered.append(item)

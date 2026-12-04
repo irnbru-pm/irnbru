@@ -1,33 +1,4 @@
 {
-  "opencode": {
-    "qualified": "anomalyco/tap/opencode",
-    "revision": "fbb50f90e5ace1939b280c826d8791ed4bdce56d",
-    "version": "1.19.6",
-    "url": "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-darwin-arm64.zip",
-    "sha256": "c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1",
-    "size": 64493115,
-    "formula_sha256": "de083c64cb07e3719f53c3d4b72379b5badd59f744438d3e0a118c294fd92659",
-    "dependencies": [
-      "ripgrep"
-    ],
-    "conflicts": [],
-    "requirements": [],
-    "operations": [
-      {
-        "copy": "opencode",
-        "to": "bin/opencode"
-      }
-    ],
-    "files": [
-      {
-        "member": "opencode",
-        "to": "bin/opencode",
-        "executable": true,
-        "digest": "caf965f08f58574a79a9b5b579856d1cf443e8ed55d310e3529ddd5ae8cf5698"
-      }
-    ],
-    "store": "tap.anomalyco.opencode"
-  },
   "gogcli": {
     "qualified": "openclaw/tap/gogcli",
     "revision": "cf0057f4cfc0e168f170ce8992d7dbbef77b83c7",
