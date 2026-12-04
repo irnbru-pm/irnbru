@@ -42,7 +42,7 @@ bru install hashicorp/tap/terraform
 bru install hashicorp/tap/terraform-ls hashicorp/tap/packer
 ```
 
-IrnBru evaluates each recipe with the system Ruby in a separate read-only
+IrnBru evaluates each recipe with the app’s pinned, signed Ruby runtime in a separate read-only
 sandbox. The approval identifies the tap revision. The worker verifies each
 arm64 release ZIP against the approved checksum and installs its binary.
 Terraform and Packer also install Bash, Zsh and Fish completions that reference

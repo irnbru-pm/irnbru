@@ -2,6 +2,7 @@
 //! an interpreter from one release with Ruby sources from another.
 use super::Result;
 use std::{
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -27,7 +28,9 @@ impl Runtime {
             })
             .unwrap_or(Path::new("/Applications/IrnBru.app/Contents"));
         let source = contents.join("Helpers/FormulaRuby.app");
-        let snapshot = tempfile::tempdir()?;
+        let snapshot = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()?;
         let bundle = snapshot.path().canonicalize()?.join("FormulaRuby.app");
         if !Command::new("/bin/cp")
             .env_clear()
@@ -38,6 +41,12 @@ impl Runtime {
             .success()
         {
             return Err("unable to copy the bundled formula Ruby runtime".into());
+        }
+        for entry in walkdir::WalkDir::new(&bundle).follow_root_links(false) {
+            let kind = entry?.file_type();
+            if !kind.is_file() && !kind.is_dir() {
+                return Err("unexpected file type in formula Ruby runtime".into());
+            }
         }
         let pin: serde_json::Value = serde_json::from_str(include_str!("ruby-pin.json"))?;
         let requirement = include_str!("ruby-requirement.txt")

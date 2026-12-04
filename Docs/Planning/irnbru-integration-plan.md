@@ -184,7 +184,7 @@ AppleSimulatorUtils exercises a reviewed tap bottle. General tap bottle selectio
 The Terraform increment provides [the agent entry point](../../Scripts/check-tap-dsl).
 Run `Scripts/check-tap-dsl` on Apple Silicon. The checker uses an installed Homebrew when available. Otherwise it checks out the pinned Homebrew reference inside its state directory and prepares Homebrew’s checksummed portable Ruby there. A new run records upstream Homebrew HEAD and reports when the reference is due for review. It checks the shipped recipe and the pinned tip of the live tap.
 `--suite all` also enumerates a pinned core checkout and compares metadata for
-each formula. Unsupported calls are reported and counted. Core comparisons cover stable release metadata, including resource and patch declarations, dependency scopes, licensing, and bottle checksums. Tap comparisons also cover modeled installation operations. See the [measured popular tap coverage](../Packages/popular-taps.md) for release-level installation results. The shipped app uses system Ruby. The checker uses Homebrew as its reference.
+each formula. Unsupported calls are reported and counted. Core comparisons cover stable release metadata, including resource and patch declarations, dependency scopes, licensing, and bottle checksums. Tap comparisons also cover modeled installation operations. See the [measured popular tap coverage](../Packages/popular-taps.md) for release-level installation results. The shipped app and checker evaluate the DSL with the same signed Ruby runtime. The checker uses a separate pinned Homebrew checkout as its reference.
 
 The command prints a replay ID. Use `--replay ID` for the saved report or
 to resume an incomplete run, and add `--case tap/terraform` to re-evaluate
@@ -264,9 +264,14 @@ syntax error in the system Ruby. We repeated the metadata comparison for all
 deny-by-default profile with read access to that runtime and permission to
 execute its interpreter. Of those recipes, 665 matched Homebrew and 77 reached
 another unsupported feature. Four additional control recipes matched on both runtimes.
-The production installer uses the system Ruby. Shipping a separate interpreter
-requires binding its executable and standard library to the signed release
-and maintaining its security updates.
+The Apple Silicon app bundles Ruby 4.0.10 and its standard library in a
+Developer ID–signed helper bundle. The build verifies the portable Ruby archive
+against the SHA-256 in `Native/bru/src/tap/ruby-pin.json`. The worker verifies
+a private copy of the bundle against its compiled signing requirement before
+launching Ruby in the formula sandbox. Updating Ruby requires reviewing the
+archive pin, rebuilding the signed app and rerunning the compatibility checker.
+Install the signed app before running `Scripts/check-tap-dsl --suite all`.
+The manifest records the interpreter version, archive digest and signing identity.
 
 ## Outside the scope of IrnBru
 

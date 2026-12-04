@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
     data["version"] = "7.8.9"
     config.write_text(json.dumps(data))
     helper.write_text(helper.read_text().replace("@config_data['version']",
-                      "@config_data['version'] + (RUBY_VERSION.start_with?('2.') ? '.1' : '.2')"))
+                      "@config_data['version'] + (defined?(TapVersion) ? '.1' : '.2')"))
     run("git", "add", ".", cwd=upstream)
     commit()
     revision = run("git", "rev-parse", "HEAD", cwd=upstream)
