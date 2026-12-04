@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import tarfile
 import zipfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -28,6 +29,7 @@ for item in args.release:
         parser.error("expected one NAME=PATH per release")
     releases[name] = Path(path)
 archives = json.loads((ROOT / "Sources/IrnBruInstallation/PopularArchives.json").read_bytes())
+references = json.loads((ROOT / "Tests/Integration/homebrew-completion-references.json").read_bytes())
 brew = shutil.which("brew")
 if not brew:
     parser.error("Homebrew is required on PATH")
@@ -60,7 +62,8 @@ def stage_release(path, archive, pin):
 
 
 for name in args.formula or ("bun", "flux", "stripe"):
-    pin = archives[name]
+    reference = references.get(name)
+    pin = reference or archives[name]
     kegs = [out / "pkg" / pin["store"] / pin["version"] for out in args.outputs]
     keg = next((path for path in kegs if path.is_dir()), None)
     if keg is None:
@@ -73,19 +76,26 @@ for name in args.formula or ("bun", "flux", "stripe"):
             stage_release(releases[name], archive, pin)
         else:
             shutil.copy2(keg / "bin" / name, archive / name)
+        if reference:
+            owner, tap, formula = pin["qualified"].split("/")
+            url = f"https://raw.githubusercontent.com/{owner}/homebrew-{tap}/{pin['revision']}/Formula/{formula}.rb"
+            with urllib.request.urlopen(url, timeout=30) as response:
+                source = response.read().decode()
+        else:
+            source = (ROOT / f"Native/bru/src/tap/popular/{name}.rb").read_text()
         request = dict(name=name, owner=pin["qualified"].split("/")[0], work=str(work),
-                       source=(ROOT / f"Native/bru/src/tap/popular/{name}.rb").read_text(),
-                       members={}, real_completions=any("run" in op or "file_command" in op for op in pin["operations"]),
+                       source=source, opt_store=pin["store"],
+                       members={}, real_completions=bool(reference) or any("run" in op or "file_command" in op for op in pin["operations"]),
                        digest_files=True, install=True)
         env = {"HOME": os.environ["HOME"], "PATH": "/usr/bin:/bin", "HOMEBREW_DEVELOPER": "1",
                "HOMEBREW_LOGS": str(work / "logs"), "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"}
         output = subprocess.check_output([brew, "ruby", ROOT / "Tools/TapDSL/reference.rb"],
                                         input=json.dumps(request), text=True, env=env, timeout=90)
         files = json.loads(output.splitlines()[-1])["files"]
-        for op in pin["operations"]:
+        for op in pin.get("operations", []):
             if "run" in op and files[op["to"]]["sha256"] == hashlib.sha256(b"").hexdigest():
                 raise ValueError(f"{name}: Homebrew wrote an empty completion at {op['to']}")
-        actual = {str(path.relative_to(keg)) for path in keg.rglob("*") if not path.is_dir()}
+        actual = {str(path.relative_to(keg)) for path in keg.rglob("*") if not path.is_dir() and path != keg / ".irnbru-receipt.json"}
         if actual != files.keys():
             raise ValueError(f"{name}: differing file set: {actual ^ files.keys()}")
         for relative, expected in files.items():
@@ -97,6 +107,8 @@ for name in args.formula or ("bun", "flux", "stripe"):
             else:
                 with path.open("rb") as stream:
                     digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if reference and relative.startswith(("etc/", "share/")) and not path.stat().st_size:
+                    raise ValueError(f"{relative}: empty completion")
                 if digest != expected["sha256"] or bool(path.stat().st_mode & 0o111) != expected["executable"]:
                     raise ValueError(f"{name}: differing contents or permissions for {relative}")
         print(f"{name} {pin['version']}: {len(files)} files match Homebrew", flush=True)

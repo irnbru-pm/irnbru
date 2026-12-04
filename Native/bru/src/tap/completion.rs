@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SHELLS: [&str; 3] = ["bash", "zsh", "fish"];
+pub(super) const SHELLS: [&str; 3] = ["bash", "zsh", "fish"];
 
 #[derive(serde::Deserialize)]
 pub struct Pin {
@@ -138,7 +138,7 @@ impl Pin {
     }
 }
 
-struct Runner {
+pub(super) struct Runner {
     child: Child,
     output: File,
 }
@@ -173,22 +173,7 @@ impl Commands {
         let mut runners = vec![];
         let spec = pin(store).ok_or("unreviewed completion command")?;
         for shell in SHELLS.into_iter().filter(|shell| spec.uses_shell(shell)) {
-            let stdout = tempfile::tempfile_in(&job)?;
-            let child = Command::new(std::env::current_exe()?)
-                .arg("--tap-completion")
-                .arg(store)
-                .arg(&stage)
-                .arg(shell)
-                .current_dir("/")
-                .env_clear()
-                .stdin(Stdio::piped())
-                .stdout(stdout.try_clone()?)
-                .stderr(Stdio::null())
-                .spawn()?;
-            runners.push(Runner {
-                child,
-                output: stdout,
-            });
+            runners.push(Runner::start(&job, store, &stage, shell)?);
         }
         self.runners.insert(store.to_owned(), runners);
         Ok(())
@@ -201,9 +186,15 @@ pub fn child(args: Vec<String>) -> Result<()> {
     let [store, stage, shell] = args.as_slice() else {
         return Err("invalid completion request".into());
     };
-    let spec = pin(store).ok_or("unreviewed completion command")?;
+    let qualified = super::homebrew::qualified(store);
+    let spec = pin(store);
+    let name = qualified.as_deref().and_then(|q| q.rsplit('/').next());
+    let binary = match (spec, name) {
+        (Some(spec), None) if spec.uses_shell(shell) => spec.binary.clone(),
+        (None, Some(name)) if SHELLS.contains(&shell.as_str()) => name.into(),
+        _ => return Err("unreviewed completion command".into()),
+    };
     if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() }
-        || !spec.uses_shell(shell)
         || !Path::new(stage).is_absolute()
         || stage.contains(['"', '\\'])
         || stage.chars().any(char::is_control)
@@ -221,8 +212,8 @@ pub fn child(args: Vec<String>) -> Result<()> {
             libc::close(fd);
         }
     }
-    let exe = Path::new(stage).join(&spec.binary);
-    let scope = if let Some(bundle) = &spec.bundle {
+    let exe = Path::new(stage).join(&binary);
+    let scope = if let Some(bundle) = spec.and_then(|s| s.bundle.as_ref()) {
         format!(
             "(subpath {})",
             serde_json::to_string(&Path::new(stage).join(bundle))?
@@ -256,8 +247,35 @@ pub fn child(args: Vec<String>) -> Result<()> {
             return Err(std::io::Error::last_os_error().into());
         }
     }
+    let expected = if let Some(pin) = spec {
+        pin.binary_sha256.clone()
+    } else {
+        // Only the preparation worker holds the write end of this pipe.
+        let mut approved = [0; 32];
+        std::io::stdin().read_exact(&mut approved)?;
+        hex(&approved)
+    };
+    if hex(&binary_digest(&exe)?) != expected {
+        return Err("unexpected completion executable".into());
+    }
+    let mut cmd = Command::new(exe);
+    cmd.env_clear();
+    if spec.is_some_and(|s| s.bun_install) {
+        cmd.env("BUN_INSTALL", Path::new(stage).join("bin"));
+    }
+    if spec.is_none_or(|s| s.direct_shells.is_none()) {
+        cmd.env("SHELL", shell);
+    }
+    Err(cmd
+        .args([spec.map_or("completion", |s| s.argument.as_str()), shell])
+        .env("HOME", "/var/empty")
+        .exec()
+        .into())
+}
+
+pub(super) fn binary_digest(exe: &Path) -> Result<[u8; 32]> {
     let mut digest = Sha256::new();
-    let mut file = File::open(&exe)?;
+    let mut file = File::open(exe)?;
     let mut buf = [0; 65536];
     loop {
         let n = file.read(&mut buf)?;
@@ -266,23 +284,53 @@ pub fn child(args: Vec<String>) -> Result<()> {
         }
         digest.update(&buf[..n]);
     }
-    drop(file);
-    if hex(&digest.finalize()) != spec.binary_sha256 {
-        return Err("unexpected completion executable".into());
+    Ok(digest.finalize().into())
+}
+
+impl Runner {
+    pub(super) fn start(job: &Path, store: &str, stage: &Path, shell: &str) -> Result<Self> {
+        let output = tempfile::tempfile_in(job)?;
+        let child = Command::new(std::env::current_exe()?)
+            .arg("--tap-completion")
+            .arg(store)
+            .arg(stage)
+            .arg(shell)
+            .current_dir("/")
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(output.try_clone()?)
+            .stderr(Stdio::null())
+            .spawn()?;
+        Ok(Self { child, output })
     }
-    let mut cmd = Command::new(exe);
-    cmd.env_clear();
-    if spec.bun_install {
-        cmd.env("BUN_INSTALL", Path::new(stage).join("bin"));
+
+    pub(super) fn run(&mut self, shell: &str, trigger: &[u8]) -> Result<&mut File> {
+        self.child
+            .stdin
+            .take()
+            .ok_or("missing completion pipe")?
+            .write_all(trigger)?;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            crate::cancel::check()?;
+            if let Some(status) = self.child.try_wait()? {
+                if !status.success() {
+                    return Err(format!("{shell} completion failed ({status})").into());
+                }
+                break;
+            }
+            if Instant::now() >= deadline {
+                return Err(format!("{shell} completion timed out").into());
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let size = self.output.metadata()?.len();
+        if !(1..=2 * 1024 * 1024).contains(&size) {
+            return Err("invalid completion output length".into());
+        }
+        self.output.rewind()?;
+        Ok(&mut self.output)
     }
-    if spec.direct_shells.is_none() {
-        cmd.env("SHELL", shell);
-    }
-    Err(cmd
-        .args([&spec.argument, shell])
-        .env("HOME", "/var/empty")
-        .exec()
-        .into())
 }
 
 impl Commands {
@@ -293,31 +341,7 @@ impl Commands {
             .ok_or("completion runners unavailable")?;
         let spec = pin(tap.store).ok_or("unreviewed completion command")?;
         for ((shell, to), mut runner) in spec.outputs(tap.name).zip(runners) {
-            runner
-                .child
-                .stdin
-                .take()
-                .ok_or("missing completion pipe")?
-                .write_all(&[1])?;
-            let deadline = Instant::now() + Duration::from_secs(20);
-            loop {
-                crate::cancel::check()?;
-                if let Some(status) = runner.child.try_wait()? {
-                    if !status.success() {
-                        return Err(format!("{shell} completion failed ({status})").into());
-                    }
-                    break;
-                }
-                if Instant::now() >= deadline {
-                    return Err(format!("{shell} completion timed out").into());
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            let size = runner.output.metadata()?.len();
-            if !(1..=2 * 1024 * 1024).contains(&size) {
-                return Err("invalid completion output length".into());
-            }
-            runner.output.rewind()?;
+            runner.run(shell, &[1])?;
             let dest = stage.join(to);
             fs::create_dir_all(dest.parent().unwrap())?;
             std::io::copy(&mut runner.output, &mut File::create_new(dest)?)?;

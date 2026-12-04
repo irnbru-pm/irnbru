@@ -44,16 +44,6 @@
       }
     ]
   },
-  "tap.fluxcd.flux": {
-    "revision": "1b009eef1143599662739a19c82dea2060322157",
-    "formula_sha256": "429b1c4570a01e33818878e18618ed65e9f945bdbccf1fd7700f92ba5ae0a12c",
-    "version": "2.10.1",
-    "url": "https://github.com/fluxcd/flux2/releases/download/v2.10.1/flux_2.10.1_darwin_arm64.tar.gz",
-    "sha256": "c0a8dc285c568905ae38e25074985f3181c82a3c8d66316959561f27a626909d",
-    "binary": "bin/flux",
-    "binary_sha256": "831a47c401ed1e83530c84bad2950cd78590695b7d0b3838984635ba94dd26b6",
-    "argument": "completion"
-  },
   "tap.oven-sh.bun": {
     "revision": "4225f9924d9c92085e77034362f3b7216b56760d",
     "formula_sha256": "418d1268104a071a54c6ea8786130243721ec61456198c721c5712f732d53620",

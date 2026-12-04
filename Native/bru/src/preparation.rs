@@ -104,7 +104,8 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
         PackageSource::Formula(archive) => {
             let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
             let mut notices=vec![format!("Run {qualified} from {} in a file-only sandbox.",archive.tag),
-                format!("Download {}. Publish the CLI and shell completions from this tap.",archive.url)];
+                format!("Download {}. Publish the CLI and shell completions from this tap.",archive.url),
+                format!("For requested completions, the worker may run {} completion with bash, zsh or fish in a separate sandbox.", qualified.rsplit('/').next().unwrap())];
             if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}
             Ok((None,notices))
         }

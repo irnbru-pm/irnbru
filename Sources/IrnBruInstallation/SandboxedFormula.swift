@@ -23,7 +23,9 @@ struct SandboxedFormula {
               (address.path.hasSuffix(".zip") || address.path.hasSuffix(".tar.gz")) else { return false }
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
-        return notices == required || notices == required + ["The formula declares a service. Installation does not start it."]
+        let completion = "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."
+        let service = "The formula declares a service. Installation does not start it."
+        return [required, required + [completion]].contains { notices == $0 || notices == $0 + [service] }
     }
 
     func commands(in entries: [PreparedGeneration.Entry]) -> [String] {

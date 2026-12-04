@@ -31,7 +31,9 @@ SB
 if request["real_completions"]
   pins = JSON.parse((Pathname(__dir__)/"../../Sources/IrnBruInstallation/ReviewedCompletions.json").read)
   store = "tap.#{request.fetch("owner")}.#{name}"
-  pin = pins[store]
+  references = JSON.parse((Pathname(__dir__)/"../../Tests/Integration/homebrew-completion-references.json").read)
+  reference = references[name]
+  pin = pins[store] || (reference if reference && reference["qualified"].split("/").first == request.fetch("owner"))
   if pin.nil?
     archives = JSON.parse((Pathname(__dir__)/"../../Sources/IrnBruInstallation/PopularArchives.json").read)
     archive = archives.fetch(name)

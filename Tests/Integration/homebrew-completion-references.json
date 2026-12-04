@@ -1,0 +1,21 @@
+{
+  "flux": {
+    "qualified": "fluxcd/tap/flux",
+    "revision": "1b009eef1143599662739a19c82dea2060322157",
+    "version": "2.10.1",
+    "formula_sha256": "429b1c4570a01e33818878e18618ed65e9f945bdbccf1fd7700f92ba5ae0a12c",
+    "size": 24599090,
+    "sha256": "c0a8dc285c568905ae38e25074985f3181c82a3c8d66316959561f27a626909d",
+    "files": [
+      {
+        "member": "flux",
+        "to": "bin/flux",
+        "executable": true,
+        "digest": "831a47c401ed1e83530c84bad2950cd78590695b7d0b3838984635ba94dd26b6"
+      }
+    ],
+    "store": "formula.fluxcd.tap.flux",
+    "binary": "bin/flux",
+    "binary_sha256": "831a47c401ed1e83530c84bad2950cd78590695b7d0b3838984635ba94dd26b6"
+  }
+}

@@ -1,0 +1,68 @@
+#![cfg(target_os = "macos")]
+
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
+
+#[test]
+fn generic_completion_requires_the_worker_digest_and_uses_fixed_arguments() {
+    let work = tempfile::tempdir().unwrap();
+    let stage = work.path().canonicalize().unwrap();
+    let exe = stage.join("example");
+    let source = stage.join("example.c");
+    fs::write(
+        &source,
+        r#"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    if (argc != 3 || !getenv("SHELL") || strcmp(argv[2], getenv("SHELL"))) return 1;
+    printf("%s %s\n", argv[1], argv[2]);
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new("/usr/bin/cc")
+            .arg(source)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let digest = Sha256::digest(fs::read(exe).unwrap());
+    let run = |shell: &str, digest: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bru-prepare"))
+            .args(["--tap-completion", "formula.vendor.tap.example"])
+            .arg(&stage)
+            .arg(shell)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut gate = vec![1];
+        gate.extend(digest);
+        child.stdin.take().unwrap().write_all(&gate).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    for shell in ["bash", "zsh", "fish"] {
+        let output = run(shell, &digest);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.stdout, format!("completion {shell}\n").as_bytes());
+    }
+    for rejected in [run("fish", &[0; 32]), run("--version", &digest)] {
+        assert!(!rejected.status.success());
+        assert!(rejected.stdout.is_empty());
+    }
+}

@@ -1,6 +1,9 @@
 //! File-only vendor formulae. The network worker never evaluates Ruby and the
 //! two Ruby processes have no network, approval descriptor or live prefix.
-use super::runtime::Runtime;
+use super::{
+    completion::{self, Runner, SHELLS},
+    runtime::Runtime,
+};
 use crate::{
     Result,
     catalog::{Package, PackageSource, component},
@@ -61,6 +64,7 @@ impl Interpreter {
         let mut profile = include_str!("resolve.sb").to_owned();
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
         if phase == "install" {
+            profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid)");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
@@ -71,6 +75,9 @@ impl Interpreter {
             ("FIDDLE", extension),
             ("ARCHIVE", job.join("archive")),
             ("KEG", job.join("keg")),
+            ("VENDOR", job.join("vendor")),
+            ("ANSWERS", job.join("answers")),
+            ("REQUESTS", job.join("requests")),
         ] {
             cmd.arg("-D").arg(format!("{key}={}", path.display()));
         }
@@ -131,7 +138,7 @@ impl Interpreter {
         })
     }
 
-    fn evaluate(mut self, source: &str) -> Result<Vec<u8>> {
+    fn evaluate(mut self, source: &str, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
         let mut pipe = self.child.stdin.take().unwrap();
         pipe.write_all(&serde_json::to_vec(&json!({"source":source}))?)?;
         drop(pipe);
@@ -140,6 +147,7 @@ impl Interpreter {
             if let Some(status) = self.child.try_wait()? {
                 break status;
             }
+            poll()?;
             if start.elapsed() > Duration::from_secs(40) {
                 return Err("formula evaluation timed out".into());
             }
@@ -172,6 +180,8 @@ pub struct Job {
     resolve: Option<Interpreter>,
     install: Option<Interpreter>,
     source: String,
+    name: String,
+    completions: BTreeMap<&'static str, Runner>,
 }
 #[derive(Default)]
 pub struct Jobs {
@@ -199,10 +209,28 @@ impl Jobs {
             .tempdir_in(parent)?;
         let resolve = Interpreter::start(runtime, root.path(), store, "resolve")?;
         let install = Interpreter::start(runtime, root.path(), store, "install")?;
+        let name = qualified(store)
+            .ok_or("invalid formula store")?
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .to_owned();
+        let mut completions = BTreeMap::new();
+        for dir in ["vendor", "answers", "requests"] {
+            fs::create_dir(root.path().join(dir))?;
+        }
+        for shell in SHELLS {
+            completions.insert(
+                shell,
+                Runner::start(root.path(), store, &root.path().join("vendor"), shell)?,
+            );
+        }
         self.jobs.insert(
             store.into(),
             Job {
                 root,
+                name,
+                completions,
                 resolve: Some(resolve),
                 install: Some(install),
                 source: String::new(),
@@ -354,8 +382,13 @@ fn github_release_redirect(origin: &reqwest::Url, location: &str) -> Result<reqw
 
 impl Job {
     fn package(&mut self, store: &str, name: &str, rev: &str) -> Result<Package> {
-        let mut model: Value =
-            serde_json::from_slice(&self.resolve.take().unwrap().evaluate(&self.source)?)?;
+        let mut model: Value = serde_json::from_slice(
+            &self
+                .resolve
+                .take()
+                .unwrap()
+                .evaluate(&self.source, || Ok(()))?,
+        )?;
         let version = model["version"]
             .as_str()
             .ok_or("missing version")?
@@ -433,10 +466,37 @@ impl Job {
         }
         let keg = path.join("keg");
         fs::create_dir(&keg)?;
+        // Snapshot the literal archive member before Ruby can modify its working copy.
+        let member = unpack.join(&self.name);
+        let digest = if member.is_file() && member.metadata()?.permissions().mode() & 0o111 != 0 {
+            let executable = path.join("vendor").join(&self.name);
+            fs::copy(&member, &executable)?;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o555))?;
+            Some(completion::binary_digest(&executable)?)
+        } else {
+            None
+        };
         self.install
             .take()
             .ok_or("formula job already consumed")?
-            .evaluate(&self.source)?;
+            .evaluate(&self.source, || {
+                for shell in SHELLS {
+                    // Request files are untrusted signals. Never open or follow them.
+                    if !self.completions.contains_key(shell)
+                        || fs::symlink_metadata(path.join("requests").join(shell)).is_err()
+                    {
+                        continue;
+                    }
+                    let mut trigger = vec![1];
+                    trigger.extend(digest.ok_or("no verified completion executable")?);
+                    let mut runner = self.completions.remove(shell).unwrap();
+                    let output = runner.run(shell, &trigger)?;
+                    let mut answer = tempfile::NamedTempFile::new_in(path)?;
+                    std::io::copy(output, answer.as_file_mut())?;
+                    answer.persist_noclobber(path.join("answers").join(shell))?;
+                }
+                Ok(())
+            })?;
         if !fs::symlink_metadata(&keg)?.is_dir() {
             return Err("invalid formula output root".into());
         }
