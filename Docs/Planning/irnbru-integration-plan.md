@@ -273,6 +273,14 @@ archive pin, rebuilding the signed app and rerunning the compatibility checker.
 Install the signed app before running `Scripts/check-tap-dsl --suite all`.
 The manifest records the interpreter version, archive digest and signing identity.
 
+On December 4 the bundled runtime matched Homebrew for 7,917 of 8,757 core
+formulae at `7e25ba55f330`. All 7,228 previous matches still matched, and 689
+previously unsupported formulae matched for the first time. The remaining 814
+were unsupported and 26 had metadata differences. No case reported a Ruby
+syntax error. Across core and taps, run `41405c5f230a280579a2` completed all
+8,813 comparisons with 7,969 matches, 817 unsupported cases, 26 differences
+and one source build.
+
 ## Outside the scope of IrnBru
 
 Casks are permanently outside the scope of IrnBru. A separate tool called

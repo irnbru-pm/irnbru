@@ -6,6 +6,11 @@ Homebrew reported 365 days of explicit formula installation attempts for the per
 
 IrnBru supports 18 of these 20 requests on Apple Silicon, accounting for 3,010,711 of the cohort’s 3,217,726 reported installation attempts (93.6%). Seventeen resolve to reviewed tap releases, including Terraform. The qualified Supabase request selects the existing managed Supabase Isotope. The three historical names resolve to their current recipes. The checker matches Homebrew on 19 recipes, including mirrord, whose executable exceeds the publication limit. Both interpreters identify the twentieth recipe, Memo, as a Python source build.
 
+On December 4 we repeated the install tests using the app’s signed Ruby 4.0.10.
+All 37 enrolled tap releases passed preparation, store review, publication and
+removal in disposable prefixes. A fresh `norwoodj/tap/helm-docs` install also
+passed the normal helper approval and published version 1.14.2 under `/opt/bru`.
+
 Fifteen new tap releases went through worker preparation and the Swift store’s review, sealing, public-link creation and removal in disposable prefixes. OpenCode and OpenCode V2 were tested in separate transactions because they publish the same command. DDEV and OpenCode resolve their core dependencies through the existing catalog. AppleSimulatorUtils uses its checksummed bottle. IDB requires the selected Xcode to meet the formula’s runtime requirement and keeps its resource tree alongside its executables.
 
 Bun and Flux generate completions in the reviewed subprocess sandbox. Homebrew also creates a `bunx` link as a side effect. IrnBru installs its relative equivalent from the signed manifest. Stripe generates a 4,948,523-byte Bash completion, above the runtime runner’s 2 MiB limit. Its reviewed release contains compressed, digest-pinned completion resources generated from the exact vendor binary. The integration comparison runs the real Homebrew install for all three packages and checks every regular file, executable bit and symlink destination.
