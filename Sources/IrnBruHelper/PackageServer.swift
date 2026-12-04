@@ -21,6 +21,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             (peer.connection.remoteObjectProxyWithErrorHandler { _ in } as? PackageProgress)?.installationProgress(message)
         })
         connection.exportedObject = session
+        connection.interruptionHandler = { session.connected.withLock { $0 = false }; peer.connection.invalidate() }
         connection.invalidationHandler = { session.connected.withLock { $0 = false } }
         connection.activate()
         return true
@@ -38,7 +39,12 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 
     static func present(_ alert: NSAlert, willPresent: @escaping @MainActor () -> Void,
                         isCurrent: @escaping @MainActor () -> Bool = { true }) async -> NSApplication.ModalResponse {
-        await withCheckedContinuation { continuation in
+        let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated { if NSApp.modalWindow === alert.window, !isCurrent() { NSApp.abortModal() } }
+        }
+        RunLoop.main.add(monitor, forMode: .modalPanel)
+        defer { monitor.invalidate(); alert.window.orderOut(nil) }
+        return await withCheckedContinuation { continuation in
             // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.
             RunLoop.main.perform(inModes: [.common]) {
                 MainActor.assumeIsolated {
@@ -63,15 +69,10 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         information.show(package: tool == "aws" ? "awscli" : tool)
         alert.accessoryView = information
         alert.addButton(withTitle: "Upgrade \(name)"); alert.addButton(withTitle: "Cancel")
-        let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { if !isCurrent() { NSApp.abortModal() } }
-        }
-        RunLoop.main.add(monitor, forMode: .modalPanel)
-        defer { monitor.invalidate(); alert.window.orderOut(nil) }
         let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
-    static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}) async throws {
+    static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
@@ -84,6 +85,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         alert.informativeText = "Source: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware \(package.rawValue) integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
         alert.addButton(withTitle: "Install \(package.name)")
         alert.addButton(withTitle: "Cancel")
-        try checkResponse(await present(alert, willPresent: willPresent), isCurrent: true)
+        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
+        try checkResponse(response, isCurrent: isCurrent())
     }
 }

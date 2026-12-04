@@ -50,11 +50,20 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         guard evidence.target == process else { throw AuthorizationFailure("Settings requester changed.") }
         return evidence
     }
+    @MainActor private func callerReview(_ evidence: ExecutionEvidence? = nil) -> CallerReview {
+        CallerReview {
+            guard self.connected.withLock({ $0 }) else { return false }
+            guard let evidence else { return true }
+            return (try? evidence.target.validate()) != nil
+        }
+    }
+
     func revokeScript(_ path: String, revision: String, reply: @escaping @Sendable (String?) -> Void) {
         let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
-            try await BlessingService.shared.revoke(path: path, revision: revision, evidence: requester.get()) {
+            let evidence = try requester.get()
+            try await BlessingService.shared.revoke(path: path, revision: revision, evidence: evidence, caller: callerReview(evidence)) {
                 guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
             }
             reply(nil)
@@ -173,8 +182,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
+            let evidence = try requester.get()
             try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: launcher,
-                                                              runtime: nil, evidence: requester.get()) {
+                                                              runtime: nil, evidence: evidence, caller: callerReview(evidence)) {
                 guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
             }
             reply(nil)
@@ -190,7 +200,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntime(for: launcher) == runtime else {
                 throw AuthorizationFailure("Choose an available Verified Launcher.")
             }
-            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: requester.get()) {
+            let evidence = try requester.get()
+            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: evidence, caller: callerReview(evidence)) {
                 let current = try self.launcherSnapshot()
                 guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
                       current.launcherNames[launcher] == name, current.scriptRuntime(for: launcher) == runtime else {
@@ -398,6 +409,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let state = try JSONDecoder().decode(UpdateSnapshot.self, from: await updates.snapshot(tool: tool)).installation
                 guard let installed = state.installed, state.updateAvailable else { reply("\(tool) is already current.", nil); return }
                 let revision = approvals.currentRevision
+                let caller = callerReview()
+                caller.begin()
+                defer { caller.finish() }
                 try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
                     self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                 }
@@ -405,6 +419,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
+                try caller.accept()
                 let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, foreground: !reviewPackageInstall, progress: packageProgress)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
@@ -466,11 +481,16 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = []
+            let caller = callerReview()
+            defer { caller.finish() }
             var approvalRevision: UUID?
             let monitor = Task { @MainActor in
                 while !Task.isCancelled {
                     if !connected.withLock({ $0 }) || !approvals.isAvailable ||
-                        (approvalRevision != nil && approvalRevision != approvals.currentRevision) { client.close(); operation.fail("Requester disconnected or approval settings changed."); return }
+                        (approvalRevision != nil && approvalRevision != approvals.currentRevision) {
+                        try? caller.validate()
+                        client.close(); operation.fail("Requester disconnected or approval settings changed."); return
+                    }
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }
             }
@@ -511,6 +531,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if automatic {
                     operation.beginApprovedOperation()
                 } else {
+                    caller.begin()
                     try await operation.review(pending, managed: candidates, requested: Set(names), windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
                     packageProgress("Authenticating approval…")
                     try await approvals.authenticate()
@@ -519,6 +540,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
+                try caller.accept()
                 if let pending {
                     if pending.resolved == true { packagePreparationNotice() }
                     results.append(try await client.approve(pending))
@@ -578,10 +600,18 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
                 guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
-                if reviewPackageInstall { try await PackageReview.confirm(package, willPresent: packageApprovalNotice) }
+                let caller = callerReview()
+                caller.begin()
+                defer { caller.finish() }
+                if reviewPackageInstall {
+                    try await PackageReview.confirm(package, willPresent: packageApprovalNotice) {
+                        self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
+                    }
+                }
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                 try await approvals.authenticate()
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
+                try caller.accept()
                 let result = try await publishManagedPackage(package, foreground: !reviewPackageInstall)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
@@ -649,6 +679,7 @@ final class Server: NSObject, NSXPCListenerDelegate, Sendable {
         connection.exportedObject = session
         connection.remoteObjectInterface = NSXPCInterface(with: AppEvents.self)
         let key = ObjectIdentifier(connection)
+        connection.interruptionHandler = { session.connected.withLock { $0 = false }; peer.connection.invalidate() }
         connection.invalidationHandler = { [weak self] in
             session.connected.withLock { $0 = false }
             self?.connections.withLock { _ = $0.removeValue(forKey: key) }

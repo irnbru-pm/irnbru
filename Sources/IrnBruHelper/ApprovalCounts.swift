@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruAuthorization
 
 // Session-only totals; never retain request details or participate in authorization.
 @MainActor final class ApprovalCounts {
@@ -28,6 +29,36 @@ import AppKit
          ("Auto-denials", automaticDenials),
          ("Manual approvals", manualApprovals),
          ("Canceled", canceled)]
+    }
+}
+
+// One manual review, from queuing through its final pre-commit check.
+@MainActor final class CallerReview {
+    private let isConnected: () -> Bool
+    private let counts: ApprovalCounts
+    private var pending = false
+
+    init(counts: ApprovalCounts = .shared, isConnected: @escaping () -> Bool) {
+        self.counts = counts
+        self.isConnected = isConnected
+    }
+
+    func begin() { pending = true }
+
+    func validate() throws {
+        guard isConnected() else {
+            if pending { counts.record(.canceled); pending = false }
+            throw RequesterDisconnected()
+        }
+    }
+
+    func accept() throws {
+        try validate()
+        pending = false
+    }
+
+    func finish() {
+        if pending { try? validate(); pending = false }
     }
 }
 

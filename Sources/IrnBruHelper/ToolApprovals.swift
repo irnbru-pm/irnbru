@@ -55,7 +55,7 @@ struct GateHistory {
     }
 
     private func failureOutcome(_ error: Error, cancellation: RequestCancellation) -> GateEvent.Outcome {
-        if (try? cancellation.validate()) == nil || error is CancellationError { return .cancelled }
+        if error is RequesterDisconnected || (try? cancellation.validate()) == nil || error is CancellationError { return .cancelled }
         if let error = error as? LAError, [.userCancel, .systemCancel, .appCancel].contains(error.code) { return .cancelled }
         return .error
     }
@@ -482,13 +482,13 @@ struct GateHistory {
             let verification: ExecutionVerification?
             do { verification = try await verifyDecision(waiting) }
             catch {
-                if pending[id]?.windowScope == scope, windows.allows(scope) {
+                if order.contains(id), pending[id]?.windowScope == scope, windows.allows(scope) {
                     cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation), message: error.localizedDescription, callerCanceled: callerCanceled(waiting, error: error))
                 }
                 continue
             }
             // The user may have decided the request or closed the window during verification.
-            guard windows.allows(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
+            guard order.contains(id), windows.allows(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
             do {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
@@ -505,16 +505,37 @@ struct GateHistory {
 
     func decide(id: UUID, action: String, configuration: Data?) async throws {
         guard tool != .gpg || ["allow", "allowOnce", "allowTwoMinutes", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
-        guard let entry = takePending(id) else { throw AuthorizationFailure("Request is no longer pending.") }
+        guard let position = order.firstIndex(of: id), let entry = pending[id] else {
+            throw AuthorizationFailure("Request is no longer pending.")
+        }
+        // Claim the decision, but keep the request reachable by disconnect and exit handlers
+        // until all asynchronous checks finish.
+        order.remove(at: position)
+        closeCard(id)
         refreshCards()
-        var failure: GateEvent.Outcome?
+        let reviewedGeneration = windowGeneration
+        let verification: ExecutionVerification?
         do {
             try entry.cancellation.validate()
             try entry.request.evidence.target.validate()
-            guard ["allow", "allowOnce", "allowTwoMinutes", "deny", "configureAndAllow", "denyTwoMinutes"].contains(action) else { throw AuthorizationFailure("Unsupported approval action.") }
+            switch action {
+            case "deny": verification = nil
+            case "denyTwoMinutes": verification = try await verifyDecision(entry)
+            case "allow", "allowOnce", "allowTwoMinutes", "configureAndAllow":
+                try await authenticate()
+                try entry.cancellation.validate()
+                verification = try await verifyDecision(entry)
+            default: throw AuthorizationFailure("Unsupported approval action.")
+            }
+        } catch {
+            if takePending(id) != nil { failDecision(entry, error: error) }
+            throw error
+        }
+        guard takePending(id) != nil else { throw AuthorizationFailure("Request is no longer pending.") }
+        var failure: GateEvent.Outcome?
+        do {
             if action == "deny" { failure = .denied; throw AuthorizationFailure("You denied this request. Run the command again to request approval.") }
             if action == "denyTwoMinutes" {
-                let verification = try await verifyDecision(entry)
                 try validate(entry, verification: verification)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
                 denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
@@ -522,10 +543,6 @@ struct GateHistory {
                 failure = .denied
                 throw AuthorizationFailure("You denied requests at this level and above for two minutes. Retry after the denial expires, or choose End under \(tool.title) → Execution Control in IrnBru.")
             }
-            let reviewedGeneration = windowGeneration
-            try await authenticate()
-            try entry.cancellation.validate()
-            let verification = try await verifyDecision(entry)
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
                 guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
@@ -557,12 +574,19 @@ struct GateHistory {
             record(.allowed, entry: entry, message: openedWindow ? "Approved by user for 2 minutes." : "Approved by user.")
             entry.finish(.success(result), true)
         } catch {
-            if failure == nil && callerCanceled(entry, error: error) { counts.record(.canceled) }
-            record(failure ?? failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
-            entry.finish(.failure(error), true)
+            failDecision(entry, error: error, outcome: failure)
             throw error
         }
     }
+
+    private func failDecision(_ entry: Pending, error: Error, outcome: GateEvent.Outcome? = nil) {
+        let disconnected = outcome == nil && callerCanceled(entry, error: error)
+        if disconnected { counts.record(.canceled) }
+        record(outcome ?? (disconnected ? .cancelled : failureOutcome(error, cancellation: entry.cancellation)),
+            entry: entry, message: error.localizedDescription)
+        entry.finish(.failure(error), !disconnected)
+    }
+
     private func refreshRevision(_ scope: inout ApprovalWindowScope) -> Bool {
         do { scope.credentialRevision = try credentialRevision(scope.credential); return true }
         catch { return false }
@@ -736,7 +760,7 @@ struct GateHistory {
         guard let entry = takePending(id, preserveConfiguration: outcome == .cancelled && !stopped) else { return }
         if callerCanceled { counts.record(.canceled) }
         record(outcome, entry: entry, message: message)
-        entry.finish(.failure(AuthorizationFailure(message)), false)
+        entry.finish(.failure(callerCanceled ? RequesterDisconnected() : AuthorizationFailure(message)), false)
         refreshCards()
     }
     private func callerCanceled(_ entry: Pending, error: Error) -> Bool {
@@ -749,10 +773,6 @@ struct GateHistory {
         refreshCards()
         publishWindows()
         for (id, entry) in pending {
-            if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
-                cancel(id, outcome: .denied, message: denial.message(for: tool))
-                continue
-            }
             do {
                 try entry.cancellation.validate()
                 try entry.validateContext()
@@ -761,7 +781,13 @@ struct GateHistory {
                 if tool == .ssh { try evidence.validateProcess() }
                 else { try evidence.target.validate() }
             }
-            catch { cancel(id, message: "Requester exited or changed.", callerCanceled: callerCanceled(entry, error: error)) }
+            catch {
+                cancel(id, message: "Requester exited or changed.", callerCanceled: callerCanceled(entry, error: error))
+                continue
+            }
+            if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
+                cancel(id, outcome: .denied, message: denial.message(for: tool))
+            }
         }
     }
     private func load(_ key: String) throws -> CredentialValue? {

@@ -98,24 +98,29 @@ private final class ScriptPeer: @unchecked Sendable {
         }.sorted { $0.path < $1.path }
         return try JSONEncoder().encode(records)
     }
-    func revoke(path: String, revision: UUID, evidence: ExecutionEvidence, validateRequester: @escaping () throws -> Void) async throws {
+    func revoke(path: String, revision: UUID, evidence: ExecutionEvidence, caller: CallerReview, validateRequester: @escaping () throws -> Void) async throws {
         guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else { throw AuthorizationFailure("Blessing changed or is unavailable.") }
+        defer { caller.finish() }
         let authRevision = authentication.currentRevision
         let check = { [self] in
             try evidence.validate()
             try validateRequester()
             guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
-        let decision = try await review(title: "Revoke Blessed Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Blessed Script", revision: revision, validate: check)
-        if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try store.delete(account(path))
+        let decision = try await review(title: "Revoke Blessed Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Blessed Script", revision: revision, caller: caller, validate: check)
+        if !decision.isAutomatic { try await authentication.authenticate() }
+        try check()
+        try caller.accept()
+        try store.delete(account(path))
         decision.record(using: authentication)
     }
     func updateEndorsement(path: String, revision: UUID, launcher: String, name: String, runtime: LauncherRuntimeRequirement?,
-                 evidence: ExecutionEvidence,
+                 evidence: ExecutionEvidence, caller: CallerReview,
                  validateRequester: @escaping () throws -> Void) async throws {
         guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else {
             throw AuthorizationFailure("Blessing changed or is unavailable.")
         }
+        defer { caller.finish() }
         let authRevision = authentication.currentRevision
         let check = { [self] in
             try evidence.validate()
@@ -139,9 +144,10 @@ private final class ScriptPeer: @unchecked Sendable {
         let encoded = try encode(updated)
         let decision = try await review(title: runtime == nil ? "Remove Launcher Endorsement?" : "Endorse Verified Launcher?",
             details: details, blessing: updated, evidence: evidence, confirm: runtime == nil ? "Remove Endorsement" : "Endorse Launcher",
-            revision: revision, validate: check)
+            revision: revision, caller: caller, validate: check)
         if !decision.isAutomatic { try await authentication.authenticate() }
         try check()
+        try caller.accept()
         try store.write(encoded, account: account(path))
         decision.record(using: authentication)
     }
@@ -162,8 +168,8 @@ private final class ScriptPeer: @unchecked Sendable {
         let processes: [ProcessExecution]
         let revisions: [UUID]
         let validatePending: () throws -> Void
-        fileprivate let controllers: [ExecutionEvidence]
-        fileprivate let validateControllers: ([ExecutionEvidence.Verification]?) throws -> Void
+        let controllers: [ExecutionEvidence]
+        let validateControllers: ([ExecutionEvidence.Verification]?) throws -> Void
 
         func validate(using verifications: [ExecutionEvidence.Verification]? = nil) throws {
             try validatePending()
@@ -231,8 +237,12 @@ private final class ScriptPeer: @unchecked Sendable {
             xpc_connection_set_target_queue(event, .main)
             xpc_connection_set_event_handler(event) { [weak self] message in MainActor.assumeIsolated {
                 guard let self else { return }
-                if xpc_get_type(message) == XPC_TYPE_ERROR { peer.cancellation.cancel(); self.executions.removeValue(forKey: peer.execution) }
-                else { self.handle(message, peer: peer) }
+                if xpc_get_type(message) == XPC_TYPE_ERROR {
+                    peer.cancellation.cancel()
+                    if self.executions[peer.execution]?.cancellation === peer.cancellation {
+                        self.executions.removeValue(forKey: peer.execution)
+                    }
+                } else { self.handle(message, peer: peer) }
             } }
             xpc_connection_activate(event)
         } catch { xpc_connection_cancel(event) }
@@ -280,7 +290,11 @@ private final class ScriptPeer: @unchecked Sendable {
             try scope.validate(); try evidence.validate(); try peer.cancellation.validate()
             return Data(value.utf8)
         }
-        if request.operation == "finish" { executions.removeValue(forKey: peer.execution); peer.prepared = nil; return Data() }
+        if request.operation == "finish" {
+            if executions[peer.execution]?.cancellation === peer.cancellation { executions.removeValue(forKey: peer.execution) }
+            peer.prepared = nil
+            return Data()
+        }
         if request.operation == "register" {
             guard !peer.registered, executions.count < 64, let (blessing, arguments, controller, authenticationRevision) = peer.prepared, let pid = request.child else { throw AuthorizationFailure("No prepared script execution.") }
             guard authentication.currentRevision == authenticationRevision else { throw AuthorizationFailure("Authentication policy changed before execution.") }
@@ -305,13 +319,15 @@ private final class ScriptPeer: @unchecked Sendable {
               request.path == URL(fileURLWithPath: request.path).standardizedFileURL.resolvingSymlinksInPath().path,
               request.arguments.count < 1024, request.arguments.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script command.") }
         let old = try load(request.path), revision = authentication.currentRevision
+        let caller = CallerReview { (try? peer.cancellation.validate()) != nil && (try? evidence.target.validate()) != nil }
+        defer { caller.finish() }
         let check = { [self] in
             try evidence.validate(); try peer.cancellation.validate()
             guard !stopped, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
         }
         if request.operation == "unbless" {
             guard let old else { throw AuthorizationFailure("No Blessing for this path.") }
-            try await revoke(path: request.path, revision: old.revision, evidence: evidence, validateRequester: check)
+            try await revoke(path: request.path, revision: old.revision, evidence: evidence, caller: caller, validateRequester: check)
             return Data()
         }
         let contents = try readBlessedScript(path: request.path)
@@ -332,8 +348,9 @@ private final class ScriptPeer: @unchecked Sendable {
             let details = blessing.endorsedLaunchers.isEmpty ? "Runs that grant authority require approval until a Verified Launcher is endorsed."
                 : "The Verified Launchers listed below will be able to run this reviewed version automatically."
             let decision = try await review(title: old == nil ? "Bless Script?" : "Review Blessed Script Changes?", details: details, blessing: blessing, evidence: evidence,
-                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", revision: old?.revision, validate: check)
+                             previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", revision: old?.revision, caller: caller, validate: check)
             if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try blessing.validateFile()
+            try caller.accept()
             try store.write(encoded, account: account(request.path))
             decision.record(using: authentication)
             return Data()
@@ -347,10 +364,11 @@ private final class ScriptPeer: @unchecked Sendable {
             let details = evidence.launcherVerificationFailure ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
-                                        confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, validate: check)
+                                        confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, caller: caller, validate: check)
             if !decision.isAutomatic { try await authentication.authenticate() }
         }
         try check(); try validate(old)
+        try caller.accept()
         let reviewed: ScriptBlessing
         if case let .endorse(launcher, runtime) = decision {
             reviewed = try old.endorsing(launcher.requirement, runtime: runtime)
@@ -364,13 +382,14 @@ private final class ScriptPeer: @unchecked Sendable {
     }
     private func review(title: String, details: String, blessing: ScriptBlessing, evidence: ExecutionEvidence,
                         previous: Data? = nil, confirm: String, revision: UUID?, invocation: String? = nil, arguments: [String] = [],
-                        validate: @escaping () throws -> Void) async throws -> ReviewDecision {
+                        caller: CallerReview, validate: @escaping () throws -> Void) async throws -> ReviewDecision {
         guard reviews.count < 8 else { throw AuthorizationFailure("Too many pending script approvals.") }
         try validate()
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value.rawValue] }
         let ticket = try authentication?.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
             revision: revision, binding: [blessing.digest, evidence.workingDirectory] + endorsements + arguments)
         if authentication?.allowsReview(ticket) == true { return .automatic }
+        caller.begin()
         let id = UUID()
         var finish: ((ReviewDecision) -> Void)?
         let resolve: (ReviewDecision) -> Void = { decision in
@@ -439,7 +458,11 @@ private final class ScriptPeer: @unchecked Sendable {
         let monitor = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)); try validate() }
-                catch { requesterCancelled = true; resolve(.denied); return }
+                catch {
+                    guard !Task.isCancelled, finish != nil else { return }
+                    try? caller.validate()
+                    requesterCancelled = true; resolve(.denied); return
+                }
             }
         }
         defer { monitor.cancel(); window?.close(); card.close() }
