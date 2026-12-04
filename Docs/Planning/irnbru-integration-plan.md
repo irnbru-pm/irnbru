@@ -177,7 +177,7 @@ Tart tap tests cover release digest and install-method parity with Homebrew,
 outdated detection, a two-revision upgrade and uninstall. Tart 2.42.0 adds reviewed vendor execution for Bash, Zsh and Fish
 completion generation. Each invocation is bound to the pinned release, runs
 in a dedicated sandbox and writes its captured stdout to the reviewed path.
-Arbitrary tap enrollment and tap bottles remain open. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
+AppleSimulatorUtils exercises a reviewed tap bottle. General tap bottle selection and arbitrary tap enrollment remain open. [Results and reproduction commands](../Packages/tap-vendor-archive-survey.md#tart-and-cirrus-labs)
 
 ### Deliverable: re-entrant daily DSL compatibility script
 
@@ -199,7 +199,16 @@ test exercises the real archive and package approval.
 
 The daily agent invokes `Scripts/check-tap-dsl --suite all --jobs 8` and reports changes
 from the previous run. Discovery, execution and comparison live in the script
-so a developer can reproduce the same run locally.
+so a developer can reproduce the same run locally. The completed report identifies
+introduced, changed, resolved and removed cases against the previous completed
+run of the same suite. An incomplete run cannot become the comparison baseline.
+
+A core match covers the stable release declarations on the checked machine.
+The core sweep does not invoke source installation. HEAD and livecheck blocks
+are skipped, service blocks are recorded by presence, and formula tests are not
+run. Post-install methods are reported by name. For supported declarative
+post-install steps, the checker compares the operations, arguments and guards
+with Homebrew. Production rejects those steps before entering the block.
 
 - **Inputs and resume.** On a new run, resolve exact commits for Homebrew/brew,
   homebrew/core, the tap fixtures and IrnBru. Record the target macOS/architecture,
