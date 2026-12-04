@@ -1,6 +1,6 @@
 import Foundation
 
-/// The first live-formula profile publishes one same-named CLI and its shell completions.
+/// File-only publication with a primary command and optional prefixed companion commands.
 struct SandboxedFormula {
     let owner: String
     let tap: String
@@ -26,16 +26,25 @@ struct SandboxedFormula {
         return notices == required || notices == required + ["The formula declares a service. Installation does not start it."]
     }
 
+    func commands(in entries: [PreparedGeneration.Entry]) -> [String] {
+        entries.filter { $0.kind == "file" && $0.path.hasPrefix("bin/") }.map { String($0.path.dropFirst(4)) }.sorted()
+    }
+
     func valid(entries: [PreparedGeneration.Entry]) -> Bool {
-        let binary = "bin/" + name
-        let paths = [binary, "etc/bash_completion.d/" + name, "share/zsh/site-functions/_" + name,
-                     "share/fish/vendor_completions.d/" + name + ".fish"]
-        return entries.contains { $0.path == binary && $0.kind == "file" && $0.executable == true } &&
-            entries.allSatisfy { entry in
-                guard entry.owner_writable != true else { return false }
-                if entry.kind == "directory" { return paths.contains { $0.hasPrefix(entry.path + "/") } }
-                return entry.kind == "file" && paths.contains(entry.path) &&
-                    (entry.path == binary || (entry.executable == false && (entry.size ?? Int.max) <= 2 * 1024 * 1024))
-            }
+        let commands = commands(in: entries)
+        guard commands.contains(name), commands.count <= 16, commands.allSatisfy({ command in
+            BottlePlan.validName(command) && (command == name ||
+                (command.hasPrefix(name + "-") && command.dropFirst(name.count + 1).first.map { $0.isLetter || $0.isNumber } == true))
+        }) else { return false }
+        let binaries = Set(commands.map { "bin/" + $0 })
+        let paths = binaries.union(["etc/bash_completion.d/" + name, "share/zsh/site-functions/_" + name,
+                                    "share/fish/vendor_completions.d/" + name + ".fish"])
+        return entries.allSatisfy { entry in
+            guard entry.owner_writable != true else { return false }
+            if entry.kind == "directory" { return paths.contains { $0.hasPrefix(entry.path + "/") } }
+            return entry.kind == "file" && paths.contains(entry.path) &&
+                (binaries.contains(entry.path) ? entry.executable == true :
+                    entry.executable == false && (entry.size ?? Int.max) <= 2 * 1024 * 1024)
+        }
     }
 }

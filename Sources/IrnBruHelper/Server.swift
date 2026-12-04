@@ -543,7 +543,23 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try caller.accept()
                 if let pending {
                     if pending.resolved == true { packagePreparationNotice() }
-                    results.append(try await client.approve(pending))
+                    switch try await client.approve(pending) {
+                    case .completed(let result): results.append(result)
+                    case .reviewCommands(let prepared):
+                        guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
+                              prepared.resolved != true else { throw InstallError.message("Unexpected publication review.") }
+                        caller.begin("Publish commands")
+                        try await operation.review(prepared, publishing: true, willPresent: packageApprovalNotice)
+                        try await approvals.authenticate()
+                        guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                            throw InstallError.message("Approval settings changed or requester disconnected.")
+                        }
+                        try caller.accept()
+                        guard case .completed(let result) = try await client.approve(prepared) else {
+                            throw InstallError.message("Unexpected additional publication review.")
+                        }
+                        results.append(result)
+                    }
                 }
                 for package in candidates {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {

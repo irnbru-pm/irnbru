@@ -23,6 +23,7 @@ actor Installer {
     }
     private var pending: [UUID: Pending] = [:]
     private struct PreparedJob {
+        var alreadyInstalled: [String] = []
         let worker: BottleWorker
         let plan: BottlePlan
         let inventory: Data
@@ -135,17 +136,18 @@ actor Installer {
         }
         return try JSONEncoder().encode(review)
     }
-    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) async throws -> String {
+    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) async throws -> BottleApprovalResult {
         if var jobState = preparedJobs.removeValue(forKey: connection.id) {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
             guard try store.bottleInventory() == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
-            return try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state) { connection.connected }
+            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state) { connection.connected }
+            return try finish(result, keeping: jobState.alreadyInstalled, store: store)
         }
         if var removal = removals.removeValue(forKey: connection.id) {
             try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
-            return try store.uninstall(removal.plan) { connection.connected }
+            return .completed(try store.uninstall(removal.plan) { connection.connected })
         }
         guard var value = pending.removeValue(forKey: connection.id) else {
             throw InstallError.message("No prepared installation belongs to this connection.")
@@ -172,15 +174,26 @@ actor Installer {
         let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
         try value.plan.validate(prepared)
         let finalReview = try store.bottleReview(prepared, job: value.worker.id)
-        if finalReview.current { return "\(value.review.requested) and its dependencies are already current." }
+        if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
+        if !prepared.commandGroupsForReview.isEmpty {
+            let inventory = try store.bottleInventory()
+            guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
+            preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
+                inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
+            return .reviewCommands(finalReview)
+        }
         connection.progress("Publishing protected packages and checking activation…")
         let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
-        if !value.alreadyInstalled.isEmpty {
-            guard try store.missingBottles(value.alreadyInstalled, keepingInstalledListed: true).isEmpty else {
+        return try finish(result, keeping: value.alreadyInstalled, store: store)
+    }
+
+    private func finish(_ result: String, keeping alreadyInstalled: [String], store: InstallationStore) throws -> BottleApprovalResult {
+        if !alreadyInstalled.isEmpty {
+            guard try store.missingBottles(alreadyInstalled, keepingInstalledListed: true).isEmpty else {
                 throw InstallError.message("\(result) Previously installed packages changed. Retry to finish.")
             }
         }
-        return result
+        return .completed(result)
     }
 
     func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {
@@ -311,8 +324,8 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func approveBottle(_ job: String, digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.approveBottle(job, digest: digest, connection: connection), nil) }
+    func approveBottleStep(_ job: String, digest: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try JSONEncoder().encode(await installer.approveBottle(job, digest: digest, connection: connection)), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {

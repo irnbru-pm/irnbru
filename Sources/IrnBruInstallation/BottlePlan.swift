@@ -1,6 +1,11 @@
 import Foundation
 import CryptoKit
 
+public enum BottleApprovalResult: Codable, Sendable {
+    case completed(String)
+    case reviewCommands(BottleReview)
+}
+
 public struct BottleReview: Codable, Sendable {
     public struct Package: Codable, Sendable {
         public let name: String
@@ -31,6 +36,13 @@ public struct BottlePlan: Sendable {
     let requested: String
     let requestedNames: [String]
     let generations: [Generation]
+    public var commandGroupsForReview: [[String]] {
+        generations.compactMap { item in
+            guard item.identity.recipe == "homebrew-formula-v1", let formula = SandboxedFormula(item.identity.name) else { return nil }
+            let commands = formula.commands(in: item.manifest.entries)
+            return commands.count > 1 ? commands.map { "/opt/bru/bin/" + $0 } : nil
+        }
+    }
     let links: [String: String]
     let aliases: [String: String]
     let configuration: [String: BottleConfiguration]
@@ -192,7 +204,7 @@ public struct BottlePlan: Sendable {
         let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
         return BottleReview(current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
-                            preparationNotices: changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
+                            preparationNotices: commandGroupsForReview.map { "Publish commands " + $0.joined(separator: ", ") } + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

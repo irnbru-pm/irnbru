@@ -12,7 +12,7 @@ public enum InstallationIdentity {
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
-    func approveBottle(_ job: String, digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func approveBottleStep(_ job: String, digest: String, reply: @escaping @Sendable (Data?, String?) -> Void)
 
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)

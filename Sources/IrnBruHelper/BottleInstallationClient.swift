@@ -36,11 +36,12 @@ import Synchronization
         guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleReview.self, from: data)
     }
-    func approve(_ review: BottleReview) async throws -> String {
+    func approve(_ review: BottleReview) async throws -> BottleApprovalResult {
         let data = try await request { peer, reply in
-            peer.approveBottle(review.job.uuidString, digest: review.digest) { result, error in reply(result.map { Data($0.utf8) }, error) }
+            peer.approveBottleStep(review.job.uuidString, digest: review.digest, reply: reply)
         }
-        return String(decoding: data, as: UTF8.self)
+        guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
+        return try JSONDecoder().decode(BottleApprovalResult.self, from: data)
     }
     private func request(_ send: (InstallationService, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in

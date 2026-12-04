@@ -202,6 +202,13 @@ func sealsRustPreparedBottleArtifacts() throws {
     let binary = entry("bin/widget", executable: true)
     let completion = entry("etc/bash_completion.d/widget")
     #expect(formula.valid(entries: [binary, completion]))
+    let companion = entry("bin/widget-helper", executable: true)
+    #expect(formula.valid(entries: [binary, companion, completion]))
+    #expect(formula.commands(in: [companion, completion, binary]) == ["widget", "widget-helper"])
+    #expect(!formula.valid(entries: [companion]))
+    #expect(!formula.valid(entries: [binary, entry("bin/widget-helper")]))
+    #expect(!formula.valid(entries: [binary, entry("bin/widget-helper", "symlink")]))
+    #expect(!formula.valid(entries: [binary] + (0..<16).map { entry("bin/widget-helper-\($0)", executable: true) }))
     #expect(!formula.valid(entries: [completion]))
     for extra in [entry("bin/another", executable: true), entry("etc/profile"),
                   entry("etc/bash_completion.d/widget", executable: true), entry("share/zsh/site-functions/_widget", "symlink")] {

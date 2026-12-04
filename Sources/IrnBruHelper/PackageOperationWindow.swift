@@ -72,9 +72,17 @@ import IrnBruAuthorization
         status.stringValue = message
         spinner.isHidden = false; spinner.startAnimation(nil)
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, publishing: Bool = false, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
+        if publishing {
+            approved = false
+            cancelButton.isEnabled = true
+            for view in details.arrangedSubviews { details.removeArrangedSubview(view); view.removeFromSuperview() }
+            window.title = "Publish commands"
+            title.stringValue = window.title
+            confirmButton.title = "Publish"
+        }
         let content = PackageReviewDetails(review: review, managed: managed, installing: confirmButton.title == "Install")
         let total = content.packageCount
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -119,6 +127,7 @@ import IrnBruAuthorization
             title.stringValue = window.title
             status.stringValue = removing ? "Remove this Rust toolchain for all users." : "Publish this prepared toolchain for all users."
         }
+        if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
             timedButton.isHidden = !windowSummary.offersWindowChoice
