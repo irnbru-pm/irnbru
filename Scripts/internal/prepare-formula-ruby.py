@@ -14,10 +14,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PIN = json.loads((ROOT/"Native/bru/src/tap/ruby-pin.json").read_bytes())
 
 
-def verify_archive(path):
-    with path.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != PIN["sha256"]:
-            raise ValueError(f"unexpected portable Ruby archive digest: {path}")
+def verify_archive(stream):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    if digest.hexdigest() != PIN["sha256"]:
+        raise ValueError("unexpected portable Ruby archive digest")
+    stream.seek(0)
 
 
 def archive_path():
@@ -26,7 +29,6 @@ def archive_path():
     cache.mkdir(parents=True, exist_ok=True)
     for candidate in (cache/filename, Path.home()/"Library/Caches/Homebrew"/filename):
         if candidate.is_file():
-            verify_archive(candidate)
             return candidate
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         path = Path(tmp)/filename
@@ -35,7 +37,8 @@ def archive_path():
         token = json.loads(subprocess.check_output([*curl, f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull"]))["token"]
         subprocess.run([*curl, "-H", "Authorization: Bearer " + token, "-o", path,
                         f"https://ghcr.io/v2/{repo}/blobs/sha256:{PIN['sha256']}"], check=True)
-        verify_archive(path)
+        with path.open("rb") as stream:
+            verify_archive(stream)
         path.replace(cache/filename)
     return cache/filename
 
@@ -46,21 +49,26 @@ def build(bundle, identity):
     prefix = f"portable-ruby/{PIN['version']}/"
     library = prefix + f"lib/ruby/{PIN['abi']}/"
     # Only Ruby source data, license/provenance and the single interpreter are shipped.
-    with tarfile.open(archive_path()) as archive:
-        for member in archive:
-            if member.name == prefix + "bin/ruby":
-                dest = binary
-            elif member.name.startswith(library) and member.name.endswith(".rb"):
-                dest = resources/"stdlib"/member.name.removeprefix(library)
-            elif member.name in (prefix + "COPYING", prefix + "COPYING.ja", prefix + "sbom.spdx.json"):
-                dest = resources/Path(member.name).name
-            else:
-                continue
-            if not member.isfile() or ".." in Path(member.name).parts or not dest.is_relative_to(bundle):
-                raise ValueError(f"unexpected Ruby archive member: {member.name}")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with archive.extractfile(member) as src, dest.open("xb") as out:
-                shutil.copyfileobj(src, out)
+    with tempfile.TemporaryFile() as snapshot:
+        with archive_path().open("rb") as source:
+            shutil.copyfileobj(source, snapshot)
+        snapshot.seek(0)
+        verify_archive(snapshot)
+        with tarfile.open(fileobj=snapshot) as archive:
+            for member in archive:
+                if member.name == prefix + "bin/ruby":
+                    dest = binary
+                elif member.name.startswith(library) and member.name.endswith(".rb"):
+                    dest = resources/"stdlib"/member.name.removeprefix(library)
+                elif member.name in (prefix + "COPYING", prefix + "COPYING.ja", prefix + "sbom.spdx.json"):
+                    dest = resources/Path(member.name).name
+                else:
+                    continue
+                if not member.isfile() or ".." in Path(member.name).parts or not dest.is_relative_to(bundle):
+                    raise ValueError(f"unexpected Ruby archive member: {member.name}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as src, dest.open("xb") as out:
+                    shutil.copyfileobj(src, out)
     binary.chmod(0o755)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(dict(
         CFBundleIdentifier="dev.mxcl.irnbru.formula-ruby", CFBundlePackageType="APPL",
