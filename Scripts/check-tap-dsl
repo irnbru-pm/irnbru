@@ -24,6 +24,7 @@ TAP = "https://github.com/hashicorp/homebrew-tap.git"
 SELECTOR = "ec2-instance-selector"
 SELECTOR_FILES = ("ConfigProvider/config_provider.rb", "bottle-configs/ec2-instance-selector.json")
 CORE = "https://github.com/Homebrew/homebrew-core.git"
+BREW_REFERENCE = "b8443ca5951c6e793802490f83ebfab3c45aa338"
 
 
 # Keep a cross-section of install behaviors in the daily run.
@@ -85,6 +86,33 @@ def snapshot(cache, repo):
     revision = command("git", "-C", target, "rev-parse", "FETCH_HEAD")
     command("git", "-C", target, "update-ref", "refs/checks/" + revision, revision)
     return [str(target), revision]
+
+
+def reference_brew(state):
+    installed = shutil.which("brew")
+    if installed:
+        return installed
+    standard = Path("/opt/homebrew/bin/brew")
+    if standard.is_file():
+        return str(standard)
+    # Keep the comparison tool private to the checker. The signed release
+    # resolver never consults this checkout or downloads a Ruby runtime.
+    checkout = state/("brew-reference-" + BREW_REFERENCE)
+    if not checkout.exists():
+        with tempfile.TemporaryDirectory(dir=state) as temp:
+            repo = Path(temp)/"repo"
+            command("git", "init", "-q", repo)
+            command("git", "-C", repo, "fetch", "-q", "--depth=1",
+                    "https://github.com/Homebrew/brew.git", BREW_REFERENCE)
+            command("git", "-C", repo, "checkout", "-q", "--detach", BREW_REFERENCE)
+            repo.rename(checkout)
+    if command("git", "-C", checkout, "rev-parse", "HEAD") != BREW_REFERENCE:
+        raise RuntimeError(f"unexpected Homebrew comparison revision in {checkout}")
+    brew = str(checkout/"bin/brew")
+    # Bootstrap Homebrew's checksummed portable Ruby before starting parallel cases.
+    command(brew, "ruby", "-e", "exit", env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()),
+            "HOMEBREW_DEVELOPER": "1", "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1"})
+    return brew
 
 
 def evaluate(argv, source, env):
@@ -304,7 +332,15 @@ def main():
     state.mkdir(exist_ok=True, parents=True)
     lock = (state/"lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)
-    brew = shutil.which("brew") or "/opt/homebrew/bin/brew"
+    if args.replay:
+        if not re.fullmatch(r"[0-9a-f]{20}", args.replay):
+            parser.error("invalid run ID")
+        archived = state/args.replay/"report.json"
+        if archived.is_file() and not args.case:
+            report = json.loads(archived.read_bytes())
+            print(json.dumps(report["counts"]))
+            return report["exit"]
+    brew = reference_brew(state)
     environment = {"brew": command("git", "-C", command(brew, "--repository"), "rev-parse", "HEAD"),
                    "macOS": platform.mac_ver()[0], "arch": platform.machine(),
                    "ruby": command("/usr/bin/ruby", "-v"),
@@ -316,8 +352,6 @@ def main():
     suite = args.suite
     active = state/("active-" + suite)
     if args.replay:
-        if not re.fullmatch(r"[0-9a-f]{20}", args.replay):
-            parser.error("invalid run ID")
         run = state/args.replay
     elif active.exists():
         run = state/active.read_text().strip()

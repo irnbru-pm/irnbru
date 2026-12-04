@@ -93,11 +93,11 @@ with tempfile.TemporaryDirectory() as tmp:
     case = "aws/tap/ec2-instance-selector"
     source, inputs = checker["case_sources"](case, ["aws", "Formula/ec2-instance-selector.rb"],
                                             {"aws": [str(upstream), revision]})
-    result = checker["compare"](case, source, shutil.which("brew") or "/opt/homebrew/bin/brew", inputs)
+    brew = checker["reference_brew"](state)
+    result = checker["compare"](case, source, brew, inputs)
     assert result["differences"] == {"version": {"homebrew": "7.8.9.2", "irnbru": "7.8.9.1"}}, result
     print("Selector replay evaluated the pinned helper and JSON in both interpreters.")
 
-    brew = shutil.which("brew") or "/opt/homebrew/bin/brew"
     sample = FORMULA.read_text()
     def compare_fixture(source):
         return checker["compare"]("tap/terraform", source, brew)

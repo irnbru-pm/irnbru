@@ -50,4 +50,4 @@ The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing versi
 
 The original survey follows the upstream migration records. [Steipete migrations](https://github.com/steipete/homebrew-tap/blob/0a20ac71d59cebdb9f6198ffce8dea9bce449356/tap_migrations.json) · [Yakitrak migrations](https://github.com/yakitrak/homebrew-yakitrak/blob/9d2ba45929571f10c018030fcfeefd3cd1258f9b/tap_migrations.json)
 
-Run `Scripts/check-tap-dsl --suite popular` on Apple Silicon with Homebrew on PATH. The suite tracks this fixed cohort against current upstream revisions and prints a replay command for each pinned run. The daily `all` suite includes it. Expected unsupported or divergent recipes produce exit status 1; an incomplete comparison produces 2.
+Run `Scripts/check-tap-dsl --suite popular` on Apple Silicon. A private pinned Homebrew checkout supplies the reference when Homebrew is absent. The suite tracks this fixed cohort against current upstream revisions and prints a replay command for each pinned run. The daily `all` suite includes it. Expected unsupported or divergent recipes produce exit status 1; an incomplete comparison produces 2.
