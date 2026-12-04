@@ -12,6 +12,7 @@ import platform
 import re
 import resource
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -260,6 +261,34 @@ def compare_pinned(task):
         return case, {"status": "incomplete", "error": str(error)}
 
 
+def issue_signature(result):
+    if result is None or result["status"] != "unsupported":
+        return result
+    # MRI includes object addresses and backtrace line numbers in diagnostic text.
+    # Retain the verbatim diagnostic in the report while comparing its cause.
+    reason = result["reason"].split("\n\tfrom ", 1)[0]
+    reason = re.sub(r"(?<=:)\d+(?=:)", "LINE", reason)
+    reason = re.sub(r"(?<=:)0x[0-9a-fA-F]+", "ADDRESS", reason)
+    reason = re.sub(r"[^\s:]*?/tmp[^/\s:]*/Formula/", "Formula/", reason)
+    return {"status": "unsupported", "reason": reason}
+
+
+def issue_changes(previous, current):
+    changes = {key: [] for key in ("introduced", "changed", "resolved", "removed")}
+    for case in sorted(previous.keys() | current.keys()):
+        old, new = previous.get(case), current.get(case)
+        if new is None:
+            changes["removed"].append(case)
+        elif new["status"] == "match":
+            if old and old["status"] != "match":
+                changes["resolved"].append(case)
+        elif old is None or old["status"] == "match":
+            changes["introduced"].append(case)
+        elif issue_signature(old) != issue_signature(new):
+            changes["changed"].append(case)
+    return changes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT/"Build/tap-dsl-checks")
@@ -291,11 +320,13 @@ def main():
         run = state/active.read_text().strip()
     else:
         run = None
+    prior_id = None
     if run and not args.replay:
         previous = json.loads((run/"manifest.json").read_text())
         changed = previous["environment"] != environment
         finished_yesterday = (run/"report.json").exists() and previous["day"] != str(date.today())
         if changed or finished_yesterday:
+            prior_id = run.name if (run/"report.json").exists() else previous.get("previous_run")
             run = None
     if run is None:
         repos = {}
@@ -334,7 +365,7 @@ def main():
                 if path.endswith(".rb"):
                     cases["core/"+Path(path).stem] = ["core", path]
         manifest = dict(day=str(date.today()), environment=environment, repos=repos, cases=cases,
-                        irnbru=command("git", "-C", ROOT, "rev-parse", "HEAD"), suite=suite)
+                        previous_run=prior_id, irnbru=command("git", "-C", ROOT, "rev-parse", "HEAD"), suite=suite)
         key = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:20]
         run = state/key
         run.mkdir(exist_ok=True)
@@ -352,8 +383,6 @@ def main():
         raise RuntimeError("restore the recorded Homebrew, DSL and runtime versions to resume this run")
     if args.case and args.case not in manifest["cases"]:
         parser.error("unknown case")
-    if manifest["environment"] != environment:
-        raise RuntimeError("the pinned checker environment changed; start a new run or restore the pinned environment")
     results = {}
     pending = []
     for case, ref in manifest["cases"].items():
@@ -392,7 +421,16 @@ def main():
     if counts["incomplete"]:
         exit_code = 2
     name = "partial.json" if counts["incomplete"] else "report.json"
-    save(run/name, {"counts": counts, "cases": results, "exit": exit_code})
+    report = {"counts": counts, "cases": results, "exit": exit_code}
+    report["replay_case"] = shlex.join([str(Path(__file__).resolve()), "--state", str(state),
+                                        "--replay", run.name, "--case"]) + " CASE"
+    if not counts["incomplete"]:
+        previous_id = manifest.get("previous_run")
+        before = json.loads((state/previous_id/"report.json").read_bytes())["cases"] if previous_id else {}
+        report["previous_run"] = previous_id
+        report["changes"] = issue_changes(before, results)
+        print("Changes: " + json.dumps({key: len(cases) for key, cases in report["changes"].items()}))
+    save(run/name, report)
     print(json.dumps(counts))
     return exit_code
 

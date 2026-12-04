@@ -51,6 +51,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert report["cases"]["shipped/terraform"]["status"] == "match"
     diff = report["cases"]["tap/terraform"]["differences"]
     assert diff == {"dependencies": {"homebrew": [], "irnbru": ["wrong"]}}, diff
+    assert report["changes"]["introduced"] == ["tap/terraform"]
+    assert report["previous_run"] is None
     before = (folder/"report.json").stat().st_mtime_ns
     assert subprocess.run([*cmd, "--replay", folder.name], env=env).returncode == 1
     assert (folder/"report.json").stat().st_mtime_ns == before
@@ -59,6 +61,20 @@ with tempfile.TemporaryDirectory() as tmp:
     # Move both companion files after pinning. A replay must evaluate the
     # original helper and JSON, even if the current branch would fail to load.
     checker = runpy.run_path(str(CHECK))
+    # Start the next day's run without waiting for midnight. Its parent remains
+    # the completed pinned report, even though origin now points at the fixed recipe.
+    manifest["day"] = "2000-01-01"
+    (folder/"manifest.json").write_text(json.dumps(manifest))
+    run(*cmd, env=env)
+    latest = state/(state/"active-terraform").read_text()
+    new_report = json.loads((latest/"report.json").read_text())
+    assert new_report["previous_run"] == folder.name
+    assert new_report["changes"] == {"introduced": [], "resolved": ["tap/terraform"], "changed": [], "removed": []}
+    def rejected(address, function):
+        return {"status": "unsupported", "reason": f"Formula/tool.rb:5: undefined method `{function}' for #<Tool:{address}>"}
+    changes = checker["issue_changes"]({"same": rejected("0x123", "system"), "diff": rejected("0x123", "system")},
+                                       {"same": rejected("0xabc", "system"), "diff": rejected("0xabc", "patch")})
+    assert changes["changed"] == ["diff"], changes
     shipped = ROOT/"Native/bru/src/tap/aws"
     shutil.copytree(shipped, upstream, dirs_exist_ok=True)
     config = upstream/"bottle-configs/ec2-instance-selector.json"
