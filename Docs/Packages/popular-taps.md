@@ -139,6 +139,26 @@ command, `ddev-hostname`, outside the generic output policy. Gogcli and Supabase
 also still stop at publication review. The OpenCode V2 formula reaches its
 conflict declaration, and Memo reaches its source resources.
 
+### After companion command publication
+
+The signed generic worker prepared **9/20** recipes. **7/20** passed review,
+sealing and publication in disposable prefixes. DDEV joined Terraform, helm-docs,
+goplaces, gifgrep, notesmd-cli and OpenCode. Gogcli still supplies a differently
+named primary command. Supabase's command is reserved for the managed package.
+
+The live install of `ddev/ddev/ddev` used tap commit
+`f1915fd1dad6fbc3835f62f7eb71f54f893de354` and the core mkcert 1.4.4 bottle.
+After preparation, the helper presented a second approval listing
+`/opt/bru/bin/ddev` and `/opt/bru/bin/ddev-hostname`. Both paths were absent
+while that approval was pending. After publication, both commands reported
+v1.25.6 and matched their protected receipt hashes. The Bash, Zsh and Fish
+completions preserved their contents and were published without executable bits.
+
+This policy allows a primary command matching the formula name and companions
+starting with that name followed by a hyphen, up to 16 commands total. Each must
+be a regular executable. Approval for a multi-command install binds the complete
+prepared manifests, destinations and installation state.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
