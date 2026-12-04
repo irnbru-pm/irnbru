@@ -185,21 +185,19 @@ The Terraform increment provides [the agent entry point](../../Scripts/check-tap
 Run `Scripts/check-tap-dsl` on Apple Silicon with a Homebrew development
 installation. It checks the shipped recipe and the pinned tip of the live tap.
 `--suite all` also enumerates a pinned core checkout and compares metadata for
-each formula. Unsupported calls are reported and counted. The first DSL covers
-Terraform, so broad core agreement is still future work. The shipped app uses
-system Ruby; only the checker calls Homebrew.
+each formula. Unsupported calls are reported and counted. Core comparisons cover stable release metadata, including resource and patch declarations, dependency scopes, licensing, and bottle checksums. Tap comparisons also cover modeled installation operations. See the [measured popular tap coverage](../Packages/popular-taps.md) for release-level installation results. The shipped app uses system Ruby. The checker uses Homebrew as its reference.
 
 The command prints a replay ID. Use `--replay ID` for the saved report or
 to resume an incomplete run, and add `--case tap/terraform` to re-evaluate
 one case. State lives under `Build/tap-dsl-checks` by default. Exit codes
-are 0 for agreement, 1 for drift or unsupported input, and 2 for incomplete
+are 0 for agreement, 1 for drift, unsupported input or a required source build, and 2 for incomplete
 execution. Successful cases are checkpointed under an exclusive lock. The
 reference interpreter writes into a disposable directory under a separate
 sandbox. The fixture compares the file contents and executable bits using
 a stand-in archive member, without executing Terraform. The signed install
 test exercises the real archive and package approval.
 
-The daily agent invokes `Scripts/check-tap-dsl --suite all` and reports changes
+The daily agent invokes `Scripts/check-tap-dsl --suite all --jobs 8` and reports changes
 from the previous run. Discovery, execution and comparison live in the script
 so a developer can reproduce the same run locally.
 
