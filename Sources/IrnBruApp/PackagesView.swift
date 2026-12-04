@@ -32,6 +32,10 @@ import SwiftUI
         var formulaName: String { shortName ?? name }
         var packageName: String { packagePrefix + formulaName }
 
+        var footnoteMarks: String {
+            (customization == nil ? "" : "†") + (deferredUntil == nil ? "" : "‡")
+        }
+
         var installReason: String? {
             switch installType {
             case "Explicit": return "Installed explicitly"
@@ -840,8 +844,8 @@ import SwiftUI
             value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                range: NSRange(location: 0, length: item.packagePrefix.utf16.count))
         }
-        if column.identifier.rawValue == "Package", item.customization != nil {
-            value.append(NSAttributedString(string: "†", attributes: [
+        if column.identifier.rawValue == "Package", !item.footnoteMarks.isEmpty {
+            value.append(NSAttributedString(string: item.footnoteMarks, attributes: [
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: paragraph,
             ]))

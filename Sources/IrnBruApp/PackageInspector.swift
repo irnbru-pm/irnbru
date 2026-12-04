@@ -35,15 +35,12 @@ private struct PackageInspectorDetails: View {
             VStack(alignment: .leading, spacing: 14) {
                 OpenGraphPreview(homepage: metadata?.homepage, fallback: metadata?.repository)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.customization == nil ? "" : "†").foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
+                    Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
                     Text(row.source).foregroundStyle(.secondary)
                     if let reason = row.installReason {
                         Text(verbatim: reason).foregroundStyle(.secondary)
                     }
-                }
-                if let deadline = row.deferredUntil {
-                    Text("Upgrade All skips this new major version until \(deadline.formatted(date: .abbreviated, time: .shortened)) or a patch release arrives. To upgrade now, select this package and click Upgrade Selected.")
                 }
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
@@ -125,6 +122,12 @@ private struct PackageInspectorDetails: View {
                 }
                 if let customization = row.customization {
                     Text(verbatim: "† " + customization)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                if let deadline = row.deferredUntil {
+                    Text("‡ Upgrade All skips this new major version until \(deadline.formatted(date: .abbreviated, time: .shortened)) or a patch release arrives. To upgrade now, select this package and click Upgrade Selected.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
