@@ -213,6 +213,16 @@ func sealsRustPreparedBottleArtifacts() throws {
     #expect(!formula.valid(entries: [binary, entry("bin/widget-helper", "symlink")]))
     #expect(!formula.valid(entries: [binary] + (0..<16).map { entry("bin/widget-helper-\($0)", executable: true) }))
     #expect(!formula.valid(entries: [completion]))
+    func link(_ target: String) -> PreparedGeneration.Entry {
+        .init(path: "bin/tool_one", kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
+    }
+    let implementation = entry("libexec/tool_one", executable: true)
+    let publicCommand = link("../libexec/tool_one")
+    #expect(formula.valid(entries: [publicCommand, implementation, entry("libexec/Resources/data")]))
+    #expect(!formula.valid(entries: [link("../libexec/other"), implementation]))
+    #expect(!formula.valid(entries: [link("../../etc/tool_one"), implementation]))
+    #expect(!formula.valid(entries: [publicCommand, entry("libexec/tool_one")]))
+    #expect(!formula.valid(entries: [publicCommand, implementation, entry("libexec/redirect", "symlink")]))
     for extra in [entry("bin/another", executable: true), entry("etc/profile"),
                   entry("etc/bash_completion.d/widget", executable: true), entry("share/zsh/site-functions/_widget", "symlink")] {
         #expect(!formula.valid(entries: [binary, extra]))

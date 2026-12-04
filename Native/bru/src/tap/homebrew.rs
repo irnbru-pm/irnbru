@@ -104,6 +104,28 @@ impl Interpreter {
         if !mac.status.success() {
             return Err("cannot identify macOS release".into());
         }
+        // Snapshot the selected full Xcode before the worker is confined. The
+        // formula receives only its version and cannot launch developer tools.
+        let xcode = if phase == "resolve" {
+            Command::new("/usr/bin/xcodebuild")
+                .env_clear()
+                .arg("-version")
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .and_then(|out| String::from_utf8(out.stdout).ok())
+                .and_then(|out| {
+                    out.lines()
+                        .find_map(|line| line.strip_prefix("Xcode ").map(str::to_owned))
+                })
+                .filter(|version| {
+                    version
+                        .split('.')
+                        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                })
+        } else {
+            None
+        };
         cmd.arg("-p")
             .arg(profile)
             .arg(&runtime.binary)
@@ -119,6 +141,7 @@ impl Interpreter {
             .arg(store)
             .arg(std::str::from_utf8(&mac.stdout)?.trim())
             .arg(if direct { "direct-install" } else { phase })
+            .arg(xcode.unwrap_or_default())
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", "/var/empty")
@@ -295,13 +318,25 @@ impl Jobs {
         let url = reqwest::Url::parse(&archive.url)?;
         let is_tar = url.path().ends_with(".tar.gz");
         let mut response = artifact_request(&url).await?;
+        let mut origin = url;
+        if response.status() == reqwest::StatusCode::MOVED_PERMANENTLY {
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .ok_or("missing release redirect")?
+                .to_str()?;
+            if let Some(moved) = moved_github_release(&origin, location) {
+                origin = moved;
+                response = artifact_request(&origin).await?;
+            }
+        }
         if response.status().is_redirection() {
             let location = response
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .ok_or("missing release redirect location")?
                 .to_str()?;
-            let asset = github_release_redirect(&url, location)?;
+            let asset = github_release_redirect(&origin, location)?;
             response = artifact_request(&asset).await?;
         }
         if !response.status().is_success() {
@@ -381,6 +416,30 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
         .send()
         .await
         .map_err(reqwest::Error::without_url)?)
+}
+
+// A transferred repository can redirect once on GitHub before the normal asset redirect.
+fn moved_github_release(origin: &reqwest::Url, location: &str) -> Option<reqwest::Url> {
+    let target = reqwest::Url::parse(location).ok()?;
+    let parts = |url: &reqwest::Url| -> Option<Vec<String>> {
+        if url.scheme() != "https"
+            || url.host_str() != Some("github.com")
+            || url.port().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return None;
+        }
+        let segments: Vec<_> = url.path_segments()?.map(str::to_owned).collect();
+        (segments.len() == 6
+            && segments[2] == "releases"
+            && segments[3] == "download"
+            && segments.iter().all(|s| !s.is_empty()))
+        .then_some(segments)
+    };
+    (parts(origin)?[2..] == parts(&target)?[2..]).then_some(target)
 }
 
 fn github_release_redirect(origin: &reqwest::Url, location: &str) -> Result<reqwest::Url> {
@@ -546,8 +605,19 @@ impl Job {
             .enumerate()
         {
             let e = e?;
-            if index > 32 || e.depth() > 5 {
+            if index > 512 || e.depth() > 9 {
                 return Err("formula output exceeds the file-only profile".into());
+            }
+            if e.file_type().is_symlink() && e.path().parent() == Some(keg.join("bin").as_path()) {
+                let name = e.file_name();
+                let target = keg.join("libexec").join(name);
+                if fs::read_link(e.path())? == Path::new("../libexec").join(name)
+                    && target.canonicalize()? == target
+                    && fs::symlink_metadata(&target)?.is_file()
+                    && target.metadata()?.mode() & 0o111 != 0
+                {
+                    continue;
+                }
             }
             if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
                 return Err("unsupported formula output type".into());
@@ -700,7 +770,7 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             return Err("too many vendor tar members".into());
         }
         let mut member = member?;
-        if bottle_root.is_some() && member.header().entry_type().is_pax_local_extensions() {
+        if member.header().entry_type().is_pax_local_extensions() {
             if member.size() > 65536 {
                 return Err("oversized bottle metadata".into());
             }
@@ -711,7 +781,8 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             for record in tar::PaxExtensions::new(&data) {
                 let record = record?;
                 let key = record.key()?;
-                if !matches!(key, "mtime" | "atime" | "ctime")
+                if !(key == "SCHILY.fflags" && record.value_bytes() == b"compressed")
+                    && !matches!(key, "mtime" | "atime" | "ctime")
                     && !matches!(
                         key,
                         "LIBARCHIVE.xattr.com.apple.provenance"
@@ -756,22 +827,21 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
                 .strip_prefix(root)
                 .and_then(|suffix| suffix.strip_prefix('/'))
                 .ok_or("unexpected bottle keg root")?;
-            if relative.split('/').count() > 5 {
-                return Err("bottle path exceeds depth limit".into());
-            }
-            for part in relative.split('/') {
-                component(part)?;
-            }
-            if directory {
-                fs::create_dir_all(unpack.join(relative))?;
-                continue;
-            }
-            fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
             relative
         } else {
-            component(filename)?;
-            filename
+            filename.trim_end_matches('/')
         };
+        if relative.split('/').count() > 8 {
+            return Err("tar path exceeds depth limit".into());
+        }
+        for part in relative.split('/') {
+            component(part)?;
+        }
+        if header.entry_type().is_dir() && member.size() == 0 {
+            fs::create_dir_all(unpack.join(relative))?;
+            continue;
+        }
+        fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
         let size = member.size();
         if !header.entry_type().is_file() || size > 384 << 20 || total + size > 512 << 20 {
             return Err("expected a bounded regular tar member".into());

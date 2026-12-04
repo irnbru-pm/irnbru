@@ -1,7 +1,7 @@
 # The worker starts this process inside Seatbelt before delivering any tap source.
 require "json"
 require "rbconfig"
-resources, work, store, macos, phase = ARGV
+resources, work, store, macos, phase, xcode = ARGV
 stdlib = File.join(resources, "stdlib")
 RbConfig::CONFIG["rubylibdir"] = stdlib
 RbConfig::CONFIG["archdir"] = File.join(stdlib, RbConfig::CONFIG.fetch("arch"))
@@ -53,7 +53,18 @@ if phase == "resolve"
     candidate if candidate && [:any, :any_skip_relocation, "/opt/homebrew/Cellar"].include?(candidate.cellar)
   end
   requirements = formula.requirements.reject { |req| bottle && req.tags == [:build] }
-  raise "formula platform requirements require review" unless requirements.empty?
+  requirements.each do |req|
+    raise "formula platform requirements require review" unless req.tags.empty?
+    if req.instance_of?(MacOSRequirement)
+      raise "requires #{req.display_s} (host macOS #{macos})" unless req.allows?(MacOSVersion.new(macos))
+    elsif req.instance_of?(XcodeRequirement)
+      unless xcode && !xcode.empty? && (!req.version || Version.new(xcode) >= Version.new(req.version))
+        raise "requires #{req.display_s} (selected Xcode: #{xcode.to_s.empty? ? "unavailable" : xcode})"
+      end
+    else
+      raise "formula platform requirements require review"
+    end
+  end
   dependencies = formula.deps.reject { |dep| bottle && dep.tags == [:build] }.map do |dep|
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty? && dep.tap.nil?
     dep.name

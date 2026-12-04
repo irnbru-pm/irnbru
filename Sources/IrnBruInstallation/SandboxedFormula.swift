@@ -36,6 +36,9 @@ struct SandboxedFormula {
     }
 
     func valid(entries: [PreparedGeneration.Entry]) -> Bool {
+        if entries.contains(where: { $0.path == "libexec" || $0.path.hasPrefix("libexec/") }) {
+            return validPrivateTree(entries)
+        }
         let aliases = entries.filter { $0.kind == "symlink" }
         let commands = commands(in: entries.filter { $0.kind != "symlink" })
         let primary = commands.count == 1 ? commands[0] : name
@@ -58,4 +61,26 @@ struct SandboxedFormula {
                     entry.executable == false && (entry.size ?? Int.max) <= 2 * 1024 * 1024)
         }
     }
+
+    private func validPrivateTree(_ entries: [PreparedGeneration.Entry]) -> Bool {
+        let commands = commands(in: entries)
+        guard (1...16).contains(commands.count), entries.count <= 512,
+              commands.allSatisfy(BottlePlan.validName) else { return false }
+        let executables = Set(entries.filter { $0.kind == "file" && $0.executable == true }.map(\.path))
+        let completionDirs = ["etc", "etc/bash_completion.d", "share", "share/zsh", "share/zsh/site-functions",
+                              "share/fish", "share/fish/vendor_completions.d"]
+        return entries.allSatisfy { entry in
+            guard entry.owner_writable != true else { return false }
+            let parts = entry.path.components(separatedBy: "/")
+            if parts.first == "libexec" {
+                return parts.count <= 9 && parts.allSatisfy(PreparedGeneration.component) &&
+                    (entry.kind == "directory" || (parts.count > 1 && entry.kind == "file"))
+            }
+            if entry.kind == "directory" { return entry.path == "bin" || completionDirs.contains(entry.path) }
+            guard parts.count == 2, parts[0] == "bin", entry.kind == "symlink" else { return false }
+            let target = "libexec/" + parts[1]
+            return entry.target == "../" + target && executables.contains(target)
+        }
+    }
+
 }
