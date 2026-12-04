@@ -14,7 +14,7 @@ OMP 19.4.2 installs a checksum-pinned raw executable. Its completion generator e
 
 Outside this cohort, seven Cirrus Labs releases passed publication and comparison with Homebrew: `chacha`, `cirrus`, `gitlab-tart-executor`, `mtell`, `omni-cache`, `setup-info-generator`, and `otelcol-contrib`. Requesting the GitLab executor resolves Tart and its Softnet dependency transitively.
 
-Requesting `aws/tap/eksdemo` installs its three supplied completions and resolves `weaveworks/tap/eksctl`, `aws-iam-authenticator`, and `kubernetes-cli`. The EKS CLI uses `Utils.popen_read` to capture Bash and Zsh completions. The installer invokes the pinned executable directly with the literal arguments and no `SHELL` override. Both files matched Homebrew in a disconnected macOS guest. The three released commands for `hashicorp/tap/enos` try to resolve a local gRPC listener. Its signed resources contain the completions generated offline. Requesting Enos resolves its Terraform dependency.
+Requesting `aws/tap/eksdemo` installs its three supplied completions and resolves `weaveworks/tap/eksctl`, `aws-iam-authenticator`, and `kubernetes-cli`. The EKS CLI uses `Utils.popen_read` to capture Bash and Zsh completions. The installer invokes the pinned executable directly with the literal arguments and no `SHELL` override. Both files matched Homebrew in a disconnected macOS guest. The three completion invocations for `hashicorp/tap/enos` try to resolve a local gRPC listener. Its signed resources contain the completions generated offline. Requesting Enos resolves its Terraform dependency.
 
 | Remaining request | Reason |
 |---|---|

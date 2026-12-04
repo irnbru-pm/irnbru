@@ -248,11 +248,10 @@ with Homebrew. Production rejects those steps before entering the block.
 ### Ruby runtime coverage
 
 On the December 3 Apple Silicon sweep, 742 pinned core formulae encountered a
-syntax error in the system Ruby. We selected every seventh case in alphabetical
-order (106 formulae) and repeated the metadata comparison with Homebrew's
-portable Ruby 4.0.10 and the same IrnBru DSL. The resolver ran under the same
+syntax error in the system Ruby. We repeated the metadata comparison for all
+742 with Homebrew's portable Ruby 4.0.10 and the IrnBru DSL. The resolver ran under the same
 deny-by-default profile with read access to that runtime and permission to
-execute its interpreter. Of the sample, 96 matched Homebrew and 10 reached
+execute its interpreter. Of those recipes, 665 matched Homebrew and 77 reached
 another unsupported feature. All five matching control recipes matched again.
 The production installer uses the system Ruby. Shipping a separate interpreter
 requires binding its executable and standard library to the signed release
