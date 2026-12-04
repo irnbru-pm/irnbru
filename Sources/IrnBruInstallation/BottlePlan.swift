@@ -36,11 +36,13 @@ public struct BottlePlan: Sendable {
     let requested: String
     let requestedNames: [String]
     let generations: [Generation]
-    public var commandGroupsForReview: [[String]] {
+    public var commandPublicationNotices: [String] {
         generations.compactMap { item in
             guard item.identity.recipe == "homebrew-formula-v1", let formula = SandboxedFormula(item.identity.name) else { return nil }
             let commands = formula.commands(in: item.manifest.entries)
-            return commands.count > 1 ? commands.map { "/opt/bru/bin/" + $0 } : nil
+            guard commands != [formula.name] else { return nil }
+            let paths = commands.map { "/opt/bru/bin/" + $0 }
+            return "Publish " + formula.source + "/" + formula.name + " commands at " + paths.joined(separator: ", ")
         }
     }
     let links: [String: String]
@@ -204,7 +206,7 @@ public struct BottlePlan: Sendable {
         let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
         return BottleReview(current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
-                            preparationNotices: commandGroupsForReview.map { "Publish commands " + $0.joined(separator: ", ") } + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
+                            preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

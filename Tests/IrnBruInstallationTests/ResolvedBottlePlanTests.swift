@@ -151,17 +151,22 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
     let encoded = String(decoding: try JSONEncoder().encode(identity), as: UTF8.self)
     let job = UUID(), connection = UUID()
-    func review(_ companion: String) throws -> BottleReview {
+    func review(_ commands: [String]) throws -> BottleReview {
         let dir = PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
-        let files = ["widget", companion].map {
+        let files = commands.map {
             PreparedGeneration.Entry(path: "bin/" + $0, kind: "file", digest: digest, size: 8, executable: true, target: nil)
         }
         let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files)
         let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
-        #expect(plan.commandGroupsForReview == [["/opt/bru/bin/widget", "/opt/bru/bin/" + companion]])
+        let paths = commands.map { "/opt/bru/bin/" + $0 }.joined(separator: ", ")
+        #expect(plan.commandPublicationNotices == (commands == ["widget"] ? [] : ["Publish vendor/tools/widget commands at " + paths]))
         return try plan.review(job: job, state: "fixture")
     }
-    let expected = try review("widget-helper"), changed = try review("widget-other")
+    let expected = try review(["widget", "widget-helper"]), changed = try review(["widget", "widget-other"])
+    let alias = try review(["short"])
+    #expect(alias.destinations.contains("/opt/bru/bin/short"))
+    #expect(alias.digest != (try review(["widget"])).digest)
+    #expect(throws: (any Error).self) { try review(["bru"]) }
     #expect(expected.destinations.contains("/opt/bru/bin/widget-helper"))
     #expect(expected.digest != changed.digest)
     var approval = BottleApproval(review: expected, connection: connection)

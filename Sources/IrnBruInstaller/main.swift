@@ -175,7 +175,7 @@ actor Installer {
         try value.plan.validate(prepared)
         let finalReview = try store.bottleReview(prepared, job: value.worker.id)
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if !prepared.commandGroupsForReview.isEmpty {
+        if !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,

@@ -32,13 +32,14 @@ struct SandboxedFormula {
 
     func valid(entries: [PreparedGeneration.Entry]) -> Bool {
         let commands = commands(in: entries)
-        guard commands.contains(name), commands.count <= 16, commands.allSatisfy({ command in
-            BottlePlan.validName(command) && (command == name ||
-                (command.hasPrefix(name + "-") && command.dropFirst(name.count + 1).first.map { $0.isLetter || $0.isNumber } == true))
+        let primary = commands.count == 1 ? commands[0] : name
+        guard commands.contains(primary), commands.count <= 16, commands.allSatisfy({ command in
+            BottlePlan.validName(command) && (command == primary ||
+                (command.hasPrefix(primary + "-") && command.dropFirst(primary.count + 1).first.map { $0.isLetter || $0.isNumber } == true))
         }) else { return false }
         let binaries = Set(commands.map { "bin/" + $0 })
-        let paths = binaries.union(["etc/bash_completion.d/" + name, "share/zsh/site-functions/_" + name,
-                                    "share/fish/vendor_completions.d/" + name + ".fish"])
+        let paths = binaries.union(["etc/bash_completion.d/" + primary, "share/zsh/site-functions/_" + primary,
+                                    "share/fish/vendor_completions.d/" + primary + ".fish"])
         return entries.allSatisfy { entry in
             guard entry.owner_writable != true else { return false }
             if entry.kind == "directory" { return paths.contains { $0.hasPrefix(entry.path + "/") } }
