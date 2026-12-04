@@ -58,6 +58,7 @@ struct TapFormula: Hashable {
     private struct CompletionPin: Decodable {
         struct PrivateFile: Decodable { let name: String; let executable: Bool }
         let bun_install: Bool?
+        let direct_shells: [String]?
         let libexec_files: [PrivateFile]?
         let revision, version, url, sha256, binary, argument: String
     }
@@ -67,6 +68,7 @@ struct TapFormula: Hashable {
     private var completionFiles: [(shell: String, path: String)] {
         [("bash", "etc/bash_completion.d/\(rawValue)"), ("zsh", "share/zsh/site-functions/_\(rawValue)"),
          ("fish", "share/fish/vendor_completions.d/\(rawValue).fish")]
+            .filter { pin?.direct_shells?.contains($0.0) ?? true }
     }
     static let tartBinary = "libexec/tart.app/Contents/MacOS/tart"
     func executable(_ path: String) -> Bool {
@@ -131,7 +133,8 @@ struct TapFormula: Hashable {
         guard let pin else { return true }
         return digest == pin.sha256 && tag == "tap-" + pin.revision
             && completionFiles.allSatisfy { shell, dest in
-                notices.contains("Run \(pin.bun_install == true ? "BUN_INSTALL=bin " : "")SHELL=\(shell) \(pin.binary) \(pin.argument) \(shell) and save stdout to \(dest).")
+                let environment = (pin.bun_install == true ? "BUN_INSTALL=bin " : "") + (pin.direct_shells == nil ? "SHELL=\(shell) " : "")
+                return notices.contains("Run \(environment)\(pin.binary) \(pin.argument) \(shell) and save stdout to \(dest).")
             }
     }
 

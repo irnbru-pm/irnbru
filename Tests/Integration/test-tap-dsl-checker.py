@@ -141,6 +141,16 @@ with tempfile.TemporaryDirectory() as tmp:
     tunnel = (FORMULA.parent/"tunnel-client.rb").read_text()
     assert checker["compare"]("shipped/tunnel-client", tunnel, brew) == {"status": "match"}
 
+    eksctl = (FORMULA.parent/"popular/eksctl.rb").read_text()
+    def compare_eksctl(recipe):
+        return checker["compare"]("weaveworks/tap/eksctl", recipe, brew)
+    assert compare_eksctl(eksctl) == {"status": "match"}
+    for recipe in [eksctl.replace("completion bash", "completion bash; other"),
+                   eksctl.replace("completion zsh", "completion unknown"),
+                   eksctl.replace('(zsh_completion/"_eksctl").write output', ''),
+                   eksctl.replace('(zsh_completion/"_eksctl")', '(bin/"eksctl")')]:
+        assert compare_eksctl(recipe)["status"] == "unsupported"
+
     # The fixture interpreter may model only the reviewed side effects.
     stripe = (FORMULA.parent/"popular/stripe.rb").read_text()
     assert checker["compare"]("stripe/stripe-cli/stripe", stripe, brew) == {"status": "match"}

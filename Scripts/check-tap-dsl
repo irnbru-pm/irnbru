@@ -176,6 +176,9 @@ def compare(case, source, brew, inputs=None):
                         "Example.bundle/Contents/Info.plist": {"bytes": "fixture", "executable": False}})
     if case == "facebook/fb/idb-companion":
         members.update({"idb_companion": members[name], "idb-repl": members[name]})
+    if case == "aws/tap/eksdemo":
+        for shell in ("bash", "zsh", "fish"):
+            members[f"completions/eksdemo.{shell}"] = {"bytes": f"# {shell} completion", "executable": False}
     if case == "can1357/tap/omp":
         members = {"omp-darwin-arm64": members[name]}
     ruby_env["IRNBRU_DSL_SURVEY"] = "1"

@@ -29,6 +29,7 @@ pub struct Pin {
     #[serde(default)]
     pub(super) libexec_files: Vec<PrivateFile>,
     argument: String,
+    direct_shells: Option<Vec<String>>,
     #[serde(default)]
     bun_install: bool,
 }
@@ -58,6 +59,21 @@ fn destinations(name: &str) -> [String; 3] {
 }
 
 impl Pin {
+    fn outputs<'a>(&'a self, name: &str) -> impl Iterator<Item = (&'static str, String)> + 'a {
+        SHELLS
+            .into_iter()
+            .zip(destinations(name))
+            .filter(|(shell, _)| self.uses_shell(shell))
+    }
+
+    fn uses_shell(&self, shell: &str) -> bool {
+        SHELLS.contains(&shell)
+            && self
+                .direct_shells
+                .as_ref()
+                .is_none_or(|list| list.iter().any(|item| item == shell))
+    }
+
     pub(super) fn validate(&self, name: &str, model: &Value) -> std::result::Result<(), String> {
         let bin = format!("bin/{name}");
         let mut ops = if self.bundle.is_some() {
@@ -76,8 +92,11 @@ impl Pin {
         } else {
             vec![json!({"copy":name,"to":bin})]
         };
-        for (shell, to) in SHELLS.into_iter().zip(destinations(name)) {
-            let mut env = json!({"SHELL":shell});
+        for (shell, to) in self.outputs(name) {
+            let mut env = json!({});
+            if self.direct_shells.is_none() {
+                env["SHELL"] = shell.into();
+            }
             if self.bun_install {
                 env["BUN_INSTALL"] = "bin".into();
             }
@@ -97,16 +116,19 @@ impl Pin {
         Ok(())
     }
     pub(crate) fn notices(&self, name: &str) -> Vec<String> {
-        SHELLS
-            .into_iter()
-            .zip(destinations(name))
+        self.outputs(name)
             .map(|(shell, to)| {
                 format!(
-                    "Run {}SHELL={shell} {} {} {shell} and save stdout to {to}.",
+                    "Run {}{}{} {} {shell} and save stdout to {to}.",
                     if self.bun_install {
                         "BUN_INSTALL=bin "
                     } else {
                         ""
+                    },
+                    if self.direct_shells.is_none() {
+                        format!("SHELL={shell} ")
+                    } else {
+                        String::new()
                     },
                     self.binary,
                     self.argument
@@ -146,7 +168,8 @@ impl Commands {
             .join(output.file_name().ok_or("missing output name")?)
             .join(format!("prepare-{store}"));
         let mut runners = vec![];
-        for shell in SHELLS {
+        let spec = pin(store).ok_or("unreviewed completion command")?;
+        for shell in SHELLS.into_iter().filter(|shell| spec.uses_shell(shell)) {
             let stdout = tempfile::tempfile_in(&job)?;
             let child = Command::new(std::env::current_exe()?)
                 .arg("--tap-completion")
@@ -177,7 +200,7 @@ pub fn child(args: Vec<String>) -> Result<()> {
     };
     let spec = pin(store).ok_or("unreviewed completion command")?;
     if unsafe { libc::geteuid() == 0 || libc::getuid() != libc::geteuid() }
-        || !SHELLS.iter().any(|s| s == shell)
+        || !spec.uses_shell(shell)
         || !Path::new(stage).is_absolute()
         || stage.contains(['"', '\\'])
         || stage.chars().any(char::is_control)
@@ -249,9 +272,11 @@ pub fn child(args: Vec<String>) -> Result<()> {
     if spec.bun_install {
         cmd.env("BUN_INSTALL", Path::new(stage).join("bin"));
     }
+    if spec.direct_shells.is_none() {
+        cmd.env("SHELL", shell);
+    }
     Err(cmd
         .args([&spec.argument, shell])
-        .env("SHELL", shell)
         .env("HOME", "/var/empty")
         .exec()
         .into())
@@ -263,8 +288,8 @@ impl Commands {
             .0
             .remove(tap.store)
             .ok_or("completion runners unavailable")?;
-        for ((shell, to), mut runner) in SHELLS.into_iter().zip(destinations(tap.name)).zip(runners)
-        {
+        let spec = pin(tap.store).ok_or("unreviewed completion command")?;
+        for ((shell, to), mut runner) in spec.outputs(tap.name).zip(runners) {
             runner
                 .child
                 .stdin
@@ -300,6 +325,18 @@ impl Commands {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn direct_invocations_bind_the_shell_subset_and_inherited_environment() {
+        let tap = super::super::by_qualified("weaveworks/tap/eksctl").unwrap();
+        let pin = super::pin(tap.store).unwrap();
+        let model = tap.resolve().unwrap();
+        pin.validate(tap.name, model).unwrap();
+        assert!(!pin.uses_shell("fish"));
+        let mut changed = model.clone();
+        changed["operations"][1]["env"] = serde_json::json!({"SHELL": "bash"});
+        assert!(pin.validate(tap.name, &changed).is_err());
+    }
+
     #[test]
     fn command_enrollment_binds_artifact_and_every_shell_operation() {
         for name in ["orchard", "tart", "tunnel-client"] {

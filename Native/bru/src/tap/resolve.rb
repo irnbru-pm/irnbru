@@ -475,6 +475,28 @@ class Formula
     end
   end
 
+  module Utils
+    Output = Struct.new(:operation, :destination)
+    def self.during_install(package)
+      @package = package
+      yield
+      raise "unused completion subprocess output" if package.operations.any? { |op| op.key?("run") && !op.key?("to") }
+    ensure
+      @package = nil
+    end
+    def self.popen_read(command, &block)
+      name = @package && @package.store.split(".").last
+      match = /\Abin\/([A-Za-z0-9_+-]+) completion (bash|zsh|fish)\z/.match(command) if command.is_a?(String)
+      raise "unsupported popen_read command" unless match && !block && match[1] == name && (@package.bin/name).exist?
+      shell = match[2]
+      destinations = {"bash" => @package.bash_completion/name, "zsh" => @package.zsh_completion/"_#{name}",
+                      "fish" => @package.fish_completion/"#{name}.fish"}
+      op = {"run" => "bin/#{name}", "args" => ["completion", shell], "env" => {}}
+      @package.operations << op
+      Output.new(op, destinations.fetch(shell).to_s)
+    end
+  end
+
   # Virtual destinations record a plan. Only the trusted preparer opens files.
   class Destination
     def initialize(path, operations)
@@ -518,7 +540,17 @@ class Formula
       target = target.to_s
       @operations << {"wrapper" => target, "to" => "bin/#{File.basename(target)}"}
     end
-    def write(text); @operations << {"write" => text, "to" => @path}; end
+    def write(text)
+      if text.is_a?(Utils::Output)
+        op = text.operation
+        raise "unexpected completion output destination" unless text.destination == @path && !op.key?("to") &&
+          @operations.any? { |entry| entry.equal?(op) }
+        op["to"] = @path
+      else
+        raise "unsupported file contents" unless text.is_a?(String)
+        @operations << {"write" => text, "to" => @path}
+      end
+    end
   end
   def rm(glob)
     raise "unsupported removal" unless glob.is_a?(Dir::BinGlob) && operations.all? { |op| op.key?("copy") } &&
@@ -567,7 +599,7 @@ class Formula
       operations << {"run" => tool.to_s, "args" => args + [shell], "env" => env, "to" => dest.to_s}
     end
   end
-  attr_reader :operations
+  attr_reader :operations, :store
   def initialize(store); @store, @operations = store, []; end
   StableBuild = Struct.new(:head?)
   Tap = Struct.new(:full_name)
@@ -616,7 +648,7 @@ if ARGV == ["metadata"]
   puts JSON.generate(klass.fields)
 else
   before = ENV.to_h
-  package.install unless fields["bottle"]
+  Formula::Utils.during_install(package) { package.install } unless fields["bottle"]
   after = ENV.to_h
   changed = (before.keys | after.keys).select { |key| before[key] != after[key] }
   unless changed.empty? || (changed == ["BUN_INSTALL"] && after["BUN_INSTALL"] == "bin" &&

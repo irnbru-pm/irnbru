@@ -84,5 +84,19 @@
     "binary": "bin/mtell",
     "binary_sha256": "d049a199e1d2aac771631423bb4978189d33d0d5e46a18e4acf489524165f0ce",
     "argument": "completion"
+  },
+  "tap.weaveworks.eksctl": {
+    "formula_sha256": "68d74d2c22bd5f5b22ffadeba28f00e4c50bb5cc9b8501904347f2763bcd8ab6",
+    "revision": "15a93d41e3cc64654e1413f5f6143e6f4d61bde5",
+    "version": "0.232.0",
+    "url": "https://github.com/eksctl-io/eksctl/releases/download/v0.232.0/eksctl_Darwin_arm64.tar.gz",
+    "sha256": "40f8b447f8b2cc8484d46a43930296d64282008c98c14a023c37a1cc44d74ee5",
+    "binary": "bin/eksctl",
+    "binary_sha256": "f19ef40e0e16d413f5bf9acd489a5d6e9323ea322465922418ca41ac45a17566",
+    "argument": "completion",
+    "direct_shells": [
+      "bash",
+      "zsh"
+    ]
   }
 }

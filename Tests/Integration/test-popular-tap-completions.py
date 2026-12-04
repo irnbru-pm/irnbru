@@ -11,16 +11,53 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tarfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("outputs", nargs="+", type=Path)
 parser.add_argument("--formula", action="append", help="pin to check (repeatable, defaults to Bun, Flux and Stripe)")
+parser.add_argument("--release", action="append", default=[], metavar="NAME=PATH",
+                    help="stage the reviewed literal archive members from a checksummed release")
 args = parser.parse_args()
+releases = {}
+for item in args.release:
+    name, sep, path = item.partition("=")
+    if not sep or not name or name in releases:
+        parser.error("expected one NAME=PATH per release")
+    releases[name] = Path(path)
 archives = json.loads((ROOT / "Sources/IrnBruInstallation/PopularArchives.json").read_bytes())
 brew = shutil.which("brew")
 if not brew:
     parser.error("Homebrew is required on PATH")
+
+def stage_release(path, archive, pin):
+    with path.open("rb") as stream:
+        if path.stat().st_size != pin["size"] or hashlib.file_digest(stream, "sha256").hexdigest() != pin["sha256"]:
+            raise ValueError(f"unexpected release {path}")
+    zipped = zipfile.is_zipfile(path)
+    with (zipfile.ZipFile(path) if zipped else tarfile.open(path)) as bundle:
+        for entry in pin["files"]:
+            relative = Path(entry["member"])
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError(f"invalid enrolled member {relative}")
+            if zipped:
+                member = bundle.getinfo(str(relative))
+                source = bundle.open(member)
+                mode = member.external_attr >> 16
+            else:
+                member = bundle.getmember(str(relative))
+                if not member.isfile():
+                    raise ValueError(f"expected regular release member {relative}")
+                source = bundle.extractfile(member)
+                mode = member.mode
+            target = archive / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source, target.open("xb") as out:
+                shutil.copyfileobj(source, out)
+            target.chmod(mode & 0o777)
+
 
 for name in args.formula or ("bun", "flux", "stripe"):
     pin = archives[name]
@@ -32,7 +69,10 @@ for name in args.formula or ("bun", "flux", "stripe"):
         work = Path(temp).resolve()
         archive = work / "archive"
         archive.mkdir()
-        shutil.copy2(keg / "bin" / name, archive / name)
+        if name in releases:
+            stage_release(releases[name], archive, pin)
+        else:
+            shutil.copy2(keg / "bin" / name, archive / name)
         request = dict(name=name, owner=pin["qualified"].split("/")[0], work=str(work),
                        source=(ROOT / f"Native/bru/src/tap/popular/{name}.rb").read_text(),
                        members={}, real_completions=any("run" in op or "file_command" in op for op in pin["operations"]),
@@ -42,6 +82,9 @@ for name in args.formula or ("bun", "flux", "stripe"):
         output = subprocess.check_output([brew, "ruby", ROOT / "Tools/TapDSL/reference.rb"],
                                         input=json.dumps(request), text=True, env=env, timeout=90)
         files = json.loads(output.splitlines()[-1])["files"]
+        for op in pin["operations"]:
+            if "run" in op and files[op["to"]]["sha256"] == hashlib.sha256(b"").hexdigest():
+                raise ValueError(f"{name}: Homebrew wrote an empty completion at {op['to']}")
         actual = {str(path.relative_to(keg)) for path in keg.rglob("*") if not path.is_dir()}
         if actual != files.keys():
             raise ValueError(f"{name}: differing file set: {actual ^ files.keys()}")

@@ -201,6 +201,12 @@ if request.fetch("install")
       output = shell == "fish" ? "#{name}.fish" : "#{name}-completion.#{shell}"
       Pathname(output).write(JSON.generate([tool.relative_path_from(prefix).to_s, *args]))
     end
+    Utils.define_singleton_method(:popen_read) do |command|
+      tool, subcommand, shell = command.split(" ")
+      raise "unexpected direct completion" unless tool == (formula.bin/name).to_s && subcommand == "completion" &&
+        %w[bash zsh fish].include?(shell) && command == [tool, subcommand, shell].join(" ")
+      JSON.generate([{}, [Pathname(tool).relative_path_from(formula.prefix).to_s, subcommand, shell]])
+    end
     Utils.define_singleton_method(:safe_popen_read) do |env, args:, **_options|
       tool, *argv = args
       env = {"SHELL" => env.fetch("SHELL"), "BUN_INSTALL" => "bin"} if ENV["BUN_INSTALL"] == formula.bin.to_s
