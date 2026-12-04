@@ -55,6 +55,8 @@ const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 #[cfg(feature = "integrated")]
 mod migration;
 
+mod tap_head;
+
 pub struct Catalog {
     pub(crate) dynamic: BTreeMap<String, Package>,
     client: reqwest::Client,
@@ -240,34 +242,38 @@ impl Catalog {
     }
     pub(crate) async fn text(&self, url: &str, limit: usize) -> Result<Option<String>, String> {
         crate::cancel::until(async {
-            let mut response = self
+            let response = self
                 .client
                 .get(url)
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
-            if response.status() == reqwest::StatusCode::NOT_FOUND {
-                return Ok(None);
-            }
-            if !response.status().is_success() {
-                return Err(format!("HTTP {} fetching {url}", response.status()));
-            }
-            if response.content_length().is_some_and(|n| n > limit as u64) {
-                return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
-            }
-            let mut bytes = Vec::new();
-            while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-                if chunk.len() > limit - bytes.len() {
-                    return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            String::from_utf8(bytes)
-                .map(Some)
-                .map_err(|e| e.to_string())
+            Self::bounded_text(response, url, limit).await
         })
         .await
         .map_err(|e| e.to_string())?
+    }
+
+    async fn bounded_text(mut response: reqwest::Response, url: &str, limit: usize) -> Result<Option<String>, String> {
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(format!("HTTP {} fetching {url}", response.status()));
+        }
+        if response.content_length().is_some_and(|n| n > limit as u64) {
+            return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+            if chunk.len() > limit - bytes.len() {
+                return Err(format!("metadata exceeds {} MiB", limit / (1024 * 1024)));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 
     pub async fn fetch_all(&self, names: &[String]) -> Result<BTreeMap<String, Package>, String> {

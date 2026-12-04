@@ -275,22 +275,12 @@ impl Jobs {
             let name = qualified(store).ok_or("invalid formula identity")?;
             let parts: Vec<_> = name.split('/').collect();
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
-            let response = catalog
-                .json(
-                    &format!("https://api.github.com/repos/{repo}/commits/HEAD"),
-                    2 << 20,
-                )
-                .await?
-                .ok_or("tap HEAD not found")?;
-            let rev = response["sha"].as_str().ok_or("missing tap revision")?;
-            if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err("invalid tap revision".into());
-            }
-            let snapshot = format!("https://raw.githubusercontent.com/{repo}/{rev}");
+            let (canonical, rev) = catalog.tap_head(&repo).await?;
+            let snapshot = format!("https://raw.githubusercontent.com/{canonical}/{rev}");
             job.source = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
             catalog
                 .dynamic
-                .insert(store.clone(), job.package(store, parts[2], rev)?);
+                .insert(store.clone(), job.package(store, parts[2], &rev)?);
         }
         Ok(())
     }
