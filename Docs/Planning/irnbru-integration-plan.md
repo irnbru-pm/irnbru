@@ -245,6 +245,17 @@ with Homebrew. Production rejects those steps before entering the block.
   Verify one consistent report for the pinned inputs and that failed or
   unvisited cases cannot produce a clean result.
 
+### Measured core coverage
+
+On 2026-12-03, the Apple Silicon checker compared all 8,757 formulae at
+homebrew/core `7137c51ee581` with Homebrew `b8443ca5951c`.
+Stable release metadata matched for 7,228. The DSL rejected
+1,505 and 24 produced field-level differences.
+Every case completed. The report records each differing field and the first
+unsupported call or syntax error. These figures measure the core metadata
+comparison. The [popular tap survey](../Packages/popular-taps.md) measures
+installation and publication.
+
 ### Ruby runtime coverage
 
 On the December 3 Apple Silicon sweep, 742 pinned core formulae encountered a
