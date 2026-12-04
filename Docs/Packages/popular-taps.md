@@ -120,6 +120,25 @@ per-file limit. Stripe stops while Ruby decodes UTF-8 input as US-ASCII.
 Only a 404 for `Formula/<name>.rb` triggers the root lookup, and both URLs
 use the same resolved commit.
 
+### After core runtime dependency support
+
+At revision `6eb70d6`, the signed generic worker prepared **9/20** formulae.
+**6/20** passed review, sealing and publication in disposable prefixes. They were
+OpenCode, Terraform, helm-docs, goplaces, gifgrep and notesmd-cli.
+
+The live `bru install anomalyco/tap/opencode` transaction used tap commit
+`a1f125b58a7b23c884ba42c12a541ce81d710fdd`. The helper published OpenCode
+1.19.6 and upgraded the core ripgrep bottle from 15.2.0 to 16.0.0. Both public
+executables reported their expected versions and matched their protected
+receipts. The fresh-prefix run prepared pcre2 10.49, ripgrep 16.0.0 and
+OpenCode in dependency order. A separate sandbox probe declared ripgrep and
+received EPERM when it tried to read its installed executable.
+
+DDEV now prepares with its core mkcert dependency but publishes an additional
+command, `ddev-hostname`, outside the generic output policy. Gogcli and Supabase
+also still stop at publication review. The OpenCode V2 formula reaches its
+conflict declaration, and Memo reaches its source resources.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
