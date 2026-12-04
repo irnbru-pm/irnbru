@@ -32,21 +32,26 @@ struct SandboxedFormula {
     }
 
     func commands(in entries: [PreparedGeneration.Entry]) -> [String] {
-        entries.filter { $0.kind == "file" && $0.path.hasPrefix("bin/") }.map { String($0.path.dropFirst(4)) }.sorted()
+        entries.filter { ($0.kind == "file" || $0.kind == "symlink") && $0.path.hasPrefix("bin/") }.map { String($0.path.dropFirst(4)) }.sorted()
     }
 
     func valid(entries: [PreparedGeneration.Entry]) -> Bool {
-        let commands = commands(in: entries)
+        let aliases = entries.filter { $0.kind == "symlink" }
+        let commands = commands(in: entries.filter { $0.kind != "symlink" })
         let primary = commands.count == 1 ? commands[0] : name
-        guard commands.contains(primary), commands.count <= 16, commands.allSatisfy({ command in
+        guard commands.contains(primary), commands.count + aliases.count <= 16, commands.allSatisfy({ command in
             BottlePlan.validName(command) && (command == primary ||
                 (command.hasPrefix(primary + "-") && command.dropFirst(primary.count + 1).first.map { $0.isLetter || $0.isNumber } == true))
+        }) else { return false }
+        guard aliases.allSatisfy({ entry in
+            entry.path.hasPrefix("bin/") && BottlePlan.validName(String(entry.path.dropFirst(4))) && entry.target == primary
         }) else { return false }
         let binaries = Set(commands.map { "bin/" + $0 })
         let paths = binaries.union(["etc/bash_completion.d/" + primary, "share/zsh/site-functions/_" + primary,
                                     "share/fish/vendor_completions.d/" + primary + ".fish"])
         return entries.allSatisfy { entry in
             guard entry.owner_writable != true else { return false }
+            if entry.kind == "symlink" { return true }
             if entry.kind == "directory" { return paths.contains { $0.hasPrefix(entry.path + "/") } }
             return entry.kind == "file" && paths.contains(entry.path) &&
                 (binaries.contains(entry.path) ? entry.executable == true :

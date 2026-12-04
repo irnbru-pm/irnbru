@@ -220,6 +220,15 @@ impl Jobs {
             .parent()
             .ok_or("missing job parent")?
             .canonicalize()?;
+        #[cfg(feature = "survey-direct-exec")]
+        if self.runtime.is_none() {
+            let vm = Command::new("/usr/sbin/sysctl")
+                .args(["-n", "kern.hv_vmm_present"])
+                .output()?;
+            if !vm.status.success() || vm.stdout != b"1\n" {
+                return Err("direct execution survey requires a disposable VM".into());
+            }
+        }
         let runtime = match &self.runtime {
             Some(r) => r,
             None => self.runtime.insert(Runtime::open_in(&parent)?),
@@ -549,9 +558,52 @@ impl Job {
                 fs::set_permissions(e.path(), fs::Permissions::from_mode(0o644))?;
             }
         }
+        if cfg!(feature = "survey-direct-exec")
+            && let Some(digest) = digest
+        {
+            stage_vendor_aliases(&path.join("vendor"), &keg.join("bin"), &self.name, digest)?;
+        }
         fs::rename(keg, stage)?;
         Ok(())
     }
+}
+
+// Translate aliases created beside the immutable executable to sibling links
+// in the keg, after the regular-file tree has passed inspection.
+fn stage_vendor_aliases(vendor: &Path, bin: &Path, name: &str, digest: [u8; 32]) -> Result<()> {
+    let mut aliases = Vec::new();
+    for entry in fs::read_dir(vendor)? {
+        let entry = entry?;
+        if entry.file_name() == name {
+            continue;
+        }
+        let alias = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "invalid command alias")?;
+        component(&alias)?;
+        if aliases.len() >= 15 || !entry.file_type()?.is_symlink() {
+            return Err("unexpected output beside verified executable".into());
+        }
+        let target = fs::read_link(entry.path())?;
+        if target != Path::new(name) && target != vendor.join(name) {
+            return Err("vendor alias must name the verified executable".into());
+        }
+        aliases.push(alias);
+    }
+    if !aliases.is_empty() {
+        let primary = bin.join(name);
+        if !fs::symlink_metadata(bin)?.is_dir()
+            || !fs::symlink_metadata(&primary)?.is_file()
+            || completion::binary_digest(&primary)? != digest
+        {
+            return Err("vendor alias requires matching installed executable".into());
+        }
+        for alias in aliases {
+            std::os::unix::fs::symlink(name, bin.join(alias))?;
+        }
+    }
+    Ok(())
 }
 
 fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
@@ -742,6 +794,33 @@ mod tests {
             "https://github.com/org/tool",
         ] {
             assert!(github_release_redirect(&reqwest::Url::parse(origin).unwrap(), asset).is_err());
+        }
+    }
+
+    #[test]
+    fn vendor_alias_requires_an_identical_installed_peer() {
+        let temp = tempfile::tempdir().unwrap();
+        let vendor = temp.path().join("vendor");
+        let bin = temp.path().join("bin");
+        fs::create_dir(&vendor).unwrap();
+        fs::create_dir(&bin).unwrap();
+        fs::write(vendor.join("tool"), b"original").unwrap();
+        let digest = completion::binary_digest(&vendor.join("tool")).unwrap();
+        for target in ["tool", "../other", "peer"] {
+            let alias = vendor.join("alias");
+            std::os::unix::fs::symlink(target, &alias).unwrap();
+            fs::write(bin.join("tool"), b"changed").unwrap();
+            assert!(stage_vendor_aliases(&vendor, &bin, "tool", digest).is_err());
+            fs::copy(vendor.join("tool"), bin.join("tool")).unwrap();
+            assert_eq!(
+                stage_vendor_aliases(&vendor, &bin, "tool", digest).is_ok(),
+                target == "tool"
+            );
+            if target == "tool" {
+                assert_eq!(fs::read_link(bin.join("alias")).unwrap(), Path::new("tool"));
+                fs::remove_file(bin.join("alias")).unwrap();
+            }
+            fs::remove_file(alias).unwrap();
         }
     }
 

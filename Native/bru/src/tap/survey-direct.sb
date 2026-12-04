@@ -5,3 +5,6 @@
 (allow process-exec file-read* file-map-executable (literal (param "TOOL")))
 (allow file-read* file-map-executable (subpath "/private/var/db/dyld") (subpath "/private/var/select"))
 (deny syscall-unix (syscall-number SYS_setsid) (syscall-number SYS_posix_spawn))
+
+; Vendor tools may create command aliases next to their own executable.
+(allow file-write-create (require-all (subpath (param "VENDOR")) (vnode-type SYMLINK)))

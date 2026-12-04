@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("outputs", nargs="+", type=Path)
 parser.add_argument("--formula", action="append", help="pin to check (repeatable, defaults to Bun, Flux and Stripe)")
+parser.add_argument("--generic", action="store_true", help="check the generic runner output for each qualified formula")
 parser.add_argument("--release", action="append", default=[], metavar="NAME=PATH",
                     help="stage the reviewed literal archive members from a checksummed release")
 args = parser.parse_args()
@@ -40,6 +41,12 @@ def stage_release(path, archive, pin):
             raise ValueError(f"unexpected release {path}")
     zipped = zipfile.is_zipfile(path)
     with (zipfile.ZipFile(path) if zipped else tarfile.open(path)) as bundle:
+        wrapper = None
+        if zipped:
+            prefixes = {member.filename.partition("/")[0] if "/" in member.filename else None
+                        for member in bundle.infolist()}
+            if len(prefixes) == 1:
+                wrapper = prefixes.pop()
         for entry in pin["files"]:
             relative = Path(entry["member"])
             if relative.is_absolute() or ".." in relative.parts:
@@ -54,7 +61,7 @@ def stage_release(path, archive, pin):
                     raise ValueError(f"expected regular release member {relative}")
                 source = bundle.extractfile(member)
                 mode = member.mode
-            target = archive / relative
+            target = archive / (relative.relative_to(wrapper) if wrapper else relative)
             target.parent.mkdir(parents=True, exist_ok=True)
             with source, target.open("xb") as out:
                 shutil.copyfileobj(source, out)
@@ -64,7 +71,8 @@ def stage_release(path, archive, pin):
 for name in args.formula or ("bun", "flux", "stripe"):
     reference = references.get(name)
     pin = reference or archives[name]
-    kegs = [out / "pkg" / pin["store"] / pin["version"] for out in args.outputs]
+    store = "formula." + pin["qualified"].replace("/", ".") if args.generic else pin["store"]
+    kegs = [out / "pkg" / store / pin["version"] for out in args.outputs]
     keg = next((path for path in kegs if path.is_dir()), None)
     if keg is None:
         parser.error(f"missing prepared {name} {pin['version']}")
@@ -84,7 +92,7 @@ for name in args.formula or ("bun", "flux", "stripe"):
         else:
             source = (ROOT / f"Native/bru/src/tap/popular/{name}.rb").read_text()
         request = dict(name=name, owner=pin["qualified"].split("/")[0], work=str(work),
-                       source=source, opt_store=pin["store"],
+                       source=source, opt_store=store,
                        members={}, real_completions=bool(reference) or any("run" in op or "file_command" in op for op in pin["operations"]),
                        digest_files=True, install=True)
         env = {"HOME": os.environ["HOME"], "PATH": "/usr/bin:/bin", "HOMEBREW_DEVELOPER": "1",

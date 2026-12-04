@@ -156,10 +156,13 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
     let encoded = String(decoding: try JSONEncoder().encode(identity), as: UTF8.self)
     let job = UUID(), connection = UUID()
-    func review(_ commands: [String]) throws -> BottleReview {
+    func review(_ commands: [String], links: [String: String] = [:]) throws -> BottleReview {
         let dir = PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
-        let files = commands.map {
-            PreparedGeneration.Entry(path: "bin/" + $0, kind: "file", digest: digest, size: 8, executable: true, target: nil)
+        let files = commands.map { command -> PreparedGeneration.Entry in
+            if let target = links[command] {
+                return .init(path: "bin/" + command, kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
+            }
+            return PreparedGeneration.Entry(path: "bin/" + command, kind: "file", digest: digest, size: 8, executable: true, target: nil)
         }
         let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files)
         let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
@@ -168,6 +171,12 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         return try plan.review(job: job, state: "fixture")
     }
     let expected = try review(["widget", "widget-helper"]), changed = try review(["widget", "widget-other"])
+    let linked = try review(["widget", "widgetx"], links: ["widgetx": "widget"])
+    #expect(linked.destinations.contains("/opt/bru/bin/widgetx"))
+    for target in ["../widget", "/bin/widget", "widgetx", "missing"] {
+        #expect(throws: (any Error).self) { try review(["widget", "widgetx"], links: ["widgetx": target]) }
+    }
+    #expect(throws: (any Error).self) { try review(["bru", "widget"], links: ["bru": "widget"]) }
     let alias = try review(["short"])
     #expect(alias.destinations.contains("/opt/bru/bin/short"))
     #expect(alias.digest != (try review(["widget"])).digest)

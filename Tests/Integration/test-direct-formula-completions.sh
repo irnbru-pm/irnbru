@@ -55,7 +55,7 @@ cd /
   env -i HOME=/var/empty PATH=/usr/bin:/bin /usr/bin/sandbox-exec \
     -D "RUBY=$(cd "$(dirname "$ruby")" && pwd -P)/ruby" -D "RES=$resources" -D "RUBY_STDLIB=$stdlib" \
     -D "FIDDLE=$(cd "$resources/../Frameworks" && pwd -P)/fiddle.bundle" \
-    -D "ARCHIVE=$work/archive" -D "KEG=$work/keg" -D "TOOL=$work/vendor/flux" \
+    -D "ARCHIVE=$work/archive" -D "KEG=$work/keg" -D "VENDOR=$work/vendor" -D "TOOL=$work/vendor/flux" \
     -p "$profile" "$ruby" --disable=gems,rubyopt -I"$stdlib" -I"${arch[0]}" \
     -e "$(cat "$tap/homebrew.rb")" "$resources" "$work" formula.example.tap.flux "$(sw_vers -productVersion)" direct-install
 cat "$work/keg/etc/bash_completion.d/flux"
