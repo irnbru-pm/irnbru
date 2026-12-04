@@ -218,6 +218,14 @@ Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
 
 [Sponsorship REALLY Helps 🙌](https://github.com/sponsors/mxcl).
 
+## Is IrnBru available *without* the `.app`?
+
+No. We use the modern security protections of macOS *copiously*. Since I created
+Homebrew Apple have progressively added security protections that have
+(typically) only applied to `.app`s. IrnBru brings most of these protections to
+the command line for the first time.
+
+
 &nbsp;
 
 
