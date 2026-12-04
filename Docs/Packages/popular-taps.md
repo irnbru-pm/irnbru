@@ -259,6 +259,25 @@ prepared and stopped at its reserved command. Mirrord’s release transfer
 failed in the guest. The other first failures were the same as in the
 preceding survey.
 
+### Moved GitHub taps
+
+Both historical names loaded their formula code with the generic runner.
+The resolver followed one HTTP 301 to the same commit lookup under a numeric
+GitHub repository ID. It fetched the formula using the canonical repository
+and SHA from the commit response. Both runs then reached the resolver’s
+platform-requirement check.
+
+| Requested formula | Pinned source | First unsupported declaration |
+|---|---|---|
+| `facebook/fb/idb-companion` | [meta/homebrew-fb](https://github.com/meta/homebrew-fb/blob/ab35cebf62ec5983606c674bf2bc7158e9aea7d9/idb-companion.rb) | Runtime macOS 15 or later and Xcode 26.0 or later |
+| `wix/brew/applesimutils` | [wix-incubator/homebrew-brew](https://github.com/wix-incubator/homebrew-brew/blob/8f636f84541e08e850f455d7cffdfbd7ba305d3f/Formula/applesimutils.rb) | Build-time Xcode 8.0 or later; the generic runner stopped before selecting a bottle |
+
+The top-20 rerun prepared 11 formulae and published 10 into disposable
+prefixes, matching the previous run. Five tap lookups succeeded on retry
+after HTTP 403 responses. OpenCode also succeeded on a second download.
+Mirrord stopped during its release transfer. Four formulae now reach the
+platform-requirement check, including these two, `imsg` and `remindctl`.
+
 ## Initial survey
 
 The Apple Silicon checker matched Homebrew on **7 of 20**, found a missing version on **3**, and rejected **10**. A match compares the modeled metadata, file operations and completion invocations using fixture archive members. Production enrollment also requires checking the actual release, publishing it and exercising the public command. The last column identifies the first rejection and material install operations visible in the pinned recipe.
