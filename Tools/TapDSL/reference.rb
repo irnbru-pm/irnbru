@@ -54,9 +54,60 @@ end
 Dir.chdir(work)
 abort "cannot confine Homebrew reference" unless Seatbelt.sandbox_init(profile, 0, nil).zero?
 formula = Formulary.from_contents(name, work/request.fetch("formula_path", "#{name}.rb"), source)
-model = {"version" => formula.version.to_s, "url" => formula.stable.url, "sha256" => formula.stable.checksum.to_s,
+model = {"version" => formula.version.to_s, "url" => formula.stable.url,
          "dependencies" => formula.deps.reject { |dep| dep.build? || dep.test? }.map(&:name), "conflicts" => formula.conflicts.map(&:name),
          "desc" => formula.desc, "homepage" => formula.homepage}
+model["sha256"] = formula.stable.checksum.to_s if formula.stable.checksum
+unless formula.stable.compiler_failures.empty?
+  model["compiler_failures"] = formula.stable.compiler_failures.map do |failure|
+    {"type" => failure.type, "version" => failure.version.to_s,
+     "exact_major" => failure.instance_variable_get(:@exact_major_match)}
+  end
+end
+model["post_install_steps"] = formula.class.post_install_steps if formula.post_install_steps_defined?
+if info = formula.pypi_packages_info
+  model["pypi_packages"] = {"package_name" => info.package_name, "extra_packages" => info.extra_packages,
+    "exclude_packages" => info.exclude_packages, "dependencies" => info.dependencies}
+end
+if request["metadata"]
+  model["link_overwrite"] = formula.class.link_overwrite_paths.to_a.sort unless formula.class.link_overwrite_paths.empty?
+  model["keg_only"] = formula.keg_only_reason.to_hash if formula.keg_only_reason
+  [:deprecate, :disable].each do |key|
+    args = formula.class.public_send("#{key}_args")
+    next unless args
+    model[key.to_s] = {"date" => args[:date], "reason" => args[:because],
+      "replacement_formula" => args[:replacement_formula], "replacement_cask" => args[:replacement_cask]}
+  end
+  unless formula.stable.patches.empty?
+    model["patches"] = formula.stable.patches.map do |patch|
+      details = {"strip" => patch.strip}
+      if patch.is_a?(DATAPatch)
+        formula.path.dirname.mkpath
+        formula.path.binwrite(source)
+        patch.path = formula.path
+        details["data_sha256"] = Digest::SHA256.hexdigest(patch.contents)
+      elsif patch.is_a?(StringPatch)
+        details["inline_sha256"] = Digest::SHA256.hexdigest(patch.contents)
+      elsif patch.is_a?(LocalPatch)
+        local = {"file" => patch.file.to_s}
+        local["type"] = patch.type if patch.type
+        local["resolves"] = patch.resolves unless patch.resolves.empty?
+        details["local"] = local
+      elsif patch.is_a?(ExternalPatch)
+        r = patch.resource
+        resource = {"url" => r.url, "sha256" => r.checksum.to_s}
+        resource["type"] = r.type if r.type
+        resource["resolves"] = r.resolves unless r.resolves.empty?
+        resource["apply"] = r.patch_files.map(&:to_s) unless r.patch_files.empty?
+        resource["mirrors"] = r.mirrors unless r.mirrors.empty?
+        details["resource"] = resource
+      else
+        raise "unknown Homebrew patch type"
+      end
+      details
+    end
+  end
+end
 if request["metadata"]
   declared = formula.class.instance_methods(false) + formula.class.private_instance_methods(false)
   other = declared - [:initialize, :install, :caveats, :test]
@@ -69,14 +120,17 @@ model["tagged_dependencies"] = tagged.map { |dep| {"name" => dep.name, "tags" =>
 model["revision"] = formula.revision unless formula.revision.zero?
 model["compatibility_version"] = formula.class.compatibility_version if formula.class.compatibility_version
 model["mirrors"] = formula.stable.mirrors unless formula.stable.mirrors.empty?
+model["url_specs"] = formula.stable.specs unless formula.stable.specs.empty?
+model["no_autobump"] = formula.no_autobump_message if formula.no_autobump_message
 model["using"] = formula.stable.using if formula.stable.using
 offline = [:build, :test, :postinstall].reject { |p| formula.class.network_access_allowed?(p) }
 model["offline_phases"] = offline unless offline.empty?
 unless formula.resources.empty?
   model["resources"] = formula.resources.to_h do |r|
-    fields = {"url" => r.url, "sha256" => r.checksum.to_s}
+    fields = {"url" => r.url, "version" => r.version&.to_s}
+    fields["sha256"] = r.checksum.to_s if r.checksum
+    fields["url_specs"] = r.specs unless r.specs.empty?
     fields["test"] = true if r.test?
-    fields["version"] = r.version.to_s if r.version && !r.version.detected_from_url? && r.version != formula.version
     fields["mirrors"] = r.mirrors unless r.mirrors.empty?
     [r.name, fields]
   end
@@ -87,9 +141,11 @@ model["version_scheme"] = formula.version_scheme unless formula.version_scheme.z
 model["license"] = formula.license if formula.license
 requirements = formula.requirements.map do |req|
   if req.is_a?(XcodeRequirement) && req.build?
-    "build: xcode >= #{req.version}"
+    req.version ? "build: xcode >= #{req.version}" : "build: xcode"
   elsif req.is_a?(XcodeRequirement)
     "xcode >= #{req.version}"
+  elsif req.is_a?(ArchRequirement)
+    "arch: #{req.arch}"
   elsif req.is_a?(MacOSRequirement)
     req.version ? "macos #{req.comparator} #{req.version.to_sym}" : "macos"
   else
