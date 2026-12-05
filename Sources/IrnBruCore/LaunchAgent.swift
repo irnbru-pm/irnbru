@@ -17,6 +17,7 @@ public struct LaunchAgent: Sendable {
         get throws {
             try PropertyListSerialization.data(fromPropertyList: [
                 "Label": Identity.service,
+                "AssociatedBundleIdentifiers": Identity.app,
                 "ProgramArguments": [helperURL.path],
                 "MachServices": [PackageIdentity.service: true, Identity.service: true, "dev.mxcl.irnbru.approval": true, "dev.mxcl.irnbru.az-approval": true, "dev.mxcl.irnbru.doctl-approval": true, "dev.mxcl.irnbru.vercel-approval": true, "dev.mxcl.irnbru.firebase-approval": true, "dev.mxcl.irnbru.supabase-approval": true, "dev.mxcl.irnbru.keyring-approval": true, "dev.mxcl.irnbru.railway-approval": true, "dev.mxcl.irnbru.fly-approval": true, "dev.mxcl.irnbru.cf-approval": true, "dev.mxcl.irnbru.gcloud-approval": true, "dev.mxcl.irnbru.aws": true, "dev.mxcl.irnbru.gpg": true, "dev.mxcl.irnbru.scripts": true],
                 "RunAtLoad": true,

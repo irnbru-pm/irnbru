@@ -49,6 +49,7 @@ import Testing
     let agent = LaunchAgent(appURL: URL(fileURLWithPath: "/Applications/IrnBru.app"))
     let plist = try #require(PropertyListSerialization.propertyList(from: agent.plist, format: nil) as? [String: Any])
     #expect(plist["Label"] as? String == Identity.service)
+    #expect(plist["AssociatedBundleIdentifiers"] as? String == Identity.app)
     #expect(plist["KeepAlive"] == nil)
     #expect(plist["RunAtLoad"] as? Bool == true)
     #expect(plist["ProgramArguments"] as? [String] == [agent.helperURL.path])
