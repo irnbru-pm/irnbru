@@ -223,6 +223,14 @@ func sealsRustPreparedBottleArtifacts() throws {
         .init(path: "bin/tool_one", kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
     }
     let implementation = entry("libexec/tool_one", executable: true)
+    let interpreter = PreparedGeneration.Entry(path: "libexec/bin/python", kind: "symlink", digest: nil,
+                                               size: nil, executable: nil, target: "/opt/bru/opt/python@3.13/bin/python3.13")
+    let pythonFiles = [link("../libexec/bin/tool_one"), entry("libexec/bin/tool_one", executable: true), interpreter]
+    #expect(formula.valid(entries: pythonFiles, python: true))
+    #expect(!formula.valid(entries: pythonFiles))
+    let unrelated = PreparedGeneration.Entry(path: interpreter.path, kind: "symlink", digest: nil,
+                                             size: nil, executable: nil, target: "/usr/bin/python3")
+    #expect(!formula.valid(entries: [pythonFiles[0], pythonFiles[1], unrelated], python: true))
     let launcherText = """
         #!/bin/bash
         exec "/opt/bru/opt/formula.example.tools.widget/libexec/tool_one" "$@"
