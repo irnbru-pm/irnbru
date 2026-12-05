@@ -271,7 +271,13 @@ import ServiceManagement
     }
     private func presentOnboardingIfNeeded() {
         guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
-        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
+        let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, install: { [weak self] names, reply in
+            guard let peer = self?.managementPeer(onError: { reply(nil, $0.localizedDescription) }) else {
+                reply(nil, "Reconnect to the helper before migrating.")
+                return
+            }
+            peer.installBottle(names, reply: reply)
+        }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
             let deferMajorUpgrades = MajorUpgradePolicy.enabled
@@ -483,8 +489,8 @@ import ServiceManagement
         login.isEnabled = true
         sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
     }
-    private func managementPeer() -> EngineService? {
-        connection?.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? EngineService
+    private func managementPeer(onError: @escaping @Sendable (Error) -> Void = { _ in }) -> EngineService? {
+        connection?.remoteObjectProxyWithErrorHandler(onError) as? EngineService
     }
     private func disconnected(_ message: String) {
         let reconnect = receivedSnapshot

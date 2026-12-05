@@ -84,16 +84,19 @@ extension PackageReviewDetailsTests {
         operation.progress("Stale progress")
         #expect(operation.status.stringValue == "node is running")
     }
-    @Test func cancelStopsReviewWithoutApproval() async throws {
+    @Test(arguments: [false, true]) func dismissingInstallReviewCancelsRequest(redCloseButton: Bool) async throws {
         _ = NSApplication.shared
-        var canceled = false
-        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: { canceled = true })
-        defer { operation.complete() }
-        let request = Task { try await operation.review(review(), willPresent: {}) }
-        while operation.confirmButton.isHidden { await Task.yield() }
-        operation.cancel()
-        await #expect(throws: (any Error).self) { try await request.value }
-        #expect(canceled)
+        var cancellations = 0
+        let operation = try PackageOperationWindow(name: "2 packages", action: "Install", approvalOnly: true,
+                                                   cancel: { cancellations += 1 })
+        await #expect(throws: InstallError.self) {
+            try await operation.review(review()) {
+                if redCloseButton { operation.window.performClose(nil) }
+                else { operation.cancelButton.performClick(nil) }
+            }
+        }
+        #expect(cancellations == 1)
+        #expect(!PackageReview.reviewing)
         #expect(!operation.window.isVisible)
     }
     @Test func approvalAndInvalidationHaveDistinctOutcomes() async throws {

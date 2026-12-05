@@ -134,11 +134,13 @@ import IrnBruAuthorization
             confirmButton.title = windowSummary.primaryAllowTitle
             if let notice = windowSummary.windowNotice { status.stringValue += "\n" + notice }
         }
-        confirmButton.isHidden = false
-        window.makeKeyAndOrderFront(nil); NSApp.activate()
-        ApprovalChime.play()
-        willPresent()
-        try await withCheckedThrowingContinuation { decision = $0 }
+        try await withCheckedThrowingContinuation { continuation in
+            decision = continuation
+            confirmButton.isHidden = false
+            window.makeKeyAndOrderFront(nil); NSApp.activate()
+            ApprovalChime.play()
+            willPresent()
+        }
     }
     @objc private func approveTimed() { rememberApproval = true; approve() }
     @objc func approve() {
@@ -153,10 +155,6 @@ import IrnBruAuthorization
     }
     @objc func cancel() {
         guard !approved || finished else { return }
-        if !finished {
-            canceled = true; cancelOperation?()
-            decision?.resume(throwing: InstallError.canceled); decision = nil
-        }
         window.close()
     }
     func fail(_ message: String) {
@@ -172,14 +170,15 @@ import IrnBruAuthorization
     }
     func complete() { finished = true; window.close() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if approved && !finished { return false }
-        if !finished {
-            canceled = true; cancelOperation?()
-            decision?.resume(throwing: InstallError.canceled); decision = nil
-        }
-        return true
+        !approved || finished
     }
     func windowWillClose(_ notification: Notification) {
+        if !finished && !canceled {
+            canceled = true
+            decision?.resume(throwing: InstallError.canceled)
+            decision = nil
+            cancelOperation?()
+        }
         cancelOperation = nil
         if Self.active === self { Self.active = nil; PackageReview.reviewing = false }
     }

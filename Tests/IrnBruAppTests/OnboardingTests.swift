@@ -1,8 +1,13 @@
 import AppKit
 import Foundation
 import IrnBruAuthorization
+import IrnBruInstallation
 import Testing
 @testable import IrnBruApp
+
+private func offlineInstall(_ names: String, reply: @escaping Onboarding.InstallReply) {
+    reply(nil, "Helper unavailable.")
+}
 
 @Test func onboardingReturnsUntilExplicitlyDismissed() throws {
     let suite = "onboarding-tests-\(UUID())"
@@ -92,7 +97,7 @@ import Testing
     let progress = OnboardingProgress(defaults: defaults)
     for step in OnboardingProgress.Step.allCases {
         progress.step = step
-        let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+        let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                                 discovery: .init(tools: ["gh", "aws", "gcloud"], formulae: ["jq"], notes: []), finished: {})
         wizard.window.contentView?.layoutSubtreeIfNeeded()
         let root = wizard.window.contentView!
@@ -114,7 +119,7 @@ import Testing
         }
     }
     progress.step = .tools
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     #expect(progress.step == .finish)
     #expect(wizard.window.title == "IrnBru Onboarding")
@@ -127,7 +132,7 @@ import Testing
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
     var finished = false
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: { finished = true })
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
@@ -160,7 +165,7 @@ import Testing
     let progress = OnboardingProgress(defaults: defaults)
     #expect(progress.step == .welcome)
     var enabled = 0
-    let wizard = Onboarding(peer: { nil }, enableHelper: { enabled += 1 }, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: { enabled += 1 }, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     wizard.updateHelperControls(status: .notRegistered)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
@@ -205,7 +210,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let progress = OnboardingProgress(defaults: defaults)
     progress.step = .homebrew
     let names = (0..<count).map { "package-\($0)" }
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."]), finished: {})
     let buttons = migrationButtons(wizard.window.contentView!)
     let choose = try #require(buttons.first { $0.title == "Choose Packages…" })
@@ -260,7 +265,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
     progress.step = .homebrew
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialPackages: ["gh", "gcloud"]), finished: {})
     wizard.reviewMigrationFailures(["poppler": "gnupg: unsupported step"])
     let failure = try #require(wizard.window.attachedSheet)
@@ -285,6 +290,32 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .homebrew)
 }
 
+@Test @MainActor func canceledInstallationReturnsToMigrationChoices() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-cancel-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    var respond: Onboarding.InstallReply?
+    let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
+                            defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: []), finished: {})
+    let root = try #require(wizard.window.contentView)
+    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
+    let picker = try #require(wizard.window.attachedSheet)
+    wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(wizard.migrationProgress.superview != nil)
+    let reply = try #require(respond)
+    reply(nil, InstallError.canceled.localizedDescription)
+    await Task.yield()
+    #expect(wizard.migrationProgress.superview == nil)
+    #expect(wizard.window.attachedSheet == nil)
+    #expect(migrationButtons(root).contains { $0.title == "Choose Packages…" && $0.isEnabled })
+    try #require(migrationButtons(root).first { $0.title == "Skip" }).performClick(nil)
+    #expect(progress.step == .finish)
+}
+
 @Test func preparationFailureOffersOnlyAffectedSelections() {
     let selected = ["ffmpeg-full", "tree"][...]
     #expect(MigrationCheck.preparationFailures("Affected packages: ffmpeg-full\nlibdeflate: archive failure", requested: selected) == ["ffmpeg-full": "libdeflate: archive failure"])
@@ -297,7 +328,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     OnboardingProgress(defaults: defaults).step = .homebrew
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: ["jq"], notes: []), finished: {})
     wizard.reportMigrationProgress("Unrelated install")
     #expect(wizard.migrationProgress.log.string.isEmpty)
@@ -344,7 +375,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     defaults.set("ecosystems", forKey: "onboardingStep")
     let progress = OnboardingProgress(defaults: defaults)
     #expect(progress.step == .keychain)
-    let wizard = Onboarding(peer: { nil }, enableHelper: {}, defaults: defaults,
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }

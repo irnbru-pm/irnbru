@@ -104,6 +104,8 @@ struct OnboardingDiscovery {
     private let progress: OnboardingProgress
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
+    typealias InstallReply = @Sendable (String?, String?) -> Void
+    private let install: (String, @escaping InstallReply) -> Void
     private let enableHelper: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
@@ -138,9 +140,9 @@ struct OnboardingDiscovery {
     private var migrating = false
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !accountTools.isEmpty) }
-    init(peer: @escaping () -> EngineService?, enableHelper: @escaping () -> Void,
+    init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(), finished: @escaping () -> Void) {
-        self.peer = peer; self.enableHelper = enableHelper; self.finished = finished
+        self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
         super.init()
         window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
@@ -227,7 +229,7 @@ struct OnboardingDiscovery {
         migrating = false
         migrationProgress.stop()
         render()
-        Self.showError(message, in: window)
+        if message != InstallError.canceled.localizedDescription { Self.showError(message, in: window) }
     }
     func updateHelperStatus(_ message: String) {
         helperStatus.stringValue = message
@@ -420,7 +422,7 @@ struct OnboardingDiscovery {
             var failure: String?
             if !FileManager.default.isExecutableFile(atPath: tool.command) {
                 failure = await withCheckedContinuation { continuation in
-                    peer.installBottle(package) { result, error in
+                    install(package) { result, error in
                         continuation.resume(returning: error ?? (result == nil ? "Installation did not complete." : nil))
                     }
                 }
@@ -435,7 +437,7 @@ struct OnboardingDiscovery {
             settingsBusy = false; migratingAccount = nil
             if failure == nil { movedCredentialTools.insert(package) }
             render()
-            if let failure { Self.showError(failure, in: window) }
+            if let failure, failure != InstallError.canceled.localizedDescription { Self.showError(failure, in: window) }
         }
     }
 
@@ -594,10 +596,9 @@ struct OnboardingDiscovery {
     }
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool) {
         guard !names.isEmpty else { return }
-        guard let peer = peer() else { migrationFailed("Reconnect to the helper before migrating."); return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
         let id = migrationID
-        peer.installBottle(names.joined(separator: "\n")) { [weak self] result, failure in
+        install(names.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 guard result != nil, failure == nil else {
