@@ -336,7 +336,8 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     let mut writable_paths = BTreeMap::new();
     let mut serialized = BTreeMap::new();
     let mut prepared_bytes = 0u64;
-    for package in packages {
+    for (index, package) in packages.iter().enumerate() {
+        let position = format!("{} of {}", index + 1, packages.len());
         *current = Some(&package.formula.name);
         crate::cancel::check()?;
         if let Some(selected) = retained.get(&package.formula.name) {
@@ -345,7 +346,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             let rack = output.join("pkg").join(&selected.name);
             fs::create_dir_all(&rack)?;
             fs::write(rack.join(format!("{}.json", selected.version)), receipt)?;
-            progress(&output, &format!("Using installed {} {}", selected.name, selected.version));
+            progress(&output, &format!("Using installed {} {} ({position})", selected.name, selected.version));
             reused.insert(selected.name.clone(), dir);
             identities.insert(selected.name.clone(), selected.clone());
             continue;
@@ -392,13 +393,13 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 let rack = output.join("pkg").join(&identity.name);
                 fs::create_dir_all(&rack)?;
                 fs::write(rack.join(format!("{}.json", identity.version)), bytes)?;
-                progress(&output, &format!("Using installed {} {}", identity.name, identity.version));
+                progress(&output, &format!("Using installed {} {} ({position})", identity.name, identity.version));
                 reused.insert(identity.name.clone(), installed);
                 identities.insert(identity.name.clone(), identity);
                 continue;
             }
         }
-        progress(&output, &format!("Downloading and verifying {}…", package.formula.name));
+        progress(&output, &format!("Downloading and verifying {} ({position})…", package.formula.name));
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
@@ -438,7 +439,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 if source.canonicalize()? != source || !source.is_dir() {
                     return Err("unexpected extracted package root".into());
                 }
-                progress(&output, &format!("Preparing {}…", package.formula.name));
+                progress(&output, &format!("Preparing {} ({position})…", package.formula.name));
                 fs::rename(source, &staged)?;
                 let _ = manifest(&staged, "{}")?;
                 stage_defaults(&staged)?;
@@ -495,11 +496,14 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         identities.insert(identity.name.clone(), identity);
     }
     let mut prepared_bytes = 0u64;
-    for package in packages {
+    let remaining = packages.iter().filter(|package| !reused.contains_key(&package.formula.name));
+    let total = packages.len() - reused.len();
+    for (index, package) in remaining.enumerate() {
         *current = Some(&package.formula.name);
         crate::cancel::check()?;
         let name = &package.formula.name;
-        if reused.contains_key(name) { continue; }
+        let position = format!("{} of {total}", index + 1);
+        progress(&output, &format!("Finalizing {name} ({position})…"));
         let identity = &identities[name];
         let version = &identity.version;
         let bottle = package.archive()?;
@@ -513,7 +517,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             fs::create_dir_all(&rack)?;
             fs::write(rack.join(format!("{version}.json")), bytes)?;
             fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
-            progress(&output, &format!("Using verified preparation of {name} {version}"));
+            progress(&output, &format!("Using verified preparation of {name} {version} ({position})"));
             continue;
         }
         let destination = output.join("pkg").join(name).join(version);
@@ -541,7 +545,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     format!("/opt/bru/pkg/{name}/{version}"),
                 ),
             ];
-            progress(&output, &format!("Relocating and verifying {name}…"));
+            progress(&output, &format!("Relocating and verifying {name} ({position})…"));
             zb_io::extraction::patch::macos::relocate_prepared_keg(
                 &destination,
                 name,

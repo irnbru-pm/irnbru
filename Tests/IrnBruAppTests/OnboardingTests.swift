@@ -300,8 +300,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.reportMigrationProgress("Verifying prepared packages against your approval…")
     #expect(progress.status.stringValue == "Verifying prepared packages against your approval…")
     #expect(progress.log.string.contains("Downloading jq: 50%"))
-    progress.completePackages(32)
-    #expect(progress.count.stringValue == "32 of 64 requested packages completed")
+    #expect(progress.count.stringValue == "64 packages selected")
     #expect(wizard.window.attachedSheet == nil)
     wizard.disconnected("Connection lost")
     #expect(progress.activity.isHidden)
@@ -356,4 +355,14 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 @MainActor private func migrationTable(_ root: NSView) -> NSTableView? {
     if let table = root as? NSTableView { return table }
     return root.subviews.lazy.compactMap { migrationTable($0) }.first
+}
+
+@Test @MainActor func onboardingCountsCredentialMovesAfterPackageInstallation() {
+    let progress = MigrationProgressView()
+    progress.begin(count: 2, credentialToolsOnly: true)
+    #expect(progress.count.stringValue == "2 packages selected")
+    progress.completedCredentialMove()
+    #expect(progress.count.stringValue == "Credentials moved for 1 of 2 selected tools")
+    progress.begin(count: 1)
+    #expect(progress.count.stringValue == "1 package selected")
 }

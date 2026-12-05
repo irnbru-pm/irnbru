@@ -456,7 +456,7 @@ struct OnboardingDiscovery {
                     return
                 }
                 movedCredentialTools.insert(tool)
-                migrationProgress.completePackages(1)
+                migrationProgress.completedCredentialMove()
             }
             progress.defaults.set(movedCredentialTools.sorted().compactMap { ManagedPackage(installName: $0)?.command }, forKey: "onboardingProtectedCommands")
             migrating = false; migrationProgress.stop(); skipMigration()
@@ -635,7 +635,6 @@ struct OnboardingDiscovery {
                 if moveCredentials {
                     self.moveCredentials(for: names, id: id)
                 } else {
-                    self.migrationProgress.completePackages(names.count)
                     self.packageCheckboxes.removeAll { names.contains($0.title) }
                     self.migrating = false
                     self.migrationProgress.stop()

@@ -35,7 +35,7 @@ import AppKit
     func begin(count: Int, credentialToolsOnly: Bool = false) {
         total = count; completed = 0; log.string = ""
         activity.isHidden = false; activity.startAnimation(nil)
-        updateCount()
+        self.count.stringValue = count == 1 ? "1 package selected" : "\(count) packages selected"
         report(credentialToolsOnly ? "Preparing to install protected tools and move their credentials…" : "Checking packages and their dependencies…")
     }
     func report(_ message: String) {
@@ -46,11 +46,10 @@ import AppKit
         log.string = String((log.string + (log.string.isEmpty ? "" : "\n") + message).suffix(32768))
         log.scrollToEndOfDocument(nil)
     }
-    func completePackages(_ number: Int) {
-        completed += number
-        updateCount()
-        report("Completed \(completed) of \(total) requested packages.")
+    func completedCredentialMove() {
+        completed += 1
+        count.stringValue = "Credentials moved for \(completed) of \(total) selected tools"
+        report(count.stringValue)
     }
-    private func updateCount() { count.stringValue = "\(completed) of \(total) requested packages completed" }
     func stop() { activity.stopAnimation(nil); activity.isHidden = true }
 }
