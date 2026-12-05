@@ -263,6 +263,28 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await awsApprovals.awsProfiles(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func credentialMigrationStatus(_ package: String, reply: @escaping @Sendable (Bool, Bool, String?) -> Void) {
+        do {
+            guard let tool = CredentialTool.allCases.first(where: { $0.packageName == package }),
+                  tool != .keyring else { throw IPCError.invalidSnapshot }
+            if tool.freshLoginCommand == nil, try HomebrewCredentialMigration.available(package) {
+                reply(true, false, nil)
+                return
+            }
+            let protected: Bool
+            if let service = tool.oauthService {
+                protected = try !service.store.names().compactMap(service.profileName).isEmpty
+            } else if tool == .aws {
+                protected = try VaultStore().names().contains { AWSProfiles.name(forKey: $0) != nil }
+                    || !VaultStore.CredentialService.awsLogin.store.names().isEmpty
+                    || !VaultStore.CredentialService.awsSSO.store.names().isEmpty
+            } else {
+                protected = try !VaultStore().secretSummaries(accountPrefix: "GH_TOKEN_").isEmpty
+            }
+            reply(false, protected, nil)
+        } catch { reply(false, false, error.localizedDescription) }
+    }
+
     func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard ["awscli", "gh", "gcloud"].contains(tool) else { throw IPCError.invalidSnapshot }

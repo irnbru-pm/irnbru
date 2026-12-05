@@ -2,6 +2,16 @@ import Foundation
 import Security
 
 extension CredentialTool {
+    /// These managed CLIs enroll existing users through the provider's login flow.
+    public var freshLoginCommand: String? {
+        switch self {
+        case .az, .firebase, .railway, .supabase, .vercel: "/opt/bru/bin/\(rawValue) login"
+        case .cf, .doctl: "/opt/bru/bin/\(rawValue) auth login"
+        case .fly: "/opt/bru/bin/flyctl auth login"
+        case .aws, .gh, .gcloud, .keyring, .ssh, .gpg: nil
+        }
+    }
+
     public var oauthService: VaultStore.CredentialService? {
         switch self {
         case .keyring: .keyring

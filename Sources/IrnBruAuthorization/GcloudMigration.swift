@@ -2,6 +2,15 @@ import Foundation
 import SQLite3
 
 extension HomebrewCredentialMigration {
+    static func hasGoogleUser() throws -> Bool {
+        let source = URL(fileURLWithPath: NSHomeDirectory() + "/.config/gcloud/credentials.db")
+        guard FileManager.default.fileExists(atPath: source.path) else { return false }
+        let db = try GoogleCredentialDatabase(resolvedPath(source), table: "credentials", readOnly: true)
+        var found = false
+        try db.statement("SELECT 1 FROM credentials WHERE json_extract(CAST(value AS TEXT), '$.type') = 'authorized_user' LIMIT 1") { _ in found = true }
+        return found
+    }
+
     public static func moveGcloud(confirmCleanup: () -> Bool) throws {
         try moveGcloud(directory: URL(fileURLWithPath: NSHomeDirectory() + "/.config/gcloud"),
                        confirmCleanup: confirmCleanup, save: VaultStore.CredentialService.gcloud.store.insertGoogleCredential)
@@ -107,16 +116,18 @@ extension HomebrewCredentialMigration {
 
 private final class GoogleCredentialDatabase {
     let db: OpaquePointer
-    init(_ file: URL, table: String) throws {
+    init(_ file: URL, table: String, readOnly: Bool = false) throws {
         var pointer: OpaquePointer?
-        guard sqlite3_open_v2(file.path, &pointer, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, nil) == SQLITE_OK, let pointer else {
+        guard sqlite3_open_v2(file.path, &pointer, (readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE) | SQLITE_OPEN_NOFOLLOW, nil) == SQLITE_OK, let pointer else {
             sqlite3_close(pointer)
             throw AuthorizationFailure("Cannot open the Google Cloud credential database.")
         }
         db = pointer
         try statement("PRAGMA trusted_schema=OFF")
-        try statement("PRAGMA secure_delete=ON")
-        try statement("BEGIN IMMEDIATE")
+        if !readOnly {
+            try statement("PRAGMA secure_delete=ON")
+            try statement("BEGIN IMMEDIATE")
+        }
         var ordinaryTable = false
         try statement("SELECT 1 FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name = ?", argument: table) { _ in ordinaryTable = true }
         guard ordinaryTable else { throw AuthorizationFailure("Unexpected Google Cloud database schema.") }

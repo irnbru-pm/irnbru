@@ -5,8 +5,6 @@ import AppKit
     let count = NSTextField(labelWithString: "")
     let activity = NSProgressIndicator()
     let log = NSTextView()
-    private var total = 0
-    private var completed = 0
 
     init() {
         super.init(frame: .zero)
@@ -33,10 +31,10 @@ import AppKit
     required init?(coder: NSCoder) { nil }
 
     func begin(count: Int, credentialToolsOnly: Bool = false) {
-        total = count; completed = 0; log.string = ""
+        log.string = ""
         activity.isHidden = false; activity.startAnimation(nil)
         self.count.stringValue = count == 1 ? "1 package selected" : "\(count) packages selected"
-        report(credentialToolsOnly ? "Preparing to install protected tools and move their credentials…" : "Checking packages and their dependencies…")
+        report(credentialToolsOnly ? "Preparing to install hardened tools…" : "Checking packages and their dependencies…")
     }
     func report(_ message: String) {
         let message = String(message.prefix(4096))
@@ -45,11 +43,6 @@ import AppKit
         // Keep long migrations bounded while retaining the most recent activity.
         log.string = String((log.string + (log.string.isEmpty ? "" : "\n") + message).suffix(32768))
         log.scrollToEndOfDocument(nil)
-    }
-    func completedCredentialMove() {
-        completed += 1
-        count.stringValue = "Credentials moved for \(completed) of \(total) selected tools"
-        report(count.stringValue)
     }
     func stop() { activity.stopAnimation(nil); activity.isHidden = true }
 }

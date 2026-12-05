@@ -52,6 +52,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void)
     func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func credentialMigrationStatus(_ tool: String, reply: @escaping @Sendable (Bool, Bool, String?) -> Void)
     func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
     func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void)

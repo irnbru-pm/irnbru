@@ -2,6 +2,33 @@ import Foundation
 import Security
 
 public enum HomebrewCredentialMigration {
+    public static func available(_ tool: String) throws -> Bool {
+        switch tool {
+        case "awscli": return try AWSProfiles.load().rows(stored: []).contains { $0.importDigest != nil }
+        case "gcloud": return try hasGoogleUser()
+        case "gh":
+            let file = try githubFile(AWSProfiles.read(githubPath))
+            if !file.tokens.isEmpty { return true }
+            for host in file.hosts.union(["github.com"]) {
+                for service in [host, "_refreshable:" + host] {
+                    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                                kSecAttrService as String: "gh:" + service,
+                                                kSecReturnAttributes as String: true]
+                    let status = SecItemCopyMatching(query as CFDictionary, nil)
+                    if status == errSecSuccess { return true }
+                    guard status == errSecItemNotFound else { throw AuthorizationFailure("Could not check GitHub CLI account status.") }
+                }
+            }
+            return false
+        default: throw AuthorizationFailure("Direct account import is unavailable for this tool.")
+        }
+    }
+
+    private static var githubPath: String {
+        let env = ProcessInfo.processInfo.environment
+        return (env["GH_CONFIG_DIR"] ?? ((env["XDG_CONFIG_HOME"] ?? NSHomeDirectory() + "/.config") + "/gh")) + "/hosts.yml"
+    }
+
     public static func moveAWS(confirmCleanup: () -> Bool) throws {
         try moveAWS(directory: NSHomeDirectory() + "/.aws", confirmCleanup: confirmCleanup, save: VaultStore().insertCredential)
     }
@@ -112,7 +139,7 @@ public enum HomebrewCredentialMigration {
     }
 
     public static func moveGitHub(confirmCleanup: () -> Bool) throws {
-        let path = NSHomeDirectory() + "/.config/gh/hosts.yml"
+        let path = githubPath
         let original = try AWSProfiles.read(path)
         let file = try githubFile(original)
         let store = VaultStore()

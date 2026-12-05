@@ -44,6 +44,27 @@ import Testing
     #expect(OnboardingDiscovery.scan(prefixes: [], paths: []).tools.isEmpty)
 }
 
+@Test func accountMigrationIdentifiesToolsThatRequireFreshSignIn() {
+    let commands = CredentialTool.allCases.compactMap(\.freshLoginCommand)
+    #expect(Set(commands) == Set(["az login", "doctl auth login", "cf auth login", "flyctl auth login",
+                                  "vercel login", "firebase login", "supabase login", "railway login"].map { "/opt/bru/bin/" + $0 }))
+}
+@Test func accountDiscoveryIncludesInstalledHardenedToolsAndAliases() throws {
+    let bin = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: bin) }
+    let names = ["aws", "gh", "az", "doctl", "flyctl", "cloudflare", "gcloud", "firebase", "railway", "supabase", "vc", "keyring", "jq"]
+    for name in names {
+        let file = bin.appendingPathComponent(name)
+        try Data().write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    }
+    let installed = OnboardingDiscovery.scan(prefixes: [], paths: [bin.path]).tools
+    #expect(Set(installed) == Set(CredentialTool.allCases.filter { $0.packageName != nil }.map(\.rawValue)))
+    try FileManager.default.removeItem(at: bin.appendingPathComponent("az"))
+    #expect(!OnboardingDiscovery.scan(prefixes: [], paths: [bin.path]).tools.contains("az"))
+}
+
 @Test func onboardingMapsOnlyTheOfficialGoogleCloudCaskToGcloud() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -86,19 +107,10 @@ import Testing
         #expect(progress.step == step)
         if step == .tools {
             let stack = try #require(document.subviews.first as? NSStackView)
-            let tabs = try #require(stack.arrangedSubviews.first as? NSSegmentedControl)
-            #expect(tabs.segmentCount == 3)
-            tabs.selectedSegment = 1
-            tabs.sendAction(tabs.action, to: tabs.target)
-            root.layoutSubtreeIfNeeded()
-            #expect(root.frame.width == 540)
-            #expect(root.frame.height <= 660)
-            let headings = stack.arrangedSubviews.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? NSTextField }.map(\.stringValue)
-            #expect(headings == ["1. Install AWS CLI", "2. Import a profile"])
-            tabs.selectedSegment = 2
-            tabs.sendAction(tabs.action, to: tabs.target)
-            #expect(tabs.label(forSegment: 2) == "Google Cloud CLI")
-            #expect(migrationButtons(root).contains { $0.title == "Move Google Cloud accounts…" })
+            #expect(stack.arrangedSubviews.count == 3)
+            #expect(migrationButtons(root).filter { $0.title == "Migrate…" }.count == 3)
+            #expect(!migrationButtons(root).contains { $0.title == "Migrate…" && $0.isEnabled })
+
         }
     }
     progress.step = .tools
@@ -265,7 +277,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(buttons.first { $0.title == "Choose Tools…" }).performClick(nil)
     let tools = try #require(wizard.window.attachedSheet)
     let entries = migrationButtons(tools.contentView!)
-    #expect(entries.contains { $0.title == "Install Tools and Move Credentials" && $0.isEnabled })
+    #expect(entries.contains { $0.title == "Install Selected Tools" && $0.isEnabled })
     #expect(entries.contains { $0.title == "gh" && $0.state == .on })
     #expect(entries.contains { $0.title == "gcloud" && $0.state == .on })
     #expect(!entries.contains { $0.title == "ripgrep" })
@@ -357,12 +369,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     return root.subviews.lazy.compactMap { migrationTable($0) }.first
 }
 
-@Test @MainActor func onboardingCountsCredentialMovesAfterPackageInstallation() {
+@Test @MainActor func onboardingShowsSelectedHardenedToolCount() {
     let progress = MigrationProgressView()
     progress.begin(count: 2, credentialToolsOnly: true)
     #expect(progress.count.stringValue == "2 packages selected")
-    progress.completedCredentialMove()
-    #expect(progress.count.stringValue == "Credentials moved for 1 of 2 selected tools")
+    #expect(progress.status.stringValue == "Preparing to install hardened tools…")
     progress.begin(count: 1)
     #expect(progress.count.stringValue == "1 package selected")
 }
