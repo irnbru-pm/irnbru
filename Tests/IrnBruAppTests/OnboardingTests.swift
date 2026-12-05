@@ -377,3 +377,40 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     progress.begin(count: 1)
     #expect(progress.count.stringValue == "1 package selected")
 }
+
+@Test @MainActor func glossaryHitTestingFollowsWrappedText() throws {
+    _ = NSApplication.shared
+    let label = GlossaryLabel("Verify the Hardened Tool and Verified Launcher.")
+    let width = ceil(("Verify the Hardened " as NSString).size(withAttributes: [.font: label.font!]).width) + 5
+    let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: width, height: 100),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = label
+    window.displayIfNeeded()
+    let text = label.stringValue as NSString
+    func center(_ word: String) -> NSPoint {
+        let rect = label.accessibilityFrame(for: NSRange(location: text.range(of: word).location, length: 1))
+        return NSPoint(x: rect.midX, y: rect.midY)
+    }
+    #expect(center("Hardened").y != center("Tool").y)
+    let hardened = try #require(label.entry(at: center("Hardened")))
+    #expect(hardened.range == text.range(of: "Hardened Tool"))
+    #expect(label.entry(at: center("Tool"))?.range == hardened.range)
+    #expect(label.entry(at: center("Verified"))?.range == text.range(of: "Verified Launcher"))
+    #expect(label.entry(at: center("Launcher"))?.range == text.range(of: "Verified Launcher"))
+    #expect(label.entry(at: center("Verify")) == nil)
+    #expect(label.entry(at: center("and")) == nil)
+
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    func move(to word: String) throws {
+        let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: window.convertPoint(fromScreen: center(word)),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        label.mouseMoved(with: event)
+    }
+    try move(to: "Hardened")
+    #expect(label.isDefinitionVisible)
+    try move(to: "Launcher")
+    #expect(label.isDefinitionVisible)
+    try move(to: "and")
+    #expect(!label.isDefinitionVisible)
+}

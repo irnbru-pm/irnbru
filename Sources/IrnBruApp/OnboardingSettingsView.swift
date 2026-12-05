@@ -34,15 +34,7 @@ import IrnBruAuthorization
             (deferMajors, Self.majorUpgradeExplanation)
         ] {
             addArrangedSubview(button)
-            let note = NSTextField(wrappingLabelWithString: text)
-            note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            note.textColor = .secondaryLabelColor
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.firstLineHeadIndent = 22
-            paragraph.headIndent = 22
-            note.attributedStringValue = NSAttributedString(string: text, attributes: [
-                .paragraphStyle: paragraph, .font: note.font!, .foregroundColor: NSColor.secondaryLabelColor
-            ])
+            let note = GlossaryLabel(text, font: .systemFont(ofSize: NSFont.smallSystemFontSize), color: .secondaryLabelColor, indent: 22)
             note.preferredMaxLayoutWidth = frame.width - edgeInsets.left - edgeInsets.right
             addArrangedSubview(note)
             note.widthAnchor.constraint(equalTo: widthAnchor, constant: -edgeInsets.left - edgeInsets.right).isActive = true

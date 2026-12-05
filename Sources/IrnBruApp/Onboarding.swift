@@ -251,8 +251,7 @@ struct OnboardingDiscovery {
         view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
     }
     private func note(_ text: String) {
-        let label = NSTextField(wrappingLabelWithString: text); label.textColor = .secondaryLabelColor
-        add(label)
+        add(GlossaryLabel(text, color: .secondaryLabelColor))
     }
     private func render() {
         packagePopover.close()
@@ -276,8 +275,7 @@ struct OnboardingDiscovery {
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
                 (OnboardingSettingsView.majorUpgradeTitle, OnboardingSettingsView.majorUpgradeExplanation)
             ] {
-                let title = NSTextField(wrappingLabelWithString: title)
-                title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+                let title = GlossaryLabel(title, font: .boldSystemFont(ofSize: NSFont.systemFontSize))
                 add(title)
                 content.setCustomSpacing(4, after: title)
                 note(description)
@@ -316,8 +314,7 @@ struct OnboardingDiscovery {
         if !next.isHidden { window.makeFirstResponder(next) }
     }
     private func migrationChoice(_ title: String, _ detail: String, _ action: String, _ selector: Selector, available: Bool) {
-        let label = NSTextField(wrappingLabelWithString: title)
-        label.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        let label = GlossaryLabel(title, font: .boldSystemFont(ofSize: NSFont.systemFontSize))
         let note = NSTextField(wrappingLabelWithString: detail)
         note.textColor = .secondaryLabelColor
         let text = NSStackView(views: [label, note])

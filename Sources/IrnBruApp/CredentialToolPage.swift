@@ -40,7 +40,7 @@ import SwiftUI
             return row
         } ?? preview
         addArrangedSubview(ToolLayout.section("How IrnBru protects this tool",
-            protections.map { NSTextField(wrappingLabelWithString: "•  \($0)") }, accessory: accessory, alignment: signInOptions == nil ? .centerY : .top))
+            protections.map { GlossaryLabel("•  \($0)") }, accessory: accessory, alignment: signInOptions == nil ? .centerY : .top))
         let credentialAccessory = loginCommand.map { NSHostingView(rootView: TerminalSnippet(command: $0).fixedSize()) }
         ToolLayout.addGroup("Credentials", credentials, to: self, accessory: credentialAccessory)
         executionHeading = ToolLayout.addGroup("Execution Control", [execution.view], to: self)
