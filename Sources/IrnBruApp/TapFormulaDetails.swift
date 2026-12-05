@@ -18,7 +18,10 @@ struct InstalledTapFormula: Hashable, Sendable {
         guard let parts = tap.wholeMatch(of: #/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_-]+)/#),
               BottlePlan.validName(name), revision.wholeMatch(of: #/[0-9a-f]{40}/#) != nil else { throw URLError(.badURL) }
         let repo = "\(parts.1)/homebrew-\(parts.2)"
-        for path in ["Formula/\(name).rb", "\(name).rb"] {
+        var paths = ["Formula/\(name).rb", "\(name).rb"]
+        if name.hasPrefix("lib") { paths.append("Formula/lib/\(name).rb") }
+        paths.append("Formula/\(name.prefix(1))/\(name).rb")
+        for path in paths {
             let raw = URL(string: "https://raw.githubusercontent.com/\(repo)/\(revision)/\(path)")!
             let bytes: Data
             do { bytes = try await load(raw) }

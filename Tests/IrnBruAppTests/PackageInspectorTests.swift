@@ -118,7 +118,8 @@ import Testing
     #expect(history("node", "26.14.0", "26.14.0_1", source: "someone/tools") == nil)
 }
 
-@Test func inspectorLoadsInstalledTapFormulaFromItsReceiptRevision() async throws {
+@Test(arguments: ["tool.rb", "Formula/t/tool.rb"])
+func inspectorLoadsInstalledTapFormulaFromItsReceiptRevision(path: String) async throws {
     let revision = String(repeating: "a", count: 40)
     let formula = InstalledTapFormula(tap: "example/tap", name: "tool", revision: revision)
     let ruby = """
@@ -129,10 +130,9 @@ import Testing
         """
     let details = try await formula.fetch() { url in
         let base = "https://raw.githubusercontent.com/example/homebrew-tap/\(revision)/"
-        if url.absoluteString == base + "Formula/tool.rb" { throw URLError(.fileDoesNotExist) }
-        #expect(url.absoluteString == base + "tool.rb")
+        guard url.absoluteString == base + path else { throw URLError(.fileDoesNotExist) }
         return Data(ruby.utf8)
     }
-    #expect(details.page.absoluteString == "https://github.com/example/homebrew-tap/blob/\(revision)/tool.rb")
+    #expect(details.page.absoluteString == "https://github.com/example/homebrew-tap/blob/\(revision)/\(path)")
     #expect(details.source == ruby)
 }

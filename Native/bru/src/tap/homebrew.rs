@@ -425,7 +425,13 @@ async fn pinned_formula_source(
     snapshot: &str,
     name: &str,
 ) -> Result<String> {
-    for path in [format!("Formula/{name}.rb"), format!("{name}.rb")] {
+    let initial = name.chars().next().ok_or("empty formula name")?;
+    let mut paths = vec![format!("Formula/{name}.rb"), format!("{name}.rb")];
+    if name.starts_with("lib") {
+        paths.push(format!("Formula/lib/{name}.rb"));
+    }
+    paths.push(format!("Formula/{initial}/{name}.rb"));
+    for path in paths {
         if let Some(source) = catalog
             .text(&format!("{snapshot}/{path}"), 256 * 1024)
             .await?
@@ -1157,6 +1163,24 @@ mod tests {
                 404 => assert_eq!(result.unwrap(), "root"),
                 _ => assert!(result.is_err()),
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn sharded_lookup_uses_the_same_snapshot() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        for (name, shard) in [("tool", "t"), ("libtool", "lib"), ("libexample", "l")] {
+            let server = MockServer::start().await;
+            Mock::given(path(format!("/revision/Formula/{shard}/{name}.rb")))
+                .respond_with(ResponseTemplate::new(200).set_body_string("sharded"))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let catalog = crate::catalog::Catalog::for_update_test(server.uri());
+            let snapshot = format!("{}/revision", server.uri());
+            assert_eq!(pinned_formula_source(&catalog, &snapshot, name).await.unwrap(), "sharded");
+            assert!(server.received_requests().await.unwrap().iter()
+                .all(|request| request.url.path().starts_with("/revision/")));
         }
     }
 
