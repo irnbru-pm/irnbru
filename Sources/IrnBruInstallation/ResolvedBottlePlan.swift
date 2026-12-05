@@ -14,6 +14,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let cask_binaries: [String: String]?
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
+        var formula_sha256: String? = nil
         let keg_only: Bool
     }
     let packages: [Package]
@@ -131,6 +132,12 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
+            if SandboxedFormula(package.name) != nil {
+                guard let source = prepared[package.name]?.formula_review?.source,
+                      TreeManifest.hash(Data(source.utf8)) == package.formula_sha256 else {
+                    throw InstallError.message("Staged formula source differs from the pinned resolution.")
+                }
+            }
             guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : TapFormula(storeName: package.name) != nil ? "tap-archive-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,

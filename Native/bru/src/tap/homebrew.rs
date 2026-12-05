@@ -70,6 +70,11 @@ impl Interpreter {
         let stdout = tempfile::tempfile_in(job)?;
         let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
+        // Terminate attempted writes or IP connections even if tap code rescues Ruby's error.
+        let outside = if phase == "install" {
+            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS"))))"#
+        } else { "" };
+        profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
         let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
         if direct {
@@ -77,7 +82,7 @@ impl Interpreter {
         }
         if phase == "install" {
             profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))\n(allow file-write-data (literal (param \"PYSIGNAL\")))");
-            profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid)");
+            profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid (with send-signal SIGKILL))");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
         for (key, path) in [
@@ -232,7 +237,7 @@ impl Interpreter {
             Read::by_ref(&mut self.stderr)
                 .take(2048)
                 .read_to_string(&mut diagnostic)?;
-            return Err(format!("sandboxed formula failed: {}", diagnostic.trim()).into());
+            return Err(format!("sandboxed formula failed ({status}): {}", diagnostic.trim()).into());
         }
         if self.stdout.metadata()?.len() > 64 * 1024 {
             return Err("formula output exceeds limit".into());
@@ -249,6 +254,7 @@ pub struct Job {
     resolve: Option<Interpreter>,
     install: Option<Interpreter>,
     source: String,
+    source_url: String,
     name: String,
     python: Option<Interpreter>,
     completions: BTreeMap<&'static str, Runner>,
@@ -323,6 +329,7 @@ impl Jobs {
                 resolve: Some(resolve),
                 install: Some(install),
                 source: String::new(),
+                source_url: String::new(),
             },
         );
         Ok(())
@@ -334,14 +341,16 @@ impl Jobs {
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
             let (canonical, rev) = catalog.tap_head(&repo).await?;
             let snapshot = format!("https://raw.githubusercontent.com/{canonical}/{rev}");
-            job.source = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
+            let (path, source) = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
+            job.source_url = format!("https://github.com/{canonical}/blob/{rev}/{path}");
+            job.source = source;
             catalog
                 .dynamic
                 .insert(store.clone(), job.package(store, &rev)?);
         }
         Ok(())
     }
-    pub async fn prepare(&mut self, package: &Package, stage: &Path) -> Result<()> {
+    pub async fn prepare(&mut self, package: &Package, stage: &Path) -> Result<FormulaReview> {
         let job = self
             .jobs
             .get_mut(&package.formula.name)
@@ -350,53 +359,70 @@ impl Jobs {
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
-        let is_tar = url.path().ends_with(".tar.gz");
-        download_verified(url, &archive.sha256, &mut download, 256 << 20).await?;
+        let mut downloads = vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?];
         if let Some(resources) = package.metadata["python_resources"].as_array() {
             for (index, resource) in resources.iter().enumerate() {
                 let mut file =
                     File::create_new(path.join("python-inputs").join(index.to_string()))?;
-                download_verified(
+                downloads.push(download_verified(
                     reqwest::Url::parse(resource["url"].as_str().unwrap())?,
                     resource["sha256"].as_str().unwrap(),
                     &mut file,
                     32 << 20,
                 )
-                .await?;
+                .await?);
             }
         }
-        job.install_archive(download, stage, is_tar, package)
+        job.install_archive(download, stage, package)?;
+        Ok(FormulaReview { source_url: job.source_url.clone(), source: job.source.clone(), downloads })
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FormulaReview {
+    pub source_url: String,
+    pub source: String,
+    pub downloads: Vec<DownloadReview>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct DownloadReview {
+    urls: Vec<String>,
+    sha256: String,
+}
+
+fn validate_url(url: &reqwest::Url) -> Result<()> {
+    if url.scheme() != "https" || url.domain().is_none() || url.port().is_some()
+        || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some()
+        || url.as_str().len() > 8192 {
+        return Err("expected a credential-free HTTPS artifact URL on port 443".into());
+    }
+    Ok(())
+}
+
+// CDN query parameters may be bearer credentials. Keep the host and exact path for review.
+fn review_url(url: &reqwest::Url) -> String {
+    let mut shown = url.clone();
+    if shown.query().is_some() { shown.set_query(Some("REDACTED")); }
+    shown.into()
+}
+
 async fn download_verified(
-    url: reqwest::Url,
+    mut url: reqwest::Url,
     sha: &str,
     download: &mut File,
     limit: usize,
-) -> Result<()> {
-    let mut response = artifact_request(&url).await?;
-    let mut origin = url;
-    if response.status() == reqwest::StatusCode::MOVED_PERMANENTLY {
-        let location = response
-            .headers()
-            .get(reqwest::header::LOCATION)
-            .ok_or("missing release redirect")?
-            .to_str()?;
-        if let Some(moved) = moved_github_release(&origin, location) {
-            origin = moved;
-            response = artifact_request(&origin).await?;
-        }
-    }
-    if response.status().is_redirection() {
-        let location = response
-            .headers()
-            .get(reqwest::header::LOCATION)
-            .ok_or("missing release redirect location")?
-            .to_str()?;
-        let asset = github_release_redirect(&origin, location)?;
-        response = artifact_request(&asset).await?;
-    }
+) -> Result<DownloadReview> {
+    let mut urls = Vec::new();
+    let mut response = loop {
+        validate_url(&url)?;
+        let response = artifact_request(&url).await?;
+        urls.push(review_url(&url));
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) { break response; }
+        if urls.len() >= 6 { return Err("artifact exceeded five redirects".into()); }
+        url = url.join(response.headers().get(reqwest::header::LOCATION)
+            .ok_or("missing artifact redirect location")?.to_str()?)?;
+    };
     if !response.status().is_success() {
         return Err(format!("artifact download returned {}", response.status()).into());
     }
@@ -417,14 +443,14 @@ async fn download_verified(
     if super::hex(&digest.finalize()) != sha {
         return Err("vendor archive checksum mismatch".into());
     }
-    Ok(())
+    Ok(DownloadReview { urls, sha256: sha.into() })
 }
 
 async fn pinned_formula_source(
     catalog: &crate::catalog::Catalog,
     snapshot: &str,
     name: &str,
-) -> Result<String> {
+) -> Result<(String, String)> {
     let initial = name.chars().next().ok_or("empty formula name")?;
     let mut paths = vec![format!("Formula/{name}.rb"), format!("{name}.rb")];
     if name.starts_with("lib") {
@@ -436,7 +462,7 @@ async fn pinned_formula_source(
             .text(&format!("{snapshot}/{path}"), 256 * 1024)
             .await?
         {
-            return Ok(source);
+            return Ok((path, source));
         }
     }
     Err("formula not found at pinned tap revision".into())
@@ -458,7 +484,7 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
                     && a[0] < 224
                     && !(a[0] == 100 && (64..128).contains(&a[1]))
                     && !(a[0] == 198 && (18..20).contains(&a[1]))
-                    && !(a[0] == 192 && a[1] == 0)
+                    && !(a[0] == 192 && (a[1] == 0 || (a[1] == 88 && a[2] == 99)))
             }
             _ => false,
         })
@@ -476,54 +502,7 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
         .read_timeout(Duration::from_secs(60))
         .timeout(Duration::from_secs(600))
         .build()?;
-    Ok(client
-        .get(url.clone())
-        .send()
-        .await
-        .map_err(reqwest::Error::without_url)?)
-}
-
-// A transferred repository can redirect once on GitHub before the normal asset redirect.
-fn moved_github_release(origin: &reqwest::Url, location: &str) -> Option<reqwest::Url> {
-    let target = reqwest::Url::parse(location).ok()?;
-    let parts = |url: &reqwest::Url| -> Option<Vec<String>> {
-        if url.scheme() != "https"
-            || url.host_str() != Some("github.com")
-            || url.port().is_some()
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return None;
-        }
-        let segments: Vec<_> = url.path_segments()?.map(str::to_owned).collect();
-        (segments.len() == 6
-            && segments[2] == "releases"
-            && segments[3] == "download"
-            && segments.iter().all(|s| !s.is_empty()))
-        .then_some(segments)
-    };
-    (parts(origin)?[2..] == parts(&target)?[2..]).then_some(target)
-}
-
-fn github_release_redirect(origin: &reqwest::Url, location: &str) -> Result<reqwest::Url> {
-    let parts: Vec<_> = origin.path().trim_start_matches('/').split('/').collect();
-    let target = reqwest::Url::parse(location)?;
-    if origin.host_str() != Some("github.com")
-        || !matches!(parts.as_slice(), [owner, repo, "releases", "download", tag, asset]
-            if [owner, repo, tag, asset].iter().all(|s| !s.is_empty()))
-        || target.scheme() != "https"
-        || target.host_str() != Some("release-assets.githubusercontent.com")
-        || target.port().is_some()
-        || !target.username().is_empty()
-        || target.password().is_some()
-        || target.fragment().is_some()
-        || location.len() > 8192
-    {
-        return Err("unexpected GitHub release redirect".into());
-    }
-    Ok(target)
+    Ok(client.get(url.clone()).send().await.map_err(reqwest::Error::without_url)?)
 }
 
 impl Job {
@@ -542,17 +521,7 @@ impl Job {
         component(&version)?;
         let url = model["url"].as_str().ok_or("missing URL")?.to_owned();
         let parsed = reqwest::Url::parse(&url)?;
-        if parsed.scheme() != "https"
-            || parsed.domain().is_none()
-            || parsed.port().is_some()
-            || !parsed.username().is_empty()
-            || parsed.password().is_some()
-            || parsed.fragment().is_some()
-            || !(parsed.path().ends_with(".zip") || parsed.path().ends_with(".tar.gz"))
-            || url.len() > 2048
-        {
-            return Err("formula requires an HTTPS vendor ZIP or tar.gz".into());
-        }
+        validate_url(&parsed)?;
         let sha = model["sha256"]
             .as_str()
             .ok_or("missing archive checksum")?
@@ -579,7 +548,6 @@ impl Job {
             let resources = resources.as_array().ok_or("invalid Python resources")?;
             if resources.len() > 16
                 || !dependencies.iter().any(|d| d == "python@3.13")
-                || !parsed.path().ends_with(".tar.gz")
             {
                 return Err("unsupported Python source distribution".into());
             }
@@ -589,14 +557,8 @@ impl Job {
                 let sha = resource["sha256"]
                     .as_str()
                     .ok_or("missing resource digest")?;
-                if url.scheme() != "https"
-                    || url.domain().is_none()
-                    || url.port().is_some()
-                    || !url.username().is_empty()
-                    || url.password().is_some()
-                    || url.fragment().is_some()
-                    || !url.path().ends_with(".tar.gz")
-                    || sha.len() != 64
+                validate_url(&url)?;
+                if sha.len() != 64
                     || !sha.bytes().all(|b| b.is_ascii_hexdigit())
                 {
                     return Err("unsupported Python resource".into());
@@ -636,10 +598,14 @@ impl Job {
         &mut self,
         mut download: File,
         stage: &Path,
-        is_tar: bool,
         package: &Package,
     ) -> Result<()> {
         let path = self.root.path();
+        download.rewind()?;
+        let mut magic = [0; 4];
+        download.read_exact(&mut magic)?;
+        let is_tar = magic.starts_with(&[0x1f, 0x8b]);
+        if !is_tar && magic != *b"PK\x03\x04" { return Err("expected a ZIP or gzip-compressed tar archive".into()); }
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {
             if !is_tar {
@@ -1108,9 +1074,6 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
     job.install_archive(
         archive,
         &destination.join("keg"),
-        reqwest::Url::parse(&package.archive()?.url)?
-            .path()
-            .ends_with(".tar.gz"),
         &package,
     )
 }
@@ -1139,6 +1102,29 @@ mod tests {
         assert_eq!(package.metadata["homepage"], "https://example.org/widget");
     }
 
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn forbidden_write_terminates_formula_before_review() {
+        let work = tempfile::tempdir().unwrap();
+        let target = work.path().join("outside-keg");
+        let mut jobs = Jobs::default();
+        let store = "formula.example.tools.widget";
+        jobs.start(&work.path().join("out"), store).unwrap();
+        let job = jobs.jobs.get_mut(store).unwrap();
+        job.source = format!(r#"class Widget < Formula
+          begin
+            File.write("{target}", "unexpected")
+          rescue SystemCallError
+          end
+          version "1.0"
+          url "https://example.org/widget"
+          sha256 "{sha}"
+        end"#, target = target.display(), sha = "a".repeat(64));
+        let error = job.package(store, &"b".repeat(40)).err().expect("write must abort");
+        assert!(error.to_string().contains("SIGKILL"), "{error}");
+        assert!(!target.exists());
+    }
+
     #[tokio::test]
     async fn root_lookup_only_follows_a_missing_formula_in_the_same_snapshot() {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
@@ -1159,8 +1145,8 @@ mod tests {
                 pinned_formula_source(&catalog, &format!("{}/revision", server.uri()), "tool")
                     .await;
             match status {
-                200 => assert_eq!(result.unwrap(), "preferred"),
-                404 => assert_eq!(result.unwrap(), "root"),
+                200 => assert_eq!(result.unwrap().1, "preferred"),
+                404 => assert_eq!(result.unwrap().1, "root"),
                 _ => assert!(result.is_err()),
             }
         }
@@ -1178,53 +1164,21 @@ mod tests {
                 .await;
             let catalog = crate::catalog::Catalog::for_update_test(server.uri());
             let snapshot = format!("{}/revision", server.uri());
-            assert_eq!(pinned_formula_source(&catalog, &snapshot, name).await.unwrap(), "sharded");
+            assert_eq!(pinned_formula_source(&catalog, &snapshot, name).await.unwrap(), (format!("Formula/{shard}/{name}.rb"), "sharded".into()));
             assert!(server.received_requests().await.unwrap().iter()
                 .all(|request| request.url.path().starts_with("/revision/")));
         }
     }
 
     #[test]
-    fn repository_move_preserves_release_and_asset() {
-        let origin =
-            reqwest::Url::parse("https://github.com/old/repo/releases/download/v1/tool.tar.gz")
-                .unwrap();
-        let moved = "https://github.com/new/repo/releases/download/v1/tool.tar.gz";
-        assert_eq!(
-            moved_github_release(&origin, moved).unwrap().as_str(),
-            moved
-        );
-        for other in [
-            moved.replace("/v1/", "/v2/"),
-            moved.replace("tool.tar.gz", "other.tar.gz"),
-            moved.replace("github.com", "example.com"),
-            format!("{moved}?token=a"),
-        ] {
-            assert!(moved_github_release(&origin, &other).is_none());
+    fn artifact_urls_validate_every_origin_and_redact_signed_queries() {
+        for raw in ["http://example.com/file", "https://example.com:8443/file",
+                    "https://user@example.com/file", "https://127.0.0.1/file", "https://example.com/file#fragment"] {
+            assert!(validate_url(&reqwest::Url::parse(raw).unwrap()).is_err());
         }
-    }
-
-    #[test]
-    fn only_github_release_downloads_can_redirect_to_the_asset_host() {
-        let release =
-            reqwest::Url::parse("https://github.com/org/tool/releases/download/v1/tool.tar.gz")
-                .unwrap();
-        let asset = "https://release-assets.githubusercontent.com/asset?token=test";
-        assert!(github_release_redirect(&release, asset).is_ok());
-        for target in [
-            "https://example.com/asset",
-            "http://release-assets.githubusercontent.com/a",
-            "https://release-assets.githubusercontent.com:8443/a",
-            "https://user@release-assets.githubusercontent.com/a",
-        ] {
-            assert!(github_release_redirect(&release, target).is_err());
-        }
-        for origin in [
-            "https://example.com/org/tool/releases/download/v1/tool.tar.gz",
-            "https://github.com/org/tool",
-        ] {
-            assert!(github_release_redirect(&reqwest::Url::parse(origin).unwrap(), asset).is_err());
-        }
+        let url = reqwest::Url::parse("https://cdn.example.com/download?secret=123").unwrap();
+        validate_url(&url).unwrap();
+        assert_eq!(review_url(&url), "https://cdn.example.com/download?REDACTED");
     }
 
     #[test]

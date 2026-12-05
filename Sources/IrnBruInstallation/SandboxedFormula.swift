@@ -29,8 +29,7 @@ struct SandboxedFormula {
               tag.hasPrefix("commit-"), tag.utf8.count == 47,
               tag.dropFirst(7).utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               let address = URLComponents(string: url), address.scheme == "https", address.host?.isEmpty == false,
-              address.user == nil, address.password == nil, address.port == nil, address.fragment == nil,
-              (address.path.hasSuffix(".zip") || address.path.hasSuffix(".tar.gz")) else { return false }
+              address.user == nil, address.password == nil, address.port == nil, address.fragment == nil else { return false }
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
         let service = "The formula declares a service. Installation does not start it."
@@ -100,4 +99,37 @@ struct SandboxedFormula {
         }
     }
 
+}
+
+/// Captured by the network worker outside of Ruby. Query values are omitted from redirect evidence.
+public struct FormulaPublication: Codable, Sendable {
+    public struct Download: Codable, Sendable {
+        public let urls: [String]
+        public let sha256: String
+    }
+    public let source_url: String
+    public let source: String
+    public let downloads: [Download]
+
+    func valid(for identity: PreparedGeneration.Identity) -> Bool {
+        guard !source.isEmpty, source.utf8.count <= 256 * 1024,
+              let link = URLComponents(string: source_url), link.scheme == "https", link.host == "github.com",
+              link.port == nil, link.user == nil, link.password == nil, link.query == nil, link.fragment == nil,
+              link.path.contains("/blob/" + identity.bottle_tag.dropFirst(7) + "/"), link.path.hasSuffix(".rb"),
+              (1...17).contains(downloads.count), downloads.first?.sha256 == identity.bottle_digest,
+              var origin = URLComponents(string: identity.bottle_url) else { return false }
+        if origin.query != nil { origin.query = "REDACTED" }
+        guard downloads.first?.urls.first == origin.string else { return false }
+        return downloads.allSatisfy { download in
+            Catalog.validDigest(download.sha256) && (1...6).contains(download.urls.count) && download.urls.allSatisfy { raw in
+                guard raw.utf8.count <= 8192, let url = URLComponents(string: raw) else { return false }
+                return url.scheme == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil &&
+                    url.port == nil && url.fragment == nil && (url.query == nil || url.query == "REDACTED")
+            }
+        }
+    }
+
+    var hosts: Set<String> {
+        Set(downloads.flatMap(\.urls).compactMap { URLComponents(string: $0)?.host?.lowercased() })
+    }
 }

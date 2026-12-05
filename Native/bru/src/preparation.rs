@@ -58,6 +58,8 @@ pub struct Identity {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tap_metadata: Option<TapMetadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub formula_review: Option<crate::tap::homebrew::FormulaReview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cask_binaries: Option<BTreeMap<String,String>>,
     pub keg_only: bool,
 }
@@ -237,6 +239,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "name": package.formula.name, "version": package.formula.effective_version(),
                 "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
                 "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
+                "formula_sha256": package.metadata.get("formula_sha256"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
                 "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries
@@ -316,6 +319,12 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
     if expected.preparation_digest.is_none() {
         wanted["preparation_digest"] = identity["preparation_digest"].clone();
     }
+    if expected.recipe == "homebrew-formula-v1" && expected.preparation_digest.is_none() {
+        if !identity["formula_review"].is_object() || identity["metadata_digest"] != expected.metadata_digest {
+            return Ok(None);
+        }
+        wanted["formula_review"] = identity["formula_review"].clone();
+    }
     if !require_same_metadata { wanted["metadata_digest"] = identity["metadata_digest"].clone(); }
     if identity != wanted || !identity["preparation_digest"].is_string() { return Ok(None); }
     if identity["metadata_digest"] != expected.metadata_digest {
@@ -373,7 +382,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             bottle_tag: bottle.tag.clone(),
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
-            cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
+            formula_review: None, cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
             preparation_digest: None,
             keg_only: package.formula.is_keg_only(),
         };
@@ -403,7 +412,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
-            commands.formulas.prepare(package,&staged).await?;
+            identity.formula_review = Some(commands.formulas.prepare(package,&staged).await?);
         } else if matches!(package.source, PackageSource::TapArchive(_)) {
             crate::tap::prepare(package, &staged, commands).await?;
         } else {
@@ -488,7 +497,8 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         }
         identity.preparation_digest = Some(if identity.cask_binaries.is_some() || matches!(identity.recipe.as_str(), "tap-archive-v1" | "homebrew-formula-v1") { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
-        if bytes.len() > 128 * 1024 {
+        let identity_limit = if identity.formula_review.is_some() { 2 * 1024 * 1024 } else { 128 * 1024 };
+        if bytes.len() > identity_limit {
             return Err("generation identity exceeds size limit".into());
         }
         serialized.insert(identity.name.clone(), bytes);

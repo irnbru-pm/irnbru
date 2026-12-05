@@ -96,8 +96,21 @@ actor Installer {
         connection.progress("Checking dependency installations and running tools…")
         try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
-        pending[connection.id] = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
+        let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
+        if plan.packageNames.contains(where: { $0.hasPrefix("formula.") }) {
+            connection.progress("Staging tap formulae for publication review…")
+            let (prepared, finalReview) = try await stage(value, connection: connection, store: store!)
+            if !finalReview.current {
+                let inventory = try store!.bottleInventory()
+                guard TreeManifest.hash(inventory) == review.state else { throw InstallError.message("Installed packages changed during preparation.") }
+                preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: worker, plan: prepared,
+                    inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
+                retained = true
+            }
+            return try JSONEncoder().encode(finalReview)
+        }
+        pending[connection.id] = value
         retained = true
         return try JSONEncoder().encode(review)
     }
@@ -159,21 +172,7 @@ actor Installer {
         connection.progress("Rechecking installation state and running tools…")
         try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
-        try value.worker.beginPreparation()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
-        var previousProgress: String?
-        while try !value.worker.completed() {
-            if let status = try? value.worker.progress(), status != previousProgress {
-                previousProgress = status; connection.progress(status)
-            }
-            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
-        connection.progress("Verifying prepared packages against your approval…")
-        let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
-        try value.plan.validate(prepared)
-        let finalReview = try store.bottleReview(prepared, job: value.worker.id)
+        let (prepared, finalReview) = try await stage(value, connection: connection, store: store)
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
         if !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
@@ -185,6 +184,25 @@ actor Installer {
         connection.progress("Publishing protected packages and checking activation…")
         let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
         return try finish(result, keeping: value.alreadyInstalled, store: store)
+    }
+
+    private func stage(_ value: Pending, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
+        try value.worker.beginPreparation()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        var previousProgress: String?
+        while try !value.worker.completed() {
+            if let status = try? value.worker.progress(), status != previousProgress {
+                previousProgress = status; connection.progress(status)
+            }
+            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
+        connection.progress("Verifying prepared packages against the pinned resolution…")
+        let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
+        try value.plan.validate(prepared)
+        let finalReview = try store.bottleReview(prepared, job: value.worker.id)
+        return (prepared, finalReview)
     }
 
     private func finish(_ result: String, keeping alreadyInstalled: [String], store: InstallationStore) throws -> BottleApprovalResult {

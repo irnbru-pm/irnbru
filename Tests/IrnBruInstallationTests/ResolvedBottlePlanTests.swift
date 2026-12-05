@@ -162,9 +162,13 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     let identity = PreparedGeneration.Identity(recipe: "homebrew-formula-v1", name: store, version: "1.0",
         bottle_url: url, bottle_digest: digest, bottle_tag: tag, metadata_digest: digest, dependencies: [],
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
-    let encoded = String(decoding: try JSONEncoder().encode(identity), as: UTF8.self)
     let job = UUID(), connection = UUID()
-    func review(_ commands: [String], links: [String: String] = [:]) throws -> BottleReview {
+    func review(_ commands: [String], links: [String: String] = [:], source: String = "class Widget < Formula; end",
+                destination: String = "https://cdn.example.com/widget") throws -> BottleReview {
+        var candidate = identity
+        candidate.formula_review = FormulaPublication(source_url: "https://github.com/vendor/homebrew-tools/blob/" + tag.dropFirst(7) + "/widget.rb",
+            source: source, downloads: [.init(urls: [url, destination], sha256: digest)])
+        let encoded = String(decoding: try JSONEncoder().encode(candidate), as: UTF8.self)
         let dir = PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
         let files = commands.map { command -> PreparedGeneration.Entry in
             if let target = links[command] {
@@ -179,6 +183,12 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         return try plan.review(job: job, state: "fixture")
     }
     let expected = try review(["widget", "widget-helper"]), changed = try review(["widget", "widget-other"])
+    let single = try review(["widget"])
+    #expect(single.formulaReviews?[store]?.downloads.first?.urls.last == "https://cdn.example.com/widget")
+    #expect(single.formulaFiles?[store] == ["bin/widget"])
+    #expect(single.digest != (try review(["widget"], source: "# rewritten formula")).digest)
+    #expect(single.digest != (try review(["widget"], destination: "https://other.example.com/widget")).digest)
+    #expect(throws: (any Error).self) { try review(["widget"], destination: "http://cdn.example.com/widget") }
     let linked = try review(["widget", "widgetx"], links: ["widgetx": "widget"])
     #expect(linked.destinations.contains("/opt/bru/bin/widgetx"))
     for target in ["../widget", "/bin/widget", "widgetx", "missing"] {

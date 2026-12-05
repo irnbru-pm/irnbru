@@ -61,6 +61,34 @@ import Testing
         window.orderOut(nil)
     }
 
+    @Test @MainActor func stagedTapReviewShowsDownloadsSourceAndFiles() throws {
+        _ = NSApplication.shared
+        let name = "formula.example.tools.widget"
+        let download = "https://cdn.example.org/widget.tgz"
+        let digest = String(repeating: "a", count: 64)
+        let json: [String: Any] = [
+            "current": false, "upgrading": false, "previous": [], "job": UUID().uuidString,
+            "requested": name, "packages": [["name": name, "version": "1", "generation": digest, "bottleDigest": digest]],
+            "removedDestinations": [], "destinations": ["/opt/bru/bin/widget"], "state": "state", "digest": digest,
+            "formulaFiles": [name: ["bin/widget"]],
+            "formulaReviews": [name: ["source": "def install\n  bin.install 'widget'\nend",
+                                      "source_url": "https://github.com/example/homebrew-tools/blob/pin/widget.rb",
+                                      "downloads": [["urls": ["https://example.org/widget", download], "sha256": digest]]]]
+        ]
+        let review = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
+        let view = PackageReviewDetails(review: review)
+        let notes = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
+        #expect(notes?.string.contains(download) == true)
+        for (tab, expected) in [(3, "  bin.install 'widget'"), (4, "bin/widget")] {
+            view.tabs.selectedSegment = tab
+            _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
+            let values = (0..<view.table.numberOfRows).compactMap { row in
+                (view.tableView(view.table, viewFor: view.table.tableColumns.first, row: row) as? NSTextField)?.stringValue
+            }
+            #expect(values.contains(expected))
+        }
+    }
+
     @Test @MainActor func disconnectedManagedUpgradeDoesNotAnnounceApproval() async throws {
         let state = InstallationState(installed: Catalog(digest: String(repeating: "a", count: 64), version: "1.0", size: 1),
                                       candidate: Catalog(digest: String(repeating: "b", count: 64), version: "2.0", size: 1))

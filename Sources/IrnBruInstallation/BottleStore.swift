@@ -147,6 +147,20 @@ extension InstallationStore {
                 }
             }
             var changes: [String] = []
+            for item in plan.generations {
+                guard let formula = SandboxedFormula(item.identity.name), let evidence = item.identity.formula_review else { continue }
+                let old = transition.previous.first { $0.identity.name == item.identity.name }
+                let previousCommands = old.map { formula.commands(in: $0.manifest.entries) } ?? []
+                let added = Set(formula.commands(in: item.manifest.entries)).subtracting(previousCommands)
+                if !added.isEmpty {
+                    changes.append("Publish " + added.sorted().map { "/opt/bru/bin/" + $0 }.joined(separator: ", "))
+                }
+                if let old {
+                    let before = old.identity.formula_review?.hosts ?? Set([URL(string: old.identity.bottle_url)?.host].compactMap { $0 })
+                    let addedHosts = evidence.hosts.subtracting(before)
+                    if !addedHosts.isEmpty { changes.append("New download hosts for " + formula.name + ": " + addedHosts.sorted().joined(separator: ", ")) }
+                }
+            }
             if let next = plan.generations.first, next.identity.recipe == "rust-toolchain-v1",
                let old = transition.previous.first(where: { $0.identity.name == next.identity.name }) {
                 let before = RustToolchain.installedArtifacts(old.manifest)

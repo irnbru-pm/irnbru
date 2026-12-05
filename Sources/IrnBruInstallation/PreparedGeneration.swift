@@ -28,6 +28,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let dependencies: [Dependency]
         let preparation_digest: String?
         let preparation_notices: [String]?
+        var formula_review: FormulaPublication? = nil
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var cask_binaries: [String: String]? = nil
@@ -64,9 +65,12 @@ public struct PreparedGeneration: Codable, Sendable {
     public static func decode(_ data: Data) throws -> Self {
         guard data.count <= rustManifestLimit else { throw invalid() }
         let value = try JSONDecoder().decode(Self.self, from: data)
-        guard value.format == 1, value.identity.utf8.count <= 128 * 1024,
+        guard value.format == 1, value.identity.utf8.count <= 2 * 1024 * 1024,
               !value.entries.isEmpty else { throw invalid() }
         let identity = try value.descriptor()
+        if let evidence = identity.formula_review {
+            guard identity.recipe == "homebrew-formula-v1", evidence.valid(for: identity) else { throw invalid() }
+        } else if value.identity.utf8.count > 128 * 1024 { throw invalid() }
         guard data.count <= manifestLimit(identity.name), value.entries.count <= (identity.recipe == "rust-toolchain-v1" ? 100_000 : 32_000) else { throw invalid() }
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
         guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),

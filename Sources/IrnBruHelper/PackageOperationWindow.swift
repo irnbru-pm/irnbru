@@ -127,6 +127,9 @@ import IrnBruAuthorization
             title.stringValue = window.title
             status.stringValue = removing ? "Remove this Rust toolchain for all users." : "Publish this prepared toolchain for all users."
         }
+        if review?.formulaReviews != nil {
+            status.stringValue = "Review the downloads, pinned formula source and staged paths before publishing under /opt/bru."
+        }
         if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault

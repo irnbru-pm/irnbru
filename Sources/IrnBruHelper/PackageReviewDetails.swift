@@ -10,6 +10,7 @@ import IrnBruUI
     var packageCount: Int { packageNames.count }
     let installedNames: Set<String>
     private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 600, height: 100))
+    private let sourceLinks: Set<String>
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
@@ -29,14 +30,25 @@ import IrnBruUI
         }
         let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { "Remove link: \($0)" }
         let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
+        let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
+        sourceLinks = Set(formulae.map { $0.value.source_url })
         sections = [packageRows, paths + (review?.resolved == true ? ["Bottle paths are determined during preparation after approval; publication remains confined to /opt/bru."] : []),
             verification + ordered.flatMap { package in
                 ["\(package.name) · \(review?.removing == true ? "Removed generation" : (review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : "Bottle SHA-256"): \(package.bottleDigest)",
                  "\(package.name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(package.name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
-            }]
-        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"], trackingMode: .selectOne, target: nil, action: nil)
-        let notices = managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
+            }] + (formulae.isEmpty ? [] : [formulae.flatMap { name, evidence in
+                [name, evidence.source_url] + evidence.source.components(separatedBy: "\n")
+            }, (review?.formulaFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { name, files in
+                [name] + files
+            }])
+        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? [] : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
+        let downloads = formulae.flatMap { name, evidence in
+            evidence.downloads.map { download in
+                name + "\n" + download.urls.joined(separator: " → ") + "\nSHA-256 " + download.sha256
+            }
+        }
+        let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: notices.isEmpty ? 360 : 510))
         if !notices.isEmpty {
             let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
@@ -50,7 +62,7 @@ import IrnBruUI
             text.font = .systemFont(ofSize: 13)
             text.textContainerInset = NSSize(width: 8, height: 8)
             text.string = notices.joined(separator: "\n\n")
-            text.setAccessibilityLabel("Manual installation steps")
+            text.setAccessibilityLabel("Installation notes")
             addSubview(noticeScroll)
         }
         if review?.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
@@ -67,6 +79,7 @@ import IrnBruUI
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
         table.dataSource = self; table.delegate = self
+        table.target = self; table.doubleAction = #selector(openFormulaSource)
         table.setAccessibilityLabel("Installation packages")
         let menu = NSMenu()
         let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
@@ -91,7 +104,9 @@ import IrnBruUI
         label.font = tabs.selectedSegment == 0 ? .systemFont(ofSize: 13) : .monospacedSystemFont(ofSize: 11, weight: .regular)
         label.lineBreakMode = .byClipping
         label.stringValue = rows[row]
-        label.toolTip = rows[row]
+        let isLink = tabs.selectedSegment == 3 && sourceLinks.contains(rows[row])
+        label.textColor = isLink ? .linkColor : .labelColor
+        label.toolTip = isLink ? "Double-click to open the pinned formula on GitHub" : rows[row]
         return label
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -100,10 +115,16 @@ import IrnBruUI
     @objc private func changeSection() {
         information.isHidden = tabs.selectedSegment != 0
         table.deselectAll(nil)
-        table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification"][tabs.selectedSegment])
+        table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification", "Pinned formula source", "Staged formula files"][tabs.selectedSegment])
         table.tableColumns.first?.width = max(600, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.reloadData()
         table.scrollRowToVisible(0)
+    }
+    @objc private func openFormulaSource() {
+        let row = table.clickedRow
+        guard tabs.selectedSegment == 3, rows.indices.contains(row), sourceLinks.contains(rows[row]),
+              let url = URL(string: rows[row]) else { return }
+        NSWorkspace.shared.open(url)
     }
     @objc private func copyRows() {
         let selection = table.selectedRowIndexes

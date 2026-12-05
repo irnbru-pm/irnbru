@@ -13,6 +13,8 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public var formulaFiles: [String: [String]]? = nil
+    public var formulaReviews: [String: FormulaPublication]? = nil
     public var removalPlanDigest: String? = nil
     public var resolved: Bool? = nil
     public var removing: Bool? = nil
@@ -205,7 +207,13 @@ public struct BottlePlan: Sendable {
         }
         let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
-        return BottleReview(current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
+        let formulaReviews = Dictionary(uniqueKeysWithValues: generations.compactMap { item in
+            item.identity.formula_review.map { (item.identity.name, $0) }
+        })
+        let formulaFiles = Dictionary(uniqueKeysWithValues: generations.filter { formulaReviews[$0.identity.name] != nil }.map { item in
+            (item.identity.name, item.manifest.entries.filter { $0.kind != "directory" }.map(\.path))
+        })
+        return BottleReview(formulaFiles: formulaFiles.isEmpty ? nil : formulaFiles, formulaReviews: formulaReviews.isEmpty ? nil : formulaReviews, current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
                             preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
