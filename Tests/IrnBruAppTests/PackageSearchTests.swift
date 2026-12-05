@@ -216,3 +216,22 @@ import Testing
         #expect(try title(1) == "rust-analyzer  Homebrew core")
     }
 }
+
+@Test @MainActor func packageSearchDisplaysCatalogVersionsAndInstallsCanonicalName() throws {
+    _ = NSApplication.shared
+    let picker = PackageSearchView()
+    picker.search.stringValue = "node"
+    picker.show(packages: [.init(name: "node", desc: nil, homepage: nil, aliases: ["npm", "node@26"]),
+                           .init(name: "node@24", desc: nil, homepage: nil)])
+    for (row, displayName) in ["node@26", "node@24"].enumerated() {
+        let cell = try #require(picker.tableView(picker.table, viewFor: nil, row: row) as? NSTableCellView)
+        let title = try #require(cell.textField?.attributedStringValue)
+        #expect(title.string == displayName + "  Homebrew core")
+        #expect(title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor != .secondaryLabelColor)
+        for index in 4..<7 {
+            #expect(title.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+        }
+        picker.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        #expect(picker.packageToInstall == (row == 0 ? "node" : "node@24"))
+    }
+}

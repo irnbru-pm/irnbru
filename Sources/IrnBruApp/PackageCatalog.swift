@@ -11,6 +11,22 @@ enum PackageCatalog {
         var executables: [String]? = nil
         var aliases: [String]? = nil
 
+        var displayVersionSuffix: String? {
+            if let at = name.lastIndex(of: "@") {
+                let suffix = String(name[at...])
+                return Self.isVersionSuffix(suffix) ? suffix : nil
+            }
+            let suffixes = (aliases ?? []).filter { $0.hasPrefix(name + "@") }
+                .map { String($0.dropFirst(name.count)) }.filter(Self.isVersionSuffix)
+            guard let longest = suffixes.max(by: { $0.count < $1.count }),
+                  suffixes.allSatisfy({ $0 == longest || longest.hasPrefix($0 + ".") }) else { return nil }
+            return longest
+        }
+
+        private static func isVersionSuffix(_ suffix: String) -> Bool {
+            suffix.wholeMatch(of: /@[0-9]+(?:\.[0-9]+)*/) != nil
+        }
+
         func matchingAlias(_ normalizedQuery: String) -> String? {
             aliases?.first { $0.lowercased() == normalizedQuery }
         }

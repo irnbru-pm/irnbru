@@ -180,10 +180,16 @@ import IrnBruUI
         let name = results[row]
         let source = installedSources[name] ?? ManagedPackage(installName: name)?.source
             ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
-        let title = NSMutableAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
+        let suffix = packages[name]?.displayVersionSuffix
+        let displayName = suffix.map { name.hasSuffix($0) ? name : name + $0 } ?? name
+        let title = NSMutableAttributedString(string: displayName, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
+        if let suffix {
+            title.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+                               range: NSRange(location: title.length - suffix.utf16.count, length: suffix.utf16.count))
+        }
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let alias = packages[name]?.matchingAlias(query)
-        let detail = (alias.map { "  alias " + $0 + " · " } ?? "  ") + source + (installedSources[name] != nil ? " · Installed" : "")
+        let detail = ((alias == displayName ? nil : alias).map { "  alias " + $0 + " · " } ?? "  ") + source + (installedSources[name] != nil ? " · Installed" : "")
         title.append(NSAttributedString(string: detail, attributes: [
             .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor
         ]))
