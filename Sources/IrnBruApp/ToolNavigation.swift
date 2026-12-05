@@ -15,6 +15,7 @@ import IrnBruAuthorization
         image.isTemplate = true
         return (tool.title, image)
     })
+    private var hasCredentialExposures = false
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
     private var openGrantCounts: [Int: Int] = [:]
@@ -109,7 +110,7 @@ import IrnBruAuthorization
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            if ["Packages", "Blessed Scripts"].contains(page.title), let content = page.views.first { return content }
+            if ["Packages", "Blessed Scripts", CredentialExposureView.title].contains(page.title), let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
@@ -153,8 +154,15 @@ import IrnBruAuthorization
         if isViewLoaded { updateToolRows() }
     }
 
+    func setCredentialExposuresVisible(_ visible: Bool) {
+        guard hasCredentialExposures != visible else { return }
+        hasCredentialExposures = visible
+        if isViewLoaded { updateToolRows() }
+    }
+
     private func updateToolRows() {
         let hidden = IndexSet(pages.indices.filter { row in
+            if pages[row].title == CredentialExposureView.title { return !hasCredentialExposures }
             guard let name = requiredPackages[pages[row].title] else { return false }
             return !installedPackages.contains(name)
         })

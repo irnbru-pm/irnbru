@@ -8,6 +8,8 @@ import ServiceManagement
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, AppEvents {
     private var window: NSWindow!
     private var navigation: ToolNavigation!
+    private let exposureView = CredentialExposureView()
+    private var exposureScanInProgress = false
     private var connection: NSXPCConnection?
     private var deadline: Task<Void, Never>?
     private var requestID = UUID()
@@ -193,6 +195,7 @@ import ServiceManagement
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
             ("Blessed Scripts", "scroll", [scriptsView.view]),
+            (CredentialExposureView.title, "exclamationmark.shield", [exposureView.view]),
             ("HARDENED TOOLS", "", []),
         ] + hardenedTools.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } + [
             ("INTEGRATIONS", "", []),
@@ -202,6 +205,8 @@ import ServiceManagement
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
             ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
+        exposureView.refresh = { [weak self] in self?.refreshCredentialExposures() }
+        refreshCredentialExposures()
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
         packagesView.outdatedCountChanged = navigation.setOutdatedCount
@@ -231,7 +236,19 @@ import ServiceManagement
         presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
     }
+    private func refreshCredentialExposures() {
+        guard navigation != nil, !exposureScanInProgress else { return }
+        exposureScanInProgress = true
+        Task {
+            let findings = await Task.detached(priority: .utility) { CredentialExposure.scan() }.value
+            exposureScanInProgress = false
+            exposureView.show(findings)
+            navigation.setCredentialExposuresVisible(!findings.isEmpty)
+        }
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
+        refreshCredentialExposures()
         refreshBundledCLIIfEnabled()
         onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
