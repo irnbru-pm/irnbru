@@ -845,6 +845,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     snapshot.inventory = Data("""
         {"packages":[
             {"name":"tap.openai.tart","source":"openai/tools","version":"1"},
+            {"name":"formula.anomalyco.tap.opencode","source":"anomalyco/tap","version":"1"},
             {"name":"npm.@openai+codex","source":"npm","version":"1"},
             {"name":"curl","source":"homebrew/core","version":"1"},
             {"name":"rustup.stable","source":"rustup","version":"1.85.0"},
@@ -861,7 +862,8 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 
     let expected = [
         ("npm/", "@openai/codex", "npm registry"), ("npm/", "acorn", "npm registry"),
-        ("", "curl", "Homebrew core"), ("rustup/", "rust@1.84.1", "rustup"),
+        ("", "curl", "Homebrew core"), ("anomalyco/tap/", "opencode", "anomalyco/tap"),
+        ("rustup/", "rust@1.84.1", "rustup"),
         ("rustup/", "rust@stable", "rustup"), ("openai/tools/", "tart", "openai/tools"),
     ]
     for (index, (prefix, name, source)) in expected.enumerated() {

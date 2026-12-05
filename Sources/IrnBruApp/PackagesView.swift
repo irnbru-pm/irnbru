@@ -67,8 +67,10 @@ import SwiftUI
                     guard let owner = tap.split(separator: "/").first, tap.contains("/") else {
                         return (tap, "", nil)
                     }
-                    let storePrefix = "tap.\(owner)."
-                    return (tap, tap + "/", name.hasPrefix(storePrefix) ? String(name.dropFirst(storePrefix.count)) : nil)
+                    let formulaPrefix = "formula." + tap.replacingOccurrences(of: "/", with: ".") + "."
+                    let storePrefixes = [formulaPrefix, "tap.\(owner)."]
+                    let shortName = storePrefixes.first(where: name.hasPrefix).map { String(name.dropFirst($0.count)) }
+                    return (tap, tap + "/", shortName)
                 }
             }
         }
