@@ -29,6 +29,8 @@ import SwiftUI
         var isManagedTool = false
         var packagePrefix = ""
         var customization: String?
+        var tapFormula: InstalledTapFormula?
+        var tapState: InstalledTapFormula.State?
         var shortName: String?
         var formulaName: String { shortName ?? name }
         var packageName: String { packagePrefix + formulaName }
@@ -157,6 +159,7 @@ import SwiftUI
         guard let catalog = try? PackageCatalog.local() else { return [:] }
         return catalog.packages.reduce(into: [:]) { $0[$1.name] = $1.desc }
     }()
+    private var tapStates: [InstalledTapFormula: InstalledTapFormula.State] = [:]
     private var checked: [String: UpdateResult] = [:]
     private var checking = false
     private var snapshotTimer: Timer?
@@ -325,7 +328,9 @@ import SwiftUI
         let row = table.selectedRowIndexes.count == 1 && visible.indices.contains(table.selectedRow)
             ? visible[table.selectedRow] : nil
         guard row != inspector.rootView.row else { return }
-        inspector.rootView = PackageInspector(row: row)
+        inspector.rootView = PackageInspector(row: row, retryTap: { [weak self] formula in
+            self?.loadTapFormula(formula)
+        })
     }
     private func updateBadges(_ snapshot: PackageSnapshot?) {
         for badge in badges.arrangedSubviews { badge.removeFromSuperview() }
@@ -553,7 +558,7 @@ import SwiftUI
             next += inventory.packages.map { package in
                 let update = checked[package.name].flatMap { $0.installed == package.version ? $0 : nil }
                 let presentation = package.presentation
-                return Row(name: package.name, version: package.version, source: presentation.source,
+                var row = Row(name: package.name, version: package.version, source: presentation.source,
                     updates: update?.text ?? "Not checked",
                     upgrade: update?.status == "available" ? .bottle(package.name) : nil,
                     majorUpgradeDeadline: deadline(package: package.name, installed: package.version,
@@ -568,6 +573,15 @@ import SwiftUI
                     license: checked[package.name]?.license ?? "",
                     latestVersion: checked[package.name]?.latest ?? "",
                     packagePrefix: presentation.prefix, customization: package.customization, shortName: presentation.shortName)
+                if presentation.source.contains("/"), let name = presentation.shortName {
+                    let formula = InstalledTapFormula(storeName: row.name, version: row.version, tap: row.source,
+                                                      name: name, installedAt: row.installedAt)
+                    row.tapFormula = formula
+                    if tapStates[formula] == nil { loadTapFormula(formula) }
+                    row.tapState = tapStates[formula]
+                    if let summary = row.tapState?.details?.summary { row.description = summary }
+                }
+                return row
             }
         }
         for package in ManagedPackage.allCases where package != .jq {
@@ -623,6 +637,29 @@ import SwiftUI
             showToast(snapshot.errors.isEmpty ? nil : "Showing last available results. " + snapshot.errors.values.sorted().joined(separator: " "), key: "snapshot")
         }
     }
+    private func loadTapFormula(_ formula: InstalledTapFormula) {
+        guard tapStates[formula] != .loading else { return }
+        tapStates[formula] = .loading
+        if let index = rows.firstIndex(where: { $0.tapFormula == formula && $0.tapState == .unavailable }) {
+            rows[index].tapState = .loading
+            updateInspector()
+        }
+        Task { [weak self] in
+            let details = try? await formula.fetch()
+            guard let self else { return }
+            let state = details.map(InstalledTapFormula.State.loaded) ?? .unavailable
+            tapStates[formula] = state
+            guard let index = rows.firstIndex(where: { $0.tapFormula == formula }) else { return }
+            let previous = displayedRows
+            var updated = rows
+            updated[index].tapState = state
+            if let summary = details?.summary { updated[index].description = summary }
+            rows = sortedRows(updated)
+            reloadTable(preservingSelectionIn: previous)
+            updateInspector()
+        }
+    }
+
     func tableViewSelectionDidChange(_ notification: Notification) { updateUpgradeButton() }
     var canChangePackages: Bool { !upgrading && !installerBusy && pending == 0 }
     private var bulkUpgrades: [Row] { rows.filter { $0.upgrade != nil && $0.deferredUntil == nil } }

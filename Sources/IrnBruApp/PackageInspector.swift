@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 
 struct PackageInspector: View {
     let row: PackagesView.Row?
+    var retryTap: (InstalledTapFormula) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 0) {
             Divider().accessibilityHidden(true)
             Group {
                 if let row {
-                    PackageInspectorDetails(row: row).id(row.name)
+                    PackageInspectorDetails(row: row, retryTap: retryTap).id(row.name)
                 } else {
                     ContentUnavailableView("Select a Package", systemImage: "info.circle",
                         description: Text("Select one package to see its details."))
@@ -25,6 +26,7 @@ struct PackageInspector: View {
 
 private struct PackageInspectorDetails: View {
     let row: PackagesView.Row
+    let retryTap: (InstalledTapFormula) -> Void
     @ScaledMetric(relativeTo: .body) private var linkIconWidth = 20.0
     @State private var metadata: PackageInspectorMetadata?
     @State private var unavailable = false
@@ -33,7 +35,7 @@ private struct PackageInspectorDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                OpenGraphPreview(homepage: metadata?.homepage, fallback: metadata?.repository)
+                OpenGraphPreview(homepage: row.tapState?.details?.homepage ?? metadata?.homepage, fallback: metadata?.repository)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
@@ -45,7 +47,7 @@ private struct PackageInspectorDetails: View {
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
                 }
-                if let homepage = metadata?.homepage, homepage != metadata?.repository {
+                if let homepage = row.tapState?.details?.homepage ?? metadata?.homepage, homepage != metadata?.repository {
                     Link(destination: homepage) { linkLabel("Homepage", systemImage: "globe") }
                 }
                 if let repository = metadata?.repository {
@@ -65,7 +67,23 @@ private struct PackageInspectorDetails: View {
                     .buttonStyle(.link)
                     .help(folder.path)
                 }
-                if let metadata {
+                if let formula = row.tapFormula {
+                    switch row.tapState {
+                    case .loaded(let details):
+                        Link(destination: details.page) { linkLabel("Open Formula on GitHub", systemImage: "arrow.up.right") }
+                        DisclosureGroup("Formula Source") {
+                            Text(verbatim: details.source)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    case .unavailable:
+                        Text("Formula source is unavailable.").foregroundStyle(.secondary)
+                        Button("Retry") { retryTap(formula) }.buttonStyle(.link)
+                    default:
+                        ProgressView("Loading formula…").controlSize(.small)
+                    }
+                } else if let metadata {
                     let files = metadata.configFiles(package: row.name)
                     if !files.isEmpty {
                         Divider()
@@ -139,6 +157,7 @@ private struct PackageInspectorDetails: View {
             .padding(16)
         }
         .task(id: attempt) {
+            guard row.tapFormula == nil else { return }
             do {
                 let result = try await PackageInspectorMetadata.fetch(row.name)
                 try Task.checkCancellation()
@@ -367,19 +386,20 @@ struct PackageInspectorMetadata {
         return nil
     }
 
-    private static func webURL(_ value: String?) -> URL? {
+    static func webURL(_ value: String?) -> URL? {
         guard let value, let url = URL(string: value), let scheme = url.scheme, ["https", "http"].contains(scheme),
               url.host != nil, url.user == nil, url.password == nil else { return nil }
         return url
     }
 
-    private static func download(_ url: URL, limit: Int, host: String? = nil, allowPartial: Bool = false) async throws -> (Data, URL) {
+    static func download(_ url: URL, limit: Int, host: String? = nil, allowPartial: Bool = false) async throws -> (Data, URL) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForRequest = 10; configuration.timeoutIntervalForResource = 20
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(from: url)
+        if (response as? HTTPURLResponse)?.statusCode == 404 { throw URLError(.fileDoesNotExist) }
         guard (response as? HTTPURLResponse)?.statusCode == 200, let final = response.url, final.scheme == "https",
               host.map({ final.host == $0 }) ?? true,
               allowPartial || response.expectedContentLength <= limit else { throw URLError(.badServerResponse) }
