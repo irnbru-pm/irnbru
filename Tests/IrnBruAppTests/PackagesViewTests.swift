@@ -693,11 +693,11 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"1"},{"name":"b","version":"3"}]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"2","status":"available"},{"name":"b","installed":"3","latest":"3","status":"current"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"a","installed":"1","latest":"1.1","status":"available"},{"name":"b","installed":"3","latest":"3","status":"current"}]}"#.utf8)
     packages.apply(snapshot)
     let column = try #require(packages.table.tableColumn(withIdentifier: .init("Outdated")))
     #expect(column.isHidden)
-    for (index, expected) in ["2", ""].enumerated() {
+    for (index, expected) in ["1.1", ""].enumerated() {
         let cell = try #require(packages.tableView(packages.table, viewFor: column, row: index) as? NSTableCellView)
         #expect(cell.textField?.stringValue == expected)
     }
