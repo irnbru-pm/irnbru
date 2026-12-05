@@ -3,8 +3,8 @@ import IrnBruCore
 import IrnBruAuthorization
 
 @MainActor final class OnboardingSettingsView: NSStackView {
-    static let rememberTitle = "Remember matching approvals for 2 minutes"
-    static let rememberExplanation = "Allow remembers matching requests from a verified launcher process. Launchers with a security caveat ask you to choose the duration. End a window from the menu bar."
+    static let rememberTitle = "Sustain approvals for a short window"
+    static let rememberExplanation = "Match the default behavior of `sudo` and sustain approvals for specific Hardened Tools when run from specific Verified Launchers for a short time window."
     static let flashTitle = "Flash the menu bar icon on auto-approval"
     static let flashExplanation = "Briefly dim alternating halves of the IrnBru icon whenever a request is approved automatically."
     let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)
