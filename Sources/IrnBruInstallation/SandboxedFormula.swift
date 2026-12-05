@@ -34,16 +34,23 @@ struct SandboxedFormula {
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
         let service = "The formula declares a service. Installation does not start it."
-        return [required, required + [completionNotice]].contains { notices == $0 || notices == $0 + [service] }
+        return [required, required + [completionNotice], required + [completionNotice, Self.pythonNotice]].contains { notices == $0 || notices == $0 + [service] }
     }
 
     func commands(in entries: [PreparedGeneration.Entry]) -> [String] {
         entries.filter { ($0.kind == "file" || $0.kind == "symlink") && $0.path.hasPrefix("bin/") }.map { String($0.path.dropFirst(4)) }.sorted()
     }
 
-    func valid(entries: [PreparedGeneration.Entry]) -> Bool {
+    static func pythonInterpreter(_ entry: PreparedGeneration.Entry) -> Bool {
+        ["libexec/bin/python", "libexec/bin/python3", "libexec/bin/python3.13"].contains(entry.path)
+            && entry.kind == "symlink" && entry.target == "/opt/bru/opt/python@3.13/bin/python3.13"
+    }
+
+    static let pythonNotice = "Build the declared Python source distributions offline with the signed Python toolchain."
+
+    func valid(entries: [PreparedGeneration.Entry], python: Bool = false) -> Bool {
         if entries.contains(where: { $0.path == "libexec" || $0.path.hasPrefix("libexec/") }) {
-            return validPrivateTree(entries)
+            return validPrivateTree(entries, python: python)
         }
         let aliases = entries.filter { $0.kind == "symlink" }
         let commands = commands(in: entries.filter { $0.kind != "symlink" })
@@ -68,7 +75,7 @@ struct SandboxedFormula {
         }
     }
 
-    private func validPrivateTree(_ entries: [PreparedGeneration.Entry]) -> Bool {
+    private func validPrivateTree(_ entries: [PreparedGeneration.Entry], python: Bool) -> Bool {
         let commands = commands(in: entries)
         guard (1...16).contains(commands.count), entries.count <= 512,
               commands.allSatisfy(BottlePlan.validName) else { return false }
@@ -78,13 +85,14 @@ struct SandboxedFormula {
         return entries.allSatisfy { entry in
             guard entry.owner_writable != true else { return false }
             let parts = entry.path.components(separatedBy: "/")
+            if python && Self.pythonInterpreter(entry) { return true }
             if parts.first == "libexec" {
                 return parts.count <= 9 && parts.allSatisfy(PreparedGeneration.component) &&
                     (entry.kind == "directory" || (parts.count > 1 && entry.kind == "file"))
             }
             if entry.kind == "directory" { return entry.path == "bin" || completionDirs.contains(entry.path) }
             guard parts.count == 2, parts[0] == "bin" else { return false }
-            let target = "libexec/" + parts[1]
+            let target = (python ? "libexec/bin/" : "libexec/") + parts[1]
             guard executables.contains(target) else { return false }
             if entry.kind == "symlink" { return entry.target == "../" + target }
             let launcher = "#!/bin/bash\nexec \"/opt/bru/opt/formula.\(owner).\(tap).\(name)/\(target)\" \"$@\"\n"

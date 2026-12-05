@@ -23,7 +23,7 @@ APP_INPUTS = (
     'Native/bru/preparation/ca-certificates.json', 'Native/bru/preparation/rustup.json',
     'Native/bru/preparation/script-exemptions/ca-certificates.sh',
     'Scripts/build.sh', 'Scripts/internal/build-cache.py', 'Scripts/build-app.sh', 'Scripts/internal/installer-unchanged.py',
-    'Scripts/internal/prepare-formula-ruby.py', 'Scripts/internal/prepare-helper-signing.py', 'Scripts/internal/isotope-catalog.py',
+    'Scripts/internal/prepare-formula-ruby.py', 'Scripts/internal/prepare-formula-python.py', 'Scripts/internal/prepare-helper-signing.py', 'Scripts/internal/isotope-catalog.py',
     'Scripts/internal/prepare-aws-launcher.sh', 'Scripts/internal/signed-code-identity.sh',
 )
 

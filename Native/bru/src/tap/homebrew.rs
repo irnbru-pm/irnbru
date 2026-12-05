@@ -76,7 +76,7 @@ impl Interpreter {
             profile.push_str(include_str!("survey-direct.sb"));
         }
         if phase == "install" {
-            profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
+            profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))\n(allow file-write-data (literal (param \"PYSIGNAL\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid)");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
@@ -94,6 +94,7 @@ impl Interpreter {
             ),
             ("ANSWERS", job.join("answers")),
             ("REQUESTS", job.join("requests")),
+            ("PYSIGNAL", job.join("requests/python-options")),
         ] {
             cmd.arg("-D").arg(format!("{key}={}", path.display()));
         }
@@ -126,24 +127,45 @@ impl Interpreter {
         } else {
             None
         };
-        cmd.arg("-p")
-            .arg(profile)
-            .arg(&runtime.binary)
-            .arg("--disable=gems,rubyopt")
-            .arg("-EUTF-8")
-            .arg("-I")
-            .arg(&runtime.library)
-            .arg("-I")
-            .arg(&runtime.arch_library)
-            .arg("-e")
-            .arg(include_str!("homebrew.rb"))
-            .arg(resources)
-            .arg(job)
-            .arg(store)
-            .arg(std::str::from_utf8(&mac.stdout)?.trim())
-            .arg(if direct { "direct-install" } else { phase })
-            .arg(xcode.unwrap_or_default())
-            .env_clear()
+        if phase == "python" {
+            let tools = resources.join("python");
+            let binary = tools.join("bin/python3.13");
+            for (key, value) in [
+                ("PYTHON", binary.clone()),
+                ("TOOLS", tools.clone()),
+                ("INPUTS", job.join("python-inputs")),
+                ("WORK", job.join("python-work")),
+                ("SIGNAL", job.join("requests/python-options")),
+            ] {
+                cmd.arg("-D").arg(format!("{key}={}", value.display()));
+            }
+            cmd.arg("-p")
+                .arg(include_str!("python/build.sb"))
+                .arg(binary)
+                .arg("-IBS")
+                .arg(tools.join("build.py"))
+                .arg(job)
+                .arg(store);
+        } else {
+            cmd.arg("-p")
+                .arg(profile)
+                .arg(&runtime.binary)
+                .arg("--disable=gems,rubyopt")
+                .arg("-EUTF-8")
+                .arg("-I")
+                .arg(&runtime.library)
+                .arg("-I")
+                .arg(&runtime.arch_library)
+                .arg("-e")
+                .arg(include_str!("homebrew.rb"))
+                .arg(resources)
+                .arg(job)
+                .arg(store)
+                .arg(std::str::from_utf8(&mac.stdout)?.trim())
+                .arg(if direct { "direct-install" } else { phase })
+                .arg(xcode.unwrap_or_default());
+        }
+        cmd.env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", "/var/empty")
             .current_dir("/")
@@ -186,9 +208,12 @@ impl Interpreter {
         })
     }
 
-    fn evaluate(mut self, source: &str, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
+    fn evaluate(self, source: &str, poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
+        self.run(json!({"source":source}), poll)
+    }
+    fn run(mut self, input: Value, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
         let mut pipe = self.child.stdin.take().unwrap();
-        pipe.write_all(&serde_json::to_vec(&json!({"source":source}))?)?;
+        pipe.write_all(&serde_json::to_vec(&input)?)?;
         drop(pipe);
         let start = Instant::now();
         let status = loop {
@@ -207,11 +232,7 @@ impl Interpreter {
             Read::by_ref(&mut self.stderr)
                 .take(2048)
                 .read_to_string(&mut diagnostic)?;
-            return Err(format!(
-                "sandboxed formula failed: {}",
-                diagnostic.lines().next().unwrap_or("no diagnostic")
-            )
-            .into());
+            return Err(format!("sandboxed formula failed: {}", diagnostic.trim()).into());
         }
         if self.stdout.metadata()?.len() > 64 * 1024 {
             return Err("formula output exceeds limit".into());
@@ -229,6 +250,7 @@ pub struct Job {
     install: Option<Interpreter>,
     source: String,
     name: String,
+    python: Option<Interpreter>,
     completions: BTreeMap<&'static str, Runner>,
 }
 #[derive(Default)]
@@ -273,7 +295,13 @@ impl Jobs {
             .unwrap()
             .to_owned();
         let mut completions = BTreeMap::new();
-        for dir in ["vendor", "answers", "requests"] {
+        for dir in [
+            "vendor",
+            "answers",
+            "requests",
+            "python-work",
+            "python-inputs",
+        ] {
             fs::create_dir(root.path().join(dir))?;
         }
         for shell in SHELLS
@@ -288,6 +316,7 @@ impl Jobs {
         self.jobs.insert(
             store.into(),
             Job {
+                python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
                 root,
                 name,
                 completions,
@@ -322,50 +351,73 @@ impl Jobs {
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
         let is_tar = url.path().ends_with(".tar.gz");
-        let mut response = artifact_request(&url).await?;
-        let mut origin = url;
-        if response.status() == reqwest::StatusCode::MOVED_PERMANENTLY {
-            let location = response
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .ok_or("missing release redirect")?
-                .to_str()?;
-            if let Some(moved) = moved_github_release(&origin, location) {
-                origin = moved;
-                response = artifact_request(&origin).await?;
+        download_verified(url, &archive.sha256, &mut download, 256 << 20).await?;
+        if let Some(resources) = package.metadata["python_resources"].as_array() {
+            for (index, resource) in resources.iter().enumerate() {
+                let mut file =
+                    File::create_new(path.join("python-inputs").join(index.to_string()))?;
+                download_verified(
+                    reqwest::Url::parse(resource["url"].as_str().unwrap())?,
+                    resource["sha256"].as_str().unwrap(),
+                    &mut file,
+                    32 << 20,
+                )
+                .await?;
             }
-        }
-        if response.status().is_redirection() {
-            let location = response
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .ok_or("missing release redirect location")?
-                .to_str()?;
-            let asset = github_release_redirect(&origin, location)?;
-            response = artifact_request(&asset).await?;
-        }
-        if !response.status().is_success() {
-            return Err(format!("artifact download returned {}", response.status()).into());
-        }
-        let mut bytes = 0;
-        let mut digest = Sha256::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(reqwest::Error::without_url)?
-        {
-            bytes += chunk.len();
-            if bytes > 256 * 1024 * 1024 {
-                return Err("vendor archive exceeds limit".into());
-            }
-            digest.update(&chunk);
-            download.write_all(&chunk)?;
-        }
-        if super::hex(&digest.finalize()) != archive.sha256 {
-            return Err("vendor archive checksum mismatch".into());
         }
         job.install_archive(download, stage, is_tar, package)
     }
+}
+
+async fn download_verified(
+    url: reqwest::Url,
+    sha: &str,
+    download: &mut File,
+    limit: usize,
+) -> Result<()> {
+    let mut response = artifact_request(&url).await?;
+    let mut origin = url;
+    if response.status() == reqwest::StatusCode::MOVED_PERMANENTLY {
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .ok_or("missing release redirect")?
+            .to_str()?;
+        if let Some(moved) = moved_github_release(&origin, location) {
+            origin = moved;
+            response = artifact_request(&origin).await?;
+        }
+    }
+    if response.status().is_redirection() {
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .ok_or("missing release redirect location")?
+            .to_str()?;
+        let asset = github_release_redirect(&origin, location)?;
+        response = artifact_request(&asset).await?;
+    }
+    if !response.status().is_success() {
+        return Err(format!("artifact download returned {}", response.status()).into());
+    }
+    let mut bytes = 0;
+    let mut digest = Sha256::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(reqwest::Error::without_url)?
+    {
+        bytes += chunk.len();
+        if bytes > limit {
+            return Err("vendor archive exceeds limit".into());
+        }
+        digest.update(&chunk);
+        download.write_all(&chunk)?;
+    }
+    if super::hex(&digest.finalize()) != sha {
+        return Err("vendor archive checksum mismatch".into());
+    }
+    Ok(())
 }
 
 async fn pinned_formula_source(
@@ -517,6 +569,34 @@ impl Job {
                 .remove("dependencies")
                 .ok_or("missing dependencies")?,
         )?;
+        if let Some(resources) = model.get("python_resources") {
+            let resources = resources.as_array().ok_or("invalid Python resources")?;
+            if resources.len() > 16
+                || !dependencies.iter().any(|d| d == "python@3.13")
+                || !parsed.path().ends_with(".tar.gz")
+            {
+                return Err("unsupported Python source distribution".into());
+            }
+            for resource in resources {
+                let url =
+                    reqwest::Url::parse(resource["url"].as_str().ok_or("missing resource URL")?)?;
+                let sha = resource["sha256"]
+                    .as_str()
+                    .ok_or("missing resource digest")?;
+                if url.scheme() != "https"
+                    || url.domain().is_none()
+                    || url.port().is_some()
+                    || !url.username().is_empty()
+                    || url.password().is_some()
+                    || url.fragment().is_some()
+                    || !url.path().ends_with(".tar.gz")
+                    || sha.len() != 64
+                    || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Err("unsupported Python resource".into());
+                }
+            }
+        }
         for dep in &dependencies {
             crate::policy::core_name(dep)?;
             if dep.len() > 128
@@ -569,7 +649,10 @@ impl Job {
         }
         let unpack = path.join("archive");
         fs::create_dir(&unpack)?;
-        if is_tar {
+        let python = package.metadata["python_resources"].as_array();
+        if python.is_some() {
+            unpack_sdist(download, &unpack)?;
+        } else if is_tar {
             unpack_tar(download, &unpack, None)?;
         } else {
             unpack_zip(download, &unpack)?;
@@ -586,10 +669,20 @@ impl Job {
         } else {
             None
         };
+        let mut built_python = false;
         self.install
             .take()
             .ok_or("formula job already consumed")?
             .evaluate(&self.source, || {
+                if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
+                    let count = python.ok_or("unexpected Python build")?.len();
+                    self.python
+                        .take()
+                        .ok_or("Python builder already consumed")?
+                        .run(json!({"count":count}), || Ok(()))?;
+                    File::create_new(path.join("answers/python"))?;
+                    built_python = true;
+                }
                 for shell in SHELLS {
                     // Request files are untrusted signals. Never open or follow them.
                     if !self.completions.contains_key(shell)
@@ -607,6 +700,9 @@ impl Job {
                 }
                 Ok(())
             })?;
+        if python.is_some() && !built_python {
+            return Err("virtualenv build was not requested".into());
+        }
         if !fs::symlink_metadata(&keg)?.is_dir() {
             return Err("invalid formula output root".into());
         }
@@ -618,6 +714,23 @@ impl Job {
             let e = e?;
             if index > 512 || e.depth() > 9 {
                 return Err("formula output exceeds the file-only profile".into());
+            }
+            if built_python && e.file_type().is_symlink() {
+                let rel = e.path().strip_prefix(&keg)?;
+                let target = fs::read_link(e.path())?;
+                if ([
+                    "libexec/bin/python",
+                    "libexec/bin/python3",
+                    "libexec/bin/python3.13",
+                ]
+                .iter()
+                .any(|p| rel == Path::new(p))
+                    && target == Path::new("/opt/bru/opt/python@3.13/bin/python3.13"))
+                    || (rel.parent() == Some(Path::new("bin"))
+                        && target == Path::new("../libexec/bin").join(e.file_name()))
+                {
+                    continue;
+                }
             }
             if e.file_type().is_symlink() && e.path().parent() == Some(keg.join("bin").as_path()) {
                 let name = e.file_name();
@@ -711,6 +824,45 @@ fn stage_vendor_aliases(vendor: &Path, bin: &Path, name: &str, digest: [u8; 32])
         }
         for alias in aliases {
             std::os::unix::fs::symlink(name, bin.join(alias))?;
+        }
+    }
+    Ok(())
+}
+
+fn unpack_sdist(file: File, dest: &Path) -> Result<()> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    let mut total = 0u64;
+    let mut root = None;
+    for (index, entry) in archive.entries()?.enumerate() {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        let mut components = path.components();
+        let top = components.next().ok_or("empty sdist path")?;
+        if root.is_none() {
+            root = Some(top.as_os_str().to_owned());
+        }
+        if root.as_deref() != Some(top.as_os_str())
+            || path
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err("invalid sdist path".into());
+        }
+        let rel = components.as_path();
+        total = total
+            .checked_add(entry.size())
+            .ok_or("invalid sdist size")?;
+        if index >= 8192 || total > 128 << 20 {
+            return Err("oversized sdist".into());
+        }
+        let out = dest.join(rel);
+        if entry.header().entry_type().is_dir() {
+            fs::create_dir_all(out)?;
+        } else if entry.header().entry_type().is_file() && !rel.as_os_str().is_empty() {
+            fs::create_dir_all(out.parent().unwrap())?;
+            std::io::copy(&mut entry, &mut File::create_new(out)?)?;
+        } else {
+            return Err("unsupported sdist member".into());
         }
     }
     Ok(())
@@ -1064,7 +1216,10 @@ mod tests {
             (vec!["release/", "release/tool"], vec!["tool"]),
             (vec!["release/tool", "release/docs"], vec!["tool", "docs"]),
             (vec!["tool"], vec!["tool"]),
-            (vec!["release/tool", "other/docs"], vec!["release/tool", "other/docs"]),
+            (
+                vec!["release/tool", "other/docs"],
+                vec!["release/tool", "other/docs"],
+            ),
             (vec!["tool", "release/other"], vec!["tool", "release/other"]),
             (vec!["release/sub/tool"], vec!["sub/tool"]),
             (vec!["../tool"], vec![]),

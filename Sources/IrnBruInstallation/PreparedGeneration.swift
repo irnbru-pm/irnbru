@@ -91,7 +91,7 @@ public struct PreparedGeneration: Codable, Sendable {
         if identity.recipe == "homebrew-formula-v1" {
             guard let live, identity.keg_only == false,
                   live.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag, notices: notices),
-                  live.valid(entries: value.entries) else { throw invalid() }
+                  live.valid(entries: value.entries, python: notices.contains(SandboxedFormula.pythonNotice) && identity.dependencies.contains { $0.name == "python@3.13" }) else { throw invalid() }
         } else if let tap {
             guard identity.keg_only == false, identity.dependencies.map(\.name) == tap.dependencies,
                   tap.reviewed(digest: identity.bottle_digest, tag: identity.bottle_tag, notices: notices),
@@ -146,6 +146,7 @@ public struct PreparedGeneration: Codable, Sendable {
             let parent = (entry.path as NSString).deletingLastPathComponent
             guard parent.isEmpty || paths[parent]?.kind == "directory" else { throw invalid() }
             if entry.kind == "symlink" {
+                if identity.recipe == "homebrew-formula-v1" && SandboxedFormula.pythonInterpreter(entry) { continue }
                 let target = try value.resolve(entry.path, paths: paths, name: identity.name)
                 if identity.recipe == "rust-toolchain-v1", target.hasPrefix("/") { throw invalid() }
             }

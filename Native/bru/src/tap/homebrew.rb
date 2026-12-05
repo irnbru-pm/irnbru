@@ -46,6 +46,7 @@ require "formulary"
 owner, tap, name = store.delete_prefix("formula.").split(".")
 request = JSON.parse(STDIN.read)
 formula = Formulary.from_contents(name, Pathname(work)/"#{name}.rb", request.fetch("source"), tap: Tap.fetch(owner, tap))
+python_venv = formula.is_a?(Language::Python::Virtualenv)
 if phase == "resolve"
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
     candidate = formula.bottle_for_tag(Utils::Bottles.tag)
@@ -69,13 +70,20 @@ if phase == "resolve"
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty? && dep.tap.nil?
     dep.name
   end
-  raise "formula resources and patches require review" unless formula.resources.empty? && formula.stable.patches.empty?
+  raise "formula resources and patches require review" unless (formula.resources.empty? || python_venv) && formula.stable.patches.empty?
   raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
   artifact = bottle ? bottle.resource : formula.stable
   metadata = { version: (bottle ? formula.pkg_version : formula.version).to_s,
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
+  if python_venv && !bottle
+    raise "Python virtualenv requires a declared python@3.13 dependency" unless dependencies.include?("python@3.13")
+    metadata[:python_resources] = formula.resources.map do |resource|
+      raise "resource patches require review" unless resource.patches.empty?
+      {name: resource.name, url: resource.url, sha256: resource.checksum.to_s}
+    end
+  end
   metadata[:bottle_tag] = bottle.tag.to_s if bottle
   puts JSON.generate(metadata)
 else
@@ -111,6 +119,24 @@ else
       answer = Pathname(work)/"answers"/shell
       sleep 0.02 until answer.file?
       answer.binread
+    end
+  end
+  if python_venv
+    formula.define_singleton_method(:python_names) { deps.map(&:name).grep(/^python(?:@|$)/) }
+    formula.define_singleton_method(:virtualenv_create) do |root, python, system_site_packages:, without_pip:|
+      raise "unsupported virtualenv configuration" unless root == libexec && python == "python3.13" && without_pip
+      resources_in_formula = self.resources.to_a
+      selected = []
+      venv = Object.new
+      venv.define_singleton_method(:pip_install) { |inputs| selected.concat(inputs.map { |r| resources_in_formula.index(r) || raise("unknown resource") }) }
+      venv.define_singleton_method(:pip_install_and_link) do |source, link_manpages:|
+        raise "unsupported virtualenv source" unless source == archive
+        signal = Pathname(work)/"requests/python-options"
+        signal.open("wx") { |f| f.write(JSON.generate({selected:, system_site_packages:, link_manpages:})) }
+        (Pathname(work)/"requests/python").open("wx") {}
+        sleep 0.02 until (Pathname(work)/"answers/python").file?
+      end
+      venv
     end
   end
   Dir.chdir(archive) { formula.install }
