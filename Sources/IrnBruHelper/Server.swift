@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -269,11 +269,21 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let revision = approvals.currentRevision
             try await approvals.authenticate()
             guard connected.withLock({ $0 }), approvals.currentRevision == revision else { throw IPCError.invalidSnapshot }
-            if tool == "gh" { try HomebrewCredentialMigration.moveGitHub() }
+            let confirmCleanup = {
+                let name = ManagedPackage(installName: tool)?.name ?? tool
+                let alert = NSAlert()
+                alert.messageText = "Delete the plaintext credentials for \(name)?"
+                alert.informativeText = "Your accounts have been copied to IrnBru’s Keychain. Other installations may need to sign in again if you delete their local credentials."
+                alert.addButton(withTitle: "Keep Original")
+                alert.addButton(withTitle: "Delete Plaintext Credentials").hasDestructiveAction = true
+                NSApp.activate()
+                return alert.runModal() == .alertSecondButtonReturn && self.connected.withLock { $0 } && self.approvals.currentRevision == revision
+            }
+            if tool == "gh" { try HomebrewCredentialMigration.moveGitHub(confirmCleanup: confirmCleanup) }
             else if tool == "gcloud" {
                 guard try SignedCLIPackage.gcloud.isActive() else { throw AuthorizationFailure("Install the managed Google Cloud CLI before moving credentials.") }
-                try HomebrewCredentialMigration.moveGcloud()
-            } else { try HomebrewCredentialMigration.moveAWS() }
+                try HomebrewCredentialMigration.moveGcloud(confirmCleanup: confirmCleanup)
+            } else { try HomebrewCredentialMigration.moveAWS(confirmCleanup: confirmCleanup) }
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }

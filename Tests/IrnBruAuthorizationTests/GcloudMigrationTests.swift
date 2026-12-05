@@ -37,8 +37,8 @@ import Testing
     _ = try query("access_tokens.db", "CREATE TABLE access_tokens(account_id TEXT PRIMARY KEY, access_token TEXT)")
     _ = try query("access_tokens.db", "INSERT INTO access_tokens VALUES ('service','temporary'), ('user@example.com','temporary')")
     var saved: [String: Data] = [:]
-    func migrate() throws {
-        try HomebrewCredentialMigration.moveGcloud(directory: root) { data, key in
+    func migrate(cleanup: Bool = true) throws {
+        try HomebrewCredentialMigration.moveGcloud(directory: root, confirmCleanup: { cleanup }) { data, key in
             if let existing = saved[key], existing != data { throw AuthorizationFailure("Conflicting destination") }
             saved[key] = data
         }
@@ -50,6 +50,10 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: adc.path))
     #expect(try JSONDecoder().decode([String].self, from: Data(contentsOf: index)) == ["other"])
     saved.removeAll()
+    try migrate(cleanup: false)
+    #expect(saved[key] != nil)
+    #expect(try query("credentials.db", "SELECT account_id FROM credentials ORDER BY 1") == ["service", account])
+    #expect(FileManager.default.fileExists(atPath: adc.path))
 
     // Simulate a failure after custody and index publication, before source cleanup.
     let boto = legacy.appendingPathComponent(".boto")

@@ -83,11 +83,14 @@ import Security
     let source = "[work]\naws_access_key_id=TEST\naws_secret_access_key=value\nregion=us-east-1\n"
     try Data(source.utf8).write(to: file)
     #expect(throws: AuthorizationFailure.self) {
-        try HomebrewCredentialMigration.moveAWS(directory: dir.path) { _, _ in throw AuthorizationFailure("Canceled") }
+        try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { true }) { _, _ in throw AuthorizationFailure("Canceled") }
     }
     #expect(try String(contentsOf: file, encoding: .utf8) == source)
     var stored: [String: String] = [:]
-    try HomebrewCredentialMigration.moveAWS(directory: dir.path) { value, key in stored[key] = value }
+    try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { false }) { value, key in stored[key] = value }
+    #expect(!stored.isEmpty)
+    #expect(try String(contentsOf: file, encoding: .utf8) == source)
+    try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { true }) { value, key in stored[key] = value }
     let key = try AWSProfiles.key("work")
     let value = try #require(stored[key])
     #expect(try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8)).secretAccessKey == "value")
@@ -108,7 +111,7 @@ import Security
 
 @Test func onboardingCanFinishToolMigrationWithoutSavedAWSKeys() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try HomebrewCredentialMigration.moveAWS(directory: directory.path) { _, _ in
+    try HomebrewCredentialMigration.moveAWS(directory: directory.path, confirmCleanup: { Issue.record("No plaintext to delete"); return false }) { _, _ in
         Issue.record("An unconfigured tool has no keys to move.")
     }
 }

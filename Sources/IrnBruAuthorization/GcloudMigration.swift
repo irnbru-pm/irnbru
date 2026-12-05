@@ -2,12 +2,12 @@ import Foundation
 import SQLite3
 
 extension HomebrewCredentialMigration {
-    public static func moveGcloud() throws {
+    public static func moveGcloud(confirmCleanup: () -> Bool) throws {
         try moveGcloud(directory: URL(fileURLWithPath: NSHomeDirectory() + "/.config/gcloud"),
-                       save: VaultStore.CredentialService.gcloud.store.insertGoogleCredential)
+                       confirmCleanup: confirmCleanup, save: VaultStore.CredentialService.gcloud.store.insertGoogleCredential)
     }
 
-    static func moveGcloud(directory: URL, save: (Data, String) throws -> Void) throws {
+    static func moveGcloud(directory: URL, confirmCleanup: () -> Bool, save: (Data, String) throws -> Void) throws {
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("credentials.db").path) else { return }
         let directory = try resolvedPath(directory)
         let source = directory.appendingPathComponent("credentials.db")
@@ -59,6 +59,7 @@ extension HomebrewCredentialMigration {
         guard encoded.count <= 65536 else { throw AuthorizationFailure("Google Cloud account index is too large.") }
         for record in records { try save(record.data, GcloudContext.key(for: record.account)) }
         try encoded.write(to: index, options: .atomic)
+        guard confirmCleanup() else { return }
         for record in records {
             try cleanGoogleLegacyFiles(directory: directory, account: record.account, credential: record.fields)
             try cache?.statement("DELETE FROM access_tokens WHERE account_id = ? COLLATE BINARY", argument: record.account)

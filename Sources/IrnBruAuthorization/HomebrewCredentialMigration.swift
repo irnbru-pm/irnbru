@@ -2,11 +2,11 @@ import Foundation
 import Security
 
 public enum HomebrewCredentialMigration {
-    public static func moveAWS() throws {
-        try moveAWS(directory: NSHomeDirectory() + "/.aws", save: VaultStore().insertCredential)
+    public static func moveAWS(confirmCleanup: () -> Bool) throws {
+        try moveAWS(directory: NSHomeDirectory() + "/.aws", confirmCleanup: confirmCleanup, save: VaultStore().insertCredential)
     }
 
-    static func moveAWS(directory: String, save: (String, String) throws -> Void) throws {
+    static func moveAWS(directory: String, confirmCleanup: () -> Bool, save: (String, String) throws -> Void) throws {
         let paths = [directory + "/config", directory + "/credentials"]
         let originals = try paths.map(AWSProfiles.read)
         let profiles = try AWSProfiles(config: originals[0], credentials: originals[1])
@@ -42,6 +42,7 @@ public enum HomebrewCredentialMigration {
         for name in moved.sorted() {
             try save(String(decoding: encoder.encode(profiles.credential(name)), as: UTF8.self), AWSProfiles.key(name))
         }
+        guard !moved.isEmpty, confirmCleanup() else { return }
         for index in paths.indices where originals[index] != replacements[index] {
             guard try AWSProfiles.read(paths[index]) == originals[index] else {
                 throw AuthorizationFailure("The AWS profile file changed during migration. Review it and retry.")
@@ -110,50 +111,37 @@ public enum HomebrewCredentialMigration {
         return (try? githubFile(contents).accounts) ?? [:]
     }
 
-    public static func moveGitHub() throws {
+    public static func moveGitHub(confirmCleanup: () -> Bool) throws {
         let path = NSHomeDirectory() + "/.config/gh/hosts.yml"
         let original = try AWSProfiles.read(path)
         let file = try githubFile(original)
-        var sources: [(Data, Data)] = []
         let store = VaultStore()
         for (key, token) in file.tokens { try store.insertCredential(token, account: key) }
         for host in file.hosts.union(["github.com"]) {
             for service in [host, "_refreshable:" + host] {
-                sources += try copyGitHubService(service, to: store)
+                try copyGitHubService(service, to: store)
             }
         }
-        if original != file.cleaned {
+        if original != file.cleaned, confirmCleanup() {
             guard try AWSProfiles.read(path) == original else { throw AuthorizationFailure("GitHub accounts changed. Retry migration.") }
             try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
         }
-        for (reference, expected) in sources {
-            let exact = [kSecValuePersistentRef as String: reference]
-            var read: [String: Any] = exact
-            read[kSecReturnData as String] = true
-            var current: CFTypeRef?
-            guard SecItemCopyMatching(read as CFDictionary, &current) == errSecSuccess,
-                  current as? Data == expected, SecItemDelete(exact as CFDictionary) == errSecSuccess else {
-                throw AuthorizationFailure("A GitHub credential changed or could not be removed. Review the source and retry.")
-            }
-        }
     }
 
-    private static func copyGitHubService(_ service: String, to store: VaultStore) throws -> [(Data, Data)] {
+    private static func copyGitHubService(_ service: String, to store: VaultStore) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + service,
             kSecReturnData as String: true, kSecReturnAttributes as String: true,
-            kSecReturnPersistentRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll
+            kSecMatchLimit as String: kSecMatchLimitAll
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return [] }
+        if status == errSecItemNotFound { return }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else {
             throw AuthorizationFailure("Could not read GitHub CLI credentials (\(status)).")
         }
-        var sources: [(Data, Data)] = []
         for row in rows {
             guard let account = row[kSecAttrAccount as String] as? String,
-                  let reference = row[kSecValuePersistentRef as String] as? Data,
                   let data = row[kSecValueData as String] as? Data,
                   let raw = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("Invalid GitHub Keychain item.") }
             let key = githubKey(service: service, account: account)
@@ -168,8 +156,6 @@ public enum HomebrewCredentialMigration {
             }
             guard !value.isEmpty else { throw AuthorizationFailure("Empty GitHub credential.") }
             try store.insertCredential(value, account: key)
-            sources.append((reference, data))
         }
-        return sources
     }
 }
