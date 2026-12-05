@@ -223,7 +223,7 @@ import SwiftUI
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
         let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
-        for (name, width) in [("Package", 200.0), ("Formula Name", 140.0), ("Installed", 125.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
+        for (name, width) in [("Package", 200.0), ("Formula Name", 140.0), ("Installed", 125.0), ("Outdated", 120.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
             column.minWidth = name == "Size" ? 55 : 85
@@ -750,6 +750,7 @@ import SwiftUI
                 let lhs: String, rhs: String
                 switch descriptor.key {
                 case "Installed": lhs = left.version; rhs = right.version
+                case "Outdated": lhs = left.updateVersion ?? ""; rhs = right.updateVersion ?? ""
                 case "Source": lhs = left.source; rhs = right.source
                 case "Description": lhs = left.description; rhs = right.description
                 case "Requested by": lhs = left.requestedBy; rhs = right.requestedBy
@@ -798,6 +799,7 @@ import SwiftUI
         case "Package": text = item.packageName
         case "Formula Name": text = item.formulaName
         case "Installed": text = item.version
+        case "Outdated": text = item.updateVersion ?? ""
         case "Source": text = item.source
         case "Description": text = item.description
         case "Size", "Total Size":
@@ -817,7 +819,7 @@ import SwiftUI
         case "Status": text = item.updates
         default: text = ""
         }
-        let isVersion = column.identifier.rawValue == "Installed" || column.identifier.rawValue == "Latest version"
+        let isVersion = ["Installed", "Outdated", "Latest version"].contains(column.identifier.rawValue)
         let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView
             ?? (isVersion ? VersionCell() : NSTableCellView())
         if cell.textField == nil {
