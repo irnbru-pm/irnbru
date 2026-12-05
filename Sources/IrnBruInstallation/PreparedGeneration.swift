@@ -146,7 +146,6 @@ public struct PreparedGeneration: Codable, Sendable {
             let parent = (entry.path as NSString).deletingLastPathComponent
             guard parent.isEmpty || paths[parent]?.kind == "directory" else { throw invalid() }
             if entry.kind == "symlink" {
-                if identity.recipe == "homebrew-formula-v1" && SandboxedFormula.pythonInterpreter(entry) { continue }
                 let target = try value.resolve(entry.path, paths: paths, name: identity.name)
                 if identity.recipe == "rust-toolchain-v1", target.hasPrefix("/") { throw invalid() }
             }
@@ -196,6 +195,13 @@ public struct PreparedGeneration: Codable, Sendable {
                 links += 1
                 guard links <= 40 else { throw Self.invalid() }
                 resolved.removeLast()
+                if pending.isEmpty, path == entry.path, SandboxedFormula.pythonInterpreter(entry) {
+                    let identity = try descriptor()
+                    guard identity.recipe == "homebrew-formula-v1",
+                          identity.dependencies.contains(where: { $0.name == "python@3.13" }),
+                          identity.preparation_notices?.contains(SandboxedFormula.pythonNotice) == true else { throw Self.invalid() }
+                    return target
+                }
                 if target.hasPrefix("/") {
                     if target.hasPrefix("/opt/bru/etc/") {
                         let suffix = ([String(target.dropFirst("/opt/bru/etc/".count))] + pending).joined(separator: "/")

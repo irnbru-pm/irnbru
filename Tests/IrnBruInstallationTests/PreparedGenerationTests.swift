@@ -140,7 +140,13 @@ func sealsRustPreparedBottleArtifacts() throws {
         let manifests = directories.map { input.appendingPathComponent("pkg/\($0.key)/\($0.value).json") }
         #expect(!manifests.isEmpty)
         let requested = try #require((metadata["requested"] as? [String])?.first)
-        let plan = try BottlePlan(requested: requested, manifests: manifests.map { try Data(contentsOf: $0) })
+        let receipts = try manifests.map { url in
+            let bytes = try Data(contentsOf: url)
+            do { _ = try PreparedGeneration.decode(bytes) }
+            catch { throw InstallError.message("Invalid receipt at \(url.path): \(error)") }
+            return bytes
+        }
+        let plan = try BottlePlan(requested: requested, manifests: receipts)
         #expect(!(try plan.review(job: UUID(), state: "fixture")).destinations.isEmpty)
         for path in manifests {
             let data = try Data(contentsOf: path)
