@@ -59,6 +59,21 @@ Two of the original 20 installed. Eight were missing from the two discovery path
 | 19 | `kwabenantim/chaste/scotch-metis` | Formula missing from the two supported paths |
 | 20 | `harmonybrew/core/dockcheck` | Formula missing from the two supported paths |
 
+## Replay with sharded formula discovery
+
+The signed worker found six of the eight previously missing formulae. All six stopped during preparation. The original draw stayed at **2/20 installed**. The active receipts and public commands still matched for drift-guard 5.0.1 and kumo-cli 0.5.2. The replay excluded the GitHub CLI Isotope and used the original sample without replacements.
+
+| Newly discovered formula | Directory | First failure on this Apple Silicon Mac |
+|---|---|---|
+| harmonybrew/core/evernote2md | `Formula/e/` | The dependency check rejects its build-only Go dependency on the selected source path. |
+| harmonybrew/core/redocly-cli | `Formula/r/` | Its npm tarball uses the `.tgz` suffix. The download worker accepts ZIP and `.tar.gz`. Its install method also invokes npm. |
+| macos-intel/tap/webp | `Formula/w/` | The dependency check rejects its declarations, which include a tap-qualified CMake build dependency and three tap-qualified runtime libraries. |
+| harmonybrew/core/tika | `Formula/t/` | The runner rejects the additional Tika server JAR declared as a resource. |
+| harmonybrew/core/libaec | `Formula/lib/` | The dependency check rejects CMake tagged for both build and test. |
+| harmonybrew/core/dockcheck | `Formula/d/` | The worker stages regclient, then rejects GitHub’s tag-archive redirect to `codeload.github.com`. |
+
+The five Harmonybrew files were present at [5c46c30](https://github.com/harmonybrew/homebrew-core/tree/5c46c3006a06a3632d6e8c21466ac5f8fa51a397/Formula). WebP was present at [5c27145](https://github.com/macos-intel/homebrew-tap/blob/5c271456e5251d7aede92ab53f06885c1c557549/Formula/w/webp.rb). The worker exhausted the supported paths for mdopen and scotch-metis. The other failures reproduced the categories in the original draw, including the missing `bin/celestine` during the celestine-md install. Each lookup used one immutable revision across all candidate directories.
+
 ## 20 installations from the shuffled list
 
 The twentieth install was draw 116. Each installation had an active receipt and a public command resolving to its package directory under `/opt/bru`. Outcomes include discovery failures, unsupported formula names or behavior, and local exclusions. Draw 100 (bb-run) was canceled after preparation stalled, and draw 102 (a third-party hping3 build) was skipped at approval. Neither was counted as an incompatibility.
