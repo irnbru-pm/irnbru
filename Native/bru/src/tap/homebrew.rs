@@ -130,6 +130,7 @@ impl Interpreter {
             .arg(profile)
             .arg(&runtime.binary)
             .arg("--disable=gems,rubyopt")
+            .arg("-EUTF-8")
             .arg("-I")
             .arg(&runtime.library)
             .arg("-I")
@@ -413,7 +414,9 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
         .no_proxy()
         .resolve_to_addrs(domain, &addrs)
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(180))
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(600))
         .build()?;
     Ok(client
         .get(url.clone())
@@ -1055,18 +1058,18 @@ mod tests {
     }
 
     #[test]
-    fn vendor_zip_stages_regular_files_inside_one_wrapper() {
+    fn vendor_zip_preserves_paths_and_strips_only_a_single_wrapper() {
         use zip::write::SimpleFileOptions;
-        for (members, success) in [
-            (vec!["release/", "release/tool"], true),
-            (vec!["release/tool", "release/docs"], true),
-            (vec!["tool"], true),
-            (vec!["release/tool", "other/docs"], true),
-            (vec!["tool", "release/other"], true),
-            (vec!["release/sub/tool"], true),
-            (vec!["../tool"], false),
-            (vec!["/tool"], false),
-            (vec!["release/link"], false),
+        for (members, expected) in [
+            (vec!["release/", "release/tool"], vec!["tool"]),
+            (vec!["release/tool", "release/docs"], vec!["tool", "docs"]),
+            (vec!["tool"], vec!["tool"]),
+            (vec!["release/tool", "other/docs"], vec!["release/tool", "other/docs"]),
+            (vec!["tool", "release/other"], vec!["tool", "release/other"]),
+            (vec!["release/sub/tool"], vec!["sub/tool"]),
+            (vec!["../tool"], vec![]),
+            (vec!["/tool"], vec![]),
+            (vec!["release/link"], vec![]),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
@@ -1082,15 +1085,9 @@ mod tests {
                 }
             }
             let result = unpack_zip(writer.finish().unwrap(), dir.path());
-            assert_eq!(result.is_ok(), success, "{result:?}");
-            if success {
-                assert!(
-                    walkdir::WalkDir::new(dir.path())
-                        .into_iter()
-                        .flatten()
-                        .any(|entry| entry.file_name() == "tool"
-                            && fs::read(entry.path()).is_ok_and(|bytes| bytes == b"test"))
-                );
+            assert_eq!(result.is_ok(), !expected.is_empty(), "{result:?}");
+            for path in expected {
+                assert_eq!(fs::read(dir.path().join(path)).unwrap(), b"test");
             }
         }
     }
