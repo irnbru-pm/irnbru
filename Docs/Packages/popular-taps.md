@@ -4,6 +4,68 @@ Homebrew reported 365 days of explicit formula installation attempts for the per
 
 ## Current coverage
 
+The fixed install benchmark excludes commands supplied by Isotopes. This takes
+Supabase out of the denominator and brings in sag, the next formula in the
+original ranking. Memo stays in the twenty. Additional popular formulae are
+reported separately.
+
+**19 of the fixed 20** passed worker preparation and Swift store publication on
+Apple Silicon with full Xcode. Sixteen also passed through the generic Homebrew
+runner, including OpenCode, OpenCode v2, Terraform, AppleSimulatorUtils, helm-docs, gogcli,
+Flux, idb-companion, mirrord, notesmd-cli, DDEV, remindctl, goplaces, imsg,
+gifgrep and sag. The normal CLI selects an enrolled release for Terraform,
+as it does for Bun, OMP and Stripe. The five additional generic installs below
+bring the independently verified generic total to **21**.
+
+OpenCode v2 2.4.5 passed publication in a separate prefix. On the host, which
+already had the original OpenCode installed, the helper rejected v2 at preflight
+because the formula declares a conflict. We verified both directions in the
+review tests. The runner also handles the current imsg and remindctl formulae
+without their former package-specific entries.
+
+On December 4 the production preparation and publication paths installed
+mirrord 3.294.0, imsg 0.21.1, sag 0.4.6 and wacli 0.26.1 through the signed
+helper. All four public commands reported their expected versions under
+`/opt/bru/bin`. The imsg launcher resolves its private executable through the
+formula’s stable opt path. Mirrord’s 414,047,184-byte executable fits the
+400 MiB per-file ceiling. The compressed download and expanded archive limits
+still apply.
+
+Outside the fixed twenty, wacli, Azure kubelogin, Databricks, bbrew and
+gentle-ai all passed generic preparation, sealing, command publication and
+removal in disposable prefixes on Apple Silicon. The worker consumed the
+upstream Ruby formula for each one. The historical wacli name resolves to its
+current openclaw tap. During this wider sweep, xcparse stopped on a build
+requirement, the historical Mole name failed discovery, and the three bats
+libraries stopped at a GitHub source archive redirect.
+
+### Memo and Homebrew parity
+
+Homebrew 7.0.19 installed Memo 0.7.0 in a fresh macOS 26.4 guest from tap
+revision `23093c9a99b500ddc71305e928417c8697841128`. Both `brew test
+antoniorodr/memo/memo` and `memo --help` succeeded. Homebrew installs the four
+declared resources, then the main project, with pip’s `--no-deps`. An independent
+`pip check` confirmed that the release metadata requires a newer Mistune and
+declares urllib3, which the formula omits. These findings concern the tap’s
+dependency metadata. The parity target is the environment the formula builds.
+[Homebrew virtualenv installation](https://github.com/Homebrew/brew/blob/b8443ca5951c6e793802490f83ebfab3c45aa338/Library/Homebrew/language/python.rb)
+· [Memo formula](https://github.com/antoniorodr/homebrew-memo/blob/23093c9a99b500ddc71305e928417c8697841128/Formula/memo.rb)
+
+IrnBru prepared the entire core dependency closure, including Python 3.13.18
+and fzf. Its tap worker stops at the resource declarations. In a separate
+experiment, Python built all five source distributions into wheels with network
+access denied, using prefetched build tools. Installing those wheels with
+`--no-deps` produced the same help output. Shipping support still requires
+trusted build-tool delivery, a confined Python builder and helper validation
+of the resulting virtual environment.
+
+The independent DSL comparison for the fixed cohort is replayable with
+`Scripts/check-tap-dsl --replay 4c6372dd7e8ad2490028`. It recorded 18 matches,
+one build (Memo) and one unsupported call (sag’s `skip_clean`). The production
+Homebrew runner executes sag successfully.
+
+## Earlier enrolled-release baseline
+
 IrnBru supports 18 of these 20 requests on Apple Silicon, accounting for 3,010,711 of the cohort’s 3,217,726 reported installation attempts (93.6%). Seventeen resolve to reviewed tap releases, including Terraform. The qualified Supabase request selects the existing managed Supabase Isotope. The three historical names resolve to their current recipes. The checker matches Homebrew on 19 recipes, including mirrord, whose executable exceeds the publication limit. Both interpreters identify the twentieth recipe, Memo, as a Python source build.
 
 On December 4 we repeated the install tests using the app’s signed Ruby 4.0.10.
@@ -21,7 +83,7 @@ Outside this cohort, seven Cirrus Labs releases passed publication and compariso
 
 Requesting `aws/tap/eksdemo` installs its three supplied completions and resolves `weaveworks/tap/eksctl`, `aws-iam-authenticator`, and `kubernetes-cli`. The EKS CLI uses `Utils.popen_read` to capture Bash and Zsh completions. The installer invokes the pinned executable directly with the literal arguments and no `SHELL` override. Both files matched Homebrew in a disconnected macOS guest. The three completion invocations for `hashicorp/tap/enos` try to resolve a local gRPC listener. Its signed resources contain the completions generated offline. Requesting Enos resolves its Terraform dependency.
 
-| Remaining request | Reason |
+| Remaining request in the earlier baseline | Reason |
 |---|---|
 | `metalbear-co/mirrord/mirrord` | The recipe matches. Its 414,047,184-byte executable exceeds the 384 MiB maximum for a published file. |
 | `antoniorodr/memo/memo` | The formula creates a Python virtual environment and installs source resources through the build backend. The release requires Mistune ≥3.3.3 and urllib3 ≥2.8.0. The formula pins Mistune 3.2.0 and omits urllib3. [Release dependencies](https://github.com/antoniorodr/memo/blob/v0.7.0/pyproject.toml) |

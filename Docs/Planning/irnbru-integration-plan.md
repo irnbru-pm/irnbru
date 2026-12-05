@@ -137,7 +137,7 @@ user sees when a project hook calls managed `gh` with and without endorsement.
 - [ ] Review the public README, onboarding copy, compatibility guide, and
   [1.0 architecture decisions](../adr/README.md) against the release build.
   Check the repository and release contents for stray temporary files and
-  logs. Resolve the cask scope discrepancy below before publication.
+  logs. Align existing binary-cask behavior and documentation with the formula-only release scope.
 
 ## Release gate for launcher and helper versions
 
@@ -359,10 +359,9 @@ Platform block support subsequently brought the same pinned core metadata compar
 
 ## Outside the scope of IrnBru
 
-General cask management was scoped to a separate tool called `cask`. IrnBru
-already installs [certain binary casks](../Packages/package-compatibility.md#binary-casks).
-Before release, settle which casks 1.0 supports and use the same description
-in onboarding and the public docs.
+Casks belong in a separate tool called `cask`. IrnBru’s scope is formulae.
+The existing [binary-cask installer](../Packages/package-compatibility.md#binary-casks)
+is a pre-release discrepancy to resolve before shipping.
 
 ## Deferred
 
