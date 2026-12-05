@@ -292,7 +292,9 @@ func publishesGenericTarReleasesAndRunsTheirPublicCommands() throws {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"] != nil))
 func publishedOpencodeInventoryIncludesEvaluatedMetadata() throws {
     let directory = try #require(ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"])
-    let source = URL(fileURLWithPath: directory).resolvingSymlinksInPath()
+    let resolved = try #require(realpath(directory, nil))
+    defer { free(resolved) }
+    let source = URL(fileURLWithPath: String(cString: resolved))
     let racks = try FileManager.default.contentsOfDirectory(at: source.appending(component: "pkg"), includingPropertiesForKeys: nil)
     let manifests = try racks.flatMap { rack in
         try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
