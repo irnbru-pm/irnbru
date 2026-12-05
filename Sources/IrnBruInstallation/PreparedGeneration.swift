@@ -16,6 +16,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let dependencies: [Dependency]
         let preparation_digest: String?
         let preparation_notices: [String]?
+        var tap_conflicts: [String]? = nil
         var cask_binaries: [String: String]? = nil
         var keg_only: Bool? = nil
     }
@@ -58,6 +59,7 @@ public struct PreparedGeneration: Codable, Sendable {
         guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
+        guard SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
         if identity.isVersioned {
             guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
         }

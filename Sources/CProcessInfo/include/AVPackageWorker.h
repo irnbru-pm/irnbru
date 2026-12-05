@@ -1,6 +1,6 @@
 #include <sys/types.h>
 #include <stdint.h>
-static const int IRNBRU_MAX_BOTTLE_FILE_BYTES = 384 * 1024 * 1024;
+static const int IRNBRU_MAX_BOTTLE_FILE_BYTES = 400 * 1024 * 1024;
 // Returns a child process-group leader, or -1. All arguments are fixed by the daemon.
 pid_t av_spawn_package_worker(const char *executable, const char *job, const char *formula,
                              uid_t uid, gid_t gid, int log_fd, int lock_fd, int approval_fd);

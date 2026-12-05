@@ -153,7 +153,11 @@ impl Interpreter {
             cmd.process_group(0);
         }
         unsafe {
-            let file_limit = if phase == "resolve" { 65536 } else { 384 << 20 };
+            let file_limit = if phase == "resolve" {
+                65536
+            } else {
+                zb_io::extraction::MAX_BOTTLE_FILE_BYTES
+            };
             cmd.pre_exec(move || {
                 for fd in 3..libc::getdtablesize() {
                     libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
@@ -303,7 +307,7 @@ impl Jobs {
             job.source = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
             catalog
                 .dynamic
-                .insert(store.clone(), job.package(store, parts[2], &rev)?);
+                .insert(store.clone(), job.package(store, &rev)?);
         }
         Ok(())
     }
@@ -462,7 +466,7 @@ fn github_release_redirect(origin: &reqwest::Url, location: &str) -> Result<reqw
 }
 
 impl Job {
-    fn package(&mut self, store: &str, name: &str, rev: &str) -> Result<Package> {
+    fn package(&mut self, store: &str, rev: &str) -> Result<Package> {
         let mut model: Value = serde_json::from_slice(
             &self
                 .resolve
@@ -492,12 +496,16 @@ impl Job {
             .as_str()
             .ok_or("missing archive checksum")?
             .to_owned();
-        if sha.len() != 64
-            || !sha.bytes().all(|c| c.is_ascii_hexdigit())
-            || version.len() > 100
-            || ![json!([]), json!([name])].contains(&model["conflicts"])
-        {
+        if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || version.len() > 100 {
             return Err("unsupported formula identity or conflicts".into());
+        }
+        let conflicts: Vec<String> = serde_json::from_value(model["conflicts"].clone())?;
+        if conflicts.len() > 32
+            || conflicts
+                .iter()
+                .any(|name| store_name(&format!("owner/tap/{name}")).is_none())
+        {
+            return Err("unsupported formula conflict".into());
         }
         let dependencies: Vec<String> = serde_json::from_value(
             model
@@ -625,6 +633,27 @@ impl Job {
             // Shells source completion files. Vendor archive modes sometimes mark them executable.
             let relative = e.path().strip_prefix(&keg)?;
             if e.file_type().is_file()
+                && relative.parent() == Some(Path::new("bin"))
+                && e.metadata()?.len() < 4096
+            {
+                let target = keg.join("libexec").join(e.file_name());
+                let launcher =
+                    |path: &Path| format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", path.display());
+                if fs::read(e.path())? == launcher(&target).as_bytes() {
+                    if target.canonicalize()? != target
+                        || !target.is_file()
+                        || target.metadata()?.mode() & 0o111 == 0
+                    {
+                        return Err("invalid formula launcher target".into());
+                    }
+                    let stable = Path::new("/opt/bru/opt")
+                        .join(&package.formula.name)
+                        .join("libexec")
+                        .join(e.file_name());
+                    fs::write(e.path(), launcher(&stable))?;
+                }
+            }
+            if e.file_type().is_file()
                 && [
                     "etc/bash_completion.d",
                     "share/zsh/site-functions",
@@ -689,38 +718,34 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
     if zip.len() > 256 {
         return Err("too many vendor ZIP members".into());
     }
-    // Homebrew stages from inside a single enclosing directory. Only peel
-    // that component when every member belongs to the same directory.
-    let mut root = None;
-    let mut explicit_directory = false;
     let mut total = 0u64;
     for i in 0..zip.len() {
         let mut member = zip.by_index(i)?;
         let path = member.name()?.into_owned();
-        let (parent, filename) = path.split_once('/').unwrap_or(("", &path));
-        if path.contains('/') {
-            component(parent)?;
+        let relative = path.strip_suffix('/').unwrap_or(&path);
+        if relative.split('/').count() > 8 {
+            return Err("ZIP path exceeds depth limit".into());
         }
-        if root.get_or_insert_with(|| parent.to_owned()) != parent {
-            return Err("expected flat ZIP or a single enclosing directory".into());
+        for part in relative.split('/') {
+            component(part)?;
         }
+        let dest = unpack.join(relative);
         let mode = member.unix_mode().unwrap_or(0o100644);
-        if filename.is_empty() && !parent.is_empty() {
-            if explicit_directory || mode & 0o170000 != 0o040000 || member.size() != 0 {
-                return Err("invalid ZIP wrapper directory".into());
+        if path.ends_with('/') {
+            if mode & 0o170000 != 0o040000 || member.size() != 0 {
+                return Err("invalid ZIP directory".into());
             }
-            explicit_directory = true;
+            fs::create_dir_all(&dest)?;
             continue;
         }
-        component(filename)?;
-        if mode & 0o170000 != 0o100000 || member.size() > 384 << 20 {
+        if mode & 0o170000 != 0o100000 || member.size() > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
             return Err("expected a bounded regular ZIP member".into());
         }
         total += member.size();
         if total > 512 << 20 {
             return Err("expanded ZIP exceeds limit".into());
         }
-        let dest = unpack.join(filename);
+        fs::create_dir_all(dest.parent().unwrap())?;
         let mut file = File::create_new(&dest)?;
         let size = member.size();
         if std::io::copy(&mut member.by_ref().take(size + 1), &mut file)? != size {
@@ -731,6 +756,20 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
         } else {
             0o644
         }))?;
+    }
+    // Homebrew stages inside a single enclosing directory, otherwise at the root.
+    let mut roots = fs::read_dir(unpack)?;
+    if let Some(root) = roots.next().transpose()?
+        && roots.next().transpose()?.is_none()
+        && root.file_type()?.is_dir()
+    {
+        let staging = tempfile::tempdir_in(unpack.parent().unwrap())?;
+        let wrapped = staging.path().join("wrapped");
+        fs::rename(root.path(), &wrapped)?;
+        for entry in fs::read_dir(wrapped)? {
+            let entry = entry?;
+            fs::rename(entry.path(), unpack.join(entry.file_name()))?;
+        }
     }
     Ok(())
 }
@@ -843,7 +882,10 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
         }
         fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
         let size = member.size();
-        if !header.entry_type().is_file() || size > 384 << 20 || total + size > 512 << 20 {
+        if !header.entry_type().is_file()
+            || size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES
+            || total + size > 512 << 20
+        {
             return Err("expected a bounded regular tar member".into());
         }
         total += size;
@@ -883,7 +925,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("formula source exceeds limit".into());
     }
     let pin = hash(job.source.as_bytes());
-    let package = job.package(&store, qualified.rsplit('/').next().unwrap(), &pin[..40])?;
+    let package = job.package(&store, &pin[..40])?;
     let mut archive = tempfile::tempfile_in(temp.path())?;
     let mut input = File::open(zip)?.take((256 << 20) + 1);
     let mut digest = Sha256::new();
@@ -1019,9 +1061,9 @@ mod tests {
             (vec!["release/", "release/tool"], true),
             (vec!["release/tool", "release/docs"], true),
             (vec!["tool"], true),
-            (vec!["release/tool", "other/docs"], false),
-            (vec!["tool", "release/other"], false),
-            (vec!["release/sub/tool"], false),
+            (vec!["release/tool", "other/docs"], true),
+            (vec!["tool", "release/other"], true),
+            (vec!["release/sub/tool"], true),
             (vec!["../tool"], false),
             (vec!["/tool"], false),
             (vec!["release/link"], false),
@@ -1042,7 +1084,13 @@ mod tests {
             let result = unpack_zip(writer.finish().unwrap(), dir.path());
             assert_eq!(result.is_ok(), success, "{result:?}");
             if success {
-                assert_eq!(fs::read(dir.path().join("tool")).unwrap(), b"test");
+                assert!(
+                    walkdir::WalkDir::new(dir.path())
+                        .into_iter()
+                        .flatten()
+                        .any(|entry| entry.file_name() == "tool"
+                            && fs::read(entry.path()).is_ok_and(|bytes| bytes == b"test"))
+                );
             }
         }
     }

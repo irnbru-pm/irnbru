@@ -1,5 +1,5 @@
 /// Keep in sync with IRNBRU_MAX_BOTTLE_FILE_BYTES in the privileged installer.
-pub const MAX_BOTTLE_FILE_BYTES: u64 = 384 * 1024 * 1024;
+pub const MAX_BOTTLE_FILE_BYTES: u64 = 400 * 1024 * 1024;
 
 pub(crate) mod bounded;
 pub mod extract;

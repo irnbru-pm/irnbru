@@ -59,9 +59,8 @@ POPULAR = {
     "norwoodj/homebrew-tap": ["Formula/helm-docs.rb"],
     "openclaw/homebrew-tap": ["Formula/gogcli.rb", "Formula/goplaces.rb"],
     "oven-sh/homebrew-bun": ["Formula/bun.rb"],
-    "steipete/homebrew-tap": ["Formula/gifgrep.rb", "Formula/imsg.rb", "Formula/remindctl.rb"],
+    "steipete/homebrew-tap": ["Formula/gifgrep.rb", "Formula/imsg.rb", "Formula/remindctl.rb", "Formula/sag.rb"],
     "stripe/homebrew-stripe-cli": ["stripe.rb"],
-    "supabase/homebrew-tap": ["Formula/supabase.rb"],
     "wix/homebrew-brew": ["Formula/applesimutils.rb"],
     "yakitrak/homebrew-yakitrak": ["notesmd-cli.rb"],
 }

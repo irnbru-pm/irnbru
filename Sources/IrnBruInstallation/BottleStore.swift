@@ -84,6 +84,7 @@ extension InstallationStore {
             var package = ["source": source, "name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
                 "size": String(manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }),
                 "installedAt": String(info.st_birthtimespec.tv_sec)]
+            if let conflicts = identity.tap_conflicts, !conflicts.isEmpty { package["tapConflicts"] = conflicts.joined(separator: " ") }
             if name == "rustup", identity.recipe == "full-bottle-v7" {
                 package["customization"] = "IrnBru provides the rustup, cargo, and rustc launchers so toolchain installs go through IrnBru’s approval flow."
             } else if name == "node", identity.keg_only != true,

@@ -110,8 +110,6 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
 @Test func archiveConflictsComeFromTheRecipe() throws {
     let enos = try #require(TapFormula(storeName: "tap.hashicorp.enos"))
     #expect(!enos.conflictsWithCore)
-    let opencodeV2 = try #require(TapFormula(storeName: "tap.anomalyco.opencode-v2"))
-    #expect(opencodeV2.archiveConflicts.contains("formula.anomalyco.tap.opencode"))
 }
 
 @Test func genericFormulaDependenciesMustResolveToReviewedCoreBottles() throws {
@@ -136,6 +134,16 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     #expect(throws: (any Error).self) { try resolvedPlan(consumer) }
     let other = formula("other", dependencies: [])
     _ = try resolvedPlan(other)
+    var conflicting = other
+    conflicting["tap_conflicts"] = ["old"]
+    let installed = Data(#"{"packages":[{"name":"formula.vendor.tools.old","path":"/opt/bru/opt/old","version":"1"}]}"#.utf8)
+    #expect(throws: (any Error).self) {
+        try resolvedPlan(conflicting).review(requested: "formula.vendor.tools.other", upgrading: false, job: UUID(), inventory: installed)
+    }
+    let reverse = Data(#"{"packages":[{"name":"formula.vendor.tools.old","path":"/opt/bru/opt/old","version":"1","tapConflicts":"other"}]}"#.utf8)
+    #expect(throws: (any Error).self) {
+        try resolvedPlan(other).review(requested: "formula.vendor.tools.other", upgrading: false, job: UUID(), inventory: reverse)
+    }
     var undisclosed = other
     undisclosed["notices"] = Array((other["notices"] as! [String]).dropLast())
     #expect(throws: (any Error).self) { try resolvedPlan(undisclosed) }

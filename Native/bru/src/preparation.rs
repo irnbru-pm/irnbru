@@ -37,6 +37,8 @@ pub struct Identity {
     pub preparation_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preparation_notices: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tap_conflicts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cask_binaries: Option<BTreeMap<String,String>>,
     pub keg_only: bool,
@@ -97,6 +99,12 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
     package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;
     hooks::notices(&package.formula.post_install_steps)?;
     Ok(())
+}
+
+fn tap_conflicts(package: &crate::catalog::Package) -> Result<Vec<String>> {
+    if matches!(package.source, PackageSource::Formula(_)) {
+        Ok(serde_json::from_value(package.metadata["conflicts"].clone())?)
+    } else { Ok(Vec::new()) }
 }
 
 fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<String,String>>, Vec<String>)> {
@@ -188,7 +196,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
-                "notices": notices, "cask_binaries": binaries
+                "notices": notices, "tap_conflicts": tap_conflicts(package)?, "cask_binaries": binaries
             }))
         }).collect::<Result<Vec<_>>>()?;
         let bytes = serde_json::to_vec(&selection)?;
@@ -281,7 +289,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             bottle_tag: bottle.tag.clone(),
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
-            cask_binaries, preparation_notices,
+            cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?,
             preparation_digest: None,
             keg_only: package.formula.is_keg_only(),
         };

@@ -14,6 +14,12 @@ struct SandboxedFormula {
         owner = parts[1]; tap = parts[2]; name = parts[3]
     }
 
+    static func validConflicts(_ values: [String]?, for store: String) -> Bool {
+        guard let values, !values.isEmpty else { return true }
+        return SandboxedFormula(store) != nil && values.count <= 32 && Set(values).count == values.count &&
+            values.allSatisfy { SandboxedFormula("formula.owner.tap." + $0) != nil }
+    }
+
     var completionNotice: String {
         "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."
     }
@@ -77,9 +83,12 @@ struct SandboxedFormula {
                     (entry.kind == "directory" || (parts.count > 1 && entry.kind == "file"))
             }
             if entry.kind == "directory" { return entry.path == "bin" || completionDirs.contains(entry.path) }
-            guard parts.count == 2, parts[0] == "bin", entry.kind == "symlink" else { return false }
+            guard parts.count == 2, parts[0] == "bin" else { return false }
             let target = "libexec/" + parts[1]
-            return entry.target == "../" + target && executables.contains(target)
+            guard executables.contains(target) else { return false }
+            if entry.kind == "symlink" { return entry.target == "../" + target }
+            let launcher = "#!/bin/bash\nexec \"/opt/bru/opt/formula.\(owner).\(tap).\(name)/\(target)\" \"$@\"\n"
+            return entry.kind == "file" && entry.executable == true && entry.digest == TreeManifest.hash(Data(launcher.utf8))
         }
     }
 

@@ -12,6 +12,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let dependencies: [String]
         let notices: [String]
         let cask_binaries: [String: String]?
+        var tap_conflicts: [String]? = nil
         let keg_only: Bool
     }
     let packages: [Package]
@@ -23,6 +24,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>(), coreBottles = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
+            guard SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
             if package.name.hasPrefix("formula.") {
                 guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(coreBottles.contains),
                       package.cask_binaries == nil, !package.keg_only,
@@ -60,13 +62,27 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             if closure.insert(name).inserted { pending += package.dependencies }
         }
         guard closure.count == packages.count else { throw BottlePlan.invalid() }
-        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String; let source: String? }; let packages: [Item]; let explicit: [String]? }
+        struct Inventory: Decodable { struct Item: Decodable { let name: String; let version: String; let path: String; let source: String?; let tapConflicts: String? }; let packages: [Item]; let explicit: [String]? }
         let snapshot = try JSONDecoder().decode(Inventory.self, from: inventory)
         let installed = snapshot.packages
         let allNames = Set(installed.map(\.name)).union(names.keys)
         for store in allNames {
             if let live = SandboxedFormula(store), allNames.contains(live.name), names[store] != nil || names[live.name] != nil {
                 throw InstallError.message("\(live.source)/\(live.name) conflicts with core \(live.name).")
+            }
+        }
+        let retainedConflicts = Dictionary(uniqueKeysWithValues: installed.compactMap { item -> (String, [String])? in
+            item.tapConflicts.map { (item.name, $0.split(separator: " ").map(String.init)) }
+        })
+        for store in allNames {
+            guard let live = SandboxedFormula(store) else { continue }
+            let conflicts = names[store].map { $0.tap_conflicts ?? [] } ?? retainedConflicts[store] ?? []
+            for other in conflicts {
+                let ids = [other, "formula.\(live.owner).\(live.tap).\(other)"] +
+                    TapFormula.allCases.filter { $0.tap == live.source && $0.rawValue == other }.map(\.storeName)
+                for id in ids where id != store && allNames.contains(id) && (names[store] != nil || names[id] != nil) {
+                    throw InstallError.message("\(live.source)/\(live.name) conflicts with \(id).")
+                }
             }
         }
         for formula in TapFormula.allCases where formula.conflictsWithCore && allNames.contains(formula.rawValue) && allNames.contains(formula.storeName) {
@@ -119,6 +135,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest,
                   actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
+                  (actual.tap_conflicts ?? []) == (package.tap_conflicts ?? []),
                   (actual.preparation_notices ?? []) == package.notices else {
                 throw InstallError.message("Prepared packages differ from the approved resolution. Retry for a new review.")
             }

@@ -114,4 +114,11 @@ else
     end
   end
   Dir.chdir(archive) { formula.install }
+  # Homebrew marks shebang launchers and Mach-O executables executable during cleanup.
+  require "cleaner"
+  cleaner = Cleaner.new(formula)
+  formula.bin.children.each do |path|
+    next if path.symlink? || !path.file? || path.executable? || formula.skip_clean?(path)
+    path.chmod(0755) if cleaner.send(:executable_path?, path)
+  end if formula.bin.directory?
 end
