@@ -28,7 +28,8 @@ private final class ScriptPeer: @unchecked Sendable {
     private var stopped = true
     private var reviews: [UUID: () -> Void] = [:]
     private enum ReviewDecision {
-        case denied, allowed, automatic
+        case denied, allowed
+        case automatic(window: UUID?)
         case timed(ToolApprovals.ReviewWindow)
 
         var isAutomatic: Bool {
@@ -38,6 +39,7 @@ private final class ScriptPeer: @unchecked Sendable {
 
         @MainActor func record(using authentication: ToolApprovals) {
             if case let .timed(ticket) = self { authentication.openReview(ticket) }
+            if case let .automatic(window?) = self { authentication.renewReview(window) }
             ApprovalCounts.shared.record(isAutomatic ? .automaticApproval : .manualApproval)
         }
         case endorse(VerifiedLauncher, LauncherRuntimeRequirement)
@@ -362,7 +364,7 @@ private final class ScriptPeer: @unchecked Sendable {
         guard old.contents == contents else { throw AuthorizationFailure("Blessed Script changed. Run bru bless PATH to review the update.") }
         let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
         let needsApproval = grantsAuthority && (evidence.launcherVerificationFailure != nil || !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) }))
-        var decision = ReviewDecision.automatic
+        var decision = ReviewDecision.automatic(window: nil)
         if needsApproval {
             let details = evidence.launcherVerificationFailure ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
@@ -391,7 +393,7 @@ private final class ScriptPeer: @unchecked Sendable {
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value.rawValue] }
         let ticket = try authentication?.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
             revision: revision, binding: [blessing.digest, evidence.workingDirectory] + endorsements + arguments)
-        if authentication?.allowsReview(ticket) == true { return .automatic }
+        if let window = authentication?.matchingReview(ticket) { return .automatic(window: window) }
         caller.begin(confirm + " · " + URL(fileURLWithPath: blessing.path).lastPathComponent)
         let id = UUID()
         var finish: ((ReviewDecision) -> Void)?

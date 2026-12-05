@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
-@Test func approvalWindowMatchesOnlyTheReviewedScopeAndNeverSlides() throws {
+@Test func approvalWindowMatchesOnlyTheReviewedScope() throws {
     let process = try ProcessExecution.capture(getpid())
     func launcher(_ execution: ProcessExecution) -> VerifiedLauncher {
         VerifiedLauncher(execution: execution, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
@@ -21,8 +21,6 @@ import Testing
     let opened = windows.open(reviewed, title: "Test", id: openingRequest, now: start)
     #expect(opened)
     #expect(windows.allows(reviewed, now: start + .seconds(119)))
-    let reopened = windows.open(reviewed, title: "Test", id: UUID(), now: start + .seconds(119))
-    #expect(!reopened)
     var live = windows
     let grants = live.summaries(now: start + .seconds(119))
     #expect(grants.map(\.id) == [openingRequest])
@@ -77,9 +75,10 @@ import Testing
     #expect(!windows.allows(unknown, now: start))
     var save = scope(.localWrite)
     save.operation = .save
-    windows.open(save, title: "Save", now: start)
+    let saveID = UUID()
+    windows.open(save, title: "Save", id: saveID, now: start)
     let revision = UUID()
-    windows.updateCredentialRevision(for: save, to: revision)
+    windows.updateCredentialRevision(for: saveID, to: revision)
     #expect(!windows.allows(save, now: start))
     save.credentialRevision = revision
     #expect(windows.allows(save, now: start + .seconds(119)))
@@ -110,6 +109,41 @@ import Testing
     #expect(summaries.map(\.remaining) == [1])
     windows.end(try #require(summaries.first).id)
     #expect(!windows.allows(reviewed, now: start))
+}
+
+@Test func successfulUsesRenewOnlyTheMatchingLiveWindow() throws {
+    let launcher = VerifiedLauncher(execution: try ProcessExecution.capture(getpid()), identifier: "test",
+        requirement: "test", runtime: .hardened, name: "Test")
+    let scope = ApprovalWindowScope(launcher: launcher, gate: "gh", policyRevision: UUID(), machineRevision: nil,
+        launcherSettingsRevision: nil, task: nil, classification: .localWrite, credential: "work",
+        credentialRevision: nil, awsChain: nil, destinations: [])
+    var other = scope
+    other.credential = "personal"
+    let start = ContinuousClock.now
+    var windows = ApprovalWindows()
+    windows.open(scope, title: "Work", now: start)
+    windows.open(other, title: "Personal", now: start)
+    let id = try #require(windows.matching(scope, now: start + .seconds(119)))
+    windows.renew(id, now: start + .seconds(119))
+    #expect(!windows.allows(other, now: start + .seconds(120)))
+    let secondUse = start + .seconds(238)
+    #expect(windows.matching(scope, now: secondUse) == id)
+    windows.renew(id, now: secondUse)
+    let grants = windows.summaries(now: secondUse)
+    #expect(grants.map(\.id) == [id])
+    #expect(grants.first?.remaining == 120)
+
+    var closed = windows
+    closed.end(id)
+    closed.renew(id, now: secondUse)
+    #expect(!closed.allows(scope, now: secondUse))
+
+    let expiry = secondUse + .seconds(120)
+    windows.renew(id, now: expiry)
+    #expect(!windows.allows(scope, now: expiry))
+    windows.open(scope, title: "New approval", now: expiry)
+    windows.renew(id, now: expiry + .seconds(119))
+    #expect(!windows.allows(scope, now: expiry + .seconds(120)))
 }
 
 @Test func missingAndUnverifiableTaskLabelsAreDistinct() {
@@ -168,5 +202,6 @@ import Testing
         #expect(summary.primaryAllowAction == "allowOnce")
         #expect(summary.offersWindowChoice)
         #expect(summary.windowNotice?.contains("Any host accepting this key") == true)
+        #expect(summary.windowNotice?.contains("Each successful matching use restarts the 2-minute timer.") == true)
     }
 }

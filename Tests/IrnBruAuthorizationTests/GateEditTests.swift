@@ -63,7 +63,7 @@ import Testing
     #expect(denial.message(for: .aws).contains("two-minute denial is active for Origin"))
     #expect(denial.message(for: .aws).contains("AWS CLI → Execution Control"))
     #expect(denials.denies(launchers: [origin], classification: .mutating, now: 1))
-    #expect(denials.denies(launchers: [origin], classification: .unknown, now: 1))
+    #expect(denials.denies(launchers: [origin], classification: .unknown, now: 119))
     #expect(!denials.denies(launchers: [], classification: .mutating, now: 1))
     #expect(!denials.denies(launchers: [origin], classification: .mutating, now: 120))
 }

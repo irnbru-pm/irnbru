@@ -1,6 +1,6 @@
 # 0057. Remember matching approvals for two minutes
 
-Several commands in one task may need the same credential. **Remember matching approvals for 2 minutes** lets a user approve a bounded sequence. It defaults to enabled on this Mac. The helper authenticates changes made during onboarding or in General settings and stores the preference locally.
+Several commands in one task may need the same credential. **Sustain approvals for a short window** lets the same launcher reuse an approval while the task is active. It defaults to enabled on this Mac. The helper authenticates changes made during onboarding or in General settings and stores the preference locally.
 
 An eligible request from a signed, hardened Verified Launcher with library
 validation enabled presents **Allow** and **Deny**. Choosing **Allow** opens
@@ -10,8 +10,10 @@ installation path presents **Allow once** and **Allow for 2 minutes**, so the
 user explicitly chooses the duration. Both the helper card and the tool page
 follow these rules. Turning remembered approvals off makes approval one-time.
 
-The deadline is fixed at 120 seconds on a continuous clock that
-includes sleep. Only a human approval opens a window. Each subsequent request
+Only a human approval opens a window. Each successful use of that window
+resets its idle timeout to 120 seconds on a continuous clock that includes
+sleep. Failed requests and approvals from standing policy do not renew it.
+A completion cannot revive an expired or closed window. Each subsequent request
 still goes through classification, denial checks and live execution validation.
 
 Match all of the following:
@@ -62,7 +64,7 @@ pass the gate’s denial checks. Additional matching rules depend on the operati
 The menu bar counts open windows and lists their scope, time remaining and an
 **End window** action. Turning off the setting closes all windows immediately.
 Windows live in helper memory and expire on launcher exit or helper restart.
-The existing two-minute denial action remains available.
+A timed denial expires two minutes after the user issues it, even if requests keep matching it.
 
 **Flash the menu bar icon on auto-approval** is a separate default-on choice
 in onboarding and General settings. Successful automatic approvals briefly dim

@@ -114,28 +114,41 @@ package struct ApprovalWindowScope: Equatable {
 package struct ApprovalWindows {
     private struct Window {
         var scope: ApprovalWindowScope
-        let deadline: ContinuousClock.Instant
+        var deadline: ContinuousClock.Instant
         let title: String
     }
     private var windows: [UUID: Window] = [:]
 
+    private static let idleTimeout = Duration.seconds(120)
+
     package init() {}
 
     package func allows(_ scope: ApprovalWindowScope, now: ContinuousClock.Instant = .now) -> Bool {
-        windows.values.contains { $0.deadline > now && $0.scope == scope }
+        matching(scope, now: now) != nil
+    }
+
+    package func matching(_ scope: ApprovalWindowScope, now: ContinuousClock.Instant = .now) -> UUID? {
+        windows.first { $0.value.deadline > now && $0.value.scope == scope }?.key
     }
 
     @discardableResult
     package mutating func open(_ scope: ApprovalWindowScope, title: String, id: UUID = UUID(), now: ContinuousClock.Instant = .now) -> Bool {
-        guard scope.classification.permitsApprovalWindow, !allows(scope, now: now) else { return false }
-        windows[id] = Window(scope: scope, deadline: now + .seconds(120), title: title)
+        guard scope.classification.permitsApprovalWindow else { return false }
+        if let existing = matching(scope, now: now) {
+            renew(existing, now: now)
+            return false
+        }
+        windows[id] = Window(scope: scope, deadline: now + Self.idleTimeout, title: title)
         return true
     }
 
-    package mutating func updateCredentialRevision(for scope: ApprovalWindowScope, to revision: UUID?) {
-        for id in windows.keys where windows[id]?.scope == scope {
-            windows[id]?.scope.credentialRevision = revision
-        }
+    package mutating func renew(_ id: UUID, now: ContinuousClock.Instant = .now) {
+        guard let window = windows[id], window.deadline > now else { return }
+        windows[id]?.deadline = now + Self.idleTimeout
+    }
+
+    package mutating func updateCredentialRevision(for id: UUID, to revision: UUID?) {
+        windows[id]?.scope.credentialRevision = revision
     }
 
     package mutating func end(_ id: UUID) { windows.removeValue(forKey: id) }

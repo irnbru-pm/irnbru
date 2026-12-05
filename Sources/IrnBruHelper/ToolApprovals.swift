@@ -183,9 +183,14 @@ struct GateHistory {
             ticket.scope.machineRevision == machineRevision?()
     }
 
-    func allowsReview(_ ticket: ReviewWindow?) -> Bool {
-        guard let ticket, current(ticket) else { return false }
-        return reviewWindows.allows(ticket.scope)
+    func matchingReview(_ ticket: ReviewWindow?) -> UUID? {
+        guard let ticket, current(ticket) else { return nil }
+        return reviewWindows.matching(ticket.scope)
+    }
+
+    func renewReview(_ id: UUID) {
+        reviewWindows.renew(id)
+        publishWindows()
     }
 
     func openReview(_ ticket: ReviewWindow?) {
@@ -331,12 +336,14 @@ struct GateHistory {
                 scope.scriptProcesses = script.processes
                 scope.scriptRevisions = script.revisions
                 entry.windowScope = scope
-                if windows.allows(scope) {
+                if let window = windows.matching(scope) {
                     let result = try fulfill(entry, verification: verification)
                     if operation != .use {
-                        do { windows.updateCredentialRevision(for: scope, to: try credentialRevision(key)) }
+                        do { windows.updateCredentialRevision(for: window, to: try credentialRevision(key)) }
                         catch { closeApprovalWindows() }
                     }
+                    windows.renew(window)
+                    publishWindows()
                     counts.record(.automaticApproval)
                     record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                     finish(.success(result), false); return
@@ -439,7 +446,7 @@ struct GateHistory {
         if tool != .cf { summary.command = tool.rawValue + " " + command }
         if tool == .ssh, r.gitSSH == nil, let scope = entry.windowScope {
             let caller = scope.task.map { "\($0.provider.taskLabel) \($0.abbreviatedID) in \(scope.launcher.name)" } ?? scope.launcher.name
-            var notice = "For 2 minutes, \(caller) can use \(sshKeyName ?? r.key) to authenticate to any host that accepts this key. Connections can stay open afterward."
+            var notice = "With timed approval, \(caller) can use \(sshKeyName ?? r.key) to authenticate to any host that accepts this key. Connections can stay open afterward."
             if scope.task == nil {
                 notice += " Other chats using this launcher process without a task ID can share this approval."
             }
@@ -496,9 +503,11 @@ struct GateHistory {
                 continue
             }
             // The user may have decided the request or closed the window during verification.
-            guard order.contains(id), windows.allows(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
+            guard order.contains(id), let window = windows.matching(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
             do {
                 let result = try fulfill(entry, verification: verification)
+                windows.renew(window)
+                publishWindows()
                 counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                 entry.finish(.success(result), false)

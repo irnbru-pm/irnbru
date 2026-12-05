@@ -527,8 +527,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
                         revision: nil, binding: [digest])
                 }
-                let automatic = approvals.allowsReview(ticket)
-                if automatic {
+                let matchedWindow = approvals.matchingReview(ticket)
+                if matchedWindow != nil {
                     operation.beginApprovedOperation()
                 } else {
                     caller.begin(operation.window.title)
@@ -577,8 +577,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let result = results.joined(separator: "\n")
                 operation.complete()
-                if operation.rememberApproval { approvals.openReview(ticket) }
-                ApprovalCounts.shared.record(automatic ? .automaticApproval : .manualApproval)
+                if let matchedWindow { approvals.renewReview(matchedWindow) }
+                else if operation.rememberApproval { approvals.openReview(ticket) }
+                ApprovalCounts.shared.record(matchedWindow != nil ? .automaticApproval : .manualApproval)
                 reply(result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }

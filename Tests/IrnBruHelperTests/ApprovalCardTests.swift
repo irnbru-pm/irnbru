@@ -65,6 +65,7 @@ import Testing
         let text = try #require(scroll.documentView as? NSTextView)
         #expect(text.string.contains("claude has library validation disabled"))
         #expect(text.string.contains("Code loaded into this process"))
+        #expect(text.string.contains("Each successful matching use restarts the 2-minute timer.") == eligible)
         let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
             .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
         let once = try #require(buttons.first { $0.title == "Allow once" })

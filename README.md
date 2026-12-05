@@ -116,14 +116,14 @@ A process running as root can replace the executable at an enrolled path.
 For a standard request from a verified, hardened launcher, **Allow** remembers
 matching requests for two minutes. Launchers with disabled library validation
 or verified by protected installation path show **Allow once** and **Allow for
-2 minutes** with an explanation of the caveat. A repeat request leaves
-the original expiry in place. The menu bar icon flashes on each auto-approval.
+2 minutes** with an explanation of the caveat. Each successful use of that approval restarts its
+two-minute timer. Timed denials expire two minutes after you issue them. The menu bar icon flashes on each auto-approval.
 Open its menu to see the remaining time or choose **End window**. This applies
 to approval requests including Git over SSH, signing, script reviews and package
 removal. Package installs and upgrades require fresh approval.
 
 Choose either preference during onboarding or in **General → On this Mac**.
-Turning off **Remember matching approvals for 2 minutes** closes open windows.
+Turning off **Sustain approvals for a short window** closes open windows.
 
 > [docs/adr/0057-two-minute-approval-windows.md](./Docs/adr/0057-two-minute-approval-windows.md)
 
