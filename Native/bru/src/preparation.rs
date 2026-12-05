@@ -152,19 +152,25 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
     let mut catalog = Catalog::new()?;
     commands.formulas.resolve(&mut catalog).await?;
     let mut sources = BTreeMap::new();
+    let mut core_versions = BTreeMap::new();
     if crate::preparation_sandbox::active() {
         #[derive(Deserialize)]
-        struct Installed { name: String, source: String }
+        struct Installed { name: String, source: String, version: String }
         #[derive(Deserialize)]
         struct Inventory { packages: Vec<Installed> }
         let inventory: Inventory = serde_json::from_reader(fs::File::open(output.with_file_name("inventory.json"))?)?;
-        sources.extend(inventory.packages.into_iter().map(|p| (p.name, p.source)));
+        for package in inventory.packages {
+            if package.source == "homebrew/core" {
+                core_versions.insert(package.name.clone(), package.version);
+            }
+            sources.insert(package.name, package.source);
+        }
     }
-    prepare_using(&catalog, names, &sources, output, commands).await
+    prepare_using(&catalog, names, &sources, &core_versions, output, commands).await
 }
 
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
-                                  output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
+                                  core_versions: &BTreeMap<String, String>, output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
     let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
         for package in &mut packages {
             validate_package(package).map_err(|error| error.to_string())?;
@@ -187,8 +193,26 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             return Err(error.into());
         }
     };
+    let installed = crate::preparation_sandbox::active().then_some(Path::new("/opt/bru/pkg"));
+    let mut retained = BTreeMap::new();
+    if let Some(store) = installed {
+        for package in &packages {
+            if let Some(identity) = installed_dependency(store, names, core_versions, package)? {
+                retained.insert(identity.name.clone(), identity);
+            }
+        }
+    }
     if crate::preparation_sandbox::active() {
         let selection = packages.iter().map(|package| {
+            if let Some(id) = retained.get(&package.formula.name) {
+                return Ok(serde_json::json!({
+                    "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
+                    "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
+                    "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
+                    "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
+                    "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "cask_binaries":id.cask_binaries
+                }));
+            }
             let bottle = package.archive()?;
             let (binaries, notices) = declarations(package)?;
             Ok(serde_json::json!({
@@ -209,8 +233,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         await_approval(std::io::stdin())?;
     }
     let mut current = None;
-    let installed = crate::preparation_sandbox::active().then_some(Path::new("/opt/bru/pkg"));
-    prepare_packages(names, output, &packages, installed, &mut current, commands).await.map_err(|error| {
+    prepare_packages(names, output, &packages, installed, &retained, &mut current, commands).await.map_err(|error| {
         let Some(failed) = current else { return error };
         // Catalog resolution orders dependencies before their dependants.
         let mut affected = std::collections::BTreeSet::from([failed]);
@@ -222,6 +245,36 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         let roots: Vec<_> = names.iter().map(String::as_str).filter(|name| affected.contains(name)).collect();
         format!("Affected packages: {}\n{failed}: {error}", roots.join(", ")).into()
     })
+}
+
+// An active core bottle at the resolved version/revision can satisfy a dependency
+// across a bottle rebuild. Keep its real receipt identity in both halves of approval.
+fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<String, String>,
+                        package: &crate::catalog::Package) -> Result<Option<Identity>> {
+    let name = &package.formula.name;
+    let version = package.formula.effective_version();
+    if package.source != PackageSource::Homebrew || roots.contains(name) || versions.get(name) != Some(&version) {
+        return Ok(None);
+    }
+    crate::catalog::component(name)?;
+    crate::catalog::component(&version)?;
+    // Keep the existing hook replay rules for kegs derived from host or dependency inputs.
+    if !package.formula.post_install_steps.is_empty() { return Ok(None); }
+    let path = store.join(name).join(&version).join(".irnbru-receipt.json");
+    let file = fs::File::open(path)?;
+    if file.metadata()?.len() > 8 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
+    #[derive(Deserialize)]
+    struct Receipt { identity: String }
+    let receipt: Receipt = serde_json::from_reader(std::io::BufReader::new(file))?;
+    let id: Identity = serde_json::from_str(&receipt.identity)?;
+    if id.recipe != "full-bottle-v7" || &id.name != name || id.version != version ||
+        id.bottle_tag != package.archive()?.tag || id.keg_only != package.formula.is_keg_only() ||
+        id.cask_binaries.is_some() || id.preparation_digest.is_none() || !id.preparation_notices.is_empty() ||
+        id.dependencies.iter().map(|d| &d.name).collect::<std::collections::BTreeSet<_>>() !=
+            package.formula.runtime_dependencies().iter().collect() {
+        return Ok(None);
+    }
+    Ok(Some(id))
 }
 
 // Only the isolated installer accepts manifest-only output. Its sealer independently
@@ -256,7 +309,7 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
 }
 
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              installed: Option<&Path>, current: &mut Option<&'a str>, commands: &mut crate::tap::completion::Commands) -> Result<()> {
+                              installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::completion::Commands) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
@@ -268,6 +321,17 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     for package in packages {
         *current = Some(&package.formula.name);
         crate::cancel::check()?;
+        if let Some(selected) = retained.get(&package.formula.name) {
+            let dir = installed.ok_or("missing installed store")?.join(&selected.name).join(&selected.version);
+            let receipt = reusable_manifest(&dir, selected, true)?.ok_or("selected dependency receipt changed")?;
+            let rack = output.join("pkg").join(&selected.name);
+            fs::create_dir_all(&rack)?;
+            fs::write(rack.join(format!("{}.json", selected.version)), receipt)?;
+            progress(&output, &format!("Using installed {} {}", selected.name, selected.version));
+            reused.insert(selected.name.clone(), dir);
+            identities.insert(selected.name.clone(), selected.clone());
+            continue;
+        }
         let bottle = package.archive()?;
         let dependencies = package
             .formula
@@ -778,7 +842,21 @@ mod tests {
             packages.push(crate::catalog::Package { formula: serde_json::from_value(metadata.clone()).unwrap(),
                 metadata, source: PackageSource::Homebrew });
         }
-        prepare_packages(&["app".into()], &output, &packages, Some(&store), &mut None, &mut Default::default()).await.unwrap();
+        let roots = vec!["app".to_owned()];
+        let versions = BTreeMap::from([("app".into(), "1".into()), ("dep".into(), "1".into())]);
+        assert!(installed_dependency(&store, &roots, &versions, &packages[1]).unwrap().is_none());
+        let mut republished = packages[0].metadata.clone();
+        republished["bottle"]["stable"]["files"]["all"]["sha256"] = "c".repeat(64).into();
+        republished["bottle"]["stable"]["files"]["all"]["url"] =
+            format!("https://ghcr.io/v2/homebrew/core/dep/blobs/sha256:{}", "c".repeat(64)).into();
+        packages[0].formula = serde_json::from_value(republished.clone()).unwrap();
+        packages[0].metadata = republished;
+        let older = BTreeMap::from([("dep".into(), "0.9".into())]);
+        assert!(installed_dependency(&store, &roots, &older, &packages[0]).unwrap().is_none());
+        let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
+        assert_eq!(selected.bottle_digest, digest);
+        let retained = BTreeMap::from([(selected.name.clone(), selected)]);
+        prepare_packages(&roots, &output, &packages, Some(&store), &retained, &mut None, &mut Default::default()).await.unwrap();
         let plan: serde_json::Value = serde_json::from_slice(&fs::read(output.join("plan.json")).unwrap()).unwrap();
         assert_eq!(plan["generations"], json!({"dep":"1", "app":"1"}));
         for package in packages {
@@ -786,7 +864,12 @@ mod tests {
             assert!(!rack.join("1").exists());
             let manifest: Manifest = serde_json::from_slice(&fs::read(rack.join("1.json")).unwrap()).unwrap();
             let id: Identity = serde_json::from_str(&manifest.identity).unwrap();
-            assert_eq!(id.metadata_digest, hash(&serde_json::to_vec(&package.metadata).unwrap()));
+            if id.name == "dep" {
+                assert_eq!(id.metadata_digest, "b".repeat(64));
+                assert_eq!(id.bottle_digest, digest);
+            } else {
+                assert_eq!(id.metadata_digest, hash(&serde_json::to_vec(&package.metadata).unwrap()));
+            }
         }
     }
 

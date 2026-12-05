@@ -215,7 +215,7 @@ mod tests {
         assert_eq!(catalog.cask_for_update("codex").await.unwrap().0, "2.0");
         let job = tempfile::tempdir().unwrap();
         let output = job.path().join("output");
-        let error = crate::preparation::prepare_using(&catalog, &names, &pins, &output, &mut Default::default())
+        let error = crate::preparation::prepare_using(&catalog, &names, &pins, &BTreeMap::new(), &output, &mut Default::default())
             .await
             .unwrap_err()
             .to_string();
