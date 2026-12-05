@@ -9,13 +9,13 @@ Supabase out of the denominator and brings in sag, the next formula in the
 original ranking. Memo stays in the twenty. Additional popular formulae are
 reported separately.
 
-**19 of the fixed 20** passed worker preparation and Swift store publication on
-Apple Silicon with full Xcode. Sixteen also passed through the generic Homebrew
+**20 of the fixed 20** passed worker preparation and Swift store publication on
+Apple Silicon with full Xcode. Seventeen also passed through the generic Homebrew
 runner, including OpenCode, OpenCode v2, Terraform, AppleSimulatorUtils, helm-docs, gogcli,
 Flux, idb-companion, mirrord, notesmd-cli, DDEV, remindctl, goplaces, imsg,
-gifgrep and sag. The normal CLI selects an enrolled release for Terraform,
+gifgrep, sag and Memo. The normal CLI selects an enrolled release for Terraform,
 as it does for Bun, OMP and Stripe. The five additional generic installs below
-bring the independently verified generic total to **21**.
+bring the independently verified generic total to **22**.
 
 OpenCode v2 2.4.5 passed publication in a separate prefix. On the host, which
 already had the original OpenCode installed, the helper rejected v2 at preflight
@@ -51,16 +51,24 @@ dependency metadata. The parity target is the environment the formula builds.
 [Homebrew virtualenv installation](https://github.com/Homebrew/brew/blob/b8443ca5951c6e793802490f83ebfab3c45aa338/Library/Homebrew/language/python.rb)
 · [Memo formula](https://github.com/antoniorodr/homebrew-memo/blob/23093c9a99b500ddc71305e928417c8697841128/Formula/memo.rb)
 
-IrnBru prepared the entire core dependency closure, including Python 3.13.18
-and fzf. Its tap worker stops at the resource declarations. In a separate
-experiment, Python built all five source distributions into wheels with network
-access denied, using prefetched build tools. Installing those wheels with
-`--no-deps` produced the same help output. Shipping support still requires
-trusted build-tool delivery, a confined Python builder and helper validation
-of the resulting virtual environment.
+On December 5 the generic worker prepared Memo 0.7.0 and its eight core
+dependencies. Store review, sealing, publication and removal passed in a disposable
+prefix. The signed build runtime includes CPython 3.13.18 and checksum-pinned
+PEP 517 build tools. Each backend runs offline under Seatbelt. Homebrew selects
+the resources in Ruby, and Python installs their wheels in order before building
+the main application. This path supports Python 3.13 source tarballs that produce
+pure Python wheels using the bundled backends. Unsupported build requirements
+stop the install.
+
+In a fresh Homebrew reference installation, the published command, the five
+distribution versions, their entry points and all 103 installed payload files
+matched IrnBru’s prepared keg. The prepared command also matched Homebrew for
+`--version`, `--help`, `notes --help` and `rem --help` in a disposable guest.
+The signed host installer stopped at publication because an existing SQLite
+3.54.1 keg had a different bottle digest. Same-version protection preserved it.
 
 The independent DSL comparison for the fixed cohort is replayable with
-`Scripts/check-tap-dsl --replay 4c6372dd7e8ad2490028`. It recorded 18 matches,
+`Scripts/check-tap-dsl --replay b9c3dfb7b745eeea87f2`. It recorded 18 matches,
 one build (Memo) and one unsupported call (sag’s `skip_clean`). The production
 Homebrew runner executes sag successfully.
 
