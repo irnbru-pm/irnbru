@@ -88,8 +88,11 @@ with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/' + maintenance + '.pli
         ProgramArguments=['IrnBruInstaller', '--retire-installer'], MachServices={maintenance: True}), f)
 PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
-# Reuse identical signed privileged files so installation can preserve their vnodes.
-for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru; do
+cp "$profile" "$helper/Contents/embedded.provisionprofile"
+codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
+# Reuse matching signed executables despite signing timestamp differences.
+for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru \
+                  'Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper'; do
     candidate="$app/Contents/$executable"
     installed="/Applications/IrnBru.app/Contents/$executable"
     candidate_identity=$(bash Scripts/internal/signed-code-identity.sh "$candidate")
@@ -101,8 +104,6 @@ generation=$(python3 Scripts/internal/installer-unchanged.py "$app")
 plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$plist"
 /usr/bin/plutil -insert EnvironmentVariables.IRNBRU_INSTALLER_GENERATION -string "$generation" "$plist"
-cp "$profile" "$helper/Contents/embedded.provisionprofile"
-codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"
 codesign --verify --strict --deep "$app"
 printf '%s\n' "$app"

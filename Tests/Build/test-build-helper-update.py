@@ -25,6 +25,7 @@ class HelperUpdateTests(unittest.TestCase):
                 path.write_text('#!/bin/sh\n' + contents + '\n')
                 path.chmod(0o755)
 
+            menu_path = Path("Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper")
             for bundle, version in [(old, 'new' if app_current else 'old'), (new, 'new')]:
                 (bundle / 'Contents/Library/PrivilegedHelperTools').mkdir(parents=True)
                 helper = bundle / 'Contents/Library/PrivilegedHelperTools/IrnBruInstaller'
@@ -34,10 +35,10 @@ class HelperUpdateTests(unittest.TestCase):
                 plist.write_text(version if changed else 'same')
                 (bundle / 'identity').write_text(version)
                 executable(bundle / 'Contents/MacOS/IrnBru', 'echo "$1" >> "$events"')
-                executable(bundle / 'Contents/Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper',
-                           'echo "$1" >> "$events"')
+                executable(bundle / menu_path, "exit 0 # " + (version if changed else "same"))
             installed = old / 'Contents/Library/PrivilegedHelperTools/IrnBruInstaller'
             original = installed.stat().st_ino
+            original_menu = (old / menu_path).stat().st_ino
             (scripts / 'internal/build-cache.py').write_text(f'print({str(new)!r})')
             executable(scripts / 'internal/signed-code-identity.sh', 'cat "$1/identity"')
             executable(commands / 'codesign', 'exit 0')
@@ -53,6 +54,7 @@ class HelperUpdateTests(unittest.TestCase):
             result = subprocess.run(['bash', scripts / 'build.sh', '--install'] + (['--run'] if run else []), env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(installed.stat().st_ino == original, app_current or not changed)
+            self.assertEqual((old / menu_path).stat().st_ino == original_menu, app_current or not changed)
             return events.read_text().splitlines() if events.exists() else []
 
     def test_install_leaves_helper_updates_for_launch(self):

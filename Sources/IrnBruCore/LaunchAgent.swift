@@ -55,13 +55,11 @@ public struct LaunchAgent: Sendable {
         }
     }
 
-    @concurrent public func reloadFromBundle() async throws {
+    @concurrent public func stop() async throws {
         let target = "gui/\(getuid())/\(Identity.service)"
         if try run(["print", target]) == 0, try run(["bootout", target]) != 0 {
             throw CocoaError(.executableRuntimeMismatch)
         }
-        if FileManager.default.fileExists(atPath: loginURL.path) { try setLoginEnabled(true) }
-        try await start()
     }
 
     @concurrent public func stopPredecessor() async throws {

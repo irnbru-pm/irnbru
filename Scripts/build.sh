@@ -47,9 +47,10 @@ trap 'rm -f "$log"; if [[ ! -e "$staging/previous.app" ]]; then rm -rf "$staging
 ditto "$app" "$staging/IrnBru.app"
 # Keep identical executables' vnodes alive across the bundle swap. The app
 # decides whether the registered daemon needs replacing when it launches.
-for name in IrnBruInstaller bru-prepare; do
-    previous="$destination/Contents/Library/PrivilegedHelperTools/$name"
-    candidate="$staging/IrnBru.app/Contents/Library/PrivilegedHelperTools/$name"
+for executable in PrivilegedHelperTools/{IrnBruInstaller,bru-prepare} \
+                  'LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper'; do
+    previous="$destination/Contents/Library/$executable"
+    candidate="$staging/IrnBru.app/Contents/Library/$executable"
     if [[ -f "$previous" && ! -L "$previous" ]] && cmp -s "$previous" "$candidate" &&
        [[ $(stat -f %Lp "$previous") == "$(stat -f %Lp "$candidate")" ]]; then
         ln "$previous" "$staging/reused-executable"

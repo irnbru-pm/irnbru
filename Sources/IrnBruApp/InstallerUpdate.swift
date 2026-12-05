@@ -81,15 +81,22 @@ private struct LifecycleError: LocalizedError {
 
     private static func reloadMenuHelper() async throws {
         // Older menu helpers send the app a quit request when launchd stops them.
-        let previous = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper)
+        let agent = LaunchAgent(appURL: Bundle.main.bundleURL)
+        let previous = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).filter {
+            $0.executableURL?.standardizedFileURL == agent.helperURL.standardizedFileURL
+        }
         reloadingMenuHelper = true
         defer { reloadingMenuHelper = false }
-        try await LaunchAgent(appURL: Bundle.main.bundleURL).reloadFromBundle()
+        try await agent.stop()
+        // Launch Services can also own a helper outside the engine launchd job.
+        for helper in previous where !helper.isTerminated { helper.terminate() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         while previous.contains(where: { !$0.isTerminated }) {
             guard ContinuousClock.now < deadline else { throw LifecycleError("The previous menu helper did not quit.") }
             try await Task.sleep(for: .milliseconds(100))
         }
+        if FileManager.default.fileExists(atPath: agent.loginURL.path) { try agent.setLoginEnabled(true) }
+        try await agent.start()
     }
 
     static var menuHelperNeedsRestart: Bool {
