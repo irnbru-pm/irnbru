@@ -145,6 +145,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     defer { UserDefaults.standard.set(saved, forKey: key) }
     UserDefaults.standard.removeObject(forKey: key)
     let packages = makePackagesView()
+    #expect(packages.table.tableColumn(withIdentifier: .init("Source"))?.isHidden == true)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.contentView = packages.view
     packages.view.layoutSubtreeIfNeeded()

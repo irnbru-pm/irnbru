@@ -227,7 +227,7 @@ import SwiftUI
         installer.target = self; installer.action = #selector(configureInstaller)
         installer.bezelStyle = .rounded
         // Use the old visibility preference as the starting layout for native autosave.
-        let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Source", "Size", "Description"]
+        let visible = UserDefaults.standard.stringArray(forKey: "PackageVisibleColumns") ?? ["Package", "Installed", "Size", "Description"]
         for (name, width) in [("Package", 200.0), ("Formula Name", 140.0), ("Installed", 125.0), ("Outdated", 120.0), ("Source", 110.0), ("Size", 85.0), ("Size (MiB)", 90.0), ("Total Size", 95.0), ("Installed on", 130.0), ("Requested by", 180.0), ("Install type", 140.0), ("License", 150.0), ("Latest version", 120.0), ("Status", 220.0), ("Description", 200.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
             column.title = name
