@@ -128,6 +128,7 @@ pub fn by_store(store: &str) -> Option<&'static TapFormula> {
 pub fn canonical_qualified(name: &str) -> &str {
     match name {
         "steipete/tap/gogcli" => "openclaw/tap/gogcli",
+        "steipete/tap/wacli" => "openclaw/tap/wacli",
         "steipete/tap/goplaces" => "openclaw/tap/goplaces",
         "yakitrak/yakitrak/obsidian-cli" => "yakitrak/yakitrak/notesmd-cli",
         _ => name,
