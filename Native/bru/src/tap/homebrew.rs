@@ -70,13 +70,16 @@ impl Interpreter {
         let stdout = tempfile::tempfile_in(job)?;
         let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
-        // Terminate attempted writes or IP connections even if tap code rescues Ruby's error.
-        let outside = if phase == "install" {
+        let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
+        // SIGKILL rules exclude the permitted destinations explicitly. A later
+        // allow alone does not cancel the signal on all Seatbelt versions.
+        let outside = if direct {
+            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS")) (require-all (subpath (param "VENDOR")) (vnode-type SYMLINK))))"#
+        } else if phase == "install" {
             r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS"))))"#
         } else { "" };
         profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
-        let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
         if direct {
             profile.push_str(include_str!("survey-direct.sb"));
         }
