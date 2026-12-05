@@ -146,7 +146,7 @@ public enum HomebrewCredentialMigration {
         for (key, token) in file.tokens { try store.insertCredential(token, account: key) }
         for host in file.hosts.union(["github.com"]) {
             for service in [host, "_refreshable:" + host] {
-                try copyGitHubService(service, to: store)
+                try copyGitHubService(service, save: store.insertCredential)
             }
         }
         if original != file.cleaned, confirmCleanup() {
@@ -155,22 +155,34 @@ public enum HomebrewCredentialMigration {
         }
     }
 
-    private static func copyGitHubService(_ service: String, to store: VaultStore) throws {
+    static func copyGitHubService(_ service: String, save: (String, String) throws -> Void) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + service,
-            kSecReturnData as String: true, kSecReturnAttributes as String: true,
+            kSecReturnPersistentRef as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return }
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else {
+        guard status == errSecSuccess, let references = result as? [Data] else {
             throw AuthorizationFailure("Could not read GitHub CLI credentials (\(status)).")
         }
-        for row in rows {
-            guard let account = row[kSecAttrAccount as String] as? String,
+        // Password searches can enumerate references, but may only return one secret at a time.
+        for reference in references {
+            let itemQuery: [String: Any] = [
+                kSecValuePersistentRef as String: reference,
+                kSecReturnAttributes as String: true, kSecReturnData as String: true
+            ]
+            var item: CFTypeRef?
+            let readStatus = SecItemCopyMatching(itemQuery as CFDictionary, &item)
+            guard readStatus == errSecSuccess else {
+                throw AuthorizationFailure("Could not read GitHub CLI credentials (\(readStatus)).")
+            }
+            guard let row = item as? [String: Any],
                   let data = row[kSecValueData as String] as? Data,
                   let raw = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("Invalid GitHub Keychain item.") }
+            // The login Keychain omits the account attribute for gh’s active-account item.
+            let account = row[kSecAttrAccount as String] as? String ?? ""
             let key = githubKey(service: service, account: account)
             let value: String
             if raw.hasPrefix("go-keyring-base64:") {
@@ -182,7 +194,7 @@ public enum HomebrewCredentialMigration {
                 value = raw
             }
             guard !value.isEmpty else { throw AuthorizationFailure("Empty GitHub credential.") }
-            try store.insertCredential(value, account: key)
+            try save(value, key)
         }
     }
 }

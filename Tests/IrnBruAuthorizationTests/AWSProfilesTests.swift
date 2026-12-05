@@ -161,3 +161,23 @@ import Security
     tokens[other] = nil
     #expect(rows().map(\.key) == keys)
 }
+
+@Test func gitHubMigrationReadsEachKeychainAccountSeparately() throws {
+    let host = "migration-" + UUID().uuidString.lowercased()
+    let service: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + host
+    ]
+    defer { SecItemDelete(service as CFDictionary) }
+    var imported: [String: String] = [:]
+    try HomebrewCredentialMigration.copyGitHubService(host) { imported[$1] = $0 }
+    #expect(imported.isEmpty)
+    for (account, value) in [("", "example-active"), ("alice", "go-keyring-base64:ZXhhbXBsZQ==")] {
+        var item = service
+        item[kSecAttrAccount as String] = account
+        item[kSecValueData as String] = Data(value.utf8)
+        try #require(SecItemAdd(item as CFDictionary, nil) == errSecSuccess)
+    }
+    try HomebrewCredentialMigration.copyGitHubService(host) { imported[$1] = $0 }
+    let key = "GH_TOKEN_" + host.uppercased().replacingOccurrences(of: "-", with: "_")
+    #expect(imported == [key: "example-active", key + "_ALICE": "example"])
+}
