@@ -174,7 +174,7 @@ fn prepare_using(
         preparation_digest: Some(digest),
         dependencies: vec![],
         preparation_notices: vec![notice],
-        tap_conflicts: vec![], cask_binaries: None,
+        tap_metadata: None, tap_conflicts: vec![], cask_binaries: None,
         keg_only: true,
     })?;
     let generation = hash(prepared.identity.as_bytes());

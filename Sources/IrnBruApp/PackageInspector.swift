@@ -5,14 +5,13 @@ import UniformTypeIdentifiers
 
 struct PackageInspector: View {
     let row: PackagesView.Row?
-    var retryTap: (InstalledTapFormula) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 0) {
             Divider().accessibilityHidden(true)
             Group {
                 if let row {
-                    PackageInspectorDetails(row: row, retryTap: retryTap).id(row.name)
+                    PackageInspectorDetails(row: row).id(row.tapFormula).id(row.name)
                 } else {
                     ContentUnavailableView("Select a Package", systemImage: "info.circle",
                         description: Text("Select one package to see its details."))
@@ -26,7 +25,7 @@ struct PackageInspector: View {
 
 private struct PackageInspectorDetails: View {
     let row: PackagesView.Row
-    let retryTap: (InstalledTapFormula) -> Void
+    @State private var tapSource: InstalledTapFormula.Details?
     @ScaledMetric(relativeTo: .body) private var linkIconWidth = 20.0
     @State private var metadata: PackageInspectorMetadata?
     @State private var unavailable = false
@@ -35,7 +34,7 @@ private struct PackageInspectorDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                OpenGraphPreview(homepage: row.tapState?.details?.homepage ?? metadata?.homepage, fallback: metadata?.repository)
+                OpenGraphPreview(homepage: row.tapHomepage ?? metadata?.homepage, fallback: metadata?.repository)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
@@ -47,7 +46,7 @@ private struct PackageInspectorDetails: View {
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
                 }
-                if let homepage = row.tapState?.details?.homepage ?? metadata?.homepage, homepage != metadata?.repository {
+                if let homepage = row.tapHomepage ?? metadata?.homepage, homepage != metadata?.repository {
                     Link(destination: homepage) { linkLabel("Homepage", systemImage: "globe") }
                 }
                 if let repository = metadata?.repository {
@@ -67,9 +66,8 @@ private struct PackageInspectorDetails: View {
                     .buttonStyle(.link)
                     .help(folder.path)
                 }
-                if let formula = row.tapFormula {
-                    switch row.tapState {
-                    case .loaded(let details):
+                if row.tapFormula != nil {
+                    if let details = tapSource {
                         Link(destination: details.page) { linkLabel("Open Formula on GitHub", systemImage: "arrow.up.right") }
                         DisclosureGroup("Formula Source") {
                             Text(verbatim: details.source)
@@ -77,10 +75,10 @@ private struct PackageInspectorDetails: View {
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    case .unavailable:
+                    } else if unavailable {
                         Text("Formula source is unavailable.").foregroundStyle(.secondary)
-                        Button("Retry") { retryTap(formula) }.buttonStyle(.link)
-                    default:
+                        Button("Retry") { unavailable = false; attempt += 1 }.buttonStyle(.link)
+                    } else {
                         ProgressView("Loading formula…").controlSize(.small)
                     }
                 } else if let metadata {
@@ -157,8 +155,13 @@ private struct PackageInspectorDetails: View {
             .padding(16)
         }
         .task(id: attempt) {
-            guard row.tapFormula == nil else { return }
             do {
+                if let formula = row.tapFormula {
+                    let result = try await formula.fetch()
+                    try Task.checkCancellation()
+                    tapSource = result
+                    return
+                }
                 let result = try await PackageInspectorMetadata.fetch(row.name)
                 try Task.checkCancellation()
                 metadata = result

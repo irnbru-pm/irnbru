@@ -119,30 +119,20 @@ import Testing
 }
 
 @Test func inspectorLoadsInstalledTapFormulaFromItsReceiptRevision() async throws {
-    let prefix = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: prefix) }
-    let formula = InstalledTapFormula(storeName: "formula.example.tap.tool", version: "1", tap: "example/tap",
-                                      name: "tool", installedAt: nil)
-    let directory = prefix.appending(path: "opt/\(formula.storeName)")
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let revision = String(repeating: "a", count: 40)
-    let identity = ["name": formula.storeName, "version": "1", "bottle_tag": "commit-" + revision]
-    let receipt = ["identity": String(decoding: try JSONEncoder().encode(identity), as: UTF8.self)]
-    try JSONEncoder().encode(receipt).write(to: directory.appending(component: ".irnbru-receipt.json"))
+    let formula = InstalledTapFormula(tap: "example/tap", name: "tool", revision: revision)
     let ruby = """
         class Tool < Formula
           desc "Package from a tap"
           homepage 'https://example.org/tool'
         end
         """
-    let details = try await formula.fetch(prefix: prefix) { url in
+    let details = try await formula.fetch() { url in
         let base = "https://raw.githubusercontent.com/example/homebrew-tap/\(revision)/"
         if url.absoluteString == base + "Formula/tool.rb" { throw URLError(.fileDoesNotExist) }
         #expect(url.absoluteString == base + "tool.rb")
         return Data(ruby.utf8)
     }
-    #expect(details.summary == "Package from a tap")
-    #expect(details.homepage?.absoluteString == "https://example.org/tool")
     #expect(details.page.absoluteString == "https://github.com/example/homebrew-tap/blob/\(revision)/tool.rb")
     #expect(details.source == ruby)
 }

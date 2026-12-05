@@ -288,3 +288,24 @@ func publishesGenericTarReleasesAndRunsTheirPublicCommands() throws {
         }
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"] != nil))
+func publishedOpencodeInventoryIncludesEvaluatedMetadata() throws {
+    let directory = try #require(ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"])
+    let source = URL(fileURLWithPath: directory).resolvingSymlinksInPath()
+    let racks = try FileManager.default.contentsOfDirectory(at: source.appending(component: "pkg"), includingPropertiesForKeys: nil)
+    let manifests = try racks.flatMap { rack in
+        try FileManager.default.contentsOfDirectory(at: rack, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }.map { try Data(contentsOf: $0) }
+    }
+    let storeName = "formula.anomalyco.tap.opencode"
+    let plan = try BottlePlan(requested: storeName, manifests: manifests)
+    try generationFixture { _, store, _, _ in
+        let review = try store.bottleReview(plan, job: UUID())
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        let row = try #require(store.installedBottles().packages.first { $0["name"] == storeName })
+        let identity = try #require(plan.generations.first { $0.identity.name == storeName }?.identity)
+        #expect(row["tapDescription"] == (try #require(identity.tap_metadata?.desc)))
+        #expect(row["tapHomepage"] == (try #require(identity.tap_metadata?.homepage)))
+    }
+}

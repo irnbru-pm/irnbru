@@ -1,6 +1,18 @@
 import Foundation
 import CProcessInfo
 
+struct TapMetadata: Codable, Sendable, Equatable {
+    let desc: String?
+    let homepage: String?
+
+    func valid(for name: String) -> Bool {
+        (SandboxedFormula(name) != nil || TapFormula(storeName: name) != nil) &&
+            [desc, homepage].compactMap { $0 }.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }
+            }
+    }
+}
+
 // Structural validation is not provenance or permission to publish this generation.
 public struct PreparedGeneration: Codable, Sendable {
     public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
@@ -16,6 +28,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let dependencies: [Dependency]
         let preparation_digest: String?
         let preparation_notices: [String]?
+        var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var cask_binaries: [String: String]? = nil
         var keg_only: Bool? = nil
@@ -59,7 +72,7 @@ public struct PreparedGeneration: Codable, Sendable {
         guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
-        guard SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
+        guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
         if identity.isVersioned {
             guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
         }

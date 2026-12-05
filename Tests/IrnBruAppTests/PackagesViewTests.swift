@@ -861,7 +861,9 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     snapshot.inventory = Data("""
         {"packages":[
             {"name":"tap.openai.tart","source":"openai/tools","version":"1"},
-            {"name":"formula.anomalyco.tap.opencode","source":"anomalyco/tap","version":"1"},
+            {"name":"formula.anomalyco.tap.opencode","source":"anomalyco/tap","version":"1",
+             "tapDescription":"Evaluated at installation","tapHomepage":"https://example.org/opencode",
+             "tapRevision":"1111111111111111111111111111111111111111"},
             {"name":"npm.@openai+codex","source":"npm","version":"1"},
             {"name":"curl","source":"homebrew/core","version":"1"},
             {"name":"rustup.stable","source":"rustup","version":"1.85.0"},
@@ -887,6 +889,10 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         #expect(package.string == prefix + name)
         #expect(try value("Formula Name", index).string == name)
         #expect(try value("Source", index).string == source)
+        if name == "opencode" {
+            #expect(try value("Description", index).string == "Evaluated at installation")
+            #expect(packages.displayedRows[index].tapHomepage?.absoluteString == "https://example.org/opencode")
+        }
         if !prefix.isEmpty {
             var range = NSRange()
             #expect(package.attribute(.foregroundColor, at: 0, effectiveRange: &range) as? NSColor == .secondaryLabelColor)

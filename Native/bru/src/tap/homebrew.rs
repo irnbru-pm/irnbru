@@ -1112,6 +1112,27 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn resolves_computed_display_metadata() {
+        let work = tempfile::tempdir().unwrap();
+        let mut jobs = Jobs::default();
+        let store = "formula.example.tools.widget";
+        jobs.start(&work.path().join("out"), store).unwrap();
+        let job = jobs.jobs.get_mut(store).unwrap();
+        job.source = r##"class Widget < Formula
+          project = "widget"
+          desc "#{project.capitalize} command"
+          homepage "https://example.org/" + project
+          version "1.0"
+          url "https://example.org/widget.zip"
+          sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        end"##.into();
+        let package = job.package(store, &"a".repeat(40)).unwrap();
+        assert_eq!(package.metadata["desc"], "Widget command");
+        assert_eq!(package.metadata["homepage"], "https://example.org/widget");
+    }
+
     #[tokio::test]
     async fn root_lookup_only_follows_a_missing_formula_in_the_same_snapshot() {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};

@@ -74,7 +74,7 @@ if phase == "resolve"
   raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
   artifact = bottle ? bottle.resource : formula.stable
-  metadata = { version: (bottle ? formula.pkg_version : formula.version).to_s,
+  metadata = { desc: formula.desc, homepage: formula.homepage, version: (bottle ? formula.pkg_version : formula.version).to_s,
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
   if python_venv && !bottle

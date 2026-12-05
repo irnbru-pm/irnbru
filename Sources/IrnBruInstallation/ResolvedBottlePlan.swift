@@ -12,6 +12,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let dependencies: [String]
         let notices: [String]
         let cask_binaries: [String: String]?
+        var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         let keg_only: Bool
     }
@@ -24,7 +25,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>(), coreBottles = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
-            guard SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
+            guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
             if package.name.hasPrefix("formula.") {
                 guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(coreBottles.contains),
                       package.cask_binaries == nil, !package.keg_only,
@@ -133,7 +134,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : TapFormula(storeName: package.name) != nil ? "tap-archive-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
-                  actual.metadata_digest == package.metadata_digest,
+                  actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
                   actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
                   (actual.tap_conflicts ?? []) == (package.tap_conflicts ?? []),
                   (actual.preparation_notices ?? []) == package.notices else {
