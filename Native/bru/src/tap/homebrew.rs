@@ -924,6 +924,8 @@ impl Job {
         if !fs::symlink_metadata(&keg)?.is_dir() {
             return Err("invalid formula output root".into());
         }
+        let keg_path = keg.to_str().ok_or("invalid staging path")?;
+        let opt_path = format!("/opt/bru/opt/{}", package.formula.name);
         for (index, e) in walkdir::WalkDir::new(&keg)
             .follow_root_links(false)
             .into_iter()
@@ -964,7 +966,6 @@ impl Job {
             if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
                 return Err("unsupported formula output type".into());
             }
-            // Shells source completion files. Vendor archive modes sometimes mark them executable.
             let relative = e.path().strip_prefix(&keg)?;
             if e.file_type().is_file()
                 && relative.parent() == Some(Path::new("bin"))
@@ -987,17 +988,16 @@ impl Job {
                         {
                             return Err("invalid formula launcher target".into());
                         }
-                        let stable = Path::new("/opt/bru/opt")
-                            .join(&package.formula.name)
-                            .join("libexec")
-                            .join(relative);
-                        fs::write(
-                            e.path(),
-                            format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", stable.display()),
-                        )?;
                     }
                 }
             }
+            if e.file_type().is_file() {
+                if e.metadata()?.len() > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
+                    return Err("oversized formula output".into());
+                }
+                zb_io::extraction::patch::rewrite_text_file(e.path(), &[(keg_path, &opt_path)])?;
+            }
+            // Shells source completion files. Vendor archive modes sometimes mark them executable.
             if e.file_type().is_file()
                 && [
                     "etc/bash_completion.d",
@@ -1223,17 +1223,27 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             return Err("too many vendor tar members".into());
         }
         let mut member = member?;
-        if member.header().entry_type().is_pax_local_extensions() {
+        let global_pax = member.header().entry_type().is_pax_global_extensions();
+        if global_pax || member.header().entry_type().is_pax_local_extensions() {
             if member.size() > 65536 {
                 return Err("oversized bottle metadata".into());
             }
             let mut data = Vec::new();
             member.read_to_end(&mut data)?;
-            // Consume only timestamps and extended attributes. Path and size overrides
-            // change the meaning of the following raw header and require separate support.
+            // A comment is inert. Global overrides would change subsequent raw headers.
+            // The tar iterator stops at a blank line. Check framing before accepting any keys.
+            if !data.ends_with(b"\n") || data.starts_with(b"\n") || data.windows(2).any(|s| s == b"\n\n") {
+                return Err("malformed PAX metadata".into());
+            }
             for record in tar::PaxExtensions::new(&data) {
                 let record = record?;
                 let key = record.key()?;
+                if key == "comment" {
+                    continue;
+                }
+                if global_pax {
+                    return Err("unsupported global PAX metadata".into());
+                }
                 if !(key == "SCHILY.fflags" && record.value_bytes() == b"compressed")
                     && !matches!(key, "mtime" | "atime" | "ctime")
                     && !matches!(
@@ -1287,14 +1297,8 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
         if relative.split('/').count() > 8 {
             return Err("tar path exceeds depth limit".into());
         }
-        if bottle_root.is_some() {
-            if !crate::preparation::safe_path(relative) {
-                return Err("unsafe bottle member path".into());
-            }
-        } else {
-            for part in relative.split('/') {
-                component(&part.replace(' ', "_"))?;
-            }
+        if !crate::preparation::safe_path(relative) {
+            return Err("unsafe tar member path".into());
         }
         if header.entry_type().is_dir() && member.size() == 0 {
             fs::create_dir_all(unpack.join(relative))?;
@@ -1609,6 +1613,38 @@ mod tests {
             assert_eq!(result.is_ok(), success, "{path} {kind:?}: {result:?}");
             if success {
                 assert!(dir.path().join(path.strip_prefix("tool/1.0/").unwrap()).is_file());
+            }
+        }
+    }
+
+    #[test]
+    fn global_pax_comments_leave_member_paths_and_bytes_unchanged() {
+        for (metadata, allowed) in [
+            ("15 comment=git\n", true),
+            ("15 comment=git\n13 path=evil\n", false),
+            ("15 comment=git\n\n13 path=evil\n", false),
+            ("99 comment=git\n", false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+                tempfile::tempfile().unwrap(), flate2::Compression::fast(),
+            ));
+            for (kind, name, data) in [
+                (tar::EntryType::XGlobalHeader, "pax_global_header", metadata),
+                (tar::EntryType::Regular, "src/.github/data", "payload"),
+            ] {
+                let mut header = tar::Header::new_ustar();
+                header.set_entry_type(kind);
+                header.set_size(data.len() as u64);
+                header.set_mode(0o644);
+                builder.append_data(&mut header, name, data.as_bytes()).unwrap();
+            }
+            let mut archive = builder.into_inner().unwrap().finish().unwrap();
+            archive.rewind().unwrap();
+            assert_eq!(unpack_tar(archive, dir.path(), None).is_ok(), allowed);
+            assert!(!dir.path().join("pax_global_header").exists());
+            if allowed {
+                assert_eq!(fs::read(dir.path().join("src/.github/data")).unwrap(), b"payload");
             }
         }
     }

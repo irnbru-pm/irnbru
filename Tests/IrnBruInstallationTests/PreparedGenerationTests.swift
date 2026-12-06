@@ -168,6 +168,9 @@ func sealsRustPreparedBottleArtifacts() throws {
                 #expect(FileManager.default.fileExists(atPath: link.path))
             }
         }
+        if let copy = ProcessInfo.processInfo.environment["IRNBRU_PUBLISHED_TEST_COPY"] {
+            try FileManager.default.copyItem(at: root.appendingPathComponent("store"), to: URL(fileURLWithPath: copy))
+        }
         if requested.hasPrefix("rustup.") {
             let bin = root.appendingPathComponent("store/opt/" + requested + "/bin")
             let project = root.appendingPathComponent("project")

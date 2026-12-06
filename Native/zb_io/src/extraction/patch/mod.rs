@@ -8,6 +8,7 @@ pub mod macos;
 pub(crate) mod macho;
 mod phar;
 pub(crate) mod text;
+pub use text::rewrite_text_file;
 
 #[cfg(target_os = "linux")]
 pub use linux::patch_placeholders;
