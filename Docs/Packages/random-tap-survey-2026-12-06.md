@@ -90,3 +90,16 @@ Scripts/sample-tap-installs snapshot.json --seed 2026120601 --state Build/tap-la
 With the same signed preparation worker and tap pins, all 17 formulae that staged also published in the disposable prefix. The popular cohort rose from 10 to 11 of 25 and the remaining ranks from 4 to 6 of 25. All 14 earlier successes published again. The other 33 draws stopped before publication.
 
 A separate replay checked the targets of the published symlinks for Speedtest, Hi and Verdictan. It verified Speedtest's section 5 manual and the Markdown files under both packages' documentation directories. No package-specific entries were added.
+
+## Replay after third-party bottle support
+
+The signed worker at commit `2a06c73` replayed the same 50 names and tap pins. Publication rose from 17 to 21, with 12 of 25 popular formulae and 9 of 25 in the remaining ranks. All 17 previous successes published again. The worker SHA-256 was `5372b21d6507af0244d268e1ee6892cb954dd8d84ba11e99dac9229a5593c076`.
+
+| Newly published formula | Bottle version | Verified public command in disposable prefix |
+|---|---|---|
+| `temporalio/brew/tcld` | 0.55.0 | `bin/tcld` |
+| `moonfruit/tap/geo` | 1.1_3 | `bin/geo` |
+| `brewsci/bio/vcfexpress` | 0.3.6 | `bin/vcfexpress` |
+| `takesako/nfcidm/nfcidm` | 0.5.5 | `bin/nfcidm` |
+
+GHCR served both Geo and Vcfexpress with anonymous pull tokens. The relocated Vcfexpress executable passed strict code-signature verification, and both OpenSSL load commands resolved by name to `/opt/bru/opt/openssl@3/lib/`. An x86_64-only test formula failed the architecture check on this arm64 host. Apfel passed its architecture requirement and reached a later worker rejection for its output file type.
