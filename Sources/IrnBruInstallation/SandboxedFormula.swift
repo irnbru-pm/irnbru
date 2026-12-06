@@ -33,7 +33,13 @@ struct SandboxedFormula {
         let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
                         "Download \(url). Publish the CLI and shell completions from this tap."]
         let service = "The formula declares a service. Installation does not start it."
-        return [required, required + [completionNotice], required + [completionNotice, Self.pythonNotice]].contains { notices == $0 || notices == $0 + [service] }
+        // Existing generic receipts record the disclosure shown when they were approved.
+        // ResolvedBottlePlan separately requires the current disclosure for each new install.
+        let disclosures = [completionNotice, "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."]
+        let variants = [required] + disclosures.flatMap { disclosure in
+            [required + [disclosure], required + [disclosure, Self.pythonNotice]]
+        }
+        return variants.contains { notices == $0 || notices == $0 + [service] }
     }
 
     func commands(in entries: [PreparedGeneration.Entry]) -> [String] {

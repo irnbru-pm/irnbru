@@ -109,6 +109,14 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     var undisclosed = other
     undisclosed["notices"] = Array((other["notices"] as! [String]).dropLast())
     #expect(throws: (any Error).self) { try resolvedPlan(undisclosed) }
+    var earlier = other
+    var earlierNotices = Array((other["notices"] as! [String]).dropLast())
+    earlierNotices.append("For requested completions, the worker may run other completion with bash, zsh or fish in a separate sandbox.")
+    earlier["notices"] = earlierNotices
+    let stored = try #require(SandboxedFormula("formula.vendor.tools.other"))
+    #expect(stored.valid(version: earlier["version"] as! String, url: earlier["bottle_url"] as! String,
+                         tag: earlier["bottle_tag"] as! String, notices: earlierNotices))
+    #expect(throws: (any Error).self) { try resolvedPlan(earlier) }
     let nested = formula("consumer", dependencies: ["formula.vendor.tools.other"])
     _ = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
     #expect(throws: (any Error).self) {
