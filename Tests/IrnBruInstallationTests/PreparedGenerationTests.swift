@@ -66,7 +66,7 @@ func preparedManifestRejectsEscapesCyclesAndDanglingLinks(_ target: String) thro
     #expect(throws: (any Error).self) { try PreparedGeneration.decode(data) }
 }
 @Test func preparedManifestRejectsAliasesAndFilesBelowLinks() throws {
-    for path in ["../bad", "/absolute", "bin/TOOL", "bin/alias/child", ".irnbru-receipt.json"] {
+    for path in ["../bad", "/absolute", "bin/TOOL", "bin/alias/child", ".irnbru-receipt.json", ".IRNBRU-RECEIPT.JSON"] {
         let data = try preparedData { entries in var file = entries[1]; file["path"] = path; entries.append(file) }
         #expect(throws: (any Error).self) { try PreparedGeneration.decode(data) }
     }
@@ -160,6 +160,14 @@ func sealsRustPreparedBottleArtifacts() throws {
         var approval = BottleApproval(review: review, connection: connection)
         try approval.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
         _ = try store.publishBottle(plan, source: input, expectedState: review.state) { true }
+        if requested.hasPrefix("formula.") {
+            let prefix = root.appendingPathComponent("store")
+            for (path, target) in plan.links where target.contains("pkg/" + requested + "/") {
+                let link = prefix.appendingPathComponent(path)
+                #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target)
+                #expect(FileManager.default.fileExists(atPath: link.path))
+            }
+        }
         if requested.hasPrefix("rustup.") {
             let bin = root.appendingPathComponent("store/opt/" + requested + "/bin")
             let project = root.appendingPathComponent("project")
@@ -210,47 +218,21 @@ func sealsRustPreparedBottleArtifacts() throws {
     #expect(formula.valid(entries: [binary, completion]))
     let companion = entry("bin/widget-helper", executable: true)
     #expect(formula.valid(entries: [binary, companion, completion]))
-    #expect(formula.commands(in: [companion, completion, binary]) == ["widget", "widget-helper"])
+    #expect(formula.commandPaths(in: [companion, completion, binary]) == ["bin/widget", "bin/widget-helper"])
     #expect(formula.valid(entries: [companion]))
+    let admin = entry("sbin/WidgetAdmin", executable: true)
+    #expect(formula.commandPaths(in: [admin, binary]) == ["bin/widget", "sbin/WidgetAdmin"])
+    #expect(formula.valid(entries: [admin]))
     let alias = entry("bin/alias", executable: true)
     #expect(formula.valid(entries: [alias, entry("etc/bash_completion.d/alias")]))
     #expect(!formula.valid(entries: [alias, completion]))
     #expect(!formula.valid(entries: [binary, entry("bin/widget-helper")]))
-    #expect(!formula.valid(entries: [binary, entry("bin/widget-helper", "symlink")]))
-    #expect(!formula.valid(entries: [binary] + (0..<16).map { entry("bin/widget-helper-\($0)", executable: true) }))
-    #expect(!formula.valid(entries: [completion]))
-    func link(_ target: String) -> PreparedGeneration.Entry {
-        .init(path: "bin/tool_one", kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
-    }
-    let implementation = entry("libexec/tool_one", executable: true)
-    let interpreter = PreparedGeneration.Entry(path: "libexec/bin/python", kind: "symlink", digest: nil,
-                                               size: nil, executable: nil, target: "/opt/bru/opt/python@3.13/bin/python3.13")
-    let pythonFiles = [link("../libexec/bin/tool_one"), entry("libexec/bin/tool_one", executable: true), interpreter]
-    #expect(formula.valid(entries: pythonFiles, python: true))
-    #expect(!formula.valid(entries: pythonFiles))
-    let unrelated = PreparedGeneration.Entry(path: interpreter.path, kind: "symlink", digest: nil,
-                                             size: nil, executable: nil, target: "/usr/bin/python3")
-    #expect(!formula.valid(entries: [pythonFiles[0], pythonFiles[1], unrelated], python: true))
-    let launcherText = """
-        #!/bin/bash
-        exec "/opt/bru/opt/formula.example.tools.widget/libexec/tool_one" "$@"
-
-        """
-    func launcher(_ contents: String) -> PreparedGeneration.Entry {
-        let bytes = Data(contents.utf8)
-        return .init(path: "bin/tool_one", kind: "file", digest: TreeManifest.hash(bytes),
-                     size: bytes.count, executable: true, target: nil)
-    }
-    #expect(formula.valid(entries: [launcher(launcherText), implementation]))
-    #expect(!formula.valid(entries: [launcher(launcherText + "exit 1"), implementation]))
-    #expect(!formula.valid(entries: [launcher(launcherText), entry("libexec/tool_one")]))
-    let publicCommand = link("../libexec/tool_one")
-    #expect(formula.valid(entries: [publicCommand, implementation, entry("libexec/Resources/data")]))
-    #expect(!formula.valid(entries: [link("../libexec/other"), implementation]))
-    #expect(!formula.valid(entries: [link("../../etc/tool_one"), implementation]))
-    #expect(!formula.valid(entries: [publicCommand, entry("libexec/tool_one")]))
-    #expect(!formula.valid(entries: [publicCommand, implementation, entry("libexec/redirect", "symlink")]))
-    #expect(formula.valid(entries: [binary, entry("bin/another", executable: true)]))
+    #expect(formula.valid(entries: [binary] + (0..<20).map { entry("bin/tool-\($0)", executable: true) }))
+    #expect(formula.valid(entries: [entry("share/man/man5/widget.5"), entry("share/doc/widget/guide.html")]))
+    #expect(formula.valid(entries: [entry("include/widget.h"), entry("lib/libwidget.dylib")]))
+    #expect(formula.valid(entries: [binary, entry("libexec/resources/nested/table.dat")]))
+    #expect(!formula.valid(entries: [entry("share/fish/vendor_conf.d/startup.fish")]))
+    #expect(!formula.valid(entries: [entry("etc.example/profile")]))
     for extra in [entry("etc/profile"),
                   entry("etc/bash_completion.d/widget", executable: true), entry("share/zsh/site-functions/_widget", "symlink")] {
         #expect(!formula.valid(entries: [binary, extra]))

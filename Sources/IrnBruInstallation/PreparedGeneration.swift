@@ -106,7 +106,7 @@ public struct PreparedGeneration: Codable, Sendable {
         if identity.recipe == "homebrew-formula-v1" {
             guard let live, identity.keg_only == false,
                   live.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag, notices: notices),
-                  live.valid(entries: value.entries, python: notices.contains(SandboxedFormula.pythonNotice) && identity.dependencies.contains { $0.name == "python@3.13" }) else { throw invalid() }
+                  live.valid(entries: value.entries) else { throw invalid() }
         } else if identity.recipe == "rust-toolchain-v1" {
             guard identity.keg_only == true, identity.dependencies.isEmpty, identity.bottle_tag == "rustup",
                   identity.bottle_url == "https://static.rust-lang.org/dist",
@@ -156,6 +156,11 @@ public struct PreparedGeneration: Codable, Sendable {
             if entry.kind == "symlink" {
                 let target = try value.resolve(entry.path, paths: paths, name: identity.name)
                 if identity.recipe == "rust-toolchain-v1", target.hasPrefix("/") { throw invalid() }
+                if live != nil && !SandboxedFormula.pythonInterpreter(entry) {
+                    guard let member = paths[target], member.kind == "file" else { throw invalid() }
+                    if ["bin", "sbin"].contains(entry.path.components(separatedBy: "/")[0].lowercased()),
+                       member.executable != true { throw invalid() }
+                }
             }
         }
         for path in identity.cask_binaries?.values ?? [:].values {
@@ -237,7 +242,7 @@ public struct PreparedGeneration: Codable, Sendable {
         value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "._+-@".utf8.contains($0) }
     }
     private static func safePath(_ path: String) -> Bool {
-        !path.isEmpty && path.utf8.count <= 1024 && path != ".irnbru-receipt.json" &&
+        !path.isEmpty && path.utf8.count <= 1024 && path.components(separatedBy: "/").first?.lowercased() != ".irnbru-receipt.json" &&
         path.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }) && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }
     }
     private static func invalid() -> InstallError { .message("Unsafe or unsupported prepared generation.") }

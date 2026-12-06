@@ -132,7 +132,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
         PackageSource::Formula(archive) => {
             let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
             let mut notices=vec![format!("Run {qualified} from {} in a file-only sandbox.",archive.tag),
-                format!("Download {}. Publish the CLI and shell completions from this tap.",archive.url),
+                format!("Download {}. Review the staged files and public destinations before publication.",archive.url),
                 "The formula may invoke verified archive executables in a separate offline sandbox.".to_owned()];
             if package.metadata["python_resources"].is_array() { notices.push("Build the declared Python source distributions offline with the signed Python toolchain.".into()); }
             if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}

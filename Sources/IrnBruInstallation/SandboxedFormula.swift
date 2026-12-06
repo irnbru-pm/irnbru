@@ -1,6 +1,6 @@
 import Foundation
 
-/// File-only publication with a primary command and optional prefixed companion commands.
+/// Identity and publication rules specific to third-party formulae.
 struct SandboxedFormula {
     let owner: String
     let tap: String
@@ -30,8 +30,11 @@ struct SandboxedFormula {
               tag.dropFirst(7).utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               let address = URLComponents(string: url), address.scheme == "https", address.host?.isEmpty == false,
               address.user == nil, address.password == nil, address.port == nil, address.fragment == nil else { return false }
-        let required = ["Run \(source)/\(name) from \(tag) in a file-only sandbox.",
-                        "Download \(url). Publish the CLI and shell completions from this tap."]
+        let run = "Run \(source)/\(name) from \(tag) in a file-only sandbox."
+        let download = "Download \(url). Review the staged files and public destinations before publication."
+        let previous = "Download \(url). Publish the CLI and shell completions from this tap."
+        guard notices.starts(with: [run, download]) || notices.starts(with: [run, previous]) else { return false }
+        let required = Array(notices.prefix(2))
         let service = "The formula declares a service. Installation does not start it."
         // Existing generic receipts record the disclosure shown when they were approved.
         // ResolvedBottlePlan separately requires the current disclosure for each new install.
@@ -42,8 +45,8 @@ struct SandboxedFormula {
         return variants.contains { notices == $0 || notices == $0 + [service] }
     }
 
-    func commands(in entries: [PreparedGeneration.Entry]) -> [String] {
-        entries.filter { ($0.kind == "file" || $0.kind == "symlink") && $0.path.hasPrefix("bin/") }.map { String($0.path.dropFirst(4)) }.sorted()
+    func commandPaths(in entries: [PreparedGeneration.Entry]) -> [String] {
+        entries.filter { ($0.kind == "file" || $0.kind == "symlink") && ($0.path.hasPrefix("bin/") || $0.path.hasPrefix("sbin/")) }.map(\.path).sorted()
     }
 
     static func pythonInterpreter(_ entry: PreparedGeneration.Entry) -> Bool {
@@ -53,36 +56,37 @@ struct SandboxedFormula {
 
     static let pythonNotice = "Build the declared Python source distributions offline with the signed Python toolchain."
 
-    func valid(entries: [PreparedGeneration.Entry], python: Bool = false) -> Bool {
-        if entries.contains(where: { $0.path == "libexec" || $0.path.hasPrefix("libexec/") }) {
-            return validPrivateTree(entries, python: python)
-        }
-        let aliases = entries.filter { $0.kind == "symlink" }
-        let commands = commands(in: entries.filter { $0.kind != "symlink" })
-        guard !commands.isEmpty, commands.count + aliases.count <= 16, commands.allSatisfy(BottlePlan.validName) else { return false }
-        let binaries = Set(commands.map { "bin/" + $0 })
+    // The common manifest validator checks the entire sealed tree. Extra restrictions
+    // apply where a path installs a command, changes live configuration or feeds a shell.
+    func valid(entries: [PreparedGeneration.Entry]) -> Bool {
+        let commands = commandPaths(in: entries).map { ($0 as NSString).lastPathComponent }
         let completions = completionPaths(commands)
+        let shellRoots = ["share/zsh", "share/fish", "share/bash-completion"]
+        let completionDirs: Set<String> = ["etc", "etc/bash_completion.d", "share/zsh", "share/zsh/site-functions",
+                                           "share/fish", "share/fish/vendor_completions.d", "share/bash-completion",
+                                           "share/bash-completion/completions"]
         return entries.allSatisfy { entry in
             guard entry.owner_writable != true else { return false }
-            switch entry.kind {
-            case "symlink":
-                return entry.path.hasPrefix("bin/") && BottlePlan.validName(String(entry.path.dropFirst(4))) &&
-                    entry.target.map(commands.contains) == true
-            case "directory":
-                return entry.path == "bin" || completions.contains { $0.hasPrefix(entry.path + "/") }
-            case "file":
-                if binaries.contains(entry.path) { return entry.executable == true }
-                if completions.contains(entry.path) { return Self.validCompletion(entry) }
-                return PreparedGeneration.component(entry.path) && entry.executable == false
-            default: return false
+            let parts = entry.path.components(separatedBy: "/")
+            let root = parts[0].lowercased()
+            if ["bin", "sbin"].contains(root) {
+                if parts.count == 1 { return entry.kind == "directory" }
+                return parts.count == 2 && BottlePlan.validName(parts[1].lowercased()) &&
+                    (entry.kind == "symlink" || (entry.kind == "file" && entry.executable == true))
             }
+            let path = entry.path.lowercased()
+            if root == "etc" || root == "etc.example" || shellRoots.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
+                if entry.kind == "directory" { return completionDirs.contains(entry.path) }
+                return completions.contains(entry.path) && Self.validCompletion(entry)
+            }
+            return true
         }
     }
 
     private func completionPaths(_ commands: [String]) -> Set<String> {
         Set(commands.flatMap { command -> [String] in
             ["etc/bash_completion.d/" + command, "etc/bash_completion.d/" + command + "-completion.bash",
-             "share/zsh/site-functions/_" + command, "share/zsh/site-functions/" + command + "-completion.zsh",
+             "share/bash-completion/completions/" + command, "share/zsh/site-functions/_" + command, "share/zsh/site-functions/" + command + "-completion.zsh",
              "share/fish/vendor_completions.d/" + command + ".fish"]
         })
     }
@@ -90,37 +94,6 @@ struct SandboxedFormula {
     private static func validCompletion(_ entry: PreparedGeneration.Entry) -> Bool {
         entry.kind == "file" && entry.executable == false && (entry.size ?? Int.max) <= 8 * 1024 * 1024
     }
-
-    private func validPrivateTree(_ entries: [PreparedGeneration.Entry], python: Bool) -> Bool {
-        let commands = commands(in: entries)
-        guard (1...16).contains(commands.count), entries.count <= 512,
-              commands.allSatisfy(BottlePlan.validName) else { return false }
-        let executables = Set(entries.filter { $0.kind == "file" && $0.executable == true }.map(\.path))
-        let completions = completionPaths(commands)
-        let completionDirs = ["etc", "etc/bash_completion.d", "share", "share/zsh", "share/zsh/site-functions",
-                              "share/fish", "share/fish/vendor_completions.d"]
-        return entries.allSatisfy { entry in
-            guard entry.owner_writable != true else { return false }
-            let parts = entry.path.components(separatedBy: "/")
-            if python && Self.pythonInterpreter(entry) { return true }
-            if completions.contains(entry.path) { return Self.validCompletion(entry) }
-            if parts.first == "libexec" {
-                return parts.count <= 9 && parts.allSatisfy { PreparedGeneration.component($0.replacingOccurrences(of: " ", with: "_")) } &&
-                    (entry.kind == "directory" || (parts.count > 1 && entry.kind == "file"))
-            }
-            if entry.kind == "directory" { return entry.path == "bin" || completionDirs.contains(entry.path) }
-            guard parts.count == 2, parts[0] == "bin" else { return false }
-            let target = (python ? "libexec/bin/" : "libexec/") + parts[1]
-            if entry.kind == "symlink" { return executables.contains(target) && entry.target == "../" + target }
-            guard entry.kind == "file", entry.executable == true else { return false }
-            return executables.contains { member in
-                guard member.hasPrefix("libexec/"), member.split(separator: "/").last.map(String.init) == parts[1] else { return false }
-                let launcher = "#!/bin/bash\nexec \"/opt/bru/opt/formula.\(owner).\(tap).\(name)/\(member)\" \"$@\"\n"
-                return entry.digest == TreeManifest.hash(Data(launcher.utf8))
-            }
-        }
-    }
-
 }
 
 /// Captured by the network worker outside of Ruby. Query values are omitted from redirect evidence.

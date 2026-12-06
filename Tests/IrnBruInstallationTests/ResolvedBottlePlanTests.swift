@@ -84,7 +84,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         package["bottle_url"] = url
         package["dependencies"] = dependencies
         package["notices"] = ["Run vendor/tools/\(name) from \(tag) in a file-only sandbox.",
-                              "Download \(url). Publish the CLI and shell completions from this tap.",
+                              "Download \(url). Review the staged files and public destinations before publication.",
                               "The formula may invoke verified archive executables in a separate offline sandbox."]
         return package
     }
@@ -129,7 +129,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     let url = "https://example.com/widget.zip"
     let digest = String(repeating: "b", count: 64)
     let notices = ["Run vendor/tools/widget from \(tag) in a file-only sandbox.",
-                   "Download \(url). Publish the CLI and shell completions from this tap."]
+                   "Download \(url). Review the staged files and public destinations before publication."]
     let identity = PreparedGeneration.Identity(recipe: "homebrew-formula-v1", name: store, version: "1.0",
         bottle_url: url, bottle_digest: digest, bottle_tag: tag, metadata_digest: digest, dependencies: [],
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
@@ -162,7 +162,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(throws: (any Error).self) { try review(["widget"], destination: "http://cdn.example.com/widget") }
     let linked = try review(["widget", "widgetx"], links: ["widgetx": "widget"])
     #expect(linked.destinations.contains("/opt/bru/bin/widgetx"))
-    for target in ["../widget", "/bin/widget", "widgetx", "missing"] {
+    for target in ["../widget", "/bin/widget", "/opt/bru/etc/widget", "../../../etc/widget", "widgetx", "missing"] {
         #expect(throws: (any Error).self) { try review(["widget", "widgetx"], links: ["widgetx": target]) }
     }
     #expect(throws: (any Error).self) { try review(["bru", "widget"], links: ["bru": "widget"]) }
@@ -170,6 +170,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(alias.destinations.contains("/opt/bru/bin/short"))
     #expect(alias.digest != (try review(["widget"])).digest)
     #expect(throws: (any Error).self) { try review(["bru"]) }
+    #expect(throws: (any Error).self) { try review(["BRU"]) }
     #expect(expected.destinations.contains("/opt/bru/bin/widget-helper"))
     #expect(expected.digest != changed.digest)
     var approval = BottleApproval(review: expected, connection: connection)

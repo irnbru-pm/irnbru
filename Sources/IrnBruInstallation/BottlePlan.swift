@@ -41,9 +41,9 @@ public struct BottlePlan: Sendable {
     public var commandPublicationNotices: [String] {
         generations.compactMap { item in
             guard item.identity.recipe == "homebrew-formula-v1", let formula = SandboxedFormula(item.identity.name) else { return nil }
-            let commands = formula.commands(in: item.manifest.entries)
-            guard commands != [formula.name] else { return nil }
-            let paths = commands.map { "/opt/bru/bin/" + $0 }
+            let commands = formula.commandPaths(in: item.manifest.entries)
+            guard !commands.isEmpty, commands != ["bin/" + formula.name] else { return nil }
+            let paths = commands.map { "/opt/bru/" + $0 }
             return "Publish " + formula.source + "/" + formula.name + " commands at " + paths.joined(separator: ", ")
         }
     }
@@ -165,13 +165,14 @@ public struct BottlePlan: Sendable {
             for (destination, source) in exports {
                 let parts = destination.components(separatedBy: "/")
                 let path = destination.lowercased()
-                if parts[0] == "bin", let family = CommandFamily.ownersByPath["bin/" + parts[1].lowercased()] {
+                let command = parts[0] == "bin" || (item.identity.recipe == "homebrew-formula-v1" && parts[0] == "sbin")
+                if command, let family = CommandFamily.ownersByPath["bin/" + parts[1].lowercased()] {
                     guard family.paths.contains(destination), family.variants.contains(item.identity.name) else { throw Self.invalid() }
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
-                      !(parts[0] == "bin" && ["bru", "bru-gpg", "cf", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1])),
-                      (removing || parts[0] != "bin" || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
+                      !(command && ["bru", "bru-gpg", "cf", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
+                      (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
                       links[destination] == nil,
                       normalized.insert(destination.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
                 links[destination] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + source
