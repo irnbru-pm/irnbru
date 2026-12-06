@@ -134,23 +134,23 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         bottle_url: url, bottle_digest: digest, bottle_tag: tag, metadata_digest: digest, dependencies: [],
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
     let job = UUID(), connection = UUID()
-    func review(_ commands: [String], links: [String: String] = [:], source: String = "class Widget < Formula; end",
+    func review(_ commands: [String], directory: String = "bin", links: [String: String] = [:], source: String = "class Widget < Formula; end",
                 destination: String = "https://cdn.example.com/widget") throws -> BottleReview {
         var candidate = identity
         candidate.formula_review = FormulaPublication(source_url: "https://github.com/vendor/homebrew-tools/blob/" + tag.dropFirst(7) + "/widget.rb",
             source: source, downloads: [.init(urls: [url, destination], sha256: digest)])
         let encoded = String(decoding: try JSONEncoder().encode(candidate), as: UTF8.self)
-        let dir = PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
+        let dir = PreparedGeneration.Entry(path: directory, kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
         let files = commands.map { command -> PreparedGeneration.Entry in
             if let target = links[command] {
-                return .init(path: "bin/" + command, kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
+                return .init(path: directory + "/" + command, kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
             }
-            return PreparedGeneration.Entry(path: "bin/" + command, kind: "file", digest: digest, size: 8, executable: true, target: nil)
+            return PreparedGeneration.Entry(path: directory + "/" + command, kind: "file", digest: digest, size: 8, executable: true, target: nil)
         }
         let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files)
         let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
-        let paths = commands.map { "/opt/bru/bin/" + $0 }.joined(separator: ", ")
-        #expect(plan.commandPublicationNotices == (commands == ["widget"] ? [] : ["Publish vendor/tools/widget commands at " + paths]))
+        let paths = commands.map { "/opt/bru/" + directory + "/" + $0 }.joined(separator: ", ")
+        #expect(plan.commandPublicationNotices == (commands == ["widget"] && directory == "bin" ? [] : ["Publish vendor/tools/widget commands at " + paths]))
         return try plan.review(job: job, state: "fixture")
     }
     let expected = try review(["widget", "widget-helper"]), changed = try review(["widget", "widget-other"])
@@ -171,6 +171,8 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(alias.digest != (try review(["widget"])).digest)
     #expect(throws: (any Error).self) { try review(["bru"]) }
     #expect(throws: (any Error).self) { try review(["BRU"]) }
+    #expect(throws: (any Error).self) { try review(["BRU"], directory: "sbin") }
+    #expect(try review(["WidgetAdmin"], directory: "sbin").destinations.contains("/opt/bru/sbin/WidgetAdmin"))
     #expect(expected.destinations.contains("/opt/bru/bin/widget-helper"))
     #expect(expected.digest != changed.digest)
     var approval = BottleApproval(review: expected, connection: connection)

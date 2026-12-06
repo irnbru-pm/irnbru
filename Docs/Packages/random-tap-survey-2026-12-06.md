@@ -84,3 +84,9 @@ Scripts/sample-tap-installs snapshot.json --seed 2026120601 --state Build/tap-la
 | `verdictan/tap/verdictan` | [15979fb11f41](https://github.com/verdictan/homebrew-tap/tree/15979fb11f4153a70f0acbeca488162de9e8bff3) | Publication | Receipt rejected (share/doc/verdictan/THIRD_PARTY_NOTICES.md) |
 | `circlesac/tap/oneup` | [9ffa8acc090f](https://github.com/circlesac/homebrew-tap/tree/9ffa8acc090f0f9650591eccace6a56072a5e5e2) | Published | 26.10.0 |
 | `hotoo/tap/rm-trash` | [6563983ac5a9](https://github.com/hotoo/homebrew-tap/tree/6563983ac5a9514e6644a5bb14dfc192f47905fa) | Published | 1.2.3 |
+
+## Replay after generalizing receipt validation
+
+With the same signed preparation worker and tap pins, all 17 formulae that staged also published in the disposable prefix. The popular cohort rose from 10 to 11 of 25 and the remaining ranks from 4 to 6 of 25. All 14 earlier successes published again. The other 33 draws stopped before publication.
+
+A separate replay checked the targets of the published symlinks for Speedtest, Hi and Verdictan. It verified Speedtest's section 5 manual and the Markdown files under both packages' documentation directories. No package-specific entries were added.
