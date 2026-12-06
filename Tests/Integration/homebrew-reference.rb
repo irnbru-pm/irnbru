@@ -1,11 +1,8 @@
 # brew ruby loads its own Formula and Pathname implementation. Enter confinement
 # before loading any tap code or asking Homebrew to invoke the install method.
 require "formulary"
-require "cleaner"
 require "fiddle/import"
 require "json"
-require "tmpdir"
-require "fileutils"
 require "digest/sha2"
 
 module Seatbelt

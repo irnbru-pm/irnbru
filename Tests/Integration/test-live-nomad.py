@@ -39,8 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (archive / "nomad").chmod(0o755)
     env = dict(HOME=os.environ["HOME"], PATH="/usr/bin:/bin", HOMEBREW_DEVELOPER="1",
                HOMEBREW_NO_AUTO_UPDATE="1", HOMEBREW_NO_ANALYTICS="1")
-    request = dict(source=source, owner="hashicorp", name="nomad", work=str(work),
-                   opt_store=store, members={}, install=True, digest_files=True)
+    request = dict(source=source, name="nomad", work=str(work), opt_store=store)
     reference = subprocess.check_output([args.brew, "ruby", ROOT / "Tests/Integration/homebrew-reference.rb"],
                                         input=json.dumps(request), text=True, env=env, timeout=90)
     model = json.loads(reference.splitlines()[-1])

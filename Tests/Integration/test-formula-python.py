@@ -2,10 +2,12 @@
 """Verify the bundled PEP 517 interpreter's actual Seatbelt restrictions."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-tools = Path("/Applications/IrnBru.app/Contents/Helpers/FormulaRuby.app/Contents/Resources/python")
+app = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path("/Applications/IrnBru.app")
+tools = app / "Contents/Helpers/FormulaRuby.app/Contents/Resources/python"
 python = tools / "bin/python3.13"
 profile = ROOT / "Native/bru/src/tap/python/build.sb"
 with tempfile.TemporaryDirectory() as temp:

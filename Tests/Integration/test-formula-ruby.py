@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+app = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path("/Applications/IrnBru.app")
 tap = ROOT / "Native/bru/src/tap"
 pin = json.loads((tap / "ruby-pin.json").read_bytes())
-installed = Path("/Applications/IrnBru.app/Contents/Helpers/FormulaRuby.app")
+installed = app / "Contents/Helpers/FormulaRuby.app"
 library = installed / "Contents/Resources/stdlib"
 binary = installed / "Contents/MacOS/ruby"
 command = ["/usr/bin/sandbox-exec", "-D", f"RUBY={binary}", "-D", f"RUBY_STDLIB={library}",
