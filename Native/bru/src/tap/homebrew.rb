@@ -59,6 +59,8 @@ if phase == "resolve"
     raise "formula platform requirements require review" unless req.tags.empty?
     if req.instance_of?(MacOSRequirement)
       raise "requires #{req.display_s} (host macOS #{macos})" unless req.allows?(MacOSVersion.new(macos))
+    elsif req.instance_of?(ArchRequirement)
+      raise "requires #{req.display_s}" unless req.platform_supported?(Utils::Bottles.tag)
     elsif req.instance_of?(XcodeRequirement)
       unless xcode && !xcode.empty? && (!req.version || Version.new(xcode) >= Version.new(req.version))
         raise "requires #{req.display_s} (selected Xcode: #{xcode.to_s.empty? ? "unavailable" : xcode})"

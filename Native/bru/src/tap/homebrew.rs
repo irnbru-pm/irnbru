@@ -618,7 +618,7 @@ async fn pinned_formula_source(
     Err("formula not found at pinned tap revision".into())
 }
 
-// Pin DNS separately for each hop. Neither request uses a proxy, credentials or automatic redirects.
+// Pin DNS for each hop. Only the GHCR blob retry can carry a pull token.
 async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
     let domain = url.domain().ok_or("invalid artifact host")?;
     let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
@@ -652,11 +652,12 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
         .read_timeout(Duration::from_secs(60))
         .timeout(Duration::from_secs(600))
         .build()?;
-    Ok(client
+    let response = client
         .get(url.clone())
         .send()
         .await
-        .map_err(reqwest::Error::without_url)?)
+        .map_err(reqwest::Error::without_url)?;
+    Ok(zb_io::network::download::ghcr_blob_response(&client, url, response).await?)
 }
 
 fn resolve_package(
@@ -789,9 +790,22 @@ impl Job {
             }
             let keg = path.join("keg");
             fs::create_dir(&keg)?;
-            let root = format!("{}/{}", self.name, package.formula.effective_version());
+            let store = &package.formula.name;
+            let version = package.formula.effective_version();
+            let root = format!("{}/{version}", self.name);
             unpack_tar(download, &keg, Some(&root))?;
-            crate::preparation::reject_build_paths(&keg, &[], "/opt/homebrew")?;
+            // Tap racks are qualified in our store. Core dependency racks keep their short names.
+            let mut mappings = Vec::new();
+            for prefix in ["/opt/homebrew/Cellar", "@@HOMEBREW_CELLAR@@", "/opt/bru/pkg"] {
+                mappings.push((format!("{prefix}/{root}"), format!("/opt/bru/pkg/{store}/{version}")));
+            }
+            for prefix in ["/opt/homebrew/opt", "@@HOMEBREW_PREFIX@@/opt", "/opt/bru/opt"] {
+                mappings.push((format!("{prefix}/{}", self.name), format!("/opt/bru/opt/{store}")));
+            }
+            zb_io::extraction::patch::macos::relocate_prepared_keg(
+                &keg, store, &version, "/opt/homebrew", mappings.clone()
+            )?;
+            crate::preparation::reject_build_paths(&keg, &mappings, "/opt/homebrew")?;
             fs::rename(keg, stage)?;
             return Ok(());
         }
@@ -1272,8 +1286,14 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
         if relative.split('/').count() > 8 {
             return Err("tar path exceeds depth limit".into());
         }
-        for part in relative.split('/') {
-            component(&part.replace(' ', "_"))?;
+        if bottle_root.is_some() {
+            if !crate::preparation::safe_path(relative) {
+                return Err("unsafe bottle member path".into());
+            }
+        } else {
+            for part in relative.split('/') {
+                component(&part.replace(' ', "_"))?;
+            }
         }
         if header.entry_type().is_dir() && member.size() == 0 {
             fs::create_dir_all(unpack.join(relative))?;
@@ -1369,6 +1389,24 @@ mod tests {
         let package = job.package(store, &"a".repeat(40)).unwrap();
         assert_eq!(package.metadata["desc"], "Widget command");
         assert_eq!(package.metadata["homepage"], "https://example.org/widget");
+    }
+
+    #[test]
+    #[ignore = "requires the signed Apple Silicon FormulaRuby runtime"]
+    fn rejects_incompatible_arch_requirement() {
+        let work = tempfile::tempdir().unwrap();
+        let mut jobs = Jobs::default();
+        let store = "formula.example.tools.widget";
+        jobs.start(&work.path().join("out"), store).unwrap();
+        let job = jobs.jobs.get_mut(store).unwrap();
+        job.source = r#"class Widget < Formula
+          version "1.0"
+          url "https://example.org/widget.zip"
+          sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          depends_on arch: :x86_64
+        end"#.into();
+        let error = job.package(store, &"a".repeat(40)).err().expect("incompatible CPU");
+        assert!(error.to_string().contains("requires x86_64 architecture"), "{error}");
     }
 
     #[test]
@@ -1545,6 +1583,9 @@ mod tests {
     fn bottle_tar_requires_the_selected_keg_and_regular_payload_files() {
         for (path, kind, success) in [
             ("tool/1.0/bin/alias", tar::EntryType::Regular, true),
+            ("tool/1.0/.brew/tool.rb", tar::EntryType::Regular, true),
+            ("tool/1.0/.crates2.json", tar::EntryType::Regular, true),
+            ("tool/1.0/.IRNBRU-RECEIPT.JSON", tar::EntryType::Regular, false),
             ("tool/1.1/bin/alias", tar::EntryType::Regular, false),
             ("other/1.0/bin/alias", tar::EntryType::Regular, false),
             ("tool/1.0/bin/alias", tar::EntryType::Symlink, false),
@@ -1565,7 +1606,9 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let result = unpack_tar(archive, dir.path(), Some("tool/1.0"));
             assert_eq!(result.is_ok(), success, "{path} {kind:?}: {result:?}");
-            assert_eq!(dir.path().join("bin/alias").exists(), success);
+            if success {
+                assert!(dir.path().join(path.strip_prefix("tool/1.0/").unwrap()).is_file());
+            }
         }
     }
 

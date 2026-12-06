@@ -1,4 +1,5 @@
 mod auth;
+pub use auth::ghcr_blob_response;
 mod parallel;
 mod single;
 

@@ -112,17 +112,47 @@ pub(crate) fn registry_scope(url: &str) -> Option<(String, String)> {
         (host, Some(port)) => format!("{host}:{port}"),
         (host, None) => host.to_string(),
     };
-    let mut segments = parsed.path_segments()?;
-    if segments.next()? != "v2" {
+    let (repository, digest) = parsed.path().strip_prefix("/v2/")?.rsplit_once("/blobs/")?;
+    let hex = digest.strip_prefix("sha256:")?;
+    if hex.is_empty()
+        || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+        || repository.split('/').any(|s| {
+            s.is_empty()
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+        })
+    {
         return None;
     }
-    let owner = segments.next()?;
-    let repo = segments.next()?;
-    let name = segments.next()?;
-    if segments.next()? != "blobs" || owner.is_empty() || repo.is_empty() || name.is_empty() {
-        return None;
+    Some((host, format!("repository:{repository}:pull")))
+}
+
+/// Retry only a GHCR blob request with an anonymous pull token. The caller supplies
+/// a GHCR-pinned client with redirects disabled and handles any CDN hop itself.
+pub async fn ghcr_blob_response(
+    client: &reqwest::Client,
+    url: &reqwest::Url,
+    response: reqwest::Response,
+) -> Result<reqwest::Response, Error> {
+    if response.status() != StatusCode::UNAUTHORIZED
+        || url.origin().ascii_serialization() != "https://ghcr.io"
+    {
+        return Ok(response);
     }
-    Some((host, format!("repository:{owner}/{repo}/{name}:pull")))
+    let Some((_, scope)) = registry_scope(url.as_str()) else {
+        return Ok(response);
+    };
+    let endpoint = TokenEndpoint::known().remove("ghcr.io").unwrap();
+    let token = request_token(client, &TokenCache::default(), &endpoint, &[scope])
+        .await
+        .map_err(|e| e.error)?;
+    client
+        .get(url.clone())
+        .header(AUTHORIZATION, bearer_header(&token)?)
+        .send()
+        .await
+        .map_err(|e| Error::network("GHCR blob request failed")(e.without_url()))
 }
 
 async fn cached_token(token_cache: &TokenCache, scope: &str) -> Option<String> {

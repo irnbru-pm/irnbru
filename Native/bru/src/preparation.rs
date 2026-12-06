@@ -651,14 +651,14 @@ fn normalize_examples(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn safe_path(path: &str) -> bool {
+pub(crate) fn safe_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 1024
         && !path.bytes().any(|b| b < 32 || b == 127)
         && path
             .split('/')
             .all(|s| !s.is_empty() && s != "." && s != ".." && s.len() <= 255)
-        && path != ".irnbru-receipt.json"
+        && !path.split('/').next().is_some_and(|root| root.eq_ignore_ascii_case(".irnbru-receipt.json"))
 }
 
 pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
