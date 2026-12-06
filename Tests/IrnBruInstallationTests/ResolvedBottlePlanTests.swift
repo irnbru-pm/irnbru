@@ -74,44 +74,6 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(try plan.review(requested: names.joined(separator: "\n"), upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8)).packages.count == names.count)
 }
 
-@Test(arguments: [TapFormula.terraform, .packer, .terraformLS])
-func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) throws {
-    let name = formula.rawValue
-    var package = resolvedFixture()
-    package["name"] = formula.storeName
-    package["version"] = "1.2.3"
-    package["bottle_url"] = "https://releases.hashicorp.com/\(name)/1.2.3/\(name)_1.2.3_darwin_arm64.zip"
-    package["bottle_tag"] = "tap-" + String(repeating: "a", count: 40)
-    let plan = try resolvedPlan(package)
-    let inventory = try JSONSerialization.data(withJSONObject: [
-        "packages": [["name": name, "version": "1", "path": "/opt/bru/pkg/\(name)/1"]]
-    ])
-    #expect(throws: (any Error).self) {
-        try plan.review(requested: formula.storeName, upgrading: false, job: UUID(), inventory: inventory)
-    }
-    let other = formula == .packer ? "terraform" : "packer"
-    package["bottle_url"] = "https://releases.hashicorp.com/\(other)/1.2.3/\(other)_1.2.3_darwin_arm64.zip"
-    #expect(throws: (any Error).self) { try resolvedPlan(package) }
-}
-
-@Test func awsRunnerRequiresItsArm64ReleaseURL() throws {
-    var package = resolvedFixture()
-    package["name"] = TapFormula.awsRunner.storeName
-    package["version"] = "0.4.17"
-    package["bottle_tag"] = "tap-" + String(repeating: "a", count: 40)
-    let release = "https://github.com/aws/codecatalyst-runner-cli/releases/download/0.4.17/"
-    package["bottle_url"] = release + "ccr_Darwin_arm64.tar.gz"
-    _ = try resolvedPlan(package)
-    package["bottle_url"] = release + "ccr_Darwin_x86_64.tar.gz"
-    #expect(throws: (any Error).self) { try resolvedPlan(package) }
-}
-
-
-@Test func archiveConflictsComeFromTheRecipe() throws {
-    let enos = try #require(TapFormula(storeName: "tap.hashicorp.enos"))
-    #expect(!enos.conflictsWithCore)
-}
-
 @Test func genericDependenciesRequirePreviouslyReviewedFormulae() throws {
     func formula(_ name: String, dependencies: [String]) -> [String: Any] {
         var package = resolvedFixture()
@@ -123,7 +85,7 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
         package["dependencies"] = dependencies
         package["notices"] = ["Run vendor/tools/\(name) from \(tag) in a file-only sandbox.",
                               "Download \(url). Publish the CLI and shell completions from this tap.",
-                              "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."]
+                              "The formula may invoke verified archive executables in a separate offline sandbox."]
         return package
     }
     let consumer = formula("consumer", dependencies: ["fixture"])

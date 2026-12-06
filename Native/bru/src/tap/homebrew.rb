@@ -95,50 +95,40 @@ else
   formula.define_singleton_method(:buildpath) { archive }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/store }
   [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
-  if phase == "direct-install"
-    # Only redirect the staged executable to its read-only archive snapshot.
-    # Homebrew retains control of argv, environment, popen and stdout.
-    original = Utils::ShellCompletion.method(:generate_completion_output)
-    vendor = Pathname(work)/"vendor"/name
-    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, *args, **options|
-      if commands.first.to_s == (keg/"bin"/name).to_s
-        raise "completion executable differs from vendor archive" unless FileUtils.compare_file(commands.first, vendor)
-        commands = [vendor, *commands.drop(1)]
-      end
-      original.call(commands, *args, **options)
+  require "digest"
+  require "shellwords"
+  slots = %w[bash zsh fish].each
+  invoke = lambda do |executable, arguments, environment|
+    tool = Pathname(executable.to_s)
+    raise "expected an installed executable" unless tool.absolute? && tool.to_s.start_with?(keg.to_s + "/")
+    slot = slots.next
+    payload = { digest: Digest::SHA256.file(tool).hexdigest, args: arguments.map(&:to_s),
+                shell: environment["SHELL"], prefix_env: ENV.select { |key, value| key.end_with?("_INSTALL") && value == (keg/"bin").to_s }.keys }
+    raise "unsupported tool environment" unless (environment.keys - ["SHELL"]).empty?
+    (Pathname(work)/"requests"/"#{slot}.json").write(JSON.generate(payload))
+    (Pathname(work)/"requests"/slot).open("wx") {}
+    answer = Pathname(work)/"answers"/slot
+    sleep 0.02 until answer.file?
+    (Pathname(work)/"tool-output"/slot).children.each do |generated|
+      raise "unsupported tool output" unless generated.lstat.file? && generated.size <= 8*1024*1024
+      FileUtils.cp(generated, archive/generated.basename)
     end
-  else
-    require "digest"
-    require "shellwords"
-    slots = %w[bash zsh fish].each
-    invoke = lambda do |executable, arguments, environment|
-      tool = Pathname(executable.to_s)
-      raise "expected an installed executable" unless tool.absolute? && tool.to_s.start_with?(keg.to_s + "/")
-      slot = slots.next
-      payload = { digest: Digest::SHA256.file(tool).hexdigest, args: arguments.map(&:to_s),
-                  shell: environment["SHELL"], prefix_env: ENV.select { |key, value| key.end_with?("_INSTALL") && value == (keg/"bin").to_s }.keys }
-      raise "unsupported tool environment" unless (environment.keys - ["SHELL"]).empty?
-      (Pathname(work)/"requests"/"#{slot}.json").write(JSON.generate(payload))
-      (Pathname(work)/"requests"/slot).open("wx") {}
-      answer = Pathname(work)/"answers"/slot
-      sleep 0.02 until answer.file?
-      (Pathname(work)/"tool-output"/slot).children.each do |generated|
-        raise "unsupported tool output" unless generated.lstat.file? && generated.size <= 8*1024*1024
-        FileUtils.cp(generated, archive/generated.basename)
-      end
-      answer.binread
+    answer.binread
+  end
+  formula.define_singleton_method(:system) do |command, *args|
+    invoke.call(command, args, {})
+    true
+  end
+  # Homebrew constructs completion arguments and environment before this I/O boundary.
+  Utils.define_singleton_method(:popen_read) do |*positional, args: [], safe: false, **options, &block|
+    raise "unsupported subprocess redirection" unless !block && (options.empty? || options == {err: :err})
+    words = positional + args
+    env = words.first.is_a?(Hash) ? words.shift : {}
+    if words.one? && words.first.is_a?(String)
+      raise "shell evaluation requires review" if words.first.match?(/[|&;<>()$`\n]/)
+      words = Shellwords.split(words.first)
     end
-    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, parameter, env, **|
-      invoke.call(commands.first, commands.drop(1) + Array(parameter), env)
-    end
-    formula.define_singleton_method(:system) do |command, *args|
-      invoke.call(command, args, {})
-      true
-    end
-    Utils.define_singleton_method(:popen_read) do |command, *args|
-      words = args.empty? ? Shellwords.split(command.to_s) : [command, *args]
-      invoke.call(words.first, words.drop(1), {})
-    end
+    invoke.call(words.first, words.drop(1), env)
   end
   if python_venv
     formula.define_singleton_method(:python_names) { deps.map(&:name).grep(/^python(?:@|$)/) }

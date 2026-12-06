@@ -1,0 +1,996 @@
+{
+  "aws/tap/codecatalyst-runner-cli": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/ccr": {
+        "digest": "f23f9e5d2ee3aa173f2780db06f5414999eb29f7d3aa4110c41c91d6bdaebad4",
+        "executable": true,
+        "kind": "file",
+        "size": 23812018
+      }
+    },
+    "pin": "3072b7a2daaac962100928cbd17cab166c668fe6"
+  },
+  "aws/tap/ec2-instance-selector": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/ec2-instance-selector": {
+        "digest": "898b4011c1164de22a359b1ff32e2f9d76ec46a1dd01e1fd64277c444677a386",
+        "executable": true,
+        "kind": "file",
+        "size": 42567186
+      }
+    },
+    "pin": "3072b7a2daaac962100928cbd17cab166c668fe6"
+  },
+  "aws/tap/eksdemo": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/eksdemo": {
+        "digest": "df1138d16e983cea8b0333c606463d1c42caebf4ada4774d13fb5e2e96bc4423",
+        "executable": true,
+        "kind": "file",
+        "size": 149887522
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/eksdemo": {
+        "digest": "1d65ced6408b16af6a0b20751303c4a7524f1c5237ca7a0d0cbefda406922833",
+        "executable": false,
+        "kind": "file",
+        "size": 495578
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/eksdemo.fish": {
+        "digest": "3525d8d592c4ebffd005f6494bd8b954542f9367580c7af90cc8fe2bf2a22097",
+        "executable": false,
+        "kind": "file",
+        "size": 9785
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_eksdemo": {
+        "digest": "661a7f53bc5c02138db52e50693e2c7a0ae47fec04945d7afe1dc981d0f100ff",
+        "executable": false,
+        "kind": "file",
+        "size": 7784
+      }
+    },
+    "pin": "3072b7a2daaac962100928cbd17cab166c668fe6"
+  },
+  "can1357/tap/omp": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/omp": {
+        "digest": "5cc012eaac4ad9e59cb8f766e6f3f266a0245634cec15837b98eb29c9b3a26e2",
+        "executable": true,
+        "kind": "file",
+        "size": 254940464
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/omp": {
+        "digest": "49110e9be6c01360f80ba1bcaf357a759ded7ed9c1ae481884fd043ed231b664",
+        "executable": false,
+        "kind": "file",
+        "size": 27271
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/omp.fish": {
+        "digest": "bd2db4d4a6ae5ee47302eafad4d7109cb51e0b69b557db4076c61f2497b3d028",
+        "executable": false,
+        "kind": "file",
+        "size": 57433
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_omp": {
+        "digest": "84f6b077a3793c4fd1ab8ad1077b00e6b9c417a24094fa223f34791ad16503ac",
+        "executable": false,
+        "kind": "file",
+        "size": 42236
+      }
+    },
+    "pin": "040fc67ee480f2e57ec306f6d4a6339ed273e31b"
+  },
+  "cirruslabs/cli/chacha": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/chacha": {
+        "digest": "aec33571f5308a17e35b19e5467995ab62bdc383f70b1ba1d726206662fd2603",
+        "executable": true,
+        "kind": "file",
+        "size": 25135099
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/cirrus": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/cirrus": {
+        "digest": "7ebc0cc4643bf216b25afd3b67b018fe89bcfa9f12b3b8f79507eaf1b31114c4",
+        "executable": true,
+        "kind": "file",
+        "size": 57945105
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/cirrus": {
+        "digest": "77de243f17ab5a57b77e3e09b13cf1463007f22857657abf9e84edb785117410",
+        "executable": false,
+        "kind": "file",
+        "size": 16153
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/cirrus.fish": {
+        "digest": "d0a754487ea829b18db317d11dcdd41c80610c75b10c534553879a8ccd616fee",
+        "executable": false,
+        "kind": "file",
+        "size": 9693
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_cirrus": {
+        "digest": "223a48e4d0c033f7c887313f5b16625160339880088ca5c7ff2073c0c096e7c3",
+        "executable": false,
+        "kind": "file",
+        "size": 7748
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/gitlab-tart-executor": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/gitlab-tart-executor": {
+        "digest": "f9caad6e54bcdc4baa350909d1c3bb02f479945012e739dabd59db0742e83468",
+        "executable": true,
+        "kind": "file",
+        "size": 10127090
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/mtell": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/mtell": {
+        "digest": "d049a199e1d2aac771631423bb4978189d33d0d5e46a18e4acf489524165f0ce",
+        "executable": true,
+        "kind": "file",
+        "size": 15964713
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/mtell": {
+        "digest": "02ec06b932c169cf38dd97b0d7bbcdec318cc7933e530855d6a44d9e9f93c466",
+        "executable": false,
+        "kind": "file",
+        "size": 16093
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/mtell.fish": {
+        "digest": "4f00daeefd96ceb78b58b3086fd72366b4a275910d49cd94996c4d1fc20ee12d",
+        "executable": false,
+        "kind": "file",
+        "size": 9601
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_mtell": {
+        "digest": "7dd949180e0b34be191b64c504e2928235d69d4580f2b03ed95b021b53ea032c",
+        "executable": false,
+        "kind": "file",
+        "size": 7712
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/omni-cache": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/omni-cache": {
+        "digest": "a57b804bfa524e0abe83bfcc3c372618fa41d5099e956c99eeda377a18ee75dd",
+        "executable": true,
+        "kind": "file",
+        "size": 40723121
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/otelcol-contrib": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/otelcol-contrib": {
+        "digest": "ae9e91c0a092a61658c9cca061d10ed0e0c3aac073707a6b70c3b235ce7fed73",
+        "executable": true,
+        "kind": "file",
+        "size": 337733234
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "cirruslabs/cli/setup-info-generator": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/setup-info-generator": {
+        "digest": "6ff53eaeba346e76b084b220dda0ac1933d601bc549e781a2d53535090395ed2",
+        "executable": true,
+        "kind": "file",
+        "size": 2127922
+      }
+    },
+    "pin": "2ff5eda824175c48ae0057f764ca38d8ed72dc84"
+  },
+  "hashicorp/tap/enos": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/enos": {
+        "digest": "f0e5e7a0557d579c2bc29a06305c5608e1edd7245c804427a875a944c259df80",
+        "executable": true,
+        "kind": "file",
+        "size": 26046800
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/enos": {
+        "digest": "a6384df4af6c253ebba09855cad7f954129c95de9e733f0a1764fcc3f1de03a0",
+        "executable": false,
+        "kind": "file",
+        "size": 16039
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/enos.fish": {
+        "digest": "13c0fe1a242801b3d283cb35a421ce114e649f27675b362f349a9aa43fdf4127",
+        "executable": false,
+        "kind": "file",
+        "size": 9515
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_enos": {
+        "digest": "ce0fb27d09869e5b293a67c6cd4a03b57a475029b4a555cf2434a399691e6326",
+        "executable": false,
+        "kind": "file",
+        "size": 7682
+      }
+    },
+    "pin": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f"
+  },
+  "hashicorp/tap/packer": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/packer": {
+        "digest": "490b5eb5369dd42b9f5f296d1f6f06d3ed72e132e5033d3884f6a4aeaa9bb0aa",
+        "executable": true,
+        "kind": "file",
+        "size": 100237056
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/packer": {
+        "digest": "b04d6f8860786b08a77d50dd8676434aafa1e4498e8aaf842ea9e47355dd2986",
+        "executable": false,
+        "kind": "file",
+        "size": 72
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/packer.fish": {
+        "digest": "c12fbb526f20e4de180f360056378db22899115fca336473c09dfe467a728ce4",
+        "executable": false,
+        "kind": "file",
+        "size": 241
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_packer": {
+        "digest": "aae302b083b4bcf3872e20997ed91618bc10434df16cca76a3b88e398acd5a3f",
+        "executable": false,
+        "kind": "file",
+        "size": 221
+      }
+    },
+    "pin": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f"
+  },
+  "hashicorp/tap/terraform": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/terraform": {
+        "digest": "a437845d98726def00fbd437c074ff367f8ca53b7cc62c55dca9282e162a729e",
+        "executable": true,
+        "kind": "file",
+        "size": 123689632
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/terraform": {
+        "digest": "5fb27f4f72bfd7a659a44342ebb8972397d5ac8aa0a9f567b5585d5a1a6465e7",
+        "executable": false,
+        "kind": "file",
+        "size": 81
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/terraform.fish": {
+        "digest": "b84d127bbe578b80bdc6cd7f32d30408dbcf43a993910f7d20792d41ea6ce807",
+        "executable": false,
+        "kind": "file",
+        "size": 256
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_terraform": {
+        "digest": "60d02009ab28b85ed733ef346b28904df793002639ed9bb5498de4b864bd17e8",
+        "executable": false,
+        "kind": "file",
+        "size": 230
+      }
+    },
+    "pin": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f"
+  },
+  "hashicorp/tap/terraform-ls": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/terraform-ls": {
+        "digest": "3122949dbc179be87b10721d0aade806b2b23870ceeae3b6ef4510b0efc1cc31",
+        "executable": true,
+        "kind": "file",
+        "size": 46356736
+      }
+    },
+    "pin": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f"
+  },
+  "mongodb/brew/mongodb-database-tools": {
+    "entries": {
+      "LICENSE.md": {
+        "digest": "e0b215145cf51c766603856643a746420f60aedfbf9a523a2d82a251cac3cce3",
+        "executable": false,
+        "kind": "file",
+        "size": 554
+      },
+      "README.md": {
+        "digest": "8f9ce4b653f734945e06736aa4180a8b9fd3f2e22a26e923bc2bf4abf16586c6",
+        "executable": false,
+        "kind": "file",
+        "size": 3419
+      },
+      "THIRD-PARTY-NOTICES": {
+        "digest": "5df8da46e39cbbb6d34ce83373244183ca70f4d4c8a73dffb6273e6830fe6e98",
+        "executable": false,
+        "kind": "file",
+        "size": 412536
+      },
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/bsondump": {
+        "digest": "0c22cd932e338c535b6d19b25bb432a70b4503070d55e750eb96d857fdd1d526",
+        "executable": true,
+        "kind": "file",
+        "size": 11067232
+      },
+      "bin/mongodump": {
+        "digest": "e0e48ff0e9efee2348edfdb0daae81116531d2b72cbc1704fce52e501a0ce478",
+        "executable": true,
+        "kind": "file",
+        "size": 17898208
+      },
+      "bin/mongoexport": {
+        "digest": "70fd43e5e6e235a12df553f0e69fd4f0f9e90e64b27766616ebb6f8f39fcebeb",
+        "executable": true,
+        "kind": "file",
+        "size": 17592864
+      },
+      "bin/mongofiles": {
+        "digest": "8ff642e1c91099b420adf93a559a0c70ad1a36ecc92d20a00e1e81611cd7b925",
+        "executable": true,
+        "kind": "file",
+        "size": 17701296
+      },
+      "bin/mongoimport": {
+        "digest": "dc7f13d3eb36aa1ae9e795924f8c4620cc6c9a8e6ec0fd6af79f854bd01008ca",
+        "executable": true,
+        "kind": "file",
+        "size": 17827168
+      },
+      "bin/mongorestore": {
+        "digest": "c6b1f85a438f49180a01de500d9101e9086a442d0f9a1302dbf08a3d8dcd21e1",
+        "executable": true,
+        "kind": "file",
+        "size": 18278416
+      },
+      "bin/mongostat": {
+        "digest": "50137a2ffbe002a0908aad7d3bde385dd1681a0e31e404f8ea2637b9928b6202",
+        "executable": true,
+        "kind": "file",
+        "size": 17377824
+      },
+      "bin/mongotop": {
+        "digest": "88afb06688f5716a7f7a6e483226e9b1970700fcc24a77007042070f347e8ec1",
+        "executable": true,
+        "kind": "file",
+        "size": 17015088
+      },
+      "mongodb-database-tools-macos-arm64-100.16.1.tgz.cdx.json": {
+        "digest": "6e0420adbf40f1ef612367cb64d405af769231c86d0d5eba23d8d3ea3b0fb1f2",
+        "executable": false,
+        "kind": "file",
+        "size": 22912
+      },
+      "mongodb-database-tools-macos-arm64-100.16.1.tgz.sarif.json": {
+        "digest": "9900ad2afe8da9ccc2230f86158b1c2a4a985e014628372e5c58b3b9aeaebffb",
+        "executable": false,
+        "kind": "file",
+        "size": 1096
+      }
+    },
+    "pin": "4e444dc0996df74808e8e4b61c475c25bb673a24"
+  },
+  "openai/tools/orchard": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/orchard": {
+        "digest": "8875ad3b34959ca1585860cbbdee447f069846d3aa05ec6d92038640a3b9800e",
+        "executable": true,
+        "kind": "file",
+        "size": 55688246
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/orchard": {
+        "digest": "6e8f3030baa20a1e67ee5894037724f5656984e9c94776fccfcbda454a2565c7",
+        "executable": false,
+        "kind": "file",
+        "size": 16213
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/orchard.fish": {
+        "digest": "d10da8d456bc9a7838923bf593733fc1d621609858a0d6f0e603bd7fd8e8a36c",
+        "executable": false,
+        "kind": "file",
+        "size": 9785
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_orchard": {
+        "digest": "0608e350a8ff5eb9b765c5e8a0cdd8069fa5073fa2df149986fc950442422aeb",
+        "executable": false,
+        "kind": "file",
+        "size": 7784
+      }
+    },
+    "pin": "759ebc58d02ea86a07763335ff1a800ebf4411f6"
+  },
+  "openai/tools/softnet": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/softnet": {
+        "digest": "2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a3",
+        "executable": true,
+        "kind": "file",
+        "size": 19652992
+      }
+    },
+    "pin": "759ebc58d02ea86a07763335ff1a800ebf4411f6"
+  },
+  "openai/tools/tart": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/tart": {
+        "digest": "e938607abeb1d708e7e7be8af89f94c987cc8b8c5a0e68e94101c8123a3bdfb9",
+        "executable": true,
+        "kind": "file",
+        "size": 100
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/tart": {
+        "digest": "3dcf8b36020756005392967819723a7416215013525d70664be7ca3c88ff75d8",
+        "executable": false,
+        "kind": "file",
+        "size": 15799
+      },
+      "libexec": {
+        "kind": "directory"
+      },
+      "libexec/LICENSE": {
+        "digest": "27f1c29e91560c0d39ec9c8826734f8c6553b01c144635041fe5427faf45c9e2",
+        "executable": false,
+        "kind": "file",
+        "size": 3743
+      },
+      "libexec/tart.app": {
+        "kind": "directory"
+      },
+      "libexec/tart.app/Contents": {
+        "kind": "directory"
+      },
+      "libexec/tart.app/Contents/Info.plist": {
+        "digest": "ae27d1f650fbfb00b9990b050cf99db82c24cc664cec80947c0198e51dd203fa",
+        "executable": false,
+        "kind": "file",
+        "size": 949
+      },
+      "libexec/tart.app/Contents/MacOS": {
+        "kind": "directory"
+      },
+      "libexec/tart.app/Contents/MacOS/tart": {
+        "digest": "5e079375399baeee828b053bc64fac0238a801cc0b5254344b4bc0c8a0626e69",
+        "executable": true,
+        "kind": "file",
+        "size": 76259856
+      },
+      "libexec/tart.app/Contents/Resources": {
+        "kind": "directory"
+      },
+      "libexec/tart.app/Contents/Resources/Assets.car": {
+        "digest": "0e79dd6029a7bf3d0fe502b31f842c0d98647cfa3f8e39a164b66079c8db7677",
+        "executable": false,
+        "kind": "file",
+        "size": 2399272
+      },
+      "libexec/tart.app/Contents/Resources/UPW Tart.icns": {
+        "digest": "fb28a9069afc42d7f8b5670afa4b5ed9dc6e74d96caa917092f1d6af1477ce95",
+        "executable": false,
+        "kind": "file",
+        "size": 83803
+      },
+      "libexec/tart.app/Contents/_CodeSignature": {
+        "kind": "directory"
+      },
+      "libexec/tart.app/Contents/_CodeSignature/CodeResources": {
+        "digest": "328a24c49d7cd4a1d6f9fe958b2a918fd3663c3cd49e282689edc5228b0da80e",
+        "executable": false,
+        "kind": "file",
+        "size": 2821
+      },
+      "libexec/tart.app/Contents/embedded.provisionprofile": {
+        "digest": "e1de4a8f8de9b1814968d7302323627827b7b7184575106f11a128a175b825bc",
+        "executable": false,
+        "kind": "file",
+        "size": 12444
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/tart.fish": {
+        "digest": "75e20a3c5825f906067c486fbbd12ea5c18b91ac2ba58b7d9a1987fd8588ed49",
+        "executable": false,
+        "kind": "file",
+        "size": 25362
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_tart": {
+        "digest": "d7cae5356f99a2ad0b3142d039d80f8346a9328fa29a9affc263ce6b8ddc1eb1",
+        "executable": false,
+        "kind": "file",
+        "size": 16751
+      }
+    },
+    "pin": "759ebc58d02ea86a07763335ff1a800ebf4411f6"
+  },
+  "openai/tools/tart-guest-agent": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/tart-guest-agent": {
+        "digest": "8bbbffe09d207164cbabc06a2b2f5085e041290e75247d28db0a0e1fa852646e",
+        "executable": true,
+        "kind": "file",
+        "size": 25936022
+      }
+    },
+    "pin": "759ebc58d02ea86a07763335ff1a800ebf4411f6"
+  },
+  "openai/tools/tunnel-client": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/tunnel-client": {
+        "digest": "08913c23e973ee708a601984c15bcc3c1b787c69bee758379a18bf5a4c307fc6",
+        "executable": true,
+        "kind": "file",
+        "size": 94
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/tunnel-client": {
+        "digest": "f75e6601a05144db86db06b3e2c6165b079498f0b9935866314c9a0fcad03e6e",
+        "executable": false,
+        "kind": "file",
+        "size": 16573
+      },
+      "libexec": {
+        "kind": "directory"
+      },
+      "libexec/cloudflared": {
+        "digest": "6c2fdf3c0074ea4b1c1a6d40f756a163c02c99f0c0ddbe0d8d48d95d7b337266",
+        "executable": true,
+        "kind": "file",
+        "size": 39053986
+      },
+      "libexec/cloudflared-manifest.json": {
+        "digest": "04073cfbf4d2603f0054f80a4bef0aa5c07ca059fbe013ee4cbb35667a215164",
+        "executable": false,
+        "kind": "file",
+        "size": 1040
+      },
+      "libexec/tunnel-client": {
+        "digest": "0ff8c3919f2629a6d2a0e4ee8830fb8feba9307d3aa3990ebe1ad0a73d1bebd2",
+        "executable": true,
+        "kind": "file",
+        "size": 25013138
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/tunnel-client.fish": {
+        "digest": "3abfa708351323fea919bcabe64313c85e62527429504d3e3194a01d97842ed4",
+        "executable": false,
+        "kind": "file",
+        "size": 10337
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_tunnel-client": {
+        "digest": "adbf0c81df9fff7bb4717bb45f75e5a3b678ba13db212d39e4f84984175a9625",
+        "executable": false,
+        "kind": "file",
+        "size": 8000
+      }
+    },
+    "pin": "759ebc58d02ea86a07763335ff1a800ebf4411f6"
+  },
+  "oven-sh/bun/bun": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/bun": {
+        "digest": "e2984124f1514e1e6bbda20adedbf07a02c443c6a5828853a15c7c7abf78e19f",
+        "executable": true,
+        "kind": "file",
+        "size": 88661024
+      },
+      "bin/bunx": {
+        "kind": "symlink",
+        "target": "bun"
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/bun": {
+        "digest": "7b8b26b0fd0371549ee847bdf459a6de1575b104c5ad5a67284be47c8221bab9",
+        "executable": false,
+        "kind": "file",
+        "size": 14860
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/bun.fish": {
+        "digest": "c1b9ec0b84bd9be813e000951ec260aa5ac7584d32dd3d149f1d89245e0806fb",
+        "executable": false,
+        "kind": "file",
+        "size": 39457
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_bun": {
+        "digest": "df135e47a926aea5f318c83eefd667aa047527e9d3bc6f56fa8e64660cb59901",
+        "executable": false,
+        "kind": "file",
+        "size": 64031
+      }
+    },
+    "pin": "4225f9924d9c92085e77034362f3b7216b56760d"
+  },
+  "stripe/stripe-cli/stripe": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/stripe": {
+        "digest": "42586b1a3f8b52ff6f8d31aa58f4b351601178f9f8bccaf94b5c4ca3c60f793a",
+        "executable": true,
+        "kind": "file",
+        "size": 32434394
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/stripe-completion.bash": {
+        "digest": "e4f9b3c3b839572ac0604d1208d29c87a25bfe1f8a6d158399d1b9e6ace4b8e2",
+        "executable": false,
+        "kind": "file",
+        "size": 4948523
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/fish": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d": {
+        "kind": "directory"
+      },
+      "share/fish/vendor_completions.d/stripe.fish": {
+        "digest": "ee80751c55645880a7d43ce397384f4c51b69b86333b22a4260f3a6bba395893",
+        "executable": false,
+        "kind": "file",
+        "size": 9693
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_stripe": {
+        "digest": "b117b9172d77c9c1b5d606bf0d74f7273a47a038ec056032ffceb7a0dacf4dbd",
+        "executable": false,
+        "kind": "file",
+        "size": 140
+      },
+      "share/zsh/site-functions/stripe-completion.zsh": {
+        "digest": "ce04d284a684118094bec777f564356484908c67c060b7164142fdb8b4915752",
+        "executable": false,
+        "kind": "file",
+        "size": 7748
+      }
+    },
+    "pin": "0f5d2fbd601790b5118530f378b4cc4b6bdfd4b0"
+  },
+  "weaveworks/tap/eksctl": {
+    "entries": {
+      "bin": {
+        "kind": "directory"
+      },
+      "bin/eksctl": {
+        "digest": "f19ef40e0e16d413f5bf9acd489a5d6e9323ea322465922418ca41ac45a17566",
+        "executable": true,
+        "kind": "file",
+        "size": 134260034
+      },
+      "etc": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d": {
+        "kind": "directory"
+      },
+      "etc/bash_completion.d/eksctl": {
+        "digest": "9656f60750d8a2031087a015880dd0ccb271fd20ed0ffdaafbf6f712a075acc4",
+        "executable": false,
+        "kind": "file",
+        "size": 191611
+      },
+      "share": {
+        "kind": "directory"
+      },
+      "share/zsh": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions": {
+        "kind": "directory"
+      },
+      "share/zsh/site-functions/_eksctl": {
+        "digest": "6f88dca053642c2981755d61c5f83f5f18c3e8d0b4c3d2498a5017ab95ff537f",
+        "executable": false,
+        "kind": "file",
+        "size": 7748
+      }
+    },
+    "pin": "15a93d41e3cc64654e1413f5f6143e6f4d61bde5"
+  }
+}

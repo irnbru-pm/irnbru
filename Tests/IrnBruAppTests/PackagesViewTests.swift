@@ -861,7 +861,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data("""
         {"packages":[
-            {"name":"tap.openai.tart","source":"openai/tools","version":"1"},
+            {"name":"formula.openai.tools.tart","source":"openai/tools","version":"1"},
             {"name":"formula.anomalyco.tap.opencode","source":"anomalyco/tap","version":"1",
              "tapDescription":"Evaluated at installation","tapHomepage":"https://example.org/opencode",
              "tapRevision":"1111111111111111111111111111111111111111"},

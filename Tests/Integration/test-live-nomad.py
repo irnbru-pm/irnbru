@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
                HOMEBREW_NO_AUTO_UPDATE="1", HOMEBREW_NO_ANALYTICS="1")
     request = dict(source=source, owner="hashicorp", name="nomad", work=str(work),
                    opt_store=store, members={}, install=True, digest_files=True)
-    reference = subprocess.check_output([args.brew, "ruby", ROOT / "Tools/TapDSL/reference.rb"],
+    reference = subprocess.check_output([args.brew, "ruby", ROOT / "Tests/Integration/homebrew-reference.rb"],
                                         input=json.dumps(request), text=True, env=env, timeout=90)
     model = json.loads(reference.splitlines()[-1])
     assert model["sha256"] == digest(args.release)

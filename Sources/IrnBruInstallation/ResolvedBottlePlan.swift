@@ -34,11 +34,6 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                       live.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag, notices: package.notices)
                 else { throw BottlePlan.invalid() }
                 formulaDependencies.insert(package.name)
-            } else if let formula = TapFormula(storeName: package.name) {
-                guard package.cask_binaries == nil, package.dependencies == formula.dependencies,
-                      formula.reviewed(digest: package.bottle_digest, tag: package.bottle_tag, notices: package.notices), !package.keg_only,
-                      formula.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag)
-                else { throw BottlePlan.invalid() }
             } else if let commands = package.cask_binaries {
                 guard package.dependencies.isEmpty, !package.keg_only,
                       PreparedGeneration.validCask(commands, name: package.name, url: package.bottle_url) else { throw BottlePlan.invalid() }
@@ -81,22 +76,9 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard let live = SandboxedFormula(store) else { continue }
             let conflicts = names[store].map { $0.tap_conflicts ?? [] } ?? retainedConflicts[store] ?? []
             for other in conflicts {
-                let ids = [other, "formula.\(live.owner).\(live.tap).\(other)"] +
-                    TapFormula.allCases.filter { $0.tap == live.source && $0.rawValue == other }.map(\.storeName)
+                let ids = [other, "formula.\(live.owner).\(live.tap).\(other)"]
                 for id in ids where id != store && allNames.contains(id) && (names[store] != nil || names[id] != nil) {
                     throw InstallError.message("\(live.source)/\(live.name) conflicts with \(id).")
-                }
-            }
-        }
-        for formula in TapFormula.allCases where formula.conflictsWithCore && allNames.contains(formula.rawValue) && allNames.contains(formula.storeName) {
-            if names[formula.rawValue] != nil || names[formula.storeName] != nil {
-                throw InstallError.message("\(formula.tap)/\(formula.rawValue) conflicts with the core \(formula.rawValue) formula.")
-            }
-        }
-        for formula in TapFormula.allCases where allNames.contains(formula.storeName) {
-            for conflict in formula.archiveConflicts where allNames.contains(conflict) {
-                if names[formula.storeName] != nil || names[conflict] != nil {
-                    throw InstallError.message("\(formula.tap)/\(formula.rawValue) conflicts with \(conflict).")
                 }
             }
         }
@@ -139,7 +121,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                     throw InstallError.message("Staged formula source differs from the pinned resolution.")
                 }
             }
-            guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : TapFormula(storeName: package.name) != nil ? "tap-archive-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
+            guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
                   actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,

@@ -45,11 +45,9 @@ def archive_path():
 
 def homebrew_library(resources):
     revision = (ROOT/"Native/bru/src/tap/brew-revision.txt").read_text().strip()
-    cache = ROOT/"Build"/("brew-reference-" + revision)
-    reference = ROOT/"Build/tap-dsl-checks"/cache.name
-    checkout = reference if reference.is_dir() else cache
+    checkout = ROOT/"Build"/("brew-reference-" + revision)
     if not checkout.exists():
-        with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+        with tempfile.TemporaryDirectory(dir=checkout.parent) as tmp:
             subprocess.run(["git", "init", "-q", tmp], check=True)
             subprocess.run(["git", "-C", tmp, "fetch", "-q", "--depth=1",
                             "https://github.com/Homebrew/brew.git", revision], check=True)

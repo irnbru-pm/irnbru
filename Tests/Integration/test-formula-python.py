@@ -60,7 +60,7 @@ description = "Sandbox fixture"
 other-command = "sample:main"
 """)
     subprocess.run([*args, "-f", profile, python, "-IBS", tools / "build.py", root, "formula.example.tap.sample"],
-                   input='{"count":0}', text=True, check=True, env={})
+                   input='{"count":0,"store":"formula.example.tap.sample"}', text=True, check=True, env={})
     launcher = paths["KEG"] / "bin/other-command"
     assert launcher.readlink() == Path("../libexec/bin/other-command")
     assert "formula.example.tap.sample/libexec/bin/python" in launcher.read_text().splitlines()[0]

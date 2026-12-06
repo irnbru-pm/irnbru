@@ -10,7 +10,6 @@ use zb_core::Formula;
 pub enum PackageSource {
     Homebrew,
     Isotope,
-    TapArchive(zb_core::SelectedBottle),
     Formula(zb_core::SelectedBottle),
     Cask(cask::BinaryCask),
 }
@@ -25,7 +24,7 @@ pub struct Package {
 impl Package {
     pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
         match &self.source {
-            PackageSource::TapArchive(archive) | PackageSource::Formula(archive) => Ok(archive.clone()),
+            PackageSource::Formula(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
             _ => policy::core_bottle(&self.formula),
         }
@@ -102,7 +101,6 @@ impl Catalog {
     // Update discovery is informational: disabled formulae and new hooks must
     // still be reported, without making them eligible for installation.
     pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
-        if let Some(tap) = crate::tap::by_store(name) { return tap.package(); }
         policy::core_name(name)?;
         let metadata = self
             .json(
@@ -187,7 +185,6 @@ impl Catalog {
 
     /// Only a 404 permits discovery fallback; network and policy failures stay errors.
     pub async fn find(&self, name: &str) -> Result<Option<Package>, String> {
-        if let Some(tap) = crate::tap::by_store(name) { return tap.package().map(Some); }
         if let Some(package) = self.dynamic.get(name) {return Ok(Some(package.clone()))}
         if crate::tap::homebrew::qualified(name).is_some() {return Err("qualified formula requires its isolated runner".into())}
         policy::core_name(name)?;

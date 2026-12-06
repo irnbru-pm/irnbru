@@ -69,12 +69,11 @@ import SwiftUI
                     let channel = name.trimmingPrefix("rustup.")
                     return ("rustup", "rustup/", "rust@" + channel)
                 case let tap?:
-                    guard let owner = tap.split(separator: "/").first, tap.contains("/") else {
+                    guard tap.contains("/") else {
                         return (tap, "", nil)
                     }
                     let formulaPrefix = "formula." + tap.replacingOccurrences(of: "/", with: ".") + "."
-                    let storePrefixes = [formulaPrefix, "tap.\(owner)."]
-                    let shortName = storePrefixes.first(where: name.hasPrefix).map { String(name.dropFirst($0.count)) }
+                    let shortName = name.hasPrefix(formulaPrefix) ? String(name.dropFirst(formulaPrefix.count)) : nil
                     return (tap, tap + "/", shortName)
                 }
             }

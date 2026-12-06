@@ -21,7 +21,7 @@ struct SandboxedFormula {
     }
 
     var completionNotice: String {
-        "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."
+        "The formula may invoke verified archive executables in a separate offline sandbox."
     }
 
     func valid(version: String, url: String, tag: String, notices: [String]) -> Bool {

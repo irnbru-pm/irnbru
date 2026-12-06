@@ -123,14 +123,13 @@ pub fn run() -> Result<()> {
         for name in args.iter_mut().skip(1) {
             if name == "supabase/tap/supabase" {
                 *name = "supabase".to_owned();
-            } else if let Some(tap) = crate::tap::by_qualified(name) {
-                *name = tap.store.to_owned();
             } else if let Some(store) = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)) {
                 *name = store;
             }
         }
     }
     match args.as_slice() {
+        [route, params @ ..] if route == "--tap-invocation" => return crate::tap::invocation::child(params),
         [route, action, specs @ ..] if route == "--npm" && !specs.is_empty() => {
             for spec in specs {
                 let (op, name) = match action.as_str() {
@@ -155,11 +154,19 @@ pub fn run() -> Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let rows = runtime.block_on(Catalog::new()?.resolve(names))?.into_iter().map(|package| {
+            let mut catalog = Catalog::new()?;
+            let temp = tempfile::tempdir()?;
+            let output = temp.path().join("plan");
+            let mut formulas = crate::tap::homebrew::Jobs::default();
+            for name in names.iter().filter(|n| crate::tap::homebrew::qualified(n).is_some()) {
+                formulas.start(&output, name)?;
+            }
+            formulas.reserve_dependencies(&output)?;
+            runtime.block_on(formulas.resolve(&mut catalog))?;
+            let rows = runtime.block_on(catalog.resolve(names))?.into_iter().map(|package| {
                 use crate::catalog::PackageSource;
                 let (version, source) = match package.source {
                     PackageSource::Formula(_) => (package.formula.effective_version(), "third-party formula"),
-                    PackageSource::TapArchive(_) => (package.formula.effective_version(), crate::tap::by_store(&package.formula.name).expect("enrolled tap").qualified),
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
@@ -394,14 +401,33 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     if packages.len() > 512 {
         return Err("too many packages for one update check".into());
     }
+    let tap_repos = packages.iter().filter_map(|p| {
+        let name = crate::tap::homebrew::qualified(p["name"].as_str()?)?;
+        let mut parts = name.split('/');
+        Some(format!("{}/homebrew-{}", parts.next()?, parts.next()?))
+    }).collect::<std::collections::BTreeSet<_>>();
+    let heads = stream::iter(tap_repos.into_iter().map(|repo| {
+        let catalog = &catalog;
+        async move { let head = catalog.tap_head(&repo).await; (repo, head) }
+    })).buffer_unordered(8).collect::<std::collections::BTreeMap<_, _>>().await;
     let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup").map(|package| {
         let catalog = &catalog;
+        let heads = &heads;
         async move {
             let name = package["name"].as_str().ok_or("invalid package name")?;
             policy::core_name(name)?;
             let installed = package["version"].as_str().ok_or("invalid installed version")?;
             let is_cask = package["source"] == "homebrew/cask";
-            let latest = if is_cask {
+            let tap = crate::tap::homebrew::qualified(name);
+            let latest = if let Some(qualified) = &tap {
+                let parts = qualified.split('/').collect::<Vec<_>>();
+                match &heads[&format!("{}/homebrew-{}", parts[0], parts[1])] {
+                    Err(error) => Err(error.clone()),
+                    Ok((_, rev)) if package["tapRevision"].as_str() == Some(rev.as_str()) =>
+                        Ok((installed.to_owned(), serde_json::json!({"desc":package["tapDescription"]}))),
+                    Ok((repo, rev)) => crate::tap::homebrew::update_metadata(catalog, name, repo, rev).await.map_err(|e| e.to_string()),
+                }
+            } else if is_cask {
                 catalog.cask_for_update(name).await
             } else {
                 catalog.fetch_for_update(name).await.map(|package| (package.formula.effective_version(), package.metadata))
@@ -414,7 +440,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
-                        let date = if is_cask || crate::tap::by_store(name).is_some() { None } else { catalog.version_date(name, upstream).await };
+                        let date = if is_cask || tap.is_some() { None } else { catalog.version_date(name, upstream).await };
                         let timestamp = date
                             .and_then(|date| CString::new(date).ok()).unwrap_or_default();
                         Some(unsafe { bru_major_upgrade_deadline(CString::new(name)?.as_ptr(), major, timestamp.as_ptr()) })
@@ -533,16 +559,6 @@ mod update_tests {
         write_outdated(&result, &mut output).unwrap();
         assert_eq!(String::from_utf8(output).unwrap(),
             "libffi  3.8.0      3.8.1\nnode    26.13.0_2  26.13.1\n");
-    }
-
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    #[tokio::test]
-    async fn outdated_uses_the_enrolled_tap_for_a_prior_guest_agent() {
-        let inventory = serde_json::json!({"packages":[{"source":"openai/tools","name":"tap.openai.tart-guest-agent","version":"0.14.1"}]});
-        let updates = check_updates(inventory).await.unwrap();
-        let guest = &updates["packages"][0];
-        assert_eq!(guest["status"], "available");
-        assert_eq!(guest["latest"], crate::tap::by_qualified("openai/tools/tart-guest-agent").unwrap().resolve().unwrap()["version"]);
     }
 
     #[tokio::test]

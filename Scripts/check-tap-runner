@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import subprocess
@@ -35,10 +36,17 @@ def head(tap):
     return rev
 
 
-def stage(directory, worker, name, rev, pins):
+def worker_stamp(worker):
+    info = worker.stat()
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def stage(directory, worker, stamp, name, rev, pins, verify_publication):
     checkpoint = directory / (name.replace("/", "--") + ".json")
     if checkpoint.is_file():
         return json.loads(checkpoint.read_text())
+    if worker_stamp(worker) != stamp:
+        raise RuntimeError("worker changed during replay")
     store = "formula." + name.replace("/", ".")
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         dest = Path(tmp) / "out"
@@ -47,8 +55,10 @@ def stage(directory, worker, name, rev, pins):
                                     stderr=subprocess.STDOUT, timeout=600)
             if result.returncode:
                 log.seek(0)
-                reason = next((line.strip() for line in log if line.strip() and not
-                               line.startswith(("Staged ", "Prepared ", "Affected packages: "))), "worker failed")
+                # Include bounded stderr context from the sandbox child, including multiline failures.
+                lines = [line.strip() for line in log if line.strip() and not
+                         line.startswith(("Staged ", "Prepared ", "Affected packages: ", "Downloading "))]
+                reason = "\n".join(lines)[:4096] or "worker failed"
                 reason = reason.replace(str(Path(tmp).resolve()), "<work>")
                 record = {"status": "failed", "error": reason}
             else:
@@ -61,6 +71,17 @@ def stage(directory, worker, name, rev, pins):
                     raise ValueError(f"{name}: staged identity differs from requested pin")
                 record = {"status": "staged", "version": identity["version"], "sha256": identity["bottle_digest"],
                           "entries": manifest["entries"], "downloads": identity["formula_review"]["downloads"]}
+                if verify_publication:
+                    check = subprocess.run(
+                        ["swift", "test", "--skip-build", "--filter", "sealsRustPreparedBottleArtifacts"],
+                        cwd=ROOT, env={**os.environ, "IRNBRU_PREPARED_TEST_ROOT": str(dest)},
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+                    if check.returncode or "sealsRustPreparedBottleArtifacts() passed" not in check.stdout:
+                        record.update(status="publication-failed", error=check.stdout[-3000:])
+                    else:
+                        record["publication"] = "verified"
+    if worker_stamp(worker) != stamp:
+        raise RuntimeError("worker changed during replay")
     save(checkpoint, record)
     return record
 
@@ -69,6 +90,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT / "Build/tap-runner-checks")
     parser.add_argument("--worker", type=Path, default=WORKER)
+    parser.add_argument("--verify-publication", action="store_true",
+                        help="seal and publish into a disposable store using the built Swift test suite")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--replay")
     group.add_argument("--fixture-pins", action="store_true")
@@ -78,15 +101,24 @@ def main():
     lock = (state / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)
     worker = args.worker.resolve()
-    digest = hashlib.file_digest(worker.open("rb"), "sha256").hexdigest()
+    stamp = worker_stamp(worker)
+    with worker.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    contents = next((parent for parent in worker.parents
+                     if parent.name == "Contents" and parent.parent.suffix == ".app"), WORKER.parents[2])
+    runtime = contents / "Helpers/FormulaRuby.app"
+    signature = subprocess.run(["/usr/bin/codesign", "-dvvv", runtime], check=True,
+                               capture_output=True, text=True).stderr
+    runtime_digest = next(line.removeprefix("CDHash=") for line in signature.splitlines() if line.startswith("CDHash="))
+    environment = {"runtime": runtime_digest, "macos": platform.mac_ver()[0], "arch": platform.machine()}
     if args.replay:
         if not re.fullmatch("[0-9a-f]{20}", args.replay):
             parser.error("invalid replay ID")
         identity = args.replay
         directory = state / identity
         plan = json.loads((directory / "plan.json").read_text())
-        if plan["worker"] != digest:
-            parser.error("replay requires the recorded worker")
+        if plan["worker"] != digest or plan.get("environment") != environment:
+            parser.error("replay requires the recorded worker, signed runtime and platform")
     else:
         pins = json.loads(COHORT.read_text())
         if not args.fixture_pins:
@@ -94,7 +126,8 @@ def main():
             pins = {name: heads[name.rsplit("/", 1)[0]] for name in pins}
         channel = "fixture" if args.fixture_pins else "daily"
         latest = state / (channel + ".json")
-        plan = {"day": str(datetime.date.today()), "worker": digest, "pins": pins, "channel": channel}
+        plan = {"day": str(datetime.date.today()), "worker": digest, "pins": pins, "channel": channel,
+                "verify_publication": args.verify_publication, "environment": environment}
         identity = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:20]
         directory = state / identity
         directory.mkdir(exist_ok=True)
@@ -107,17 +140,36 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         revisions = {n.rsplit("/", 1)[0]: rev for n, rev in plan["pins"].items()}
         pins = [arg for tap, rev in sorted(revisions.items()) for arg in ("--pin", tap + "=" + rev)]
-        jobs = {n: pool.submit(stage, directory, worker, n, rev, pins) for n, rev in plan["pins"].items()}
+        jobs = {n: pool.submit(stage, directory, worker, stamp, n, rev, pins, plan.get("verify_publication", False)) for n, rev in plan["pins"].items()}
         results = {n: job.result() for n, job in jobs.items()}
     previous = plan.get("previous")
     before = json.loads((state / previous / "report.json").read_text())["results"] if previous else {}
     changed = {n: r["status"] for n, r in results.items() if before.get(n) != r}
-    report = {"results": results, "changed": changed, "previous": previous}
+    mismatches = {}
+    if plan["channel"] == "fixture":
+        baseline = json.loads((COHORT.parent / "tap-staged-files.json").read_text())
+        for name, record in results.items():
+            expected = baseline[name]
+            if expected["pin"] != plan["pins"][name]:
+                raise ValueError(f"{name}: fixture files refer to a different revision")
+            if record["status"] == "staged":
+                files = {entry["path"]: {k: v for k, v in entry.items() if k != "path"}
+                         for entry in record["entries"]}
+                differences = sorted(path for path in files.keys() | expected["entries"].keys()
+                                     if files.get(path) != expected["entries"].get(path))
+                if differences:
+                    mismatches[name] = differences
+    report = {"results": results, "changed": changed, "previous": previous, "file_mismatches": mismatches}
     save(directory / "report.json", report)
     if not args.replay:
         save(state / (plan["channel"] + ".json"), identity)
     print(f"{sum(r['status']=='staged' for r in results.values())}/{len(results)} staged; {len(changed)} differences")
-    return int(any(r["status"] != "staged" for r in results.values()))
+    if mismatches:
+        print("Staged-file mismatches:", json.dumps(mismatches, sort_keys=True))
+    for name, record in results.items():
+        if record["status"] != "staged":
+            print(name, record["error"].splitlines()[0])
+    return int(bool(mismatches) or any(r["status"] != "staged" for r in results.values()))
 
 
 if __name__ == "__main__":

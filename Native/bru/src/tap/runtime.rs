@@ -15,10 +15,6 @@ pub(super) struct Runtime {
 }
 
 impl Runtime {
-    pub fn open() -> Result<Self> {
-        Self::open_in(&std::env::temp_dir())
-    }
-
     pub fn open_in(parent: &Path) -> Result<Self> {
         let executable = std::env::current_exe()?;
         let contents = executable

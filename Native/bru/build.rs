@@ -14,37 +14,7 @@ fn output(command: &mut Command) -> String {
         .to_owned()
 }
 
-// Compile the reviewed source and completion snapshots into the worker. Only a
-// matching signed archive manifest can select one of these resources.
-fn embed_tap_resources() {
-    let dir = PathBuf::from("src/tap/popular");
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    files.sort();
-    for (ext, reader, ty) in [
-        ("rb", "include_str", "&str"),
-        ("gz", "include_bytes", "&[u8]"),
-    ] {
-        let mut table = String::from("&[\n");
-        for file in files
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == ext))
-        {
-            let name = file.file_stem().unwrap().to_str().unwrap();
-            let path = file.canonicalize().unwrap();
-            table.push_str(&format!("({name:?}, {reader}!({path:?}) as {ty}),\n"));
-        }
-        table.push(']');
-        std::fs::write(out.join(format!("tap-{ext}.rs")), table).unwrap();
-    }
-}
-
 fn main() {
-    embed_tap_resources();
     println!("cargo:rerun-if-changed=src/packages.m");
     if std::env::var_os("CARGO_FEATURE_INTEGRATED").is_some() {
         cc::Build::new()

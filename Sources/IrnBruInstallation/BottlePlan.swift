@@ -73,7 +73,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "tap-archive-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -157,7 +157,7 @@ public struct BottlePlan: Sendable {
             } else {
                 exports = item.manifest.entries.compactMap { entry in
                     let parts = entry.path.components(separatedBy: "/")
-                    guard roots.contains(parts[0]), !(["full-bottle-v7", "tap-archive-v1", "homebrew-formula-v1"].contains(item.identity.recipe) && parts[0] == "libexec"),
+                    guard roots.contains(parts[0]), !(["full-bottle-v7", "homebrew-formula-v1"].contains(item.identity.recipe) && parts[0] == "libexec"),
                           parts.count > 1, entry.kind != "directory" else { return nil }
                     return (entry.path, entry.path)
                 }

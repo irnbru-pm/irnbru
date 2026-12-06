@@ -30,7 +30,7 @@ pub struct TapMetadata {
 }
 
 fn tap_metadata(package: &crate::catalog::Package) -> Option<TapMetadata> {
-    if !matches!(package.source, PackageSource::Formula(_) | PackageSource::TapArchive(_)) {
+    if !matches!(package.source, PackageSource::Formula(_)) {
         return None;
     }
     let field = |key: &str| package.metadata[key].as_str()
@@ -112,7 +112,7 @@ fn progress(output: &Path, message: &str) {
 }
 
 pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<()> {
-    if matches!(package.source, PackageSource::TapArchive(_) | PackageSource::Formula(_) | PackageSource::Cask(_)) { return Ok(()); }
+    if matches!(package.source, PackageSource::Formula(_) | PackageSource::Cask(_)) { return Ok(()); }
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
@@ -133,29 +133,17 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
             let mut notices=vec![format!("Run {qualified} from {} in a file-only sandbox.",archive.tag),
                 format!("Download {}. Publish the CLI and shell completions from this tap.",archive.url),
-                format!("For requested completions, the worker may run {} completion with bash, zsh or fish in a separate sandbox.", qualified.rsplit('/').next().unwrap())];
+                "The formula may invoke verified archive executables in a separate offline sandbox.".to_owned()];
             if package.metadata["python_resources"].is_array() { notices.push("Build the declared Python source distributions offline with the signed Python toolchain.".into()); }
             if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}
             Ok((None,notices))
-        }
-        PackageSource::TapArchive(_) => {
-            let tap = crate::tap::by_store(&package.formula.name).ok_or("unknown enrolled tap formula")?;
-            let mut notices = vec![format!("Install {} from tap commit {}.", tap.qualified, tap.revision)];
-            if package.metadata["service_declared"] == true {
-                notices.push("The formula declares a background service. IrnBru installs the CLI only.".into());
-            }
-            if let Some(caveats) = package.metadata["caveats"].as_str() {
-                notices.extend(caveats.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned));
-            }
-            if let Some(spec) = crate::tap::completion::pin(tap.store) { notices.extend(spec.notices(tap.name)); }
-            Ok((None, notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
     }
 }
 
-pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
+pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
     if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
         return Err("preparation requires an unprivileged identity".into());
     }
@@ -170,7 +158,7 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
         }
     }
     let mut catalog = Catalog::new()?;
-    commands.formulas.resolve(&mut catalog).await?;
+    commands.resolve(&mut catalog).await?;
     let mut sources = BTreeMap::new();
     let mut core_versions = BTreeMap::new();
     if crate::preparation_sandbox::active() {
@@ -190,7 +178,7 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
 }
 
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
-                                  core_versions: &BTreeMap<String, String>, output: &Path, commands: &mut crate::tap::completion::Commands) -> Result<()> {
+                                  core_versions: &BTreeMap<String, String>, output: &Path, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
     let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
         for package in &mut packages {
             validate_package(package).map_err(|error| error.to_string())?;
@@ -336,7 +324,7 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
 }
 
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::completion::Commands) -> Result<()> {
+                              installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
@@ -374,7 +362,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             .collect::<Result<Vec<_>>>()?;
         let (cask_binaries, preparation_notices) = declarations(package)?;
         let mut identity = Identity {
-            recipe: if matches!(package.source, PackageSource::Formula(_)) { "homebrew-formula-v1" } else if matches!(package.source, PackageSource::TapArchive(_)) { "tap-archive-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
+            recipe: if matches!(package.source, PackageSource::Formula(_)) { "homebrew-formula-v1" } else if cask_binaries.is_some() { "binary-cask-v1" } else { "full-bottle-v7" }.into(),
             name: package.formula.name.clone(),
             version: package.formula.effective_version(),
             bottle_url: bottle.url.clone(),
@@ -412,9 +400,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
-            identity.formula_review = Some(commands.formulas.prepare(package,&staged).await?);
-        } else if matches!(package.source, PackageSource::TapArchive(_)) {
-            crate::tap::prepare(package, &staged, commands).await?;
+            identity.formula_review = Some(commands.prepare(package,&staged).await?);
         } else {
             let downloader = if identity.cask_binaries.is_some() {
                 zb_io::network::download::StreamingDownloader::public_archive()
@@ -495,7 +481,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if prepared_bytes > 4 * 1024 * 1024 * 1024 {
             return Err("preparation job exceeds storage budget".into());
         }
-        identity.preparation_digest = Some(if identity.cask_binaries.is_some() || matches!(identity.recipe.as_str(), "tap-archive-v1" | "homebrew-formula-v1") { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
+        identity.preparation_digest = Some(if identity.cask_binaries.is_some() || (identity.recipe == "homebrew-formula-v1") { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
         let identity_limit = if identity.formula_review.is_some() { 2 * 1024 * 1024 } else { 128 * 1024 };
         if bytes.len() > identity_limit {
@@ -533,7 +519,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        if identity.cask_binaries.is_none() && !matches!(identity.recipe.as_str(), "tap-archive-v1" | "homebrew-formula-v1") {
+        if identity.cask_binaries.is_none() && !(identity.recipe == "homebrew-formula-v1") {
             let mappings = vec![
                 (
                     output

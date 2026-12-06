@@ -33,71 +33,13 @@ app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
 
-## HashiCorp tap
+## Third-party formulae
 
-Install the pinned HashiCorp formulae by their qualified names:
+Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before publication.
 
-```sh
-bru install hashicorp/tap/terraform
-bru install hashicorp/tap/terraform-ls hashicorp/tap/packer
-```
+For example, `bru install aws/tap/ec2-instance-selector` reads the formula and its architecture-specific checksums from the same tap tree. `bru install openai/tools/tart` stages Softnet, the Tart app bundle, the command launcher and shell completions. Private files live under the package’s qualified opt directory.
 
-IrnBru evaluates each recipe with the app’s pinned, signed Ruby runtime in a separate read-only
-sandbox. The approval identifies the tap revision. The worker verifies each
-arm64 release ZIP against the approved checksum and installs its binary.
-Terraform and Packer also install Bash, Zsh and Fish completions that reference
-their own opt paths. Each formula conflicts with its same-named core formula.
-Use the qualified names with `bru upgrade` and `bru uninstall`.
-Update discovery follows the revision shipped in IrnBru. Installing from an
-arbitrary tap or advancing the snapshot from a moving branch is future work.
-
-## AWS CodeCatalyst runner
-
-`bru install aws/tap/codecatalyst-runner-cli` installs the `ccr` command on
-Apple Silicon. The worker evaluates the pinned AWS tap formula, selects the
-macOS arm64 release, and checks the downloaded tar.gz against its SHA-256.
-The approved archive supplies one executable. Use `ccr --version` to verify it.
-
-## AWS EC2 Instance Selector
-
-`bru install aws/tap/ec2-instance-selector` installs the arm64 command.
-The formula, its Ruby ConfigProvider and its per-formula JSON come from the
-same AWS tap commit. Ruby loads those files from a private, read-only sandbox
-input directory. The worker checks the selected GitHub release archive against
-the arm64 checksum from the JSON before publishing `ec2-instance-selector`.
-Use `ec2-instance-selector --version` to verify the install offline.
-
-## MongoDB Database Tools
-
-`bru install mongodb/brew/mongodb-database-tools` installs the eight Database Tools
-commands on Apple Silicon. IrnBru verifies the vendor ZIP and copies the visible
-contents of its release directory. The public commands live in `/opt/bru/bin`.
-The README, license, third-party notices and release reports live in
-`/opt/bru/opt/tap.mongodb.mongodb-database-tools` alongside `bin`.
-
-## Tart tap
-
-`bru install openai/tools/softnet openai/tools/tart-guest-agent` installs the two
-pinned commands on Apple Silicon. The review for Softnet includes its upstream
-caveat. Both programs support an offline `--version` check.
-
-On Apple Silicon, `bru install openai/tools/tart` installs the VM runner and its
-Softnet dependency. The review lists the three commands that run the verified
-Tart executable to generate Bash, Zsh and Fish completions. Each runs in its own
-read-only sandbox. The launcher in `/opt/bru/bin/tart` uses the signed app bundle
-inside Tart’s keg. Run `tart --version` to check the installation.
-[Tart quick start](https://tart.run/quick-start/)
-
-`bru install openai/tools/orchard` installs the Orchard cluster CLI. Its review
-lists `orchard completion bash`, `orchard completion zsh`, and `orchard completion fish`.
-The signed helper and worker use the same enrollment record for the release
-and the same per-shell sandbox as Tart. Run `orchard --version` to verify it.
-
-`bru install openai/tools/tunnel-client` installs the CLI and generates Bash,
-Zsh and Fish completions. The bundled `cloudflared` and its manifest live
-in the private keg alongside the client. The install review identifies the
-upstream service declaration. Service registration and profile configuration
-are separate from CLI installation.
+See [third-party tap compatibility](popular-taps.md) for the replayable cohort.
 
 ## Binary casks
 

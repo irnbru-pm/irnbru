@@ -1,1 +1,0 @@
-(allow file-read-data (subpath (param "TAP_ROOT")))

@@ -46,19 +46,11 @@ pub fn qualified(store: &str) -> Option<String> {
 
 struct Interpreter {
     child: Child,
-    direct: bool,
     stdout: File,
     stderr: File,
 }
 impl Drop for Interpreter {
     fn drop(&mut self) {
-        if self.direct && matches!(self.child.try_wait(), Ok(None)) {
-            // Stop the main group on interruption. Homebrew can create child
-            // groups; the disposable VM owns their lifetime.
-            unsafe {
-                libc::kill(-(self.child.id() as i32), libc::SIGKILL);
-            }
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -71,22 +63,18 @@ impl Interpreter {
         let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
         profile.push_str(r#"(allow file-read-data (subpath (param "TAP_TREE")))"#);
-        let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
         // SIGKILL rules exclude the permitted destinations explicitly. A later
         // allow alone does not cancel the signal on all Seatbelt versions.
-        let outside = if direct {
-            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS")) (require-all (subpath (param "VENDOR")) (vnode-type SYMLINK))))"#
-        } else if phase == "install" {
+        let outside = if phase == "install" {
             r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS"))))"#
-        } else { "" };
+        } else {
+            ""
+        };
         profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
-        if direct {
-            profile.push_str(include_str!("survey-direct.sb"));
-        }
         if phase == "install" {
             profile.push_str(r#"(allow file-read-data (subpath (param "TOOL_OUTPUT"))) (allow file-write-data (subpath (param "REQUESTS")))"#);
-            profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))\n(allow file-write-data (literal (param \"PYSIGNAL\")))");
+            profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid (with send-signal SIGKILL))");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
@@ -98,15 +86,9 @@ impl Interpreter {
             ("FIDDLE", extension),
             ("ARCHIVE", job.join("archive")),
             ("KEG", job.join("keg")),
-            ("VENDOR", job.join("vendor")),
-            (
-                "TOOL",
-                job.join("vendor").join(store.rsplit('.').next().unwrap()),
-            ),
             ("ANSWERS", job.join("answers")),
             ("TOOL_OUTPUT", job.join("tool-output")),
             ("REQUESTS", job.join("requests")),
-            ("PYSIGNAL", job.join("requests/python-options")),
         ] {
             cmd.arg("-D").arg(format!("{key}={}", path.display()));
         }
@@ -174,7 +156,7 @@ impl Interpreter {
                 .arg(job)
                 .arg(store)
                 .arg(std::str::from_utf8(&mac.stdout)?.trim())
-                .arg(if direct { "direct-install" } else { phase })
+                .arg(phase)
                 .arg(xcode.unwrap_or_default());
         }
         cmd.env_clear()
@@ -184,9 +166,6 @@ impl Interpreter {
             .stdin(Stdio::piped())
             .stdout(stdout.try_clone()?)
             .stderr(stderr.try_clone()?);
-        if direct {
-            cmd.process_group(0);
-        }
         unsafe {
             let file_limit = if phase == "resolve" {
                 65536
@@ -214,14 +193,22 @@ impl Interpreter {
         }
         Ok(Self {
             child: cmd.spawn()?,
-            direct,
             stdout,
             stderr,
         })
     }
 
-    fn evaluate(self, store: &str, source: &str, source_path: &str, poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
-        self.run(json!({"store":store,"source":source, "path":source_path}), poll)
+    fn evaluate(
+        self,
+        store: &str,
+        source: &str,
+        source_path: &str,
+        poll: impl FnMut() -> Result<()>,
+    ) -> Result<Vec<u8>> {
+        self.run(
+            json!({"store":store,"source":source, "path":source_path}),
+            poll,
+        )
     }
     fn run(mut self, input: Value, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
         let mut pipe = self.child.stdin.take().unwrap();
@@ -244,7 +231,9 @@ impl Interpreter {
             Read::by_ref(&mut self.stderr)
                 .take(2048)
                 .read_to_string(&mut diagnostic)?;
-            return Err(format!("sandboxed formula failed ({status}): {}", diagnostic.trim()).into());
+            return Err(
+                format!("sandboxed formula failed ({status}): {}", diagnostic.trim()).into(),
+            );
         }
         if self.stdout.metadata()?.len() > 64 * 1024 {
             return Err("formula output exceeds limit".into());
@@ -287,15 +276,6 @@ impl Jobs {
             .parent()
             .ok_or("missing job parent")?
             .canonicalize()?;
-        #[cfg(feature = "survey-direct-exec")]
-        if self.runtime.is_none() {
-            let vm = Command::new("/usr/sbin/sysctl")
-                .args(["-n", "kern.hv_vmm_present"])
-                .output()?;
-            if !vm.status.success() || vm.stdout != b"1\n" {
-                return Err("direct execution survey requires a disposable VM".into());
-            }
-        }
         let runtime = match &self.runtime {
             Some(r) => r,
             None => self.runtime.insert(Runtime::open_in(&parent)?),
@@ -322,15 +302,9 @@ impl Jobs {
         ] {
             fs::create_dir(root.path().join(dir))?;
         }
-        for shell in SHELLS
-            .into_iter()
-            .filter(|_| !cfg!(feature = "survey-direct-exec"))
-        {
+        for shell in SHELLS {
             fs::create_dir(root.path().join("tool-output").join(shell))?;
-            completions.insert(
-                shell,
-                Runner::invocation(root.path(), shell)?,
-            );
+            completions.insert(shell, Runner::invocation(root.path(), shell)?);
         }
         self.jobs.insert(
             store.into(),
@@ -364,7 +338,8 @@ impl Jobs {
         let mut heads = BTreeMap::new();
         if let Some(rev) = self.replay_revision.clone() {
             let root = qualified(&pending[0]).ok_or("invalid replay root")?;
-            self.replay_pins.insert(root.rsplit_once('/').unwrap().0.into(), rev);
+            self.replay_pins
+                .insert(root.rsplit_once('/').unwrap().0.into(), rev);
         }
         while let Some(store) = pending.pop() {
             let job = self.jobs.get_mut(&store).unwrap();
@@ -373,26 +348,32 @@ impl Jobs {
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
             let tap = name.rsplit_once('/').unwrap().0;
             let (canonical, rev) = if self.replay_revision.is_some() {
-                (repo, self.replay_pins.get(tap).ok_or_else(|| format!("missing replay pin for {tap}"))?.clone())
+                (
+                    repo,
+                    self.replay_pins
+                        .get(tap)
+                        .ok_or_else(|| format!("missing replay pin for {tap}"))?
+                        .clone(),
+                )
             } else {
-                if !heads.contains_key(&repo) { heads.insert(repo.clone(), catalog.tap_head(&repo).await?); }
+                if !heads.contains_key(&repo) {
+                    heads.insert(repo.clone(), catalog.tap_head(&repo).await?);
+                }
                 heads[&repo].clone()
             };
-            let snapshot = format!("https://raw.githubusercontent.com/{canonical}/{rev}");
-            let (path, source) = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
+            let (path, source) =
+                formula_inputs(catalog, &canonical, &rev, parts[2], job.root.path()).await?;
             job.source_url = format!("https://github.com/{canonical}/blob/{rev}/{path}");
-            let tree = job.root.path().join("tap-tree");
-            fetch_tap_tree(&canonical, &rev, &tree).await?;
-            if fs::read(tree.join(&path))? != source.as_bytes() {
-                return Err("tap snapshot differs from the pinned formula".into());
-            }
             job.source_path = path;
             job.source = source;
             let package = job.package(&store, &rev)?;
             for dep in package.formula.runtime_dependencies() {
                 if let Some(full) = qualified(&dep) {
                     if !self.jobs.contains_key(&dep) {
-                        let mut next = self.spares.pop().ok_or("tap dependency worker limit exceeded")?;
+                        let mut next = self
+                            .spares
+                            .pop()
+                            .ok_or("tap dependency worker limit exceeded")?;
                         next.name = full.rsplit('/').next().unwrap().to_owned();
                         self.jobs.insert(dep.clone(), next);
                         pending.push(dep);
@@ -412,22 +393,29 @@ impl Jobs {
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
-        let mut downloads = vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?];
+        let mut downloads =
+            vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?];
         if let Some(resources) = package.metadata["python_resources"].as_array() {
             for (index, resource) in resources.iter().enumerate() {
                 let mut file =
                     File::create_new(path.join("python-inputs").join(index.to_string()))?;
-                downloads.push(download_verified(
-                    reqwest::Url::parse(resource["url"].as_str().unwrap())?,
-                    resource["sha256"].as_str().unwrap(),
-                    &mut file,
-                    32 << 20,
-                )
-                .await?);
+                downloads.push(
+                    download_verified(
+                        reqwest::Url::parse(resource["url"].as_str().unwrap())?,
+                        resource["sha256"].as_str().unwrap(),
+                        &mut file,
+                        32 << 20,
+                    )
+                    .await?,
+                );
             }
         }
         job.install_archive(download, stage, package)?;
-        Ok(FormulaReview { source_url: job.source_url.clone(), source: job.source.clone(), downloads })
+        Ok(FormulaReview {
+            source_url: job.source_url.clone(),
+            source: job.source.clone(),
+            downloads,
+        })
     }
 }
 
@@ -445,9 +433,14 @@ pub struct DownloadReview {
 }
 
 fn validate_url(url: &reqwest::Url) -> Result<()> {
-    if url.scheme() != "https" || url.domain().is_none() || url.port().is_some()
-        || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some()
-        || url.as_str().len() > 8192 {
+    if url.scheme() != "https"
+        || url.domain().is_none()
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.as_str().len() > 8192
+    {
         return Err("expected a credential-free HTTPS artifact URL on port 443".into());
     }
     Ok(())
@@ -456,7 +449,9 @@ fn validate_url(url: &reqwest::Url) -> Result<()> {
 // CDN query parameters may be bearer credentials. Keep the host and exact path for review.
 fn review_url(url: &reqwest::Url) -> String {
     let mut shown = url.clone();
-    if shown.query().is_some() { shown.set_query(Some("REDACTED")); }
+    if shown.query().is_some() {
+        shown.set_query(Some("REDACTED"));
+    }
     shown.into()
 }
 
@@ -471,10 +466,19 @@ async fn download_verified(
         validate_url(&url)?;
         let response = artifact_request(&url).await?;
         urls.push(review_url(&url));
-        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) { break response; }
-        if urls.len() >= 6 { return Err("artifact exceeded five redirects".into()); }
-        url = url.join(response.headers().get(reqwest::header::LOCATION)
-            .ok_or("missing artifact redirect location")?.to_str()?)?;
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            break response;
+        }
+        if urls.len() >= 6 {
+            return Err("artifact exceeded five redirects".into());
+        }
+        url = url.join(
+            response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .ok_or("missing artifact redirect location")?
+                .to_str()?,
+        )?;
     };
     if !response.status().is_success() {
         return Err(format!("artifact download returned {}", response.status()).into());
@@ -496,7 +500,10 @@ async fn download_verified(
     if super::hex(&digest.finalize()) != sha {
         return Err("vendor archive checksum mismatch".into());
     }
-    Ok(DownloadReview { urls, sha256: sha.into() })
+    Ok(DownloadReview {
+        urls,
+        sha256: sha.into(),
+    })
 }
 
 // A tap may read relative inputs during resolution or installation. Materialize
@@ -508,7 +515,9 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
     let mut bytes = 0;
     while let Some(chunk) = response.chunk().await? {
         bytes += chunk.len();
-        if bytes > 64 << 20 { return Err("tap snapshot exceeds download limit".into()); }
+        if bytes > 64 << 20 {
+            return Err("tap snapshot exceeds download limit".into());
+        }
         compressed.write_all(&chunk)?;
     }
     compressed.rewind()?;
@@ -517,12 +526,19 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
     let mut archive = tar::Archive::new(reader);
     let prefix = format!("{}-{rev}", repo.split('/').next_back().unwrap());
     for (index, entry) in archive.entries()?.enumerate() {
-        if index >= 65536 { return Err("too many tap snapshot entries".into()); }
+        if index >= 65536 {
+            return Err("too many tap snapshot entries".into());
+        }
         let mut entry = entry?;
-        if !entry.header().entry_type().is_file() { continue; }
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
         let path = entry.path()?.into_owned();
         let suffix = path.strip_prefix(&prefix)?;
-        if suffix.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+        if suffix
+            .components()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
             return Err("invalid tap snapshot path".into());
         }
         let target = tree.join(suffix);
@@ -535,8 +551,52 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
     }
     let mut remaining = archive.into_inner();
     std::io::copy(&mut remaining, &mut std::io::sink())?;
-    if remaining.limit() == 0 { return Err("tap snapshot exceeds expanded limit".into()); }
+    if remaining.limit() == 0 {
+        return Err("tap snapshot exceeds expanded limit".into());
+    }
     Ok(())
+}
+
+async fn formula_inputs(
+    catalog: &crate::catalog::Catalog,
+    repo: &str,
+    rev: &str,
+    name: &str,
+    root: &Path,
+) -> Result<(String, String)> {
+    let snapshot = format!("https://raw.githubusercontent.com/{repo}/{rev}");
+    let (path, source) = pinned_formula_source(catalog, &snapshot, name).await?;
+    let tree = root.join("tap-tree");
+    fetch_tap_tree(repo, rev, &tree).await?;
+    if fs::read(tree.join(&path))? != source.as_bytes() {
+        return Err("tap snapshot differs from the pinned formula".into());
+    }
+    Ok((path, source))
+}
+
+// Update discovery evaluates metadata only. It never stages a vendor archive.
+pub async fn update_metadata(
+    catalog: &crate::catalog::Catalog,
+    store: &str,
+    repo: &str,
+    rev: &str,
+) -> Result<(String, Value)> {
+    crate::integrated::require_normal_user()?;
+    let workspace = tempfile::tempdir()?;
+    let root = workspace.path().canonicalize()?;
+    let name = qualified(store).ok_or("invalid tap identity")?;
+    let (path, source) = formula_inputs(
+        catalog,
+        repo,
+        rev,
+        name.rsplit('/').next().unwrap(),
+        &root,
+    )
+    .await?;
+    let runtime = Runtime::open_in(&root)?;
+    let evaluator = Interpreter::start(&runtime, &root, store, "resolve")?;
+    let package = resolve_package(evaluator, store, rev, &path, &source)?;
+    Ok((package.formula.effective_version(), package.metadata))
 }
 
 async fn pinned_formula_source(
@@ -595,101 +655,120 @@ async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
         .read_timeout(Duration::from_secs(60))
         .timeout(Duration::from_secs(600))
         .build()?;
-    Ok(client.get(url.clone()).send().await.map_err(reqwest::Error::without_url)?)
+    Ok(client
+        .get(url.clone())
+        .send()
+        .await
+        .map_err(reqwest::Error::without_url)?)
+}
+
+fn resolve_package(
+    evaluator: Interpreter,
+    store: &str,
+    rev: &str,
+    path: &str,
+    source: &str,
+) -> Result<Package> {
+    let mut model: Value =
+        serde_json::from_slice(&evaluator.evaluate(store, source, path, || Ok(()))?)?;
+    let version = model["version"]
+        .as_str()
+        .ok_or("missing version")?
+        .to_owned();
+    component(&version)?;
+    let url = model["url"].as_str().ok_or("missing URL")?.to_owned();
+    let parsed = reqwest::Url::parse(&url)?;
+    validate_url(&parsed)?;
+    let sha = model["sha256"]
+        .as_str()
+        .ok_or("missing archive checksum")?
+        .to_owned();
+    if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || version.len() > 100 {
+        return Err("unsupported formula identity or conflicts".into());
+    }
+    let conflicts: Vec<String> = serde_json::from_value(model["conflicts"].clone())?;
+    if conflicts.len() > 32
+        || conflicts
+            .iter()
+            .any(|name| store_name(&format!("owner/tap/{name}")).is_none())
+    {
+        return Err("unsupported formula conflict".into());
+    }
+    let dependencies: Vec<String> = serde_json::from_value(
+        model
+            .as_object_mut()
+            .ok_or("invalid formula metadata")?
+            .remove("dependencies")
+            .ok_or("missing dependencies")?,
+    )?;
+    if let Some(resources) = model.get("python_resources") {
+        let resources = resources.as_array().ok_or("invalid Python resources")?;
+        if resources.len() > 16 || !dependencies.iter().any(|d| d == "python@3.13") {
+            return Err("unsupported Python source distribution".into());
+        }
+        for resource in resources {
+            let url = reqwest::Url::parse(resource["url"].as_str().ok_or("missing resource URL")?)?;
+            let sha = resource["sha256"]
+                .as_str()
+                .ok_or("missing resource digest")?;
+            validate_url(&url)?;
+            if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("unsupported Python resource".into());
+            }
+        }
+    }
+    let dependencies = dependencies
+        .into_iter()
+        .map(|dep| {
+            if dep.contains('/') {
+                store_name(&dep).ok_or("invalid qualified tap dependency".into())
+            } else {
+                Ok(dep)
+            }
+        })
+        .collect::<Result<Vec<_>>>()?;
+    for dep in &dependencies {
+        if qualified(dep).is_some() {
+            continue;
+        }
+        crate::policy::core_name(dep)?;
+        if dep.len() > 128
+            || ["tap.", "formula.", "npm.", "rustup."]
+                .iter()
+                .any(|prefix| dep.starts_with(prefix))
+        {
+            return Err("expected a bare core dependency".into());
+        }
+    }
+    if !dependencies.is_empty() {
+        model["dependencies"] = json!(dependencies);
+    }
+    model["revision"] = rev.into();
+    model["formula_sha256"] = hash(source.as_bytes()).into();
+    let formula = serde_json::from_value(
+        json!({"name":store,"versions":{"stable":version},"dependencies":dependencies,"bottle":{"stable":{"files":{}}}}),
+    )?;
+    Ok(Package {
+        formula,
+        metadata: model,
+        source: PackageSource::Formula(zb_core::SelectedBottle {
+            url,
+            sha256: sha,
+            tag: format!("commit-{rev}"),
+            cellar: None,
+        }),
+    })
 }
 
 impl Job {
     fn package(&mut self, store: &str, rev: &str) -> Result<Package> {
-        let mut model: Value = serde_json::from_slice(
-            &self
-                .resolve
-                .take()
-                .unwrap()
-                .evaluate(store, &self.source, &self.source_path, || Ok(()))?,
-        )?;
-        let version = model["version"]
-            .as_str()
-            .ok_or("missing version")?
-            .to_owned();
-        component(&version)?;
-        let url = model["url"].as_str().ok_or("missing URL")?.to_owned();
-        let parsed = reqwest::Url::parse(&url)?;
-        validate_url(&parsed)?;
-        let sha = model["sha256"]
-            .as_str()
-            .ok_or("missing archive checksum")?
-            .to_owned();
-        if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || version.len() > 100 {
-            return Err("unsupported formula identity or conflicts".into());
-        }
-        let conflicts: Vec<String> = serde_json::from_value(model["conflicts"].clone())?;
-        if conflicts.len() > 32
-            || conflicts
-                .iter()
-                .any(|name| store_name(&format!("owner/tap/{name}")).is_none())
-        {
-            return Err("unsupported formula conflict".into());
-        }
-        let dependencies: Vec<String> = serde_json::from_value(
-            model
-                .as_object_mut()
-                .ok_or("invalid formula metadata")?
-                .remove("dependencies")
-                .ok_or("missing dependencies")?,
-        )?;
-        if let Some(resources) = model.get("python_resources") {
-            let resources = resources.as_array().ok_or("invalid Python resources")?;
-            if resources.len() > 16
-                || !dependencies.iter().any(|d| d == "python@3.13")
-            {
-                return Err("unsupported Python source distribution".into());
-            }
-            for resource in resources {
-                let url =
-                    reqwest::Url::parse(resource["url"].as_str().ok_or("missing resource URL")?)?;
-                let sha = resource["sha256"]
-                    .as_str()
-                    .ok_or("missing resource digest")?;
-                validate_url(&url)?;
-                if sha.len() != 64
-                    || !sha.bytes().all(|b| b.is_ascii_hexdigit())
-                {
-                    return Err("unsupported Python resource".into());
-                }
-            }
-        }
-        let dependencies = dependencies.into_iter().map(|dep| {
-            if dep.contains('/') { store_name(&dep).ok_or("invalid qualified tap dependency".into()) } else { Ok(dep) }
-        }).collect::<Result<Vec<_>>>()?;
-        for dep in &dependencies {
-            if qualified(dep).is_some() { continue; }
-            crate::policy::core_name(dep)?;
-            if dep.len() > 128
-                || ["tap.", "formula.", "npm.", "rustup."]
-                    .iter()
-                    .any(|prefix| dep.starts_with(prefix))
-            {
-                return Err("expected a bare core dependency".into());
-            }
-        }
-        if !dependencies.is_empty() {
-            model["dependencies"] = json!(dependencies);
-        }
-        model["revision"] = rev.into();
-        model["formula_sha256"] = hash(self.source.as_bytes()).into();
-        let formula = serde_json::from_value(
-            json!({"name":store,"versions":{"stable":version},"dependencies":dependencies,"bottle":{"stable":{"files":{}}}}),
-        )?;
-        Ok(Package {
-            formula,
-            metadata: model,
-            source: PackageSource::Formula(zb_core::SelectedBottle {
-                url,
-                sha256: sha,
-                tag: format!("commit-{rev}"),
-                cellar: None,
-            }),
-        })
+        resolve_package(
+            self.resolve.take().unwrap(),
+            store,
+            rev,
+            &self.source_path,
+            &self.source,
+        )
     }
     fn install_archive(
         &mut self,
@@ -703,7 +782,9 @@ impl Job {
         download.read_exact(&mut magic)?;
         let is_tar = magic.starts_with(&[0x1f, 0x8b]);
         let raw = package.metadata["uncompressed"].as_bool() == Some(true);
-        if !raw && !is_tar && magic != *b"PK\x03\x04" { return Err("expected a ZIP or gzip-compressed tar archive".into()); }
+        if !raw && !is_tar && magic != *b"PK\x03\x04" {
+            return Err("expected a ZIP or gzip-compressed tar archive".into());
+        }
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {
             if !is_tar {
@@ -724,7 +805,10 @@ impl Job {
             unpack_sdist(download, &unpack)?;
         } else if raw {
             let url = reqwest::Url::parse(&package.archive()?.url)?;
-            let name = url.path_segments().and_then(|mut s| s.next_back()).ok_or("missing artifact filename")?;
+            let name = url
+                .path_segments()
+                .and_then(|mut s| s.next_back())
+                .ok_or("missing artifact filename")?;
             component(name)?;
             std::io::copy(&mut download, &mut File::create_new(unpack.join(name))?)?;
         } else if is_tar {
@@ -748,52 +832,80 @@ impl Job {
             } else if entry.file_type().is_file() {
                 fs::copy(entry.path(), &dest)?;
                 let executable = entry.metadata()?.mode() & 0o111 != 0 || raw;
-                fs::set_permissions(&dest, fs::Permissions::from_mode(if executable { 0o555 } else { 0o444 }))?;
+                fs::set_permissions(
+                    &dest,
+                    fs::Permissions::from_mode(if executable { 0o555 } else { 0o444 }),
+                )?;
                 if executable {
-                    members.insert(super::hex(&completion::binary_digest(&dest)?), relative.to_owned());
+                    members.insert(
+                        super::hex(&completion::binary_digest(&dest)?),
+                        relative.to_owned(),
+                    );
                 }
-            } else { return Err("unsupported archive snapshot member".into()); }
+            } else {
+                return Err("unsupported archive snapshot member".into());
+            }
         }
         let primary = vendor.join(&self.name);
-        let digest = if primary.is_file() { Some(completion::binary_digest(&primary)?) } else { None };
+        let digest = if primary.is_file() {
+            Some(completion::binary_digest(&primary)?)
+        } else {
+            None
+        };
         let mut built_python = false;
         self.install
             .take()
             .ok_or("formula job already consumed")?
-            .evaluate(&package.formula.name, &self.source, &self.source_path, || {
-                if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
-                    let count = python.ok_or("unexpected Python build")?.len();
-                    self.python
-                        .take()
-                        .ok_or("Python builder already consumed")?
-                        .run(json!({"count":count,"store":package.formula.name}), || Ok(()))?;
-                    File::create_new(path.join("answers/python"))?;
-                    built_python = true;
-                }
-                for shell in SHELLS {
-                    // Request files are untrusted signals. Never open or follow them.
-                    if !self.completions.contains_key(shell)
-                        || fs::symlink_metadata(path.join("requests").join(shell)).is_err()
-                    {
-                        continue;
+            .evaluate(
+                &package.formula.name,
+                &self.source,
+                &self.source_path,
+                || {
+                    if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
+                        let count = python.ok_or("unexpected Python build")?.len();
+                        self.python
+                            .take()
+                            .ok_or("Python builder already consumed")?
+                            .run(json!({"count":count,"store":package.formula.name}), || {
+                                Ok(())
+                            })?;
+                        File::create_new(path.join("answers/python"))?;
+                        built_python = true;
                     }
-                    use std::os::unix::fs::OpenOptionsExt;
-                    let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                        .open(path.join("requests").join(format!("{shell}.json")))?;
-                    if !file.metadata()?.is_file() || file.metadata()?.len() > 8192 {
-                        return Err("invalid invocation request".into());
+                    for shell in SHELLS {
+                        // Request files are untrusted signals. Never open or follow them.
+                        if !self.completions.contains_key(shell)
+                            || fs::symlink_metadata(path.join("requests").join(shell)).is_err()
+                        {
+                            continue;
+                        }
+                        use std::os::unix::fs::OpenOptionsExt;
+                        let file = fs::OpenOptions::new()
+                            .read(true)
+                            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                            .open(path.join("requests").join(format!("{shell}.json")))?;
+                        if !file.metadata()?.is_file() || file.metadata()?.len() > 8192 {
+                            return Err("invalid invocation request".into());
+                        }
+                        let call: super::invocation::Invocation =
+                            serde_json::from_reader(file.take(8193))?;
+                        let member = members
+                            .get(&call.digest)
+                            .ok_or("invocation requires a verified archive executable")?
+                            .clone();
+                        let release = super::invocation::Release {
+                            invocation: call,
+                            member,
+                        };
+                        let mut runner = self.completions.remove(shell).unwrap();
+                        let output = runner.run(shell, &serde_json::to_vec(&release)?)?;
+                        let mut answer = tempfile::NamedTempFile::new_in(path)?;
+                        std::io::copy(output, answer.as_file_mut())?;
+                        answer.persist_noclobber(path.join("answers").join(shell))?;
                     }
-                    let call: super::invocation::Invocation = serde_json::from_reader(file.take(8193))?;
-                    let member = members.get(&call.digest).ok_or("invocation requires a verified archive executable")?.clone();
-                    let release = super::invocation::Release { invocation: call, member };
-                    let mut runner = self.completions.remove(shell).unwrap();
-                    let output = runner.run(shell, &serde_json::to_vec(&release)?)?;
-                    let mut answer = tempfile::NamedTempFile::new_in(path)?;
-                    std::io::copy(output, answer.as_file_mut())?;
-                    answer.persist_noclobber(path.join("answers").join(shell))?;
-                }
-                Ok(())
-            })?;
+                    Ok(())
+                },
+            )?;
         if python.is_some() && !built_python {
             return Err("virtualenv build was not requested".into());
         }
@@ -847,18 +959,30 @@ impl Job {
                 && e.metadata()?.len() < 4096
             {
                 let contents = fs::read(e.path())?;
-                if let Some(target) = std::str::from_utf8(&contents).ok()
+                if let Some(target) = std::str::from_utf8(&contents)
+                    .ok()
                     .and_then(|body| body.strip_prefix("#!/bin/bash\nexec \""))
                     .and_then(|body| body.strip_suffix("\" \"$@\"\n"))
                 {
                     let target = Path::new(target);
                     if let Ok(relative) = target.strip_prefix(keg.join("libexec")) {
-                        if target.canonicalize()? != target || !target.is_file()
+                        if target.canonicalize()? != target
+                            || !target.is_file()
                             || target.metadata()?.mode() & 0o111 == 0
-                            || !relative.components().all(|p| matches!(p, std::path::Component::Normal(_)))
-                        { return Err("invalid formula launcher target".into()); }
-                        let stable = Path::new("/opt/bru/opt").join(&package.formula.name).join("libexec").join(relative);
-                        fs::write(e.path(), format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", stable.display()))?;
+                            || !relative
+                                .components()
+                                .all(|p| matches!(p, std::path::Component::Normal(_)))
+                        {
+                            return Err("invalid formula launcher target".into());
+                        }
+                        let stable = Path::new("/opt/bru/opt")
+                            .join(&package.formula.name)
+                            .join("libexec")
+                            .join(relative);
+                        fs::write(
+                            e.path(),
+                            format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", stable.display()),
+                        )?;
                     }
                 }
             }
@@ -874,14 +998,23 @@ impl Job {
                 fs::set_permissions(e.path(), fs::Permissions::from_mode(0o644))?;
             }
         }
-        if let Some(digest) = digest
-        {
+        if let Some(digest) = digest {
             stage_vendor_aliases(&path.join("vendor"), &keg.join("bin"), &self.name, digest)?;
         }
         // Homebrew's completion writers may need these ancestors during install.
-        for relative in ["etc/bash_completion.d", "share/fish/vendor_completions.d", "share/zsh/site-functions", "share/fish", "share/zsh", "etc", "share"] {
+        for relative in [
+            "etc/bash_completion.d",
+            "share/fish/vendor_completions.d",
+            "share/zsh/site-functions",
+            "share/fish",
+            "share/zsh",
+            "etc",
+            "share",
+        ] {
             let directory = keg.join(relative);
-            if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() { fs::remove_dir(directory)?; }
+            if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() {
+                fs::remove_dir(directory)?;
+            }
         }
         fs::rename(keg, stage)?;
         Ok(())
@@ -978,8 +1111,14 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
         if relative.split('/').count() > 8 {
             return Err("ZIP path exceeds depth limit".into());
         }
-        if relative.rsplit('/').next().is_some_and(|n| n.starts_with("._")) {
-            if member.size() > 65536 { return Err("oversized AppleDouble metadata".into()); }
+        if relative
+            .rsplit('/')
+            .next()
+            .is_some_and(|n| n.starts_with("._"))
+        {
+            if member.size() > 65536 {
+                return Err("oversized AppleDouble metadata".into());
+            }
             let mut data = Vec::new();
             member.by_ref().take(65537).read_to_end(&mut data)?;
             check_appledouble(&data)?;
@@ -1103,20 +1242,20 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             continue;
         }
         let filename = path.strip_prefix("./").unwrap_or(path);
-            if header.entry_type().is_file()
-                && filename
-                    .rsplit('/')
-                    .next()
-                    .is_some_and(|n| n.starts_with("._"))
-            {
-                let mut data = Vec::new();
-                if member.size() > 65536 {
-                    return Err("oversized AppleDouble metadata".into());
-                }
-                member.read_to_end(&mut data)?;
-                check_appledouble(&data)?;
-                continue;
+        if header.entry_type().is_file()
+            && filename
+                .rsplit('/')
+                .next()
+                .is_some_and(|n| n.starts_with("._"))
+        {
+            let mut data = Vec::new();
+            if member.size() > 65536 {
+                return Err("oversized AppleDouble metadata".into());
             }
+            member.read_to_end(&mut data)?;
+            check_appledouble(&data)?;
+            continue;
+        }
         let relative = if let Some(root) = bottle_root {
             let directory = header.entry_type().is_dir() && member.size() == 0;
             let entry = filename.trim_end_matches('/');
@@ -1207,11 +1346,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("preview archive checksum mismatch".into());
     }
     fs::create_dir(destination)?;
-    job.install_archive(
-        archive,
-        &destination.join("keg"),
-        &package,
-    )
+    job.install_archive(archive, &destination.join("keg"), &package)
 }
 
 #[cfg(test)]
@@ -1232,7 +1367,8 @@ mod tests {
           version "1.0"
           url "https://example.org/widget.zip"
           sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        end"##.into();
+        end"##
+            .into();
         let package = job.package(store, &"a".repeat(40)).unwrap();
         assert_eq!(package.metadata["desc"], "Widget command");
         assert_eq!(package.metadata["homepage"], "https://example.org/widget");
@@ -1247,7 +1383,8 @@ mod tests {
         let store = "formula.example.tools.widget";
         jobs.start(&work.path().join("out"), store).unwrap();
         let job = jobs.jobs.get_mut(store).unwrap();
-        job.source = format!(r#"class Widget < Formula
+        job.source = format!(
+            r#"class Widget < Formula
           begin
             File.write("{target}", "unexpected")
           rescue SystemCallError
@@ -1255,8 +1392,14 @@ mod tests {
           version "1.0"
           url "https://example.org/widget"
           sha256 "{sha}"
-        end"#, target = target.display(), sha = "a".repeat(64));
-        let error = job.package(store, &"b".repeat(40)).err().expect("write must abort");
+        end"#,
+            target = target.display(),
+            sha = "a".repeat(64)
+        );
+        let error = job
+            .package(store, &"b".repeat(40))
+            .err()
+            .expect("write must abort");
         assert!(error.to_string().contains("SIGKILL"), "{error}");
         assert!(!target.exists());
     }
@@ -1300,21 +1443,40 @@ mod tests {
                 .await;
             let catalog = crate::catalog::Catalog::for_update_test(server.uri());
             let snapshot = format!("{}/revision", server.uri());
-            assert_eq!(pinned_formula_source(&catalog, &snapshot, name).await.unwrap(), (format!("Formula/{shard}/{name}.rb"), "sharded".into()));
-            assert!(server.received_requests().await.unwrap().iter()
-                .all(|request| request.url.path().starts_with("/revision/")));
+            assert_eq!(
+                pinned_formula_source(&catalog, &snapshot, name)
+                    .await
+                    .unwrap(),
+                (format!("Formula/{shard}/{name}.rb"), "sharded".into())
+            );
+            assert!(
+                server
+                    .received_requests()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(|request| request.url.path().starts_with("/revision/"))
+            );
         }
     }
 
     #[test]
     fn artifact_urls_validate_every_origin_and_redact_signed_queries() {
-        for raw in ["http://example.com/file", "https://example.com:8443/file",
-                    "https://user@example.com/file", "https://127.0.0.1/file", "https://example.com/file#fragment"] {
+        for raw in [
+            "http://example.com/file",
+            "https://example.com:8443/file",
+            "https://user@example.com/file",
+            "https://127.0.0.1/file",
+            "https://example.com/file#fragment",
+        ] {
             assert!(validate_url(&reqwest::Url::parse(raw).unwrap()).is_err());
         }
         let url = reqwest::Url::parse("https://cdn.example.com/download?secret=123").unwrap();
         validate_url(&url).unwrap();
-        assert_eq!(review_url(&url), "https://cdn.example.com/download?REDACTED");
+        assert_eq!(
+            review_url(&url),
+            "https://cdn.example.com/download?REDACTED"
+        );
     }
 
     #[test]
