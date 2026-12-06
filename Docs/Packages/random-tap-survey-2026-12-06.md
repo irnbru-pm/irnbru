@@ -103,3 +103,9 @@ The signed worker at commit `2a06c73` replayed the same 50 names and tap pins. P
 | `takesako/nfcidm/nfcidm` | 0.5.5 | `bin/nfcidm` |
 
 GHCR served both Geo and Vcfexpress with anonymous pull tokens. The relocated Vcfexpress executable passed strict code-signature verification, and both OpenSSL load commands resolved by name to `/opt/bru/opt/openssl@3/lib/`. An x86_64-only test formula failed the architecture check on this arm64 host. Apfel passed its architecture requirement and reached a later worker rejection for its output file type.
+
+## Replay after standalone Mach-O support
+
+The signed worker built from `7870a07` published Daytona 2.8.0 and Lightpanda 1.0.7 in disposable prefixes using their pinned formulae. Both formulae rename a standalone download in `bin.install` and omit `:nounzip`. The executable at `bin/daytona` matched the formula SHA-256 `be2043a47a7b6dc4c99137b82b18c5d287765efa8dd169a246c1f9eaf3612003`. The executable at `bin/lightpanda` matched `5dd68481f143d373bde21e1d7c567b39e36d962ed8acddf95f6992cfceafbbbc`.
+
+The independent replay of the same 50 names and pins yielded 23 publications, up from 21. The popular cohort rose from 12 to 14 of 25. The remaining ranks yielded 9 of 25. All 21 previous successes published again. Worker SHA-256 `23f64c3ddcf2e9a1265ff3aaeab845d18e11e8781b158626d7c9d089434a24b2`.
