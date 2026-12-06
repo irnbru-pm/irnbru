@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Draw two disjoint random samples from annual Homebrew install-on-request JSON."""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
+import hashlib
+import json
+from pathlib import Path
+import random
+import re
+import runpy
+import subprocess
+
+checker = runpy.run_path(str(Path(__file__).with_name("check-tap-runner")))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("analytics", type=Path)
+parser.add_argument("--seed", required=True, type=int)
+parser.add_argument("--count", type=int, default=25, help="draws per stratum")
+parser.add_argument("--state", type=Path, required=True)
+args = parser.parse_args()
+if args.count < 1:
+    parser.error("--count must be positive")
+raw = args.analytics.read_bytes()
+data = json.loads(raw)
+counts = Counter()
+for row in data["items"]:
+    name = row["formula"].split()[0]
+    if name.count("/") == 2 and not name.startswith("homebrew/"):
+        counts[name] += int(row["count"].replace(",", ""))
+ranked = sorted(counts, key=lambda n: (-counts[n], n))
+rng = random.Random(args.seed)
+pools = {"top200": ranked[:200], "remaining": ranked[200:]}
+if args.count > min(map(len, pools.values())):
+    parser.error("--count exceeds the available names in a stratum")
+cohorts = {label: rng.sample(pool, args.count) for label, pool in pools.items()}
+worker = checker["WORKER"]
+with worker.open("rb") as stream:
+    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+runtime = worker.parents[2] / "Helpers/FormulaRuby.app"
+sig = subprocess.run(["codesign", "-dvvv", runtime], capture_output=True, text=True, check=True)
+plan = {"seed": args.seed, "population": len(ranked), "cohorts": cohorts,
+        "worker_sha256": digest, "runtime": next(x for x in sig.stderr.splitlines() if x.startswith("CDHash=")),
+        "snapshot_sha256": hashlib.sha256(raw).hexdigest(), "end_date": data["end_date"]}
+directory = args.state.resolve()
+directory.mkdir(parents=True, exist_ok=True)
+lock = (directory / "lock").open("a")
+fcntl.flock(lock, fcntl.LOCK_EX)
+save = checker["save"]
+if (directory / "plan.json").exists() and json.loads((directory / "plan.json").read_text()) != plan:
+    parser.error("state directory belongs to a different sample or build")
+save(directory / "plan.json", plan)
+stamp = checker["worker_stamp"](worker)
+names = [n for cohort in cohorts.values() for n in cohort]
+pins_path = directory / "pins.json"
+pins = json.loads(pins_path.read_text()) if pins_path.exists() else {}
+errors = {}
+
+
+def pin(tap):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", tap):
+        raise ValueError("invalid GitHub tap name")
+    return checker["head"](tap)
+
+
+def supported_name(name):
+    return re.fullmatch(r"[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*){2}", name) and len(name) + 8 <= 128
+
+
+for tap in sorted({n.rsplit("/", 1)[0] for n in names if supported_name(n)}):
+    if tap not in pins:
+        try:
+            pins[tap] = pin(tap)
+            save(pins_path, pins)
+        except (subprocess.SubprocessError, ValueError) as exc:
+            errors[tap] = str(exc)
+
+
+def stage(name):
+    tap = name.rsplit("/", 1)[0]
+    if not supported_name(name):
+        return {"status": "unsupported-name"}
+    if tap in errors:
+        return {"status": "unresolved-tap", "error": errors[tap]}
+    return checker["check_formula"](directory, worker, stamp, name, pins[tap], [], True)
+
+
+# A different tap may be discovered only after the pinned Ruby formula evaluates.
+# Pin that dependency before replaying the same root, and retain both revisions.
+with ThreadPoolExecutor(3) as pool:
+    results = dict(zip(names, pool.map(stage, names)))
+for name in names:
+    tap = name.rsplit("/", 1)[0]
+    requested = set()
+    while match := re.fullmatch(r"missing replay pin for ([a-z0-9-]+/[a-z0-9-]+)", results[name].get("error", "")):
+        dependency = match[1]
+        if dependency in requested:
+            raise RuntimeError(f"unresolved replay pin for {dependency}")
+        requested.add(dependency)
+        if dependency not in pins:
+            try:
+                pins[dependency] = pin(dependency)
+                save(pins_path, pins)
+            except (subprocess.SubprocessError, ValueError) as exc:
+                results[name] = {"status": "unresolved-dependency-tap", "error": str(exc)}
+                break
+        (directory / (name.replace("/", "--") + ".json")).unlink(missing_ok=True)
+        flags = [arg for dep in sorted(requested) for arg in ("--pin", dep + "=" + pins[dep])]
+        results[name] = checker["check_formula"](directory, worker, stamp, name, pins[tap], flags, True)
+save(directory / "report.json", results)
+for label, cohort in cohorts.items():
+    print(label, Counter(results[n].get("publication", results[n]["status"]) for n in cohort))
