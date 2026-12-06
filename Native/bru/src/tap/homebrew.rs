@@ -24,6 +24,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+const MAX_ARCHIVE_MEMBERS: usize = 8192;
+const MAX_PATH_DEPTH: usize = 32;
+
 pub fn store_name(qualified: &str) -> Option<String> {
     let parts: Vec<_> = qualified.split('/').collect();
     if parts.len() != 3
@@ -48,6 +51,7 @@ struct Interpreter {
     child: Child,
     stdout: File,
     stderr: File,
+    timeout: Duration,
 }
 impl Drop for Interpreter {
     fn drop(&mut self) {
@@ -66,19 +70,21 @@ impl Interpreter {
         // SIGKILL rules exclude the permitted destinations explicitly. A later
         // allow alone does not cancel the signal on all Seatbelt versions.
         let outside = if phase == "install" {
-            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS"))))"#
+            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS")) (subpath (param "NPM_RESULT"))))"#
         } else {
             ""
         };
         profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
         if phase == "install" {
+            profile.push_str(r#"(allow file-read* file-write* (subpath (param "NPM_RESULT")))"#);
             profile.push_str(r#"(allow file-read-data (subpath (param "TOOL_OUTPUT"))) (allow file-write-data (subpath (param "REQUESTS")))"#);
             profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid (with send-signal SIGKILL))");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
         for (key, path) in [
+            ("NPM_RESULT", job.join("npm-result")),
             ("TAP_TREE", job.join("tap-tree")),
             ("RUBY", runtime.binary.clone()),
             ("RUBY_STDLIB", runtime.library.clone()),
@@ -121,7 +127,20 @@ impl Interpreter {
         } else {
             None
         };
-        if phase == "python" {
+        if phase == "npm" {
+            let tools = resources.join("node");
+            let node = tools.join("bin/node");
+            for (key, value) in [
+                ("NODE", node.clone()),
+                ("TOOLS", tools),
+                ("WORK", job.join("npm-work")),
+                ("REPLIES", job.join("npm-replies")),
+            ] {
+                cmd.arg("-D").arg(format!("{key}={}", value.display()));
+            }
+            cmd.arg("-p").arg(include_str!("npm/build.sb")).arg(node)
+                .args(["--jitless", "--no-addons", "-e", include_str!("npm/install.cjs"), "--"]).arg(job);
+        } else if phase == "python" {
             let tools = resources.join("python");
             let binary = tools.join("bin/python3.13");
             for (key, value) in [
@@ -166,6 +185,12 @@ impl Interpreter {
             .stdin(Stdio::piped())
             .stdout(stdout.try_clone()?)
             .stderr(stderr.try_clone()?);
+        if phase == "npm" {
+            let work = job.join("npm-work");
+            cmd.env("HOME", &work).env("TMPDIR", &work).env("NODE_DISABLE_COMPILE_CACHE","1")
+                .env("OPENSSL_CONF","/dev/null").env("npm_config_userconfig","/dev/null")
+                .env("npm_config_globalconfig",work.join("empty.npmrc")).env("PATH","/var/empty");
+        }
         unsafe {
             let file_limit = if phase == "resolve" {
                 65536
@@ -193,6 +218,7 @@ impl Interpreter {
         }
         Ok(Self {
             child: cmd.spawn()?,
+            timeout: Duration::from_secs(if phase == "npm" || phase == "install" { 240 } else { 40 }),
             stdout,
             stderr,
         })
@@ -220,7 +246,7 @@ impl Interpreter {
                 break status;
             }
             poll()?;
-            if start.elapsed() > Duration::from_secs(40) {
+            if start.elapsed() > self.timeout {
                 return Err("formula evaluation timed out".into());
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -254,6 +280,7 @@ pub struct Job {
     source_path: String,
     name: String,
     python: Option<Interpreter>,
+    npm: Option<Interpreter>,
     completions: BTreeMap<&'static str, Runner>,
 }
 #[derive(Default)]
@@ -305,6 +332,8 @@ impl Jobs {
             "answers",
             "requests",
             "tool-output",
+            "npm-work",
+            "npm-replies",
             "python-work",
             "python-inputs",
         ] {
@@ -315,6 +344,7 @@ impl Jobs {
             completions.insert(shell, Runner::invocation(root.path(), shell)?);
         }
         Ok(Job {
+            npm: Some(Interpreter::start(runtime, root.path(), store, "npm")?),
             python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
             root,
             name: String::new(),
@@ -413,7 +443,7 @@ impl Jobs {
                 );
             }
         }
-        job.install_archive(download, stage, package)?;
+        job.install_archive(download, stage, package, &mut downloads)?;
         Ok(FormulaReview {
             source_url: job.source_url.clone(),
             source: job.source.clone(),
@@ -431,8 +461,8 @@ pub struct FormulaReview {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DownloadReview {
-    urls: Vec<String>,
-    sha256: String,
+    pub(super) urls: Vec<String>,
+    pub(super) sha256: String,
 }
 
 fn validate_url(url: &reqwest::Url) -> Result<()> {
@@ -619,7 +649,7 @@ async fn pinned_formula_source(
 }
 
 // Pin DNS for each hop. Only the GHCR blob retry can carry a pull token.
-async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
+pub(super) async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
     let domain = url.domain().ok_or("invalid artifact host")?;
     let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
         .await?
@@ -773,6 +803,7 @@ impl Job {
         mut download: File,
         stage: &Path,
         package: &Package,
+        downloads: &mut Vec<DownloadReview>,
     ) -> Result<()> {
         let path = self.root.path();
         download.rewind()?;
@@ -865,6 +896,7 @@ impl Job {
             None
         };
         let mut built_python = false;
+        let mut built_npm = false;
         self.install
             .take()
             .ok_or("formula job already consumed")?
@@ -873,6 +905,18 @@ impl Job {
                 &self.source,
                 &self.source_path,
                 || {
+                    if !built_npm && fs::symlink_metadata(path.join("requests/npm")).is_ok() {
+                        if !package.formula.runtime_dependencies().iter().any(|d| d == "node") {
+                            return Err("npm install requires a declared core node dependency".into());
+                        }
+                        let mut registry = super::npm::Registry::new();
+                        self.npm.take().ok_or("npm builder already consumed")?
+                            .run(json!({}), || registry.poll(path, downloads))?;
+                        // Ruby moves its own result. The broker never writes through a Ruby-controlled directory.
+                        fs::rename(path.join("npm-work/prefix"), path.join("npm-result"))?;
+                        File::create_new(path.join("answers/npm"))?;
+                        built_npm = true;
+                    }
                     if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
                         let count = python.ok_or("unexpected Python build")?.len();
                         self.python
@@ -926,13 +970,14 @@ impl Job {
         }
         let keg_path = keg.to_str().ok_or("invalid staging path")?;
         let opt_path = format!("/opt/bru/opt/{}", package.formula.name);
+        let mut output_bytes = 0;
         for (index, e) in walkdir::WalkDir::new(&keg)
             .follow_root_links(false)
             .into_iter()
             .enumerate()
         {
             let e = e?;
-            if index > 512 || e.depth() > 9 {
+            if index > 32_000 || e.depth() > MAX_PATH_DEPTH {
                 return Err("formula output exceeds the file-only profile".into());
             }
             if built_python && e.file_type().is_symlink() {
@@ -952,16 +997,13 @@ impl Job {
                     continue;
                 }
             }
-            if e.file_type().is_symlink() && e.path().parent() == Some(keg.join("bin").as_path()) {
-                let name = e.file_name();
-                let target = keg.join("libexec").join(name);
-                if fs::read_link(e.path())? == Path::new("../libexec").join(name)
-                    && target.canonicalize()? == target
-                    && fs::symlink_metadata(&target)?.is_file()
-                    && target.metadata()?.mode() & 0o111 != 0
-                {
+            if e.file_type().is_symlink() {
+                let link = fs::read_link(e.path())?;
+                let resolved = e.path().canonicalize()?;
+                if link.is_relative() && resolved.starts_with(&keg) && resolved.is_file() {
                     continue;
                 }
+                return Err("formula symlink must resolve to a file inside the keg".into());
             }
             if !e.file_type().is_dir() && !(e.file_type().is_file() && e.metadata()?.nlink() == 1) {
                 return Err("unsupported formula output type".into());
@@ -992,7 +1034,9 @@ impl Job {
                 }
             }
             if e.file_type().is_file() {
-                if e.metadata()?.len() > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
+                let size = e.metadata()?.len();
+                output_bytes += size;
+                if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES || output_bytes > 512 << 20 {
                     return Err("oversized formula output".into());
                 }
                 zb_io::extraction::patch::rewrite_text_file(e.path(), &[(keg_path, &opt_path)])?;
@@ -1112,7 +1156,7 @@ fn unpack_sdist(file: File, dest: &Path) -> Result<()> {
 
 fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
     let mut zip = zip::ZipArchive::new(download)?;
-    if zip.len() > 256 {
+    if zip.len() > MAX_ARCHIVE_MEMBERS {
         return Err("too many vendor ZIP members".into());
     }
     let mut total = 0u64;
@@ -1120,7 +1164,7 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
         let mut member = zip.by_index(i)?;
         let path = member.name()?.into_owned();
         let relative = path.strip_suffix('/').unwrap_or(&path);
-        if relative.split('/').count() > 8 {
+        if relative.split('/').count() > MAX_PATH_DEPTH {
             return Err("ZIP path exceeds depth limit".into());
         }
         if relative
@@ -1219,7 +1263,7 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
     let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(download));
     let mut total = 0u64;
     for (index, member) in tar.entries()?.raw(true).enumerate() {
-        if index >= 256 {
+        if index >= MAX_ARCHIVE_MEMBERS {
             return Err("too many vendor tar members".into());
         }
         let mut member = member?;
@@ -1294,7 +1338,7 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
         } else {
             filename.trim_end_matches('/')
         };
-        if relative.split('/').count() > 8 {
+        if relative.split('/').count() > MAX_PATH_DEPTH {
             return Err("tar path exceeds depth limit".into());
         }
         if !crate::preparation::safe_path(relative) {
@@ -1368,7 +1412,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("preview archive checksum mismatch".into());
     }
     fs::create_dir(destination)?;
-    job.install_archive(archive, &destination.join("keg"), &package)
+    job.install_archive(archive, &destination.join("keg"), &package, &mut Vec::new())
 }
 
 #[cfg(test)]

@@ -117,7 +117,37 @@ else
     end
     answer.binread
   end
+  # Lookups see only declared dependencies and the isolated build PATH.
+  dependencies = formula.deps.map(&:name)
+  dep_path = Struct.new(:opt_prefix) do
+    def opt_bin = opt_prefix/"bin"
+    def opt_libexec = opt_prefix/"libexec"
+  end
+  Formula.define_singleton_method(:[]) do |dependency|
+    raise "undeclared formula lookup" unless dependencies.include?(dependency)
+    dep_path.new(Pathname("/opt/bru/opt")/dependency)
+  end
+  formula.define_singleton_method(:`) do |command|
+    name = /\Awhich ([a-zA-Z0-9_+.@-]+)\z/.match(command)&.[](1)
+    raise "unsupported shell evaluation" unless name
+    result = ENV.fetch("PATH").split(":").map { |dir| Pathname(dir)/name }.find(&:executable?)
+    result ? "#{result}\n" : ""
+  end
+  npm_args = nil
+  if dependencies.include?("node")
+    require "language/node"
+    Language::Node.define_singleton_method(:std_npm_install_args) do |dest, ignore_scripts: true|
+      raise "unsupported npm install configuration" unless ignore_scripts && dest == keg/"libexec" && Dir.pwd == archive.to_s
+      npm_args = ["--global", "--ignore-scripts", "--prefix=#{dest}", archive.to_s].freeze
+    end
+  end
   formula.define_singleton_method(:system) do |command, *args|
+    if command == "npm" && npm_args && args == ["install", *npm_args]
+      (Pathname(work)/"requests/npm").open("wx") {}
+      sleep 0.02 until (Pathname(work)/"answers/npm").file?
+      File.rename(Pathname(work)/"npm-result", keg/"libexec")
+      next true
+    end
     invoke.call(command, args, {})
     true
   end

@@ -1,3 +1,4 @@
+mod npm;
 use crate::Result;
 
 mod completion;

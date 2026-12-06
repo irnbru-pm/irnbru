@@ -1,0 +1,161 @@
+// The npm process has no sockets. Serve only bounded registry GETs and record
+// the exact bytes used by the resolver and approved for publication.
+use super::homebrew::{DownloadReview, artifact_request};
+use crate::{Result, preparation::hash};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha512};
+use std::{
+    collections::BTreeMap,
+    fs::{self, OpenOptions},
+    io::Read,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
+
+pub(super) struct Registry {
+    bytes: usize,
+    expanded: u64,
+    index: usize,
+    members: usize,
+    integrities: BTreeMap<String, String>,
+}
+
+impl Registry {
+    pub fn new() -> Self {
+        Self {
+            bytes: 0,
+            expanded: 0,
+            index: 0,
+            members: 0,
+            integrities: BTreeMap::new(),
+        }
+    }
+
+    pub fn poll(&mut self, job: &Path, reviews: &mut Vec<DownloadReview>) -> Result<()> {
+        let path = job.join("npm-work").join(format!("request-{}", self.index));
+        let mut signal = match OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+        {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            result => result?,
+        };
+        if !signal.metadata()?.is_file() || signal.metadata()?.len() > 1024 || reviews.len() >= 256
+        {
+            return Err("npm registry request exceeds limit".into());
+        }
+        let mut raw = String::new();
+        signal.read_to_string(&mut raw)?;
+        let url = reqwest::Url::parse(&raw)?;
+        if url.origin().ascii_serialization() != "https://registry.npmjs.org"
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || !url
+                .path()
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/@%-._~".contains(&b))
+        {
+            return Err("npm dependency requires a non-registry download".into());
+        }
+        // The Ruby handshake is synchronous even when called from a Tokio transaction.
+        let remaining = (256 << 20) - self.bytes;
+        let body = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|e| e.to_string())?;
+                    runtime
+                        .block_on(fetch(&url, remaining.min(32 << 20)))
+                        .map_err(|e| e.to_string())
+                })
+                .join()
+                .map_err(|_| "npm fetch worker terminated")?
+        })?;
+        if url.path().ends_with(".tgz") {
+            let expected = self
+                .integrities
+                .get(url.as_str())
+                .ok_or("npm tarball lacks registry SHA-512 integrity")?;
+            if STANDARD.encode(Sha512::digest(&body)) != *expected {
+                return Err("npm registry tarball integrity mismatch".into());
+            }
+            // Bound decompression before npm sees the stream, including tar padding.
+            let expanded = std::io::copy(
+                &mut flate2::read::MultiGzDecoder::new(body.as_slice()).take((256 << 20) + 1),
+                &mut std::io::sink(),
+            )?;
+            self.expanded += expanded;
+            if expanded > 256 << 20 || self.expanded > 512 << 20 {
+                return Err("expanded npm dependency budget exceeded".into());
+            }
+            let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(body.as_slice()));
+            for (index, entry) in tar.entries()?.raw(true).enumerate() {
+                let entry = entry?;
+                self.members += 1;
+                if self.members > 32_000
+                    || index >= 8192
+                    || !entry.header().entry_type().is_file()
+                        && !entry.header().entry_type().is_dir()
+                    || !crate::preparation::safe_path(
+                        entry
+                            .path()?
+                            .to_str()
+                            .ok_or("invalid npm archive name")?
+                            .trim_end_matches('/'),
+                    )
+                {
+                    return Err("unsupported npm dependency archive member".into());
+                }
+            }
+        } else {
+            let metadata: serde_json::Value = serde_json::from_slice(&body)?;
+            let versions = metadata["versions"]
+                .as_object()
+                .ok_or("expected npm package metadata")?;
+            for version in versions.values() {
+                let dist = &version["dist"];
+                if let (Some(url), Some(sha)) = (
+                    dist["tarball"].as_str(),
+                    dist["integrity"]
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("sha512-")),
+                ) {
+                    if url.len() <= 1024 && sha.len() == 88 {
+                        self.integrities.insert(url.to_owned(), sha.to_owned());
+                    }
+                }
+            }
+        }
+        self.bytes += body.len();
+        reviews.push(DownloadReview {
+            urls: vec![url.into()],
+            sha256: hash(&body),
+        });
+        let replies = job.join("npm-replies");
+        let temp = replies.join("pending");
+        fs::write(&temp, body)?;
+        fs::rename(temp, replies.join(self.index.to_string()))?;
+        self.index += 1;
+        Ok(())
+    }
+}
+
+async fn fetch(url: &reqwest::Url, limit: usize) -> Result<Vec<u8>> {
+    let mut response = artifact_request(url).await?.error_for_status()?;
+    if !response.status().is_success() {
+        return Err("unexpected npm registry redirect".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if bytes.len() + chunk.len() > limit {
+            return Err("npm registry download budget exceeded".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
