@@ -272,6 +272,20 @@ impl Jobs {
         if self.jobs.len() >= 8 {
             return Err("too many formula runtimes in one transaction".into());
         }
+        let name = qualified(store)
+            .ok_or("invalid formula store")?
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .to_owned();
+        let mut job = self.spawn_job(output, store)?;
+        job.source_path = format!("{name}.rb");
+        job.name = name;
+        self.jobs.insert(store.to_owned(), job);
+        Ok(())
+    }
+
+    fn spawn_job(&mut self, output: &Path, store: &str) -> Result<Job> {
         let parent = std::path::absolute(output)?
             .parent()
             .ok_or("missing job parent")?
@@ -285,12 +299,6 @@ impl Jobs {
             .tempdir_in(parent)?;
         let resolve = Interpreter::start(runtime, root.path(), store, "resolve")?;
         let install = Interpreter::start(runtime, root.path(), store, "install")?;
-        let name = qualified(store)
-            .ok_or("invalid formula store")?
-            .rsplit('/')
-            .next()
-            .unwrap()
-            .to_owned();
         let mut completions = BTreeMap::new();
         for dir in [
             "vendor",
@@ -306,29 +314,24 @@ impl Jobs {
             fs::create_dir(root.path().join("tool-output").join(shell))?;
             completions.insert(shell, Runner::invocation(root.path(), shell)?);
         }
-        self.jobs.insert(
-            store.into(),
-            Job {
-                python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
-                root,
-                name,
-                completions,
-                resolve: Some(resolve),
-                install: Some(install),
-                source: String::new(),
-                source_url: String::new(),
-                source_path: format!("{}.rb", store.rsplit('.').next().unwrap()),
-            },
-        );
-        Ok(())
+        Ok(Job {
+            python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
+            root,
+            name: String::new(),
+            completions,
+            resolve: Some(resolve),
+            install: Some(install),
+            source: String::new(),
+            source_url: String::new(),
+            source_path: String::new(),
+        })
     }
     // All child processes must exist before the network worker enters Seatbelt.
     pub fn reserve_dependencies(&mut self, output: &Path) -> Result<()> {
         if !self.jobs.is_empty() {
-            for index in 0..(8 - self.jobs.len()).min(3) {
-                let slot = format!("formula.irnbru.worker.slot{index}");
-                self.start(output, &slot)?;
-                self.spares.push(self.jobs.remove(&slot).unwrap());
+            for _ in 0..(8 - self.jobs.len()).min(3) {
+                let job = self.spawn_job(output, "")?;
+                self.spares.push(job);
             }
         }
         Ok(())
@@ -585,14 +588,8 @@ pub async fn update_metadata(
     let workspace = tempfile::tempdir()?;
     let root = workspace.path().canonicalize()?;
     let name = qualified(store).ok_or("invalid tap identity")?;
-    let (path, source) = formula_inputs(
-        catalog,
-        repo,
-        rev,
-        name.rsplit('/').next().unwrap(),
-        &root,
-    )
-    .await?;
+    let (path, source) =
+        formula_inputs(catalog, repo, rev, name.rsplit('/').next().unwrap(), &root).await?;
     let runtime = Runtime::open_in(&root)?;
     let evaluator = Interpreter::start(&runtime, &root, store, "resolve")?;
     let package = resolve_package(evaluator, store, rev, &path, &source)?;
