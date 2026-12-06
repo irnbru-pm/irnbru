@@ -779,9 +779,10 @@ impl Job {
         let mut magic = [0; 4];
         download.read_exact(&mut magic)?;
         let is_tar = magic.starts_with(&[0x1f, 0x8b]);
-        let raw = package.metadata["uncompressed"].as_bool() == Some(true);
+        let raw = package.metadata["uncompressed"].as_bool() == Some(true)
+            || zb_io::extraction::patch::macos::is_standalone_executable(&mut download, &magic)?;
         if !raw && !is_tar && magic != *b"PK\x03\x04" {
-            return Err("expected a ZIP or gzip-compressed tar archive".into());
+            return Err("expected a ZIP, gzip-compressed tar archive, or standalone Mach-O executable".into());
         }
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {

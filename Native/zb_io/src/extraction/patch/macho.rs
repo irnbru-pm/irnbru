@@ -115,6 +115,42 @@ pub(crate) fn has_macho_magic(head: &[u8]) -> bool {
     )
 }
 
+/// Recognize an executable image in every slice of a thin or universal download.
+pub(super) fn executable(data: &[u8]) -> bool {
+    let Ok(mut images) = slices(data) else { return false };
+    images.sort_unstable_by_key(|image| image.start);
+    if images.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return false;
+    }
+    images.into_iter().all(|image| {
+        let bytes = &data[image.start..image.end];
+        match thin_header(bytes, 0).map(|h| h.size) {
+            Some(32) => executable_header::<macho::MachHeader64<object::Endianness>>(bytes),
+            Some(28) => executable_header::<macho::MachHeader32<object::Endianness>>(bytes),
+            _ => Ok(false),
+        }.unwrap_or(false)
+    })
+}
+
+fn executable_header<H: object::read::macho::MachHeader>(bytes: &[u8]) -> object::read::Result<bool> {
+    let header = H::parse(bytes, 0)?;
+    let endian = header.endian()?;
+    if header.filetype(endian) != macho::MH_EXECUTE {
+        return Ok(false);
+    }
+    let mut commands = header.load_commands(endian, bytes, 0)?;
+    let mut entry = false;
+    while let Some(command) = commands.next()? {
+        if let Some(main) = command.entry_point()? {
+            let offset = main.entryoff.get(endian);
+            entry |= offset > 0 && offset < bytes.len() as u64;
+        } else if let Some((_, state)) = command.unix_thread()? {
+            entry |= !state.is_empty();
+        }
+    }
+    Ok(entry)
+}
+
 /// Read the load paths of a thin or fat Mach-O file.
 pub(crate) fn inspect(data: &[u8]) -> Result<MachoInfo, MachoError> {
     let mut info = MachoInfo {
@@ -501,6 +537,23 @@ mod tests {
 
         assert_eq!(values(&info), [(PathKind::Dylib, "/usr/lib/libz.1.dylib")]);
         assert!(info.signed);
+    }
+
+    #[test]
+    fn standalone_download_requires_an_executable_in_every_slice() {
+        let dylib = thin(Endian::Little, true, &[Cmd::Other]);
+        let mut image = dylib.clone();
+        image[12..16].copy_from_slice(&macho::MH_EXECUTE.0.to_le_bytes());
+        image[32..36].copy_from_slice(&macho::LC_MAIN.0.to_le_bytes());
+        image[40..48].copy_from_slice(&56u64.to_le_bytes());
+        image.resize(64, 0);
+        assert!(executable(&image));
+        assert!(executable(&fat(&[image.clone(), image.clone()])));
+        assert!(!executable(&dylib));
+        assert!(!executable(&fat(&[image.clone(), dylib])));
+        assert!(!executable(&image[..48]));
+        assert!(!executable(b"\xca\xfe\xba\xbe\x00\x00\x00\x3d"));
+        assert!(!executable(b"#!/bin/sh"));
     }
 
     #[test]

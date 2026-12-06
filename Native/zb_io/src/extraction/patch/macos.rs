@@ -35,6 +35,18 @@ pub(crate) fn is_macho(path: &Path) -> bool {
         && macho::has_macho_magic(&magic)
 }
 
+/// Classify an already size-limited, checksummed download without executing it.
+pub fn is_standalone_executable(file: &mut fs::File, magic: &[u8; 4]) -> std::io::Result<bool> {
+    use std::io::Seek;
+    if !macho::has_macho_magic(magic) {
+        return Ok(false);
+    }
+    file.rewind()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(macho::executable(&bytes))
+}
+
 /// Extended attributes macOS adds to downloaded files and that make
 /// Gatekeeper refuse to run them. Our downloads never get them, but a keg
 /// that does would be unusable, so they are stripped like Homebrew does.
