@@ -86,6 +86,14 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
     return record
 
 
+def check_formula(directory, worker, stamp, name, rev, pins, verify_publication):
+    try:
+        return stage(directory, worker, stamp, name, rev, pins, verify_publication)
+    except (subprocess.TimeoutExpired, OSError, ValueError) as error:
+        # Leave infrastructure failures without a checkpoint so a replay retries them.
+        return {"status": "infrastructure-failed", "error": str(error)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT / "Build/tap-runner-checks")
@@ -121,13 +129,20 @@ def main():
             parser.error("replay requires the recorded worker, signed runtime and platform")
     else:
         pins = json.loads(COHORT.read_text())
+        discovery_errors = {}
         if not args.fixture_pins:
-            heads = {tap: head(tap) for tap in sorted({n.rsplit("/", 1)[0] for n in pins})}
-            pins = {name: heads[name.rsplit("/", 1)[0]] for name in pins}
+            heads = {}
+            for tap in sorted({n.rsplit("/", 1)[0] for n in pins}):
+                try:
+                    heads[tap] = head(tap)
+                except (subprocess.SubprocessError, OSError, ValueError) as error:
+                    discovery_errors[tap] = str(error)
+            pins = {name: heads.get(name.rsplit("/", 1)[0]) for name in pins}
         channel = "fixture" if args.fixture_pins else "daily"
         latest = state / (channel + ".json")
         plan = {"day": str(datetime.date.today()), "worker": digest, "pins": pins, "channel": channel,
-                "verify_publication": args.verify_publication, "environment": environment}
+                "verify_publication": args.verify_publication, "environment": environment,
+                "discovery_errors": discovery_errors}
         identity = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:20]
         directory = state / identity
         directory.mkdir(exist_ok=True)
@@ -138,10 +153,13 @@ def main():
             plan = json.loads((directory / "plan.json").read_text())
     print("Replay:", Path(__file__).resolve(), "--state", state, "--worker", worker, "--replay", identity, flush=True)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        revisions = {n.rsplit("/", 1)[0]: rev for n, rev in plan["pins"].items()}
+        revisions = {n.rsplit("/", 1)[0]: rev for n, rev in plan["pins"].items() if rev}
         pins = [arg for tap, rev in sorted(revisions.items()) for arg in ("--pin", tap + "=" + rev)]
-        jobs = {n: pool.submit(stage, directory, worker, stamp, n, rev, pins, plan.get("verify_publication", False)) for n, rev in plan["pins"].items()}
+        jobs = {n: pool.submit(check_formula, directory, worker, stamp, n, rev, pins, plan.get("verify_publication", False)) for n, rev in plan["pins"].items() if rev}
         results = {n: job.result() for n, job in jobs.items()}
+    for name, rev in plan["pins"].items():
+        if rev is None:
+            results[name] = {"status": "infrastructure-failed", "error": plan["discovery_errors"][name.rsplit("/", 1)[0]]}
     previous = plan.get("previous")
     before = json.loads((state / previous / "report.json").read_text())["results"] if previous else {}
     changed = {n: r["status"] for n, r in results.items() if before.get(n) != r}
