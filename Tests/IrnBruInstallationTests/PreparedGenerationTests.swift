@@ -250,7 +250,8 @@ func sealsRustPreparedBottleArtifacts() throws {
     #expect(!formula.valid(entries: [link("../../etc/tool_one"), implementation]))
     #expect(!formula.valid(entries: [publicCommand, entry("libexec/tool_one")]))
     #expect(!formula.valid(entries: [publicCommand, implementation, entry("libexec/redirect", "symlink")]))
-    for extra in [entry("bin/another", executable: true), entry("etc/profile"),
+    #expect(formula.valid(entries: [binary, entry("bin/another", executable: true)]))
+    for extra in [entry("etc/profile"),
                   entry("etc/bash_completion.d/widget", executable: true), entry("share/zsh/site-functions/_widget", "symlink")] {
         #expect(!formula.valid(entries: [binary, extra]))
     }

@@ -70,6 +70,7 @@ impl Interpreter {
         let stdout = tempfile::tempfile_in(job)?;
         let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
+        profile.push_str(r#"(allow file-read-data (subpath (param "TAP_TREE")))"#);
         let direct = phase == "install" && cfg!(feature = "survey-direct-exec");
         // SIGKILL rules exclude the permitted destinations explicitly. A later
         // allow alone does not cancel the signal on all Seatbelt versions.
@@ -84,11 +85,13 @@ impl Interpreter {
             profile.push_str(include_str!("survey-direct.sb"));
         }
         if phase == "install" {
+            profile.push_str(r#"(allow file-read-data (subpath (param "TOOL_OUTPUT"))) (allow file-write-data (subpath (param "REQUESTS")))"#);
             profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")) (subpath (param \"VENDOR\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))\n(allow file-write-data (literal (param \"PYSIGNAL\")))");
             profile.push_str("\n(allow file-read-data file-write* (subpath (param \"ARCHIVE\")) (subpath (param \"KEG\")))\n(deny file-write-setugid (with send-signal SIGKILL))");
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
         for (key, path) in [
+            ("TAP_TREE", job.join("tap-tree")),
             ("RUBY", runtime.binary.clone()),
             ("RUBY_STDLIB", runtime.library.clone()),
             ("RES", resources.to_owned()),
@@ -101,6 +104,7 @@ impl Interpreter {
                 job.join("vendor").join(store.rsplit('.').next().unwrap()),
             ),
             ("ANSWERS", job.join("answers")),
+            ("TOOL_OUTPUT", job.join("tool-output")),
             ("REQUESTS", job.join("requests")),
             ("PYSIGNAL", job.join("requests/python-options")),
         ] {
@@ -216,8 +220,8 @@ impl Interpreter {
         })
     }
 
-    fn evaluate(self, source: &str, poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
-        self.run(json!({"source":source}), poll)
+    fn evaluate(self, store: &str, source: &str, source_path: &str, poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
+        self.run(json!({"store":store,"source":source, "path":source_path}), poll)
     }
     fn run(mut self, input: Value, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
         let mut pipe = self.child.stdin.take().unwrap();
@@ -258,6 +262,7 @@ pub struct Job {
     install: Option<Interpreter>,
     source: String,
     source_url: String,
+    source_path: String,
     name: String,
     python: Option<Interpreter>,
     completions: BTreeMap<&'static str, Runner>,
@@ -265,6 +270,8 @@ pub struct Job {
 #[derive(Default)]
 pub struct Jobs {
     pub replay_revision: Option<String>,
+    pub replay_pins: BTreeMap<String, String>,
+    spares: Vec<Job>,
     jobs: BTreeMap<String, Job>,
     runtime: Option<Runtime>,
 }
@@ -309,6 +316,7 @@ impl Jobs {
             "vendor",
             "answers",
             "requests",
+            "tool-output",
             "python-work",
             "python-inputs",
         ] {
@@ -318,9 +326,10 @@ impl Jobs {
             .into_iter()
             .filter(|_| !cfg!(feature = "survey-direct-exec"))
         {
+            fs::create_dir(root.path().join("tool-output").join(shell))?;
             completions.insert(
                 shell,
-                Runner::start(root.path(), store, &root.path().join("vendor"), shell)?,
+                Runner::invocation(root.path(), shell)?,
             );
         }
         self.jobs.insert(
@@ -334,26 +343,63 @@ impl Jobs {
                 install: Some(install),
                 source: String::new(),
                 source_url: String::new(),
+                source_path: format!("{}.rb", store.rsplit('.').next().unwrap()),
             },
         );
         Ok(())
     }
+    // All child processes must exist before the network worker enters Seatbelt.
+    pub fn reserve_dependencies(&mut self, output: &Path) -> Result<()> {
+        if !self.jobs.is_empty() {
+            for index in 0..(8 - self.jobs.len()).min(3) {
+                let slot = format!("formula.irnbru.worker.slot{index}");
+                self.start(output, &slot)?;
+                self.spares.push(self.jobs.remove(&slot).unwrap());
+            }
+        }
+        Ok(())
+    }
     pub async fn resolve(&mut self, catalog: &mut crate::catalog::Catalog) -> Result<()> {
-        for (store, job) in &mut self.jobs {
-            let name = qualified(store).ok_or("invalid formula identity")?;
+        let mut pending = self.jobs.keys().cloned().collect::<Vec<_>>();
+        let mut heads = BTreeMap::new();
+        if let Some(rev) = self.replay_revision.clone() {
+            let root = qualified(&pending[0]).ok_or("invalid replay root")?;
+            self.replay_pins.insert(root.rsplit_once('/').unwrap().0.into(), rev);
+        }
+        while let Some(store) = pending.pop() {
+            let job = self.jobs.get_mut(&store).unwrap();
+            let name = qualified(&store).ok_or("invalid formula identity")?;
             let parts: Vec<_> = name.split('/').collect();
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
-            let (canonical, rev) = match &self.replay_revision {
-                Some(rev) => (repo, rev.clone()),
-                None => catalog.tap_head(&repo).await?,
+            let tap = name.rsplit_once('/').unwrap().0;
+            let (canonical, rev) = if self.replay_revision.is_some() {
+                (repo, self.replay_pins.get(tap).ok_or_else(|| format!("missing replay pin for {tap}"))?.clone())
+            } else {
+                if !heads.contains_key(&repo) { heads.insert(repo.clone(), catalog.tap_head(&repo).await?); }
+                heads[&repo].clone()
             };
             let snapshot = format!("https://raw.githubusercontent.com/{canonical}/{rev}");
             let (path, source) = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
             job.source_url = format!("https://github.com/{canonical}/blob/{rev}/{path}");
+            let tree = job.root.path().join("tap-tree");
+            fetch_tap_tree(&canonical, &rev, &tree).await?;
+            if fs::read(tree.join(&path))? != source.as_bytes() {
+                return Err("tap snapshot differs from the pinned formula".into());
+            }
+            job.source_path = path;
             job.source = source;
-            catalog
-                .dynamic
-                .insert(store.clone(), job.package(store, &rev)?);
+            let package = job.package(&store, &rev)?;
+            for dep in package.formula.runtime_dependencies() {
+                if let Some(full) = qualified(&dep) {
+                    if !self.jobs.contains_key(&dep) {
+                        let mut next = self.spares.pop().ok_or("tap dependency worker limit exceeded")?;
+                        next.name = full.rsplit('/').next().unwrap().to_owned();
+                        self.jobs.insert(dep.clone(), next);
+                        pending.push(dep);
+                    }
+                }
+            }
+            catalog.dynamic.insert(store, package);
         }
         Ok(())
     }
@@ -453,6 +499,46 @@ async fn download_verified(
     Ok(DownloadReview { urls, sha256: sha.into() })
 }
 
+// A tap may read relative inputs during resolution or installation. Materialize
+// only regular files under a new root, before handing any source to Ruby.
+async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
+    let url = reqwest::Url::parse(&format!("https://codeload.github.com/{repo}/tar.gz/{rev}"))?;
+    let mut response = artifact_request(&url).await?.error_for_status()?;
+    let mut compressed = tempfile::tempfile_in(tree.parent().unwrap())?;
+    let mut bytes = 0;
+    while let Some(chunk) = response.chunk().await? {
+        bytes += chunk.len();
+        if bytes > 64 << 20 { return Err("tap snapshot exceeds download limit".into()); }
+        compressed.write_all(&chunk)?;
+    }
+    compressed.rewind()?;
+    fs::create_dir(tree)?;
+    let reader = flate2::read::GzDecoder::new(compressed).take(256 << 20);
+    let mut archive = tar::Archive::new(reader);
+    let prefix = format!("{}-{rev}", repo.split('/').next_back().unwrap());
+    for (index, entry) in archive.entries()?.enumerate() {
+        if index >= 65536 { return Err("too many tap snapshot entries".into()); }
+        let mut entry = entry?;
+        if !entry.header().entry_type().is_file() { continue; }
+        let path = entry.path()?.into_owned();
+        let suffix = path.strip_prefix(&prefix)?;
+        if suffix.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+            return Err("invalid tap snapshot path".into());
+        }
+        let target = tree.join(suffix);
+        fs::create_dir_all(target.parent().ok_or("missing snapshot parent")?)?;
+        let mut file = File::create_new(target)?;
+        let size = entry.size();
+        if size > 64 << 20 || std::io::copy(&mut entry, &mut file)? != size {
+            return Err("invalid tap snapshot file".into());
+        }
+    }
+    let mut remaining = archive.into_inner();
+    std::io::copy(&mut remaining, &mut std::io::sink())?;
+    if remaining.limit() == 0 { return Err("tap snapshot exceeds expanded limit".into()); }
+    Ok(())
+}
+
 async fn pinned_formula_source(
     catalog: &crate::catalog::Catalog,
     snapshot: &str,
@@ -519,7 +605,7 @@ impl Job {
                 .resolve
                 .take()
                 .unwrap()
-                .evaluate(&self.source, || Ok(()))?,
+                .evaluate(store, &self.source, &self.source_path, || Ok(()))?,
         )?;
         let version = model["version"]
             .as_str()
@@ -572,7 +658,11 @@ impl Job {
                 }
             }
         }
+        let dependencies = dependencies.into_iter().map(|dep| {
+            if dep.contains('/') { store_name(&dep).ok_or("invalid qualified tap dependency".into()) } else { Ok(dep) }
+        }).collect::<Result<Vec<_>>>()?;
         for dep in &dependencies {
+            if qualified(dep).is_some() { continue; }
             crate::policy::core_name(dep)?;
             if dep.len() > 128
                 || ["tap.", "formula.", "npm.", "rustup."]
@@ -612,7 +702,8 @@ impl Job {
         let mut magic = [0; 4];
         download.read_exact(&mut magic)?;
         let is_tar = magic.starts_with(&[0x1f, 0x8b]);
-        if !is_tar && magic != *b"PK\x03\x04" { return Err("expected a ZIP or gzip-compressed tar archive".into()); }
+        let raw = package.metadata["uncompressed"].as_bool() == Some(true);
+        if !raw && !is_tar && magic != *b"PK\x03\x04" { return Err("expected a ZIP or gzip-compressed tar archive".into()); }
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {
             if !is_tar {
@@ -631,34 +722,51 @@ impl Job {
         let python = package.metadata["python_resources"].as_array();
         if python.is_some() {
             unpack_sdist(download, &unpack)?;
+        } else if raw {
+            let url = reqwest::Url::parse(&package.archive()?.url)?;
+            let name = url.path_segments().and_then(|mut s| s.next_back()).ok_or("missing artifact filename")?;
+            component(name)?;
+            std::io::copy(&mut download, &mut File::create_new(unpack.join(name))?)?;
         } else if is_tar {
             unpack_tar(download, &unpack, None)?;
+            strip_archive_wrapper(&unpack)?;
         } else {
             unpack_zip(download, &unpack)?;
         }
         let keg = path.join("keg");
         fs::create_dir(&keg)?;
-        // Snapshot the literal archive member before Ruby can modify its working copy.
-        let member = unpack.join(&self.name);
-        let digest = if member.is_file() && member.metadata()?.permissions().mode() & 0o111 != 0 {
-            let executable = path.join("vendor").join(&self.name);
-            fs::copy(&member, &executable)?;
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o555))?;
-            Some(completion::binary_digest(&executable)?)
-        } else {
-            None
-        };
+        // Snapshot archive bytes before Ruby sees a writable buildpath. Executables
+        // may be renamed by bin.install. Identify them by content, never by a caller path.
+        let vendor = path.join("vendor");
+        let mut members = super::invocation::Members::new();
+        for entry in walkdir::WalkDir::new(&unpack).min_depth(1) {
+            let entry = entry?;
+            let relative = entry.path().strip_prefix(&unpack)?;
+            let dest = vendor.join(relative);
+            if entry.file_type().is_dir() {
+                fs::create_dir(&dest)?;
+            } else if entry.file_type().is_file() {
+                fs::copy(entry.path(), &dest)?;
+                let executable = entry.metadata()?.mode() & 0o111 != 0 || raw;
+                fs::set_permissions(&dest, fs::Permissions::from_mode(if executable { 0o555 } else { 0o444 }))?;
+                if executable {
+                    members.insert(super::hex(&completion::binary_digest(&dest)?), relative.to_owned());
+                }
+            } else { return Err("unsupported archive snapshot member".into()); }
+        }
+        let primary = vendor.join(&self.name);
+        let digest = if primary.is_file() { Some(completion::binary_digest(&primary)?) } else { None };
         let mut built_python = false;
         self.install
             .take()
             .ok_or("formula job already consumed")?
-            .evaluate(&self.source, || {
+            .evaluate(&package.formula.name, &self.source, &self.source_path, || {
                 if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
                     let count = python.ok_or("unexpected Python build")?.len();
                     self.python
                         .take()
                         .ok_or("Python builder already consumed")?
-                        .run(json!({"count":count}), || Ok(()))?;
+                        .run(json!({"count":count,"store":package.formula.name}), || Ok(()))?;
                     File::create_new(path.join("answers/python"))?;
                     built_python = true;
                 }
@@ -669,10 +777,17 @@ impl Job {
                     {
                         continue;
                     }
-                    let mut trigger = vec![1];
-                    trigger.extend(digest.ok_or("no verified completion executable")?);
+                    use std::os::unix::fs::OpenOptionsExt;
+                    let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                        .open(path.join("requests").join(format!("{shell}.json")))?;
+                    if !file.metadata()?.is_file() || file.metadata()?.len() > 8192 {
+                        return Err("invalid invocation request".into());
+                    }
+                    let call: super::invocation::Invocation = serde_json::from_reader(file.take(8193))?;
+                    let member = members.get(&call.digest).ok_or("invocation requires a verified archive executable")?.clone();
+                    let release = super::invocation::Release { invocation: call, member };
                     let mut runner = self.completions.remove(shell).unwrap();
-                    let output = runner.run(shell, &trigger)?;
+                    let output = runner.run(shell, &serde_json::to_vec(&release)?)?;
                     let mut answer = tempfile::NamedTempFile::new_in(path)?;
                     std::io::copy(output, answer.as_file_mut())?;
                     answer.persist_noclobber(path.join("answers").join(shell))?;
@@ -731,21 +846,20 @@ impl Job {
                 && relative.parent() == Some(Path::new("bin"))
                 && e.metadata()?.len() < 4096
             {
-                let target = keg.join("libexec").join(e.file_name());
-                let launcher =
-                    |path: &Path| format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", path.display());
-                if fs::read(e.path())? == launcher(&target).as_bytes() {
-                    if target.canonicalize()? != target
-                        || !target.is_file()
-                        || target.metadata()?.mode() & 0o111 == 0
-                    {
-                        return Err("invalid formula launcher target".into());
+                let contents = fs::read(e.path())?;
+                if let Some(target) = std::str::from_utf8(&contents).ok()
+                    .and_then(|body| body.strip_prefix("#!/bin/bash\nexec \""))
+                    .and_then(|body| body.strip_suffix("\" \"$@\"\n"))
+                {
+                    let target = Path::new(target);
+                    if let Ok(relative) = target.strip_prefix(keg.join("libexec")) {
+                        if target.canonicalize()? != target || !target.is_file()
+                            || target.metadata()?.mode() & 0o111 == 0
+                            || !relative.components().all(|p| matches!(p, std::path::Component::Normal(_)))
+                        { return Err("invalid formula launcher target".into()); }
+                        let stable = Path::new("/opt/bru/opt").join(&package.formula.name).join("libexec").join(relative);
+                        fs::write(e.path(), format!("#!/bin/bash\nexec \"{}\" \"$@\"\n", stable.display()))?;
                     }
-                    let stable = Path::new("/opt/bru/opt")
-                        .join(&package.formula.name)
-                        .join("libexec")
-                        .join(e.file_name());
-                    fs::write(e.path(), launcher(&stable))?;
                 }
             }
             if e.file_type().is_file()
@@ -760,10 +874,14 @@ impl Job {
                 fs::set_permissions(e.path(), fs::Permissions::from_mode(0o644))?;
             }
         }
-        if cfg!(feature = "survey-direct-exec")
-            && let Some(digest) = digest
+        if let Some(digest) = digest
         {
             stage_vendor_aliases(&path.join("vendor"), &keg.join("bin"), &self.name, digest)?;
+        }
+        // Homebrew's completion writers may need these ancestors during install.
+        for relative in ["etc/bash_completion.d", "share/fish/vendor_completions.d", "share/zsh/site-functions", "share/fish", "share/zsh", "etc", "share"] {
+            let directory = keg.join(relative);
+            if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() { fs::remove_dir(directory)?; }
         }
         fs::rename(keg, stage)?;
         Ok(())
@@ -776,7 +894,7 @@ fn stage_vendor_aliases(vendor: &Path, bin: &Path, name: &str, digest: [u8; 32])
     let mut aliases = Vec::new();
     for entry in fs::read_dir(vendor)? {
         let entry = entry?;
-        if entry.file_name() == name {
+        if !entry.file_type()?.is_symlink() {
             continue;
         }
         let alias = entry
@@ -860,8 +978,15 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
         if relative.split('/').count() > 8 {
             return Err("ZIP path exceeds depth limit".into());
         }
+        if relative.rsplit('/').next().is_some_and(|n| n.starts_with("._")) {
+            if member.size() > 65536 { return Err("oversized AppleDouble metadata".into()); }
+            let mut data = Vec::new();
+            member.by_ref().take(65537).read_to_end(&mut data)?;
+            check_appledouble(&data)?;
+            continue;
+        }
         for part in relative.split('/') {
-            component(part)?;
+            component(&part.replace(' ', "_"))?;
         }
         let dest = unpack.join(relative);
         let mode = member.unix_mode().unwrap_or(0o100644);
@@ -891,6 +1016,10 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
             0o644
         }))?;
     }
+    strip_archive_wrapper(unpack)
+}
+
+fn strip_archive_wrapper(unpack: &Path) -> Result<()> {
     // Homebrew stages inside a single enclosing directory, otherwise at the root.
     let mut roots = fs::read_dir(unpack)?;
     if let Some(root) = roots.next().transpose()?
@@ -974,7 +1103,6 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             continue;
         }
         let filename = path.strip_prefix("./").unwrap_or(path);
-        let relative = if let Some(root) = bottle_root {
             if header.entry_type().is_file()
                 && filename
                     .rsplit('/')
@@ -989,6 +1117,7 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
                 check_appledouble(&data)?;
                 continue;
             }
+        let relative = if let Some(root) = bottle_root {
             let directory = header.entry_type().is_dir() && member.size() == 0;
             let entry = filename.trim_end_matches('/');
             if directory
@@ -1008,7 +1137,7 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             return Err("tar path exceeds depth limit".into());
         }
         for part in relative.split('/') {
-            component(part)?;
+            component(&part.replace(' ', "_"))?;
         }
         if header.entry_type().is_dir() && member.size() == 0 {
             fs::create_dir_all(unpack.join(relative))?;

@@ -341,8 +341,8 @@ impl Catalog {
         for package in packages.values() {
             for dep in package.formula.runtime_dependencies() {
                 let source = packages.get(&dep).map(|p| &p.source);
-                if matches!(package.source, PackageSource::Formula(_)) && source != Some(&PackageSource::Homebrew) {
-                    return Err(format!("{dep}: sandboxed formula dependencies must be Homebrew core bottles"));
+                if matches!(package.source, PackageSource::Formula(_)) && !matches!(source, Some(PackageSource::Homebrew | PackageSource::Formula(_))) {
+                    return Err(format!("{dep}: sandboxed formula dependencies must be core bottles or sandboxed formulae"));
                 }
                 if matches!(source, Some(PackageSource::Cask(_))) {
                     return Err(format!("{dep}: casks cannot satisfy formula dependencies"));

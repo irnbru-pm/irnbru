@@ -1,7 +1,9 @@
 # The worker starts this process inside Seatbelt before delivering any tap source.
 require "json"
+request = JSON.parse(STDIN.read)
 require "rbconfig"
 resources, work, store, macos, phase, xcode = ARGV
+store = request.fetch("store")
 stdlib = File.join(resources, "stdlib")
 RbConfig::CONFIG["rubylibdir"] = stdlib
 RbConfig::CONFIG["archdir"] = File.join(stdlib, RbConfig::CONFIG.fetch("arch"))
@@ -44,8 +46,7 @@ end
 require "global"
 require "formulary"
 owner, tap, name = store.delete_prefix("formula.").split(".")
-request = JSON.parse(STDIN.read)
-formula = Formulary.from_contents(name, Pathname(work)/"#{name}.rb", request.fetch("source"), tap: Tap.fetch(owner, tap))
+formula = Formulary.from_contents(name, Pathname(work)/"tap-tree"/request.fetch("path"), request.fetch("source"), tap: Tap.fetch(owner, tap))
 python_venv = formula.is_a?(Language::Python::Virtualenv)
 if phase == "resolve"
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
@@ -67,7 +68,7 @@ if phase == "resolve"
     end
   end
   dependencies = formula.deps.reject { |dep| bottle && dep.tags == [:build] }.map do |dep|
-    raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty? && dep.tap.nil?
+    raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty?
     dep.name
   end
   raise "formula resources and patches require review" unless (formula.resources.empty? || python_venv) && formula.stable.patches.empty?
@@ -84,6 +85,7 @@ if phase == "resolve"
       {name: resource.name, url: resource.url, sha256: resource.checksum.to_s}
     end
   end
+  metadata[:uncompressed] = true if !bottle && formula.stable.using == :nounzip
   metadata[:bottle_tag] = bottle.tag.to_s if bottle
   puts JSON.generate(metadata)
 else
@@ -106,19 +108,36 @@ else
       original.call(commands, *args, **options)
     end
   else
-    # Homebrew builds the command and writes the returned stdout itself. A request
-    # signals one fixed sandboxed child; no argv or environment crosses into it.
-    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, parameter, env, **|
-      shell = env["SHELL"]
-      raise "unreviewed completion invocation" unless %w[bash zsh fish].include?(shell) &&
-        env == { "SHELL" => shell } && commands.map(&:to_s) + Array(parameter) == [(keg/"bin"/name).to_s, "completion", shell]
-      raise "completion executable differs from vendor archive" unless
-        FileUtils.compare_file(keg/"bin"/name, Pathname(work)/"vendor"/name)
-      signal = Pathname(work)/"requests"/shell
-      File.open(signal, File::CREAT | File::EXCL | File::WRONLY) {} # one invocation per shell
-      answer = Pathname(work)/"answers"/shell
+    require "digest"
+    require "shellwords"
+    slots = %w[bash zsh fish].each
+    invoke = lambda do |executable, arguments, environment|
+      tool = Pathname(executable.to_s)
+      raise "expected an installed executable" unless tool.absolute? && tool.to_s.start_with?(keg.to_s + "/")
+      slot = slots.next
+      payload = { digest: Digest::SHA256.file(tool).hexdigest, args: arguments.map(&:to_s),
+                  shell: environment["SHELL"], prefix_env: ENV.select { |key, value| key.end_with?("_INSTALL") && value == (keg/"bin").to_s }.keys }
+      raise "unsupported tool environment" unless (environment.keys - ["SHELL"]).empty?
+      (Pathname(work)/"requests"/"#{slot}.json").write(JSON.generate(payload))
+      (Pathname(work)/"requests"/slot).open("wx") {}
+      answer = Pathname(work)/"answers"/slot
       sleep 0.02 until answer.file?
+      (Pathname(work)/"tool-output"/slot).children.each do |generated|
+        raise "unsupported tool output" unless generated.lstat.file? && generated.size <= 8*1024*1024
+        FileUtils.cp(generated, archive/generated.basename)
+      end
       answer.binread
+    end
+    Utils::ShellCompletion.define_singleton_method(:generate_completion_output) do |commands, parameter, env, **|
+      invoke.call(commands.first, commands.drop(1) + Array(parameter), env)
+    end
+    formula.define_singleton_method(:system) do |command, *args|
+      invoke.call(command, args, {})
+      true
+    end
+    Utils.define_singleton_method(:popen_read) do |command, *args|
+      words = args.empty? ? Shellwords.split(command.to_s) : [command, *args]
+      invoke.call(words.first, words.drop(1), {})
     end
   end
   if python_venv
@@ -148,3 +167,4 @@ else
     path.chmod(0755) if cleaner.send(:executable_path?, path)
   end if formula.bin.directory?
 end
+

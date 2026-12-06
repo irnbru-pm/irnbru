@@ -141,6 +141,7 @@ impl Pin {
 pub(super) struct Runner {
     child: Child,
     output: File,
+    diagnostic: File,
 }
 
 impl Drop for Runner {
@@ -288,8 +289,18 @@ pub(super) fn binary_digest(exe: &Path) -> Result<[u8; 32]> {
 }
 
 impl Runner {
+    pub(super) fn invocation(job: &Path, slot: &str) -> Result<Self> {
+        let output = tempfile::tempfile_in(job)?;
+        let diagnostic = tempfile::tempfile_in(job)?;
+        let child = Command::new(std::env::current_exe()?)
+            .arg("--tap-invocation").arg(job).arg(slot).current_dir("/").env_clear()
+            .stdin(Stdio::piped()).stdout(output.try_clone()?).stderr(diagnostic.try_clone()?).spawn()?;
+        Ok(Self { child, output, diagnostic })
+    }
+
     pub(super) fn start(job: &Path, store: &str, stage: &Path, shell: &str) -> Result<Self> {
         let output = tempfile::tempfile_in(job)?;
+        let diagnostic = tempfile::tempfile_in(job)?;
         let child = Command::new(std::env::current_exe()?)
             .arg("--tap-completion")
             .arg(store)
@@ -299,9 +310,9 @@ impl Runner {
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(output.try_clone()?)
-            .stderr(Stdio::null())
+            .stderr(diagnostic.try_clone()?)
             .spawn()?;
-        Ok(Self { child, output })
+        Ok(Self { child, output, diagnostic })
     }
 
     pub(super) fn run(&mut self, shell: &str, trigger: &[u8]) -> Result<&mut File> {
@@ -315,7 +326,10 @@ impl Runner {
             crate::cancel::check()?;
             if let Some(status) = self.child.try_wait()? {
                 if !status.success() {
-                    return Err(format!("{shell} completion failed ({status})").into());
+                    self.diagnostic.rewind()?;
+                    let mut message = Vec::new();
+                    Read::by_ref(&mut self.diagnostic).take(2048).read_to_end(&mut message)?;
+                    return Err(format!("{shell} invocation failed ({status}): {}", String::from_utf8_lossy(&message).trim()).into());
                 }
                 break;
             }
@@ -325,7 +339,7 @@ impl Runner {
             std::thread::sleep(Duration::from_millis(25));
         }
         let size = self.output.metadata()?.len();
-        if !(1..=2 * 1024 * 1024).contains(&size) {
+        if size > 8 * 1024 * 1024 {
             return Err("invalid completion output length".into());
         }
         self.output.rewind()?;

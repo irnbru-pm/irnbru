@@ -112,7 +112,7 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     #expect(!enos.conflictsWithCore)
 }
 
-@Test func genericFormulaDependenciesMustResolveToReviewedCoreBottles() throws {
+@Test func genericDependenciesRequirePreviouslyReviewedFormulae() throws {
     func formula(_ name: String, dependencies: [String]) -> [String: Any] {
         var package = resolvedFixture()
         let tag = "commit-" + String(repeating: "a", count: 40)
@@ -148,8 +148,9 @@ func hashicorpTapBindsItsSourceAndRejectsCoreConflicts(formula: TapFormula) thro
     undisclosed["notices"] = Array((other["notices"] as! [String]).dropLast())
     #expect(throws: (any Error).self) { try resolvedPlan(undisclosed) }
     let nested = formula("consumer", dependencies: ["formula.vendor.tools.other"])
+    _ = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
     #expect(throws: (any Error).self) {
-        try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [other, nested]))
+        try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [nested, other]))
     }
 }
 

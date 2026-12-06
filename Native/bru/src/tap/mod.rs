@@ -14,6 +14,7 @@ use std::{
 };
 
 pub mod completion;
+pub mod invocation;
 mod runtime;
 pub mod homebrew;
 mod tart;

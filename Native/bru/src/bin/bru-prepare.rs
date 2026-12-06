@@ -11,6 +11,7 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--tap-invocation" { return bru::tap::invocation::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-completion" {
         return bru::tap::completion::child(args.collect());
     }
@@ -39,6 +40,15 @@ fn run() -> bru::Result<()> {
     if isolated {
         output = args.next().ok_or("missing isolated job")?;
     }
+    let mut args = args.peekable();
+    let mut pins = std::collections::BTreeMap::new();
+    while replay_revision.is_some() && args.peek().is_some_and(|x| x == "--pin") {
+        args.next();
+        let pin = args.next().ok_or("missing dependency pin")?;
+        let (tap, rev) = pin.split_once('=').ok_or("expected tap=commit")?;
+        if bru::tap::homebrew::store_name(&format!("{tap}/pkg")).is_none() || rev.len() != 40 ||
+            !rev.bytes().all(|b| b.is_ascii_hexdigit()) || pins.insert(tap.to_owned(),rev.to_owned()).is_some() { return Err("invalid dependency pin".into()); }
+    }
     let names = args.collect::<Vec<_>>();
     let output_path = std::path::PathBuf::from(&output);
     let stage_root = if isolated {
@@ -51,6 +61,7 @@ fn run() -> bru::Result<()> {
         return Err("replay requires one qualified formula".into());
     }
     commands.formulas.replay_revision = replay_revision;
+    commands.formulas.replay_pins = pins;
     for name in &names {
         if bru::tap::homebrew::qualified(name).is_some() {
             if unsafe { libc::getuid() == 0 || libc::getuid() != libc::geteuid() } {
@@ -59,6 +70,7 @@ fn run() -> bru::Result<()> {
             commands.formulas.start(&stage_root, name)?;
         }
     }
+    commands.formulas.reserve_dependencies(&stage_root)?;
     let mut pending: Vec<_> = names
         .iter()
         .filter_map(|name| bru::tap::by_store(name))

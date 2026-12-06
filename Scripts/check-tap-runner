@@ -35,7 +35,7 @@ def head(tap):
     return rev
 
 
-def stage(directory, worker, name, rev):
+def stage(directory, worker, name, rev, pins):
     checkpoint = directory / (name.replace("/", "--") + ".json")
     if checkpoint.is_file():
         return json.loads(checkpoint.read_text())
@@ -43,7 +43,7 @@ def stage(directory, worker, name, rev):
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         dest = Path(tmp) / "out"
         with tempfile.TemporaryFile(mode="w+") as log:
-            result = subprocess.run([worker, "--replay-tap", rev, dest, store], stdout=log,
+            result = subprocess.run([worker, "--replay-tap", rev, dest, *pins, store], stdout=log,
                                     stderr=subprocess.STDOUT, timeout=600)
             if result.returncode:
                 log.seek(0)
@@ -105,7 +105,9 @@ def main():
             plan = json.loads((directory / "plan.json").read_text())
     print("Replay:", Path(__file__).resolve(), "--state", state, "--worker", worker, "--replay", identity, flush=True)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        jobs = {n: pool.submit(stage, directory, worker, n, rev) for n, rev in plan["pins"].items()}
+        revisions = {n.rsplit("/", 1)[0]: rev for n, rev in plan["pins"].items()}
+        pins = [arg for tap, rev in sorted(revisions.items()) for arg in ("--pin", tap + "=" + rev)]
+        jobs = {n: pool.submit(stage, directory, worker, n, rev, pins) for n, rev in plan["pins"].items()}
         results = {n: job.result() for n, job in jobs.items()}
     previous = plan.get("previous")
     before = json.loads((state / previous / "report.json").read_text())["results"] if previous else {}

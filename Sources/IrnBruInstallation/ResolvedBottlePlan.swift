@@ -23,16 +23,17 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)
         guard !packages.isEmpty, packages.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
-        var seen = Set<String>(), coreBottles = Set<String>()
+        var seen = Set<String>(), formulaDependencies = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
             if package.name.hasPrefix("formula.") {
-                guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(coreBottles.contains),
+                guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(formulaDependencies.contains),
                       package.cask_binaries == nil, !package.keg_only,
                       package.notices.contains(live.completionNotice),
                       live.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag, notices: package.notices)
                 else { throw BottlePlan.invalid() }
+                formulaDependencies.insert(package.name)
             } else if let formula = TapFormula(storeName: package.name) {
                 guard package.cask_binaries == nil, package.dependencies == formula.dependencies,
                       formula.reviewed(digest: package.bottle_digest, tag: package.bottle_tag, notices: package.notices), !package.keg_only,
@@ -42,7 +43,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                 guard package.dependencies.isEmpty, !package.keg_only,
                       PreparedGeneration.validCask(commands, name: package.name, url: package.bottle_url) else { throw BottlePlan.invalid() }
             } else {
-                coreBottles.insert(package.name)
+                formulaDependencies.insert(package.name)
                 guard package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
                       package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }) else { throw BottlePlan.invalid() }
             }

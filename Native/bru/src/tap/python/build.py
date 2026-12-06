@@ -114,5 +114,9 @@ def main(job, store, count, index):
 
 if __name__ == "__main__":
     job, store = sys.argv[1:3]
-    count, index = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) == 5 else (json.load(sys.stdin)["count"], 0)
+    if len(sys.argv) == 5:
+        count, index = int(sys.argv[3]), int(sys.argv[4])
+    else:
+        request = json.load(sys.stdin)
+        count, index, store = request["count"], 0, request["store"]
     main(Path(job), store, count, index)
