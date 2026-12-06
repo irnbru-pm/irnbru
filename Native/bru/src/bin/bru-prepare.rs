@@ -23,7 +23,16 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&failures)?);
         return Ok(());
     }
+    let replay_revision = if output == "--replay-tap" {
+        let rev = args.next().ok_or("missing tap revision")?;
+        if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("expected a full tap commit".into());
+        }
+        output = args.next().ok_or("missing replay destination")?;
+        Some(rev)
+    } else { None };
     let isolated = output == "--isolated";
+    if isolated && replay_revision.is_some() { return Err("replay requires standalone staging".into()); }
     if isolated && cfg!(feature = "survey-direct-exec") {
         return Err("direct execution survey requires standalone preparation".into());
     }
@@ -38,6 +47,10 @@ fn run() -> bru::Result<()> {
         output_path
     };
     let mut commands = bru::tap::completion::Commands::default();
+    if replay_revision.is_some() && (names.len() != 1 || bru::tap::homebrew::qualified(&names[0]).is_none()) {
+        return Err("replay requires one qualified formula".into());
+    }
+    commands.formulas.replay_revision = replay_revision;
     for name in &names {
         if bru::tap::homebrew::qualified(name).is_some() {
             if unsafe { libc::getuid() == 0 || libc::getuid() != libc::geteuid() } {

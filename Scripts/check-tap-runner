@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Stage the real tap cohort. Replay uses the same formula revisions and the same worker."""
+import argparse
+import concurrent.futures
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKER = Path("/Applications/IrnBru.app/Contents/Library/PrivilegedHelperTools/bru-prepare")
+COHORT = ROOT / "Tests/Fixtures/tap-cohort.json"
+
+
+def save(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    tmp.replace(path)
+
+
+def head(tap):
+    owner, name = tap.split("/")
+    output = subprocess.check_output(
+        ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
+         f"https://github.com/{owner}/homebrew-{name}.git", "HEAD"],
+        text=True, timeout=45, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    rev = output.split()[0]
+    if not re.fullmatch("[0-9a-f]{40}", rev):
+        raise ValueError("invalid tap revision")
+    return rev
+
+
+def stage(directory, worker, name, rev):
+    checkpoint = directory / (name.replace("/", "--") + ".json")
+    if checkpoint.is_file():
+        return json.loads(checkpoint.read_text())
+    store = "formula." + name.replace("/", ".")
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        dest = Path(tmp) / "out"
+        with tempfile.TemporaryFile(mode="w+") as log:
+            result = subprocess.run([worker, "--replay-tap", rev, dest, store], stdout=log,
+                                    stderr=subprocess.STDOUT, timeout=600)
+            if result.returncode:
+                log.seek(0)
+                reason = next((line.strip() for line in log if line.strip() and not
+                               line.startswith(("Staged ", "Prepared ", "Affected packages: "))), "worker failed")
+                reason = reason.replace(str(Path(tmp).resolve()), "<work>")
+                record = {"status": "failed", "error": reason}
+            else:
+                files = list((dest / "pkg" / store).glob("*.json"))
+                if len(files) != 1:
+                    raise ValueError(f"{name}: expected one staged manifest")
+                manifest = json.loads(files[0].read_text())
+                identity = json.loads(manifest["identity"])
+                if identity["bottle_tag"] != "commit-" + rev or identity["name"] != store:
+                    raise ValueError(f"{name}: staged identity differs from requested pin")
+                record = {"status": "staged", "version": identity["version"], "sha256": identity["bottle_digest"],
+                          "entries": manifest["entries"], "downloads": identity["formula_review"]["downloads"]}
+    save(checkpoint, record)
+    return record
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state", type=Path, default=ROOT / "Build/tap-runner-checks")
+    parser.add_argument("--worker", type=Path, default=WORKER)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--replay")
+    group.add_argument("--fixture-pins", action="store_true")
+    args = parser.parse_args()
+    state = args.state.resolve()
+    state.mkdir(parents=True, exist_ok=True)
+    lock = (state / "lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    worker = args.worker.resolve()
+    digest = hashlib.file_digest(worker.open("rb"), "sha256").hexdigest()
+    if args.replay:
+        if not re.fullmatch("[0-9a-f]{20}", args.replay):
+            parser.error("invalid replay ID")
+        identity = args.replay
+        directory = state / identity
+        plan = json.loads((directory / "plan.json").read_text())
+        if plan["worker"] != digest:
+            parser.error("replay requires the recorded worker")
+    else:
+        pins = json.loads(COHORT.read_text())
+        if not args.fixture_pins:
+            heads = {tap: head(tap) for tap in sorted({n.rsplit("/", 1)[0] for n in pins})}
+            pins = {name: heads[name.rsplit("/", 1)[0]] for name in pins}
+        channel = "fixture" if args.fixture_pins else "daily"
+        latest = state / (channel + ".json")
+        plan = {"day": str(datetime.date.today()), "worker": digest, "pins": pins, "channel": channel}
+        identity = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:20]
+        directory = state / identity
+        directory.mkdir(exist_ok=True)
+        if not (directory / "plan.json").exists():
+            plan["previous"] = json.loads(latest.read_text()) if latest.exists() else None
+            save(directory / "plan.json", plan)
+        else:
+            plan = json.loads((directory / "plan.json").read_text())
+    print("Replay:", Path(__file__).resolve(), "--state", state, "--worker", worker, "--replay", identity, flush=True)
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        jobs = {n: pool.submit(stage, directory, worker, n, rev) for n, rev in plan["pins"].items()}
+        results = {n: job.result() for n, job in jobs.items()}
+    previous = plan.get("previous")
+    before = json.loads((state / previous / "report.json").read_text())["results"] if previous else {}
+    changed = {n: r["status"] for n, r in results.items() if before.get(n) != r}
+    report = {"results": results, "changed": changed, "previous": previous}
+    save(directory / "report.json", report)
+    if not args.replay:
+        save(state / (plan["channel"] + ".json"), identity)
+    print(f"{sum(r['status']=='staged' for r in results.values())}/{len(results)} staged; {len(changed)} differences")
+    return int(any(r["status"] != "staged" for r in results.values()))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

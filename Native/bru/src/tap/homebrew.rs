@@ -264,6 +264,7 @@ pub struct Job {
 }
 #[derive(Default)]
 pub struct Jobs {
+    pub replay_revision: Option<String>,
     jobs: BTreeMap<String, Job>,
     runtime: Option<Runtime>,
 }
@@ -342,7 +343,10 @@ impl Jobs {
             let name = qualified(store).ok_or("invalid formula identity")?;
             let parts: Vec<_> = name.split('/').collect();
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
-            let (canonical, rev) = catalog.tap_head(&repo).await?;
+            let (canonical, rev) = match &self.replay_revision {
+                Some(rev) => (repo, rev.clone()),
+                None => catalog.tap_head(&repo).await?,
+            };
             let snapshot = format!("https://raw.githubusercontent.com/{canonical}/{rev}");
             let (path, source) = pinned_formula_source(catalog, &snapshot, parts[2]).await?;
             job.source_url = format!("https://github.com/{canonical}/blob/{rev}/{path}");
