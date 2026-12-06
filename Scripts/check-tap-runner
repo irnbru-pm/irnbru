@@ -94,6 +94,15 @@ def check_formula(directory, worker, stamp, name, rev, pins, verify_publication)
         return {"status": "infrastructure-failed", "error": str(error)}
 
 
+def comparable(record):
+    if record is None or "error" not in record:
+        return record
+    # Keep the complete diagnostic in the report while comparing its meaning across runs.
+    error = re.sub(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b", "<time>", record["error"])
+    error = re.sub(r"(?<=<work>/)\.tmp[A-Za-z0-9]+", "<job>", error)
+    return {**record, "error": error}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT / "Build/tap-runner-checks")
@@ -162,7 +171,7 @@ def main():
             results[name] = {"status": "infrastructure-failed", "error": plan["discovery_errors"][name.rsplit("/", 1)[0]]}
     previous = plan.get("previous")
     before = json.loads((state / previous / "report.json").read_text())["results"] if previous else {}
-    changed = {n: r["status"] for n, r in results.items() if before.get(n) != r}
+    changed = {n: r["status"] for n, r in results.items() if comparable(before.get(n)) != comparable(r)}
     mismatches = {}
     if plan["channel"] == "fixture":
         baseline = json.loads((COHORT.parent / "tap-staged-files.json").read_text())
