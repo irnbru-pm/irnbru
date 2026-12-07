@@ -141,3 +141,9 @@ The signed worker published **35 of 50** packages with the helper publication fi
 Linear 4.0.0 installed from its XZ-compressed tar archive. Antfly 0.3.2 and Turso 1.0.34 installed with their optional Ruby post-install hooks unchecked. Turso also published its pinned sqld dependency. All three commands printed their versions from isolated helper-published prefixes. Separate review and sandbox tests exercised a checked hook.
 
 Of the 15 remaining names, two taps could not be resolved. Three names were absent at their tap pins (videoalchemy, libbox and bird), scrum-agent was disabled upstream, and mssh failed its checksum. Versioned-name lookup found xiond@12, a standalone executable cask with a postflight hook. Zotio also declares a postflight action. Both exceed the supported binary-cask rules.
+
+## Replay with Git commit pins and Xcode builds
+
+The signed worker published **37 of 50** at the same tap pins, including all 35 from the preceding full replay. XcodeCoverageConverter and Wikilayer were the additions. Antfly and Diffuse passed on retry after a download error and a checker timeout. Worker SHA-256 `279a79fc830e52eecb74db36634e2f7e8e0dd18bd5304013259df2990bf00f77`.
+
+XcodeCoverageConverter built with the selected Xcode 27.2. The worker verified source commit `c27ddccc0b9e4694b5e42dbc5db81b94ea1d27f2` and swift-argument-parser commit `223d62adc52d51669ae2ee19bdb8b7d9fd6fcd9c` before the offline SwiftPM build. The helper-published `xcc` reported 0.2.2 and converted the upstream test fixture to a Cobertura document with 33 classes. Source and bottle resolution tests cover minimum Xcode versions and the build-only tag.
