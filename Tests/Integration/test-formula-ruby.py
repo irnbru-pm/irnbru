@@ -41,6 +41,15 @@ puts JSON.generate([version, Digest::SHA256.hexdigest('abc'),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", True, True, True, True], result
     assert not (work / "created").exists()
 
+    sdks = Path("/Library/Developer/CommandLineTools/SDKs")
+    if (sdks / "MacOSX.sdk/SDKSettings.json").is_file():
+        sdk_probe = """
+settings = File.join(ARGV.fetch(0), 'MacOSX.sdk', 'SDKSettings.json')
+abort unless Dir.children(ARGV[0]).include?('MacOSX.sdk') && !File.binread(settings).empty?
+abort if File.writable?(settings)
+"""
+        subprocess.run([*command, "-e", sdk_probe, sdks], env={}, check=True)
+
     contents = work / "IrnBru.app/Contents"
     worker = contents / "Library/PrivilegedHelperTools/bru-prepare"
     worker.parent.mkdir(parents=True)

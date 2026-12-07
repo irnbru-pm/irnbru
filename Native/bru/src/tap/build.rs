@@ -52,6 +52,7 @@ pub fn child(args: &[String]) -> Result<()> {
         r#"(version 1)
 (deny default)
 (allow sysctl-read file-read-metadata process-fork)
+(allow file-read* (subpath "/Library/Developer/CommandLineTools/SDKs"))
 (allow file-read* file-map-executable (subpath "/System") (subpath "/usr/lib") (subpath "/usr/bin") (subpath "/bin"))
 (allow process-exec (subpath "/usr/bin") (subpath "/bin"))
 (allow file-read* (literal "/") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random"))

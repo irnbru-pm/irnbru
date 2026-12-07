@@ -1,6 +1,7 @@
 (version 1)
 (deny default)
 (allow sysctl-read file-read-metadata)
+(allow file-read* (subpath "/Library/Developer/CommandLineTools/SDKs"))
 (allow file-read* file-map-executable (subpath "/System") (subpath "/usr/lib") (literal (param "PYTHON")))
 (allow file-read* (literal "/") (literal "/dev/urandom") (literal "/dev/null")
   (subpath (param "TOOLS")) (subpath (param "INPUTS")) (subpath (param "ARCHIVE")))
