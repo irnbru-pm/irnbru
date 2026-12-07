@@ -133,3 +133,11 @@ In a clean Apple Silicon macOS VM with no Go or IrnBru packages installed, the s
 The same 50 names and tap pins yielded **32 publications**, up from 30. All 30 previous successes published again. Symfony CLI passed after optional dependencies were skipped. Octobrew TUI passed with the pinned Homebrew CMake provider and staged FTXUI dependency. The top-200 cohort reached 20 of 25 and the remaining ranks reached 12 of 25. Worker SHA-256 `eaf1f8db0eae7b645527ff4cf562f0e6254813b52097719848502345681c5f2f`.
 
 The helper publication fixture published Octobrew TUI 1.0.1 and FTXUI 7.0.3. Using that prefix at `/opt/bru` in a clean Apple Silicon macOS VM, the command passed the tap’s version, help and unknown-option tests. All three FTXUI library references resolved under `/opt/bru/opt/ftxui`. CMake and Ninja were build-only dependencies.
+
+## Replay with optional tap post-install hooks and additional archive formats
+
+The signed worker published **35 of 50** packages with the helper publication fixture. All 32 previous successes passed. The top-200 cohort reached 22 of 25 and the remaining ranks reached 13 of 25. Both cohorts and all previously recorded tap revisions matched the preceding replay. The sample also recorded the newly resolved versioned cask’s tap revision and Turso’s dependency tap revision. Worker SHA-256 `d657ce4cc8fc5489745841bd169e8f0e062041055065a6ed2718e0bb03cf0171`.
+
+Linear 4.0.0 installed from its XZ-compressed tar archive. Antfly 0.3.2 and Turso 1.0.34 installed with their optional Ruby post-install hooks unchecked. Turso also published its pinned sqld dependency. All three commands printed their versions from isolated helper-published prefixes. Separate review and sandbox tests exercised a checked hook.
+
+Of the 15 remaining names, two taps could not be resolved. Three names were absent at their tap pins (videoalchemy, libbox and bird), scrum-agent was disabled upstream, and mssh failed its checksum. Versioned-name lookup found xiond@12, a standalone executable cask with a postflight hook. Zotio also declares a postflight action. Both exceed the supported binary-cask rules.
