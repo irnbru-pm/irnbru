@@ -37,6 +37,8 @@ reviewed capabilities. These are not machine-wide execution controls.
 
 Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before publication.
 
+When a formula declares core `node` and uses Homebrew’s standard npm install helper, the builder runs npm from the selected Node keg. It loads Node’s libraries from the dependency versions selected in the same transaction, including already-installed versions the installer approved for reuse. npm lifecycle scripts are disabled, and registry downloads go through the download worker.
+
 For example, `bru install aws/tap/ec2-instance-selector` reads the formula and its architecture-specific checksums from the same tap tree. `bru install openai/tools/tart` stages Softnet, the Tart app bundle, the command launcher and shell completions. Private files live under the package’s qualified opt directory.
 
 See [third-party tap compatibility](popular-taps.md) for the replayable cohort.
