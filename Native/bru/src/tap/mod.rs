@@ -1,4 +1,5 @@
 pub mod npm;
+pub mod python;
 pub mod build;
 mod gomod;
 pub(crate) mod build_dependencies;

@@ -130,6 +130,7 @@ pub fn run() -> Result<()> {
     }
     match args.as_slice() {
         [route, params @ ..] if route == "--tap-build" => return crate::tap::build::child(params),
+        [route, params @ ..] if route == "--tap-python" => return crate::tap::python::child(params),
         [route, params @ ..] if route == "--tap-npm" => return crate::tap::npm::child(params),
         [route, params @ ..] if route == "--tap-invocation" => return crate::tap::invocation::child(params),
         [route, action, specs @ ..] if route == "--npm" && !specs.is_empty() => {

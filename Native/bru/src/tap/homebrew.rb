@@ -83,8 +83,7 @@ if phase == "resolve"
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
   metadata[:build_dependencies] = build_deps.map(&:name) unless bottle || build_deps.empty?
-  if python_venv && !bottle
-    raise "Python virtualenv requires a declared python@3.13 dependency" unless dependencies.include?("python@3.13")
+  if python_venv && !bottle && !formula.resources.empty?
     metadata[:python_resources] = formula.resources.map do |resource|
       raise "resource patches require review" unless resource.patches.empty?
       {name: resource.name, url: resource.url, sha256: resource.checksum.to_s}
@@ -158,7 +157,10 @@ else
       File.rename(Pathname(work)/"npm-result", keg/"libexec")
       next true
     end
-    if deps.any? { |dep| dep.tags == [:build] } && !Pathname(command.to_s).absolute?
+    executable = Pathname(command.to_s)
+    declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/dep.name/"bin" }
+    staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
+    if declared_tool || (staged_tool && build_count.positive?) || (deps.any? { |dep| dep.tags == [:build] } && !executable.absolute?)
       requests = Pathname(work)/"requests"
       cwd = Pathname.pwd.relative_path_from(archive).to_s
       name = "build-#{build_count}"
@@ -190,10 +192,15 @@ else
     end
     invoke.call(words.first, words.drop(1), env)
   end
+  pending_virtualenv = false
   if python_venv
     formula.define_singleton_method(:python_names) { deps.map(&:name).grep(/^python(?:@|$)/) }
     formula.define_singleton_method(:virtualenv_create) do |root, python, system_site_packages:, without_pip:|
-      raise "unsupported virtualenv configuration" unless root == libexec && python == "python3.13" && without_pip
+      raise "unsupported virtualenv configuration" unless root == libexec && without_pip
+      dependency = deps.map(&:name).find { |d| d.match?(/\Apython@3\.\d+\z/) && d.delete("@") == python }
+      raise "virtualenv requires a declared versioned Python" unless dependency
+      raise "unfinished virtualenv installation" if pending_virtualenv
+      pending_virtualenv = true
       resources_in_formula = self.resources.to_a
       selected = []
       venv = Object.new
@@ -201,14 +208,16 @@ else
       venv.define_singleton_method(:pip_install_and_link) do |source, link_manpages:|
         raise "unsupported virtualenv source" unless source == archive
         signal = Pathname(work)/"requests/python-options"
-        signal.open("wx") { |f| f.write(JSON.generate({selected:, system_site_packages:, link_manpages:})) }
+        signal.open("wx") { |f| f.write(JSON.generate({dependency:, selected:, system_site_packages:, link_manpages:})) }
         (Pathname(work)/"requests/python").open("wx") {}
         sleep 0.02 until (Pathname(work)/"answers/python").file?
+        pending_virtualenv = false
       end
       venv
     end
   end
   Dir.chdir(archive) { formula.install }
+  raise "unfinished virtualenv installation" if pending_virtualenv
   # Homebrew marks shebang launchers and Mach-O executables executable during cleanup.
   require "cleaner"
   cleaner = Cleaner.new(formula)

@@ -69,7 +69,8 @@ def main(job, store, count, index):
     scratch = job / "python-work"
     keg = job / "keg"
     stable = Path("/opt/bru/opt") / store / "libexec"
-    runtime = Path("/opt/bru/opt/python@3.13/bin")
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    runtime = Path("/opt/bru/opt") / f"python@{version}" / "bin"
     venv = keg / "libexec"
     scripts = venv / "bin"
     with (job / "requests/python-options").open("rb") as file:
@@ -79,9 +80,9 @@ def main(job, store, count, index):
         raise ValueError("invalid virtualenv resource selection")
     if index == 0:
         scripts.mkdir(parents=True)
-        (venv / "pyvenv.cfg").write_text(f"home = {runtime}\ninclude-system-site-packages = {str(options["system_site_packages"]).lower()}\nversion = 3.13\n")
-        for name in ("python", "python3", "python3.13"):
-            (scripts / name).symlink_to(runtime / "python3.13")
+        (venv / "pyvenv.cfg").write_text(f"home = {runtime}\ninclude-system-site-packages = {str(options['system_site_packages']).lower()}\nversion = {version}\n")
+        for name in ("python", "python3", f"python{version}"):
+            (scripts / name).symlink_to(runtime / f"python{version}")
     os.environ["TMPDIR"] = str(scratch)
     with tempfile.TemporaryDirectory(dir=scratch) as folder:
         work = Path(folder)
@@ -93,7 +94,7 @@ def main(job, store, count, index):
         wheels = work / "wheels"
         wheels.mkdir()
         wheel = build_one(source, wheels)
-        site = str(venv / "lib/python3.13/site-packages")
+        site = str(venv / f"lib/python{version}/site-packages")
         dest = SchemeDictionaryDestination(
             {"purelib": site, "platlib": site, "scripts": str(scripts), "data": str(venv),
              "headers": str(venv / "include")}, str(stable / "bin/python"), "posix", bytecode_optimization_levels=())

@@ -39,6 +39,9 @@ Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves o
 
 When a formula declares core `node` and uses Homebrew’s standard npm install helper, the builder runs npm from the selected Node keg. It loads Node’s libraries from the dependency versions selected in the same transaction, including already-installed versions the installer approved for reuse. npm lifecycle scripts are disabled, and registry downloads go through the download worker.
 
+A tap formula can invoke its declared, versioned Python directly to create a virtual environment. The source build worker runs those commands offline. Calling Homebrew’s virtualenv installation helper starts a separate offline wheel builder with the formula’s selected Python, its checksummed resources and IrnBru’s pinned build tools. Including the Ruby mixin alone does not start a Python build.
+
+
 For tap source builds, plain `:build` dependencies and their runtime dependencies come from verified core bottles. Build commands run offline with read-only access to those tools. Tap source builds that invoke Apple compilers require the standalone Command Line Tools (install with `xcode-select --install`). The build worker sets `DEVELOPER_DIR` to `/Library/Developer/CommandLineTools` for its subprocesses. The job discards build-only kegs after staging. A dependency also needed at runtime is published once. Go builds use vendored modules or a private file proxy populated from the verified source archive’s `go.sum`. The download worker checks module hashes and includes those downloads and the build tool bottles in the publication review. Pouring a tap bottle skips build-only dependencies.
 
 

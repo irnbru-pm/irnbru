@@ -102,7 +102,7 @@ def build(bundle, identity):
                 with archive.extractfile(member) as src, dest.open("xb") as out:
                     shutil.copyfileobj(src, out)
     import runpy
-    runpy.run_path(str(ROOT/"Scripts/internal/prepare-formula-python.py"))["package"](resources, identity)
+    runpy.run_path(str(ROOT/"Scripts/internal/prepare-formula-python.py"))["package"](resources)
     extension = bundle/"Contents/Frameworks/fiddle.bundle"
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", extension], check=True)
     binary.chmod(0o755)

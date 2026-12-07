@@ -12,6 +12,7 @@ fn run() -> bru::Result<()> {
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
     if output == "--tap-build" { return bru::tap::build::child(&args.collect::<Vec<_>>()); }
+    if output == "--tap-python" { return bru::tap::python::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-npm" { return bru::tap::npm::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-invocation" {
         return bru::tap::invocation::child(&args.collect::<Vec<_>>());

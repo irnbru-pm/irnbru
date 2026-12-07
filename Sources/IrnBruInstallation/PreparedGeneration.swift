@@ -208,11 +208,11 @@ public struct PreparedGeneration: Codable, Sendable {
                 links += 1
                 guard links <= 40 else { throw Self.invalid() }
                 resolved.removeLast()
-                if pending.isEmpty, path == entry.path, SandboxedFormula.pythonInterpreter(entry) {
+                if pending.isEmpty, path == entry.path, let dependency = SandboxedFormula.pythonDependency(entry) {
                     let identity = try descriptor()
                     guard identity.recipe == "homebrew-formula-v1",
-                          identity.dependencies.contains(where: { $0.name == "python@3.13" }),
-                          identity.preparation_notices?.contains(SandboxedFormula.pythonNotice) == true else { throw Self.invalid() }
+                          identity.dependencies.contains(where: { $0.name == dependency }),
+                          identity.preparation_notices?.contains(where: { $0 == SandboxedFormula.pythonNotice || $0 == SandboxedFormula.previousPythonNotice }) == true else { throw Self.invalid() }
                     return target
                 }
                 if target.hasPrefix("/") {

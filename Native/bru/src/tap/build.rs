@@ -117,19 +117,32 @@ pub fn child(args: &[String]) -> Result<()> {
             }
         }
         let (tool, args) = request.argv.split_first().ok_or("empty build command")?;
-        if tool.contains('/') || tool.is_empty() {
-            return Err("expected a build tool name".into());
-        }
         let mut dirs: Vec<_> = deps.0.values().map(|p| p.join("bin")).collect();
         dirs.extend([
             Path::new("/usr/bin").to_owned(),
             Path::new("/bin").to_owned(),
         ]);
-        let exe = dirs
+        let requested = Path::new(tool);
+        let exe = if let Ok(rel) = requested.strip_prefix("/opt/bru/opt") {
+            let parts: Vec<_> = rel.components().map(|part| part.as_os_str()).collect();
+            if parts.len() != 3 || parts[1] != "bin" || !crate::preparation::safe_path(rel.to_str().unwrap_or("")) {
+                return Err("invalid dependency executable".into());
+            }
+            let dir = deps.0.get(parts[0].to_str().unwrap_or("")).ok_or("missing declared tool")?;
+            let executable = dir.join("bin").join(parts[2]).canonicalize()?;
+            if !executable.starts_with(dir) { return Err("dependency executable escapes its keg".into()); }
+            executable
+        } else if let Ok(rel) = requested.strip_prefix(&keg) {
+            if !crate::preparation::safe_path(rel.to_str().unwrap_or("")) { return Err("invalid staged executable".into()); }
+            prefix.join(rel)
+        } else {
+            if tool.contains('/') || tool.is_empty() { return Err("expected a declared build tool".into()); }
+            dirs
             .iter()
             .map(|p| p.join(tool))
             .find(|p| p.is_file())
-            .ok_or("missing declared build tool")?;
+            .ok_or("missing declared build tool")?
+        };
         let mut command = Command::new(exe);
         command
             .env_clear()
@@ -138,7 +151,8 @@ pub fn child(args: &[String]) -> Result<()> {
             .env("HOME", &work)
             .env("TMPDIR", &work)
             .env("PATH", std::env::join_paths(dirs)?)
-            .env("DYLD_LIBRARY_PATH", std::env::join_paths(&libs)?);
+            .env("DYLD_LIBRARY_PATH", std::env::join_paths(&libs)?)
+            .env("DYLD_FRAMEWORK_PATH", std::env::join_paths(deps.0.values().map(|p| p.join("Frameworks")))?);
         if let Some(go) = deps.0.get("go") {
             command
                 .env("GOROOT", go.join("libexec"))

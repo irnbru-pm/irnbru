@@ -136,7 +136,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             let mut notices=vec![format!("Run {qualified} from {} {mode}.",archive.tag),
                 format!("Download {}. Review the staged files and public destinations before publication.",archive.url),
                 "The formula may invoke verified archive executables in a separate offline sandbox.".to_owned()];
-            if package.metadata["python_resources"].is_array() { notices.push("Build the declared Python source distributions offline with the signed Python toolchain.".into()); }
+            if package.formula.dependencies.iter().any(|name| crate::tap::python::version(name).is_some()) { notices.push("Python builds may run the selected interpreter in an offline sandbox.".into()); }
             if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}
             Ok((None,notices))
         }

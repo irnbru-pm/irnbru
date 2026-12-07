@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import zipfile
 
@@ -12,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PINS = ROOT / "Native/bru/src/tap/python/tools.json"
 
 
-def package(resources, identity):
+def package(resources):
     cache = ROOT / "Build/formula-python-cache"
     cache.mkdir(parents=True, exist_ok=True)
     prefix = resources / "python"
@@ -32,25 +31,6 @@ def package(resources, identity):
             if digest.hexdigest() != pin["sha256"]:
                 raise ValueError(f"invalid Python tool digest: {name}")
             source.seek(0)
-            if name.endswith(".whl"):
-                with zipfile.ZipFile(source) as wheel:
-                    wheel.extractall(tools)
-                continue
-            with tarfile.open(fileobj=source) as archive:
-                for member in archive:
-                    rel = Path(member.name).relative_to("python")
-                    if not member.isfile() or not (str(rel) == "bin/python3.13" or
-                            (str(rel).startswith("lib/python3.13/") and rel.suffix == ".py"
-                             and not {"test", "tests", "site-packages"}.intersection(rel.parts)) or
-                            str(rel) == "lib/python3.13/LICENSE.txt" or str(rel).startswith("share/licenses/")):
-                        continue
-                    dest = prefix / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.extractfile(member) as src, dest.open("xb") as out:
-                        shutil.copyfileobj(src, out)
-    (prefix / "lib/python3.13/lib-dynload").mkdir(exist_ok=True)
-    binary = prefix / "bin/python3.13"
-    binary.chmod(0o755)
-    subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime",
-                    "--timestamp", binary], check=True)
+            with zipfile.ZipFile(source) as wheel:
+                wheel.extractall(tools)
     shutil.copyfile(ROOT / "Native/bru/src/tap/python/build.py", prefix / "build.py")

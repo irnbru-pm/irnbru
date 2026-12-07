@@ -41,7 +41,7 @@ struct SandboxedFormula {
         // ResolvedBottlePlan separately requires the current disclosure for each new install.
         let disclosures = [completionNotice, "For requested completions, the worker may run \(name) completion with bash, zsh or fish in a separate sandbox."]
         let variants = [required] + disclosures.flatMap { disclosure in
-            [required + [disclosure], required + [disclosure, Self.pythonNotice]]
+            [required + [disclosure], required + [disclosure, Self.pythonNotice], required + [disclosure, Self.previousPythonNotice]]
         }
         return variants.contains { notices == $0 || notices == $0 + [service] }
     }
@@ -51,11 +51,23 @@ struct SandboxedFormula {
     }
 
     static func pythonInterpreter(_ entry: PreparedGeneration.Entry) -> Bool {
-        ["libexec/bin/python", "libexec/bin/python3", "libexec/bin/python3.13"].contains(entry.path)
-            && entry.kind == "symlink" && entry.target == "/opt/bru/opt/python@3.13/bin/python3.13"
+        pythonDependency(entry) != nil
     }
 
-    static let pythonNotice = "Build the declared Python source distributions offline with the signed Python toolchain."
+    static func pythonDependency(_ entry: PreparedGeneration.Entry) -> String? {
+        guard entry.kind == "symlink", let target = entry.target else { return nil }
+        let parts = target.components(separatedBy: "/")
+        guard parts.count == 7, parts.prefix(4).elementsEqual(["", "opt", "bru", "opt"]),
+              parts[4].hasPrefix("python@3."), parts[5] == "bin" else { return nil }
+        let minor = parts[4].dropFirst("python@3.".count)
+        let exe = "python3." + minor
+        guard !minor.isEmpty, minor.utf8.allSatisfy({ (48...57).contains($0) }), parts[6] == exe,
+              ["libexec/bin/python", "libexec/bin/python3", "libexec/bin/" + exe].contains(entry.path) else { return nil }
+        return parts[4]
+    }
+
+    static let pythonNotice = "Python builds may run the selected interpreter in an offline sandbox."
+    static let previousPythonNotice = "Build the declared Python source distributions offline with the signed Python toolchain."
 
     // The common manifest validator checks the entire sealed tree. Extra restrictions
     // apply where a path installs a command, changes live configuration or feeds a shell.

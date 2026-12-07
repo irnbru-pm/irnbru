@@ -128,26 +128,7 @@ impl Interpreter {
         } else {
             None
         };
-        if phase == "python" {
-            let tools = resources.join("python");
-            let binary = tools.join("bin/python3.13");
-            for (key, value) in [
-                ("PYTHON", binary.clone()),
-                ("TOOLS", tools.clone()),
-                ("INPUTS", job.join("python-inputs")),
-                ("WORK", job.join("python-work")),
-                ("SIGNAL", job.join("requests/python-options")),
-            ] {
-                cmd.arg("-D").arg(format!("{key}={}", value.display()));
-            }
-            cmd.arg("-p")
-                .arg(include_str!("python/build.sb"))
-                .arg(binary)
-                .arg("-IBS")
-                .arg(tools.join("build.py"))
-                .arg(job)
-                .arg(store);
-        } else {
+        {
             cmd.arg("-p")
                 .arg(profile)
                 .arg(&runtime.binary)
@@ -352,7 +333,12 @@ impl Jobs {
                 cmd.arg("--tap-npm").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?));
                 Some(Interpreter::spawn(cmd, root.path(), "npm")?)
             },
-            python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
+            python: {
+                let mut cmd = Command::new(std::env::current_exe()?);
+                cmd.arg("--tap-python").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?))
+                    .arg(runtime.library.parent().unwrap().join("python"));
+                Some(Interpreter::spawn(cmd, root.path(), "python")?)
+            },
             root,
             name: String::new(),
             completions,
@@ -754,7 +740,7 @@ fn resolve_package(
     )?;
     if let Some(resources) = model.get("python_resources") {
         let resources = resources.as_array().ok_or("invalid Python resources")?;
-        if resources.len() > 16 || !dependencies.iter().any(|d| d == "python@3.13") {
+        if resources.len() > 16 {
             return Err("unsupported Python source distribution".into());
         }
         for resource in resources {
@@ -922,11 +908,11 @@ impl Job {
         } else {
             None
         };
-        let mut built_python = false;
+        let mut built_python = None;
         let mut build_roots = super::build_dependencies::roots(package)?;
-        if !build_roots.is_empty() {
-            build_roots.extend(package.formula.dependencies.iter().cloned());
-        }
+        let mut build_kegs = BTreeMap::new();
+        let has_build_tools = !build_roots.is_empty();
+        if has_build_tools { build_roots.extend(package.formula.dependencies.iter().cloned()); }
         let mut build_count = 0u64;
         let resolve_tools = node;
         let mut node = Some(&resolve_tools);
@@ -941,14 +927,28 @@ impl Job {
                     let signal = format!("build-{build_count}");
                     if fs::symlink_metadata(path.join("requests").join(&signal)).is_ok() {
                         use std::os::unix::fs::OpenOptionsExt;
-                        if build_roots.is_empty() || build_count >= 128 { return Err("unexpected formula build request".into()); }
+                        if build_count >= 128 { return Err("unexpected formula build request".into()); }
                         let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                             .open(path.join("requests").join(format!("{signal}.json")))?;
                         if !file.metadata()?.is_file() || file.metadata()?.len() > 8192 { return Err("invalid build request".into()); }
                         let request: super::build::Request = serde_json::from_reader(file.take(8193))?;
+                        if !has_build_tools {
+                            let tool = Path::new(request.argv.first().ok_or("empty build command")?);
+                            if let Some(dep) = package.formula.dependencies.iter().find(|dep|
+                                tool.parent() == Some(Path::new("/opt/bru/opt").join(dep).join("bin").as_path())) {
+                                if build_count == 0 { build_roots.push(dep.clone()); }
+                                if !build_roots.contains(dep) { return Err("unavailable runtime build tool".into()); }
+                            } else if build_count == 0 || !tool.starts_with(&keg) {
+                                return Err("expected a declared dependency or staged executable".into());
+                            }
+                        }
                         let builder = self.builder.as_mut().ok_or("missing build worker")?;
                         let pipe = builder.child.stdin.as_mut().unwrap();
-                        if build_count == 0 { writeln!(pipe,"{}",serde_json::to_string(&resolve_tools(&build_roots)?)?)?; }
+                        if build_count == 0 {
+                            let closure = resolve_tools(&build_roots)?;
+                            writeln!(pipe,"{}",serde_json::to_string(&closure)?)?;
+                            build_kegs = closure.0;
+                        }
                         writeln!(pipe,"{}",serde_json::to_string(&request)?)?;
                         let started = Instant::now();
                         while builder.stdout.metadata()?.len() <= build_count {
@@ -977,16 +977,26 @@ impl Job {
                         fs::rename(path.join("npm-work/prefix"), path.join("npm-result"))?;
                         File::create_new(path.join("answers/npm"))?;
                     }
-                    if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
-                        let count = python.ok_or("unexpected Python build")?.len();
+                    if built_python.is_none() && fs::symlink_metadata(path.join("requests/python")).is_ok() {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        let input = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                            .open(path.join("requests/python-options"))?;
+                        if !input.metadata()?.is_file() || input.metadata()?.len() > 4096 { return Err("invalid virtualenv options".into()); }
+                        let options: Value = serde_json::from_reader(input.take(4097))?;
+                        let dep = options["dependency"].as_str().ok_or("missing virtualenv interpreter")?;
+                        if super::python::version(dep).is_none() || !package.formula.dependencies.iter().any(|d| d == dep) {
+                            return Err("undeclared virtualenv interpreter".into());
+                        }
+                        let count = python.map_or(0, Vec::len);
+                        let closure = resolve_tools(&[dep.to_owned()])?;
                         self.python
                             .take()
                             .ok_or("Python builder already consumed")?
-                            .run(json!({"count":count,"store":package.formula.name}), || {
+                            .run(json!({"count":count,"store":package.formula.name,"dependency":dep,"closure":closure}), || {
                                 Ok(())
                             })?;
                         File::create_new(path.join("answers/python"))?;
-                        built_python = true;
+                        built_python = Some(dep.to_owned());
                     }
                     for shell in SHELLS {
                         // Request files are untrusted signals. Never open or follow them.
@@ -1022,14 +1032,19 @@ impl Job {
                     Ok(())
                 },
             )?;
-        if python.is_some() && !built_python {
-            return Err("virtualenv build was not requested".into());
-        }
         if !fs::symlink_metadata(&keg)?.is_dir() {
             return Err("invalid formula output root".into());
         }
         let keg_path = keg.to_str().ok_or("invalid staging path")?;
         let opt_path = format!("/opt/bru/opt/{}", package.formula.name);
+        let mut paths = vec![(keg_path.to_owned(), opt_path.clone())];
+        if build_count > 0 {
+            paths.push((path.join("build-work/prefix").to_str().ok_or("invalid build path")?.into(), opt_path.clone()));
+            for (dep, selected) in &build_kegs {
+                paths.push((selected.to_str().ok_or("invalid dependency path")?.into(), format!("/opt/bru/opt/{dep}")));
+            }
+        }
+        let paths: Vec<_> = paths.iter().map(|(old, new)| (old.as_str(), new.as_str())).collect();
         let mut output_bytes = 0;
         for (index, e) in walkdir::WalkDir::new(&keg)
             .follow_root_links(false)
@@ -1040,22 +1055,30 @@ impl Job {
             if index > 32_000 || e.depth() > MAX_PATH_DEPTH {
                 return Err("formula output exceeds the file-only profile".into());
             }
-            if built_python && e.file_type().is_symlink() {
-                let rel = e.path().strip_prefix(&keg)?;
-                let target = fs::read_link(e.path())?;
-                if ([
-                    "libexec/bin/python",
-                    "libexec/bin/python3",
-                    "libexec/bin/python3.13",
-                ]
-                .iter()
-                .any(|p| rel == Path::new(p))
-                    && target == Path::new("/opt/bru/opt/python@3.13/bin/python3.13"))
-                    || (rel.parent() == Some(Path::new("bin"))
-                        && target == Path::new("../libexec/bin").join(e.file_name()))
-                {
-                    continue;
+            if e.file_type().is_symlink() && e.path().parent() == Some(keg.join("libexec/bin").as_path()) {
+                let mut interpreter = false;
+                for dep in &package.formula.dependencies {
+                    let Some(version) = super::python::version(dep) else { continue };
+                    let python = format!("python{version}");
+                    if !["python", "python3", &python].contains(&e.file_name().to_str().unwrap_or("")) { continue; }
+                    let target = Path::new("/opt/bru/opt").join(dep).join("bin").join(&python);
+                    if built_python.as_ref() == Some(dep) && fs::read_link(e.path())? == target {
+                        interpreter = true;
+                    } else if let Some(dir) = build_kegs.get(dep) {
+                        let selected = dir.join("bin").join(&python).canonicalize()?;
+                        // Normalize each private interpreter alias, including chains whose
+                        // last link was already normalized earlier in this walk.
+                        let link = fs::read_link(e.path())?;
+                        let sibling = keg.join("libexec/bin").join(&python);
+                        if link == target || (link == Path::new(&python) && fs::read_link(sibling).ok().as_ref() == Some(&target))
+                            || e.path().canonicalize().ok().as_ref() == Some(&selected) {
+                            fs::remove_file(e.path())?;
+                            std::os::unix::fs::symlink(target, e.path())?;
+                            interpreter = true;
+                        }
+                    }
                 }
+                if interpreter { continue; }
             }
             if e.file_type().is_symlink() {
                 let link = fs::read_link(e.path())?;
@@ -1099,7 +1122,7 @@ impl Job {
                 if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES || output_bytes > 512 << 20 {
                     return Err("oversized formula output".into());
                 }
-                zb_io::extraction::patch::rewrite_text_file(e.path(), &[(keg_path, &opt_path)])?;
+                zb_io::extraction::patch::rewrite_text_file(e.path(), &paths)?;
             }
             // Shells source completion files. Vendor archive modes sometimes mark them executable.
             if e.file_type().is_file()
