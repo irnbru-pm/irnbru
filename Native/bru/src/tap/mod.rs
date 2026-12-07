@@ -1,4 +1,6 @@
 pub mod npm;
+pub mod build;
+mod gomod;
 pub(crate) mod build_dependencies;
 use crate::Result;
 

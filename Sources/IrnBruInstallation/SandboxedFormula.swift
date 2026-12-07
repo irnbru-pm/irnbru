@@ -31,9 +31,10 @@ struct SandboxedFormula {
               let address = URLComponents(string: url), address.scheme == "https", address.host?.isEmpty == false,
               address.user == nil, address.password == nil, address.port == nil, address.fragment == nil else { return false }
         let run = "Run \(source)/\(name) from \(tag) in a file-only sandbox."
+        let build = "Run \(source)/\(name) from \(tag) with temporary build tools in an offline sandbox."
         let download = "Download \(url). Review the staged files and public destinations before publication."
         let previous = "Download \(url). Publish the CLI and shell completions from this tap."
-        guard notices.starts(with: [run, download]) || notices.starts(with: [run, previous]) else { return false }
+        guard notices.starts(with: [build, download]) || notices.starts(with: [run, download]) || notices.starts(with: [run, previous]) else { return false }
         let required = Array(notices.prefix(2))
         let service = "The formula declares a service. Installation does not start it."
         // Existing generic receipts record the disclosure shown when they were approved.

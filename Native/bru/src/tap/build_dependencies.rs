@@ -10,15 +10,29 @@ use std::{
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Closure(pub BTreeMap<String, PathBuf>);
 
+pub(crate) fn roots(package: &crate::catalog::Package) -> Result<Vec<String>> {
+    let Some(value) = package.metadata.get("build_dependencies") else {
+        return Ok(Vec::new());
+    };
+    let names: Vec<String> = serde_json::from_value(value.clone())?;
+    if names.len() > 32 {
+        return Err("too many formula build tools".into());
+    }
+    for name in &names {
+        crate::policy::core_name(name)?;
+    }
+    Ok(names)
+}
+
 impl Closure {
     pub fn staged(
-        root: &str,
+        roots: &[String],
         identities: &BTreeMap<String, Identity>,
         output: &Path,
         reused: &BTreeMap<String, PathBuf>,
     ) -> Result<Self> {
         let mut paths = BTreeMap::new();
-        let mut pending = vec![root];
+        let mut pending: Vec<_> = roots.iter().map(String::as_str).collect();
         while let Some(name) = pending.pop() {
             if paths.contains_key(name) {
                 continue;

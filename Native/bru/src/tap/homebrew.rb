@@ -69,7 +69,8 @@ if phase == "resolve"
       raise "formula platform requirements require review"
     end
   end
-  dependencies = formula.deps.reject { |dep| bottle && dep.tags == [:build] }.map do |dep|
+  build_deps, runtime_deps = formula.deps.partition { |dep| dep.instance_of?(Dependency) && dep.tags == [:build] }
+  dependencies = runtime_deps.map do |dep|
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty?
     dep.name
   end
@@ -80,6 +81,7 @@ if phase == "resolve"
   metadata = { desc: formula.desc, homepage: formula.homepage, version: (bottle ? formula.pkg_version : formula.version).to_s,
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
+  metadata[:build_dependencies] = build_deps.map(&:name) unless bottle || build_deps.empty?
   if python_venv && !bottle
     raise "Python virtualenv requires a declared python@3.13 dependency" unless dependencies.include?("python@3.13")
     metadata[:python_resources] = formula.resources.map do |resource|
@@ -96,7 +98,12 @@ else
   formula.define_singleton_method(:prefix) { keg }
   formula.define_singleton_method(:buildpath) { archive }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/store }
-  [formula.bash_completion, formula.zsh_completion, formula.fish_completion].each(&:mkpath)
+  # Creating share and etc ahead of time changes Pathname#install's directory
+  # move semantics. Create a completion destination only when it is requested.
+  %i[bash_completion zsh_completion fish_completion].each do |name|
+    original = formula.method(name)
+    formula.define_singleton_method(name) { original.call.tap(&:mkpath) }
+  end
   require "digest"
   require "shellwords"
   slots = %w[bash zsh fish].each
@@ -141,11 +148,31 @@ else
       npm_args = ["--global", "--ignore-scripts", "--prefix=#{dest}", archive.to_s].freeze
     end
   end
+  initial_build_env = ENV.to_h
+  build_count = 0
   formula.define_singleton_method(:system) do |command, *args|
     if command == "npm" && npm_args && args == ["install", *npm_args]
       (Pathname(work)/"requests/npm").open("wx") {}
       sleep 0.02 until (Pathname(work)/"answers/npm").file?
       File.rename(Pathname(work)/"npm-result", keg/"libexec")
+      next true
+    end
+    if deps.any? { |dep| dep.tags == [:build] } && !Pathname(command.to_s).absolute?
+      requests = Pathname(work)/"requests"
+      cwd = Pathname.pwd.relative_path_from(archive).to_s
+      name = "build-#{build_count}"
+      build_count += 1
+      env = ENV.to_h.reject { |key, value| initial_build_env[key] == value }
+      (requests/"#{name}.json").write(JSON.generate({argv: [command, *args].map(&:to_s), cwd:, env:}))
+      (requests/name).open("wx") {}
+      sleep 0.02 until (Pathname(work)/"answers"/name).file?
+      [[archive, "tree"], [keg, "prefix"]].each do |dest, from|
+        dest.children.each { |entry| FileUtils.remove_entry(entry) }
+        (Pathname(work)/"build-work"/from).children.each do |entry|
+          FileUtils.cp_r(entry, dest/entry.basename, dereference_root: false)
+        end
+      end
+      Dir.chdir(archive/cwd) unless cwd == "."
       next true
     end
     invoke.call(command, args, {})

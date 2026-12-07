@@ -131,7 +131,9 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
     match &package.source {
         PackageSource::Formula(archive) => {
             let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
-            let mut notices=vec![format!("Run {qualified} from {} in a file-only sandbox.",archive.tag),
+            let mode = if crate::tap::build_dependencies::roots(package)?.is_empty() { "in a file-only sandbox" }
+                else { "with temporary build tools in an offline sandbox" };
+            let mut notices=vec![format!("Run {qualified} from {} {mode}.",archive.tag),
                 format!("Download {}. Review the staged files and public destinations before publication.",archive.url),
                 "The formula may invoke verified archive executables in a separate offline sandbox.".to_owned()];
             if package.metadata["python_resources"].is_array() { notices.push("Build the declared Python source distributions offline with the signed Python toolchain.".into()); }
@@ -241,8 +243,37 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         // Only the privileged parent holds the other end; no worker-writable approval file.
         await_approval(std::io::stdin())?;
     }
+    // Only the runtime closure above is offered for publication. Stage verified
+    // core build tools first so a shared dependency is prepared exactly once.
+    let roots = packages.iter().filter(|p| matches!(p.source, PackageSource::Formula(_)))
+        .map(crate::tap::build_dependencies::roots).collect::<Result<Vec<_>>>()?
+        .into_iter().flatten().collect::<std::collections::BTreeSet<_>>();
+    let published: std::collections::BTreeSet<_> = packages.iter().map(|p| p.formula.name.clone()).collect();
+    let mut ordered = Vec::new();
+    if !roots.is_empty() {
+        for mut tool in catalog.resolve(&roots.into_iter().collect::<Vec<_>>()).await? {
+            if tool.source != PackageSource::Homebrew { return Err("build tools require verified core bottles".into()); }
+            validate_package(&mut tool)?;
+            if let Some(shared) = packages.iter().find(|p| p.formula.name == tool.formula.name)
+                && (shared.source != tool.source || shared.archive()?.sha256 != tool.archive()?.sha256) {
+                return Err(format!("inconsistent build and runtime selection for {}", tool.formula.name).into());
+            }
+            ordered.push(tool);
+        }
+    }
+    let tools: std::collections::BTreeSet<_> = ordered.iter().map(|p| p.formula.name.clone()).collect();
+    let private: std::collections::BTreeSet<_> = tools.difference(&published).cloned().collect();
+    ordered.extend(packages.into_iter().filter(|p| !tools.contains(&p.formula.name)));
+    let packages = ordered;
     let mut current = None;
-    prepare_packages(names, output, &packages, installed, &retained, &mut current, commands).await.map_err(|error| {
+    let result = prepare_packages(names, output, &packages, &private, installed, &retained, &mut current, commands).await;
+    if result.is_err() {
+        for name in &private {
+            let path = output.join(format!("prepare-{name}"));
+            if path.exists() { fs::remove_dir_all(path)?; }
+        }
+    }
+    result.map_err(|error| {
         let Some(failed) = current else { return error };
         // Catalog resolution orders dependencies before their dependants.
         let mut affected = std::collections::BTreeSet::from([failed]);
@@ -324,7 +355,7 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
 }
 
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
-                              installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
+                              private: &std::collections::BTreeSet<String>, installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
@@ -374,7 +405,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             preparation_digest: None,
             keg_only: package.formula.is_keg_only(),
         };
-        if let Some(store) = installed {
+        if let Some(store) = installed.filter(|_| !private.contains(&identity.name)) {
             crate::catalog::component(&identity.version)?;
             // Hooks can derive output from a dependency's example configuration.
             let installed = store.join(&identity.name).join(&identity.version);
@@ -400,9 +431,16 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
-            identity.formula_review = Some(commands.prepare(package, &staged, || {
-                crate::tap::build_dependencies::Closure::staged("node", &identities, &output, &reused)
-            }).await?);
+            let mut review = commands.prepare(package, &staged, |roots| {
+                crate::tap::build_dependencies::Closure::staged(roots, &identities, &output, &reused)
+            }).await?;
+            let roots = crate::tap::build_dependencies::roots(package)?;
+            let tools = crate::tap::build_dependencies::Closure::staged(&roots, &identities, &output, &reused)?;
+            for name in tools.0.keys() {
+                let tool = &identities[name];
+                review.record_tool(&tool.bottle_url, &tool.bottle_digest)?;
+            }
+            identity.formula_review = Some(review);
         } else {
             let downloader = if identity.cask_binaries.is_some() {
                 zb_io::network::download::StreamingDownloader::public_archive()
@@ -494,8 +532,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         identities.insert(identity.name.clone(), identity);
     }
     let mut prepared_bytes = 0u64;
-    let remaining = packages.iter().filter(|package| !reused.contains_key(&package.formula.name));
-    let total = packages.len() - reused.len();
+    for name in private {
+        fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
+        identities.remove(name);
+    }
+    let remaining = packages.iter().filter(|package| !private.contains(&package.formula.name) && !reused.contains_key(&package.formula.name));
+    let total = packages.len() - private.len() - reused.len();
     for (index, package) in remaining.enumerate() {
         *current = Some(&package.formula.name);
         crate::cancel::check()?;
@@ -876,7 +918,7 @@ mod tests {
         let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
         assert_eq!(selected.bottle_digest, digest);
         let retained = BTreeMap::from([(selected.name.clone(), selected)]);
-        prepare_packages(&roots, &output, &packages, Some(&store), &retained, &mut None, &mut Default::default()).await.unwrap();
+        prepare_packages(&roots, &output, &packages, &Default::default(), Some(&store), &retained, &mut None, &mut Default::default()).await.unwrap();
         let plan: serde_json::Value = serde_json::from_slice(&fs::read(output.join("plan.json")).unwrap()).unwrap();
         assert_eq!(plan["generations"], json!({"dep":"1", "app":"1"}));
         for package in packages {

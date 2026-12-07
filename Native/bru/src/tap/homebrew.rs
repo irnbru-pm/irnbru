@@ -75,6 +75,7 @@ impl Interpreter {
         profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
         if phase == "install" {
+            profile.push_str(r#"(allow file-read* (subpath (param "BUILD_TREE")) (subpath (param "BUILD_PREFIX")))"#);
             profile.push_str(r#"(allow file-read* file-write* (subpath (param "NPM_RESULT")))"#);
             profile.push_str(r#"(allow file-read-data (subpath (param "TOOL_OUTPUT"))) (allow file-write-data (subpath (param "REQUESTS")))"#);
             profile.push_str("\n(allow file-read-data (subpath (param \"ANSWERS\")))\n(allow file-write-create (subpath (param \"REQUESTS\")))");
@@ -82,6 +83,8 @@ impl Interpreter {
         }
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
         for (key, path) in [
+            ("BUILD_PREFIX",job.join("build-work/prefix")),
+            ("BUILD_TREE", job.join("build-work/tree")),
             ("NPM_RESULT", job.join("npm-result")),
             ("TAP_TREE", job.join("tap-tree")),
             ("RUBY", runtime.binary.clone()),
@@ -182,6 +185,7 @@ impl Interpreter {
                 .env("OPENSSL_CONF","/dev/null").env("npm_config_userconfig","/dev/null")
                 .env("npm_config_globalconfig",work.join("empty.npmrc")).env("PATH","/var/empty");
         }
+        let cpu_seconds = if phase == "build" { 180 } else { 20 };
         unsafe {
             let file_limit = if phase == "resolve" {
                 65536
@@ -192,7 +196,7 @@ impl Interpreter {
                 for fd in 3..libc::getdtablesize() {
                     libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
                 }
-                for (kind, limit) in [(libc::RLIMIT_CPU, 20), (libc::RLIMIT_FSIZE, file_limit)] {
+                for (kind, limit) in [(libc::RLIMIT_CPU, cpu_seconds), (libc::RLIMIT_FSIZE, file_limit)] {
                     if libc::setrlimit(
                         kind,
                         &libc::rlimit {
@@ -209,7 +213,7 @@ impl Interpreter {
         }
         Ok(Self {
             child: cmd.spawn()?,
-            timeout: Duration::from_secs(if phase == "npm" || phase == "install" { 240 } else { 40 }),
+            timeout: Duration::from_secs(if phase == "build" || phase == "install" { 480 } else if phase == "npm" { 240 } else { 40 }),
             stdout,
             stderr,
         })
@@ -272,6 +276,7 @@ pub struct Job {
     name: String,
     python: Option<Interpreter>,
     npm: Option<Interpreter>,
+    builder: Option<Interpreter>,
     completions: BTreeMap<&'static str, Runner>,
 }
 #[derive(Default)]
@@ -323,6 +328,7 @@ impl Jobs {
             "answers",
             "requests",
             "tool-output",
+            "build-work",
             "npm-work",
             "npm-replies",
             "python-work",
@@ -335,6 +341,11 @@ impl Jobs {
             completions.insert(shell, Runner::invocation(root.path(), shell)?);
         }
         Ok(Job {
+            builder: {
+                let mut cmd = Command::new(std::env::current_exe()?);
+                cmd.arg("--tap-build").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?));
+                Some(Interpreter::spawn(cmd, root.path(), "build")?)
+            },
             npm: {
                 let mut cmd = Command::new(std::env::current_exe()?);
                 cmd.arg("--tap-npm").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?));
@@ -412,7 +423,7 @@ impl Jobs {
         }
         Ok(())
     }
-    pub(crate) async fn prepare(&mut self, package: &Package, stage: &Path, node: impl FnOnce() -> Result<super::build_dependencies::Closure>) -> Result<FormulaReview> {
+    pub(crate) async fn prepare(&mut self, package: &Package, stage: &Path, node: impl Fn(&[String]) -> Result<super::build_dependencies::Closure>) -> Result<FormulaReview> {
         let job = self
             .jobs
             .get_mut(&package.formula.name)
@@ -457,6 +468,14 @@ pub struct FormulaReview {
     pub downloads: Vec<DownloadReview>,
 }
 
+impl FormulaReview {
+    pub(crate) fn record_tool(&mut self, url: &str, sha256: &str) -> Result<()> {
+        if self.downloads.len() >= 256 { return Err("build dependency review exceeds limit".into()); }
+        self.downloads.push(DownloadReview {urls: vec![url.to_owned()], sha256: sha256.to_owned()});
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DownloadReview {
     pub(super) urls: Vec<String>,
@@ -486,14 +505,9 @@ fn review_url(url: &reqwest::Url) -> String {
     shown.into()
 }
 
-async fn download_verified(
-    mut url: reqwest::Url,
-    sha: &str,
-    download: &mut File,
-    limit: usize,
-) -> Result<DownloadReview> {
+pub(super) async fn artifact_response(mut url: reqwest::Url) -> Result<(reqwest::Response, Vec<String>)> {
     let mut urls = Vec::new();
-    let mut response = loop {
+    let response = loop {
         validate_url(&url)?;
         let response = artifact_request(&url).await?;
         urls.push(review_url(&url));
@@ -514,6 +528,16 @@ async fn download_verified(
     if !response.status().is_success() {
         return Err(format!("artifact download returned {}", response.status()).into());
     }
+    Ok((response, urls))
+}
+
+async fn download_verified(
+    url: reqwest::Url,
+    sha: &str,
+    download: &mut File,
+    limit: usize,
+) -> Result<DownloadReview> {
+    let (mut response, urls) = artifact_response(url).await?;
     let mut bytes = 0;
     let mut digest = Sha256::new();
     while let Some(chunk) = response
@@ -802,7 +826,7 @@ impl Job {
         stage: &Path,
         package: &Package,
         downloads: &mut Vec<DownloadReview>,
-        node: impl FnOnce() -> Result<super::build_dependencies::Closure>,
+        node: impl Fn(&[String]) -> Result<super::build_dependencies::Closure>,
     ) -> Result<()> {
         let path = self.root.path();
         download.rewind()?;
@@ -854,7 +878,7 @@ impl Job {
             component(name)?;
             std::io::copy(&mut download, &mut File::create_new(unpack.join(name))?)?;
         } else if is_tar {
-            unpack_tar(download, &unpack, None)?;
+            extract_tar(download, &unpack, None, !super::build_dependencies::roots(package)?.is_empty())?;
             strip_archive_wrapper(&unpack)?;
         } else {
             unpack_zip(download, &unpack)?;
@@ -884,9 +908,12 @@ impl Job {
                         relative.to_owned(),
                     );
                 }
-            } else {
+            } else if !entry.file_type().is_symlink() {
                 return Err("unsupported archive snapshot member".into());
             }
+        }
+        if super::build_dependencies::roots(package)?.iter().any(|n| n == "go") && unpack.join("go.mod").is_file() {
+            super::gomod::prefetch(&unpack, path, downloads)?;
         }
         let primary = vendor.join(&self.name);
         let digest = if primary.is_file() {
@@ -895,7 +922,10 @@ impl Job {
             None
         };
         let mut built_python = false;
-        let mut node = Some(node);
+        let build_roots = super::build_dependencies::roots(package)?;
+        let mut build_count = 0u64;
+        let resolve_tools = node;
+        let mut node = Some(&resolve_tools);
         self.install
             .take()
             .ok_or("formula job already consumed")?
@@ -904,13 +934,41 @@ impl Job {
                 &self.source,
                 &self.source_path,
                 || {
+                    let signal = format!("build-{build_count}");
+                    if fs::symlink_metadata(path.join("requests").join(&signal)).is_ok() {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        if build_roots.is_empty() || build_count >= 128 { return Err("unexpected formula build request".into()); }
+                        let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                            .open(path.join("requests").join(format!("{signal}.json")))?;
+                        if !file.metadata()?.is_file() || file.metadata()?.len() > 8192 { return Err("invalid build request".into()); }
+                        let request: super::build::Request = serde_json::from_reader(file.take(8193))?;
+                        let builder = self.builder.as_mut().ok_or("missing build worker")?;
+                        let pipe = builder.child.stdin.as_mut().unwrap();
+                        if build_count == 0 { writeln!(pipe,"{}",serde_json::to_string(&resolve_tools(&build_roots)?)?)?; }
+                        writeln!(pipe,"{}",serde_json::to_string(&request)?)?;
+                        let started = Instant::now();
+                        while builder.stdout.metadata()?.len() <= build_count {
+                            crate::cancel::check()?;
+                            if let Some(status) = builder.child.try_wait()? {
+                                let length = builder.stderr.metadata()?.len();
+                                builder.stderr.seek(std::io::SeekFrom::Start(length.saturating_sub(4096)))?;
+                                let mut log = Vec::new();
+                                Read::by_ref(&mut builder.stderr).take(4096).read_to_end(&mut log)?;
+                                return Err(format!("source build failed ({status}): {}",String::from_utf8_lossy(&log)).into());
+                            }
+                            if started.elapsed() > builder.timeout { return Err("source build timed out".into()); }
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        File::create_new(path.join("answers").join(signal))?;
+                        build_count += 1;
+                    }
                     if fs::symlink_metadata(path.join("requests/npm")).is_ok() && let Some(resolve_node) = node.take() {
                         if !package.formula.runtime_dependencies().iter().any(|d| d == "node") {
                             return Err("npm install requires a declared core node dependency".into());
                         }
                         let mut registry = super::npm::Registry::new();
                         self.npm.take().ok_or("npm builder already consumed")?
-                            .run(serde_json::to_value(resolve_node()?)?, || registry.poll(path, downloads))?;
+                            .run(serde_json::to_value(resolve_node(&["node".into()])?)?, || registry.poll(path, downloads))?;
                         // Ruby moves its own result. The broker never writes through a Ruby-controlled directory.
                         fs::rename(path.join("npm-work/prefix"), path.join("npm-result"))?;
                         File::create_new(path.join("answers/npm"))?;
@@ -1258,6 +1316,11 @@ fn check_appledouble(data: &[u8]) -> Result<()> {
 // Vendor tarballs are flat. Bottle paths must descend from the selected keg.
 // Raw headers prevent hidden extension records from bypassing the entry and size limits.
 fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Result<()> {
+    extract_tar(download, unpack, bottle_root, false)
+}
+
+fn extract_tar(download: File, unpack: &Path, bottle_root: Option<&str>, source_links: bool) -> Result<()> {
+    let mut links = Vec::new();
     let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(download));
     let mut total = 0u64;
     for (index, member) in tar.entries()?.raw(true).enumerate() {
@@ -1348,6 +1411,23 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
         }
         fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
         let size = member.size();
+        if source_links && header.entry_type().is_symlink() && size == 0 {
+            let target = header.link_name()?.ok_or("missing archive link target")?.into_owned();
+            // Only leading parents are allowed. Never ascend past the enclosing
+            // archive directory, which Homebrew may strip after extraction.
+            let mut depth = relative.split('/').count() - 1;
+            let mut descending = false;
+            for part in target.components() {
+                match part {
+                    std::path::Component::Normal(_) => descending = true,
+                    std::path::Component::ParentDir if !descending && depth > 1 => depth -= 1,
+                    _ => return Err("unconfined source archive link".into()),
+                }
+            }
+            if !descending { return Err("invalid source archive link".into()); }
+            links.push((unpack.join(relative), target));
+            continue;
+        }
         if !header.entry_type().is_file()
             || size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES
             || total + size > 512 << 20
@@ -1365,6 +1445,12 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
             return Err("truncated tar member".into());
         }
         file.set_permissions(fs::Permissions::from_mode(permissions))?;
+    }
+    for (link, _) in &links {
+        fs::create_dir_all(link.parent().unwrap())?;
+    }
+    for (link, target) in links {
+        std::os::unix::fs::symlink(target, link)?;
     }
     // Consume bounded zero padding and verify the gzip trailer.
     let mut padding = Vec::new();
@@ -1410,10 +1496,10 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("preview archive checksum mismatch".into());
     }
     fs::create_dir(destination)?;
-    let node = || {
+    let node = |roots: &[String]| {
         let output = temp.path().join("out");
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        runtime.block_on(crate::preparation::prepare(&["node".into()], &output, &mut Jobs::default()))?;
+        runtime.block_on(crate::preparation::prepare(roots, &output, &mut Jobs::default()))?;
         super::build_dependencies::Closure::from_plan(&output)
     };
     job.install_archive(archive, &destination.join("keg"), &package, &mut Vec::new(), node)

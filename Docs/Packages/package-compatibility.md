@@ -39,6 +39,9 @@ Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves o
 
 When a formula declares core `node` and uses Homebrew’s standard npm install helper, the builder runs npm from the selected Node keg. It loads Node’s libraries from the dependency versions selected in the same transaction, including already-installed versions the installer approved for reuse. npm lifecycle scripts are disabled, and registry downloads go through the download worker.
 
+For tap source builds, plain `:build` dependencies and their runtime dependencies come from verified core bottles. Build commands run offline with read-only access to those tools. The job discards build-only kegs after staging. A dependency also needed at runtime is published once. Go builds use vendored modules or a private file proxy populated from the verified source archive’s `go.sum`. The download worker checks module hashes and includes those downloads and the build tool bottles in the publication review. Pouring a tap bottle skips build-only dependencies.
+
+
 For example, `bru install aws/tap/ec2-instance-selector` reads the formula and its architecture-specific checksums from the same tap tree. `bru install openai/tools/tart` stages Softnet, the Tart app bundle, the command launcher and shell completions. Private files live under the package’s qualified opt directory.
 
 See [third-party tap compatibility](popular-taps.md) for the replayable cohort.
