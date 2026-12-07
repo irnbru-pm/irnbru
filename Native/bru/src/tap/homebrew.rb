@@ -85,7 +85,7 @@ if phase == "resolve"
   end
   requirements = formula.requirements.reject { |req| req.optional? || (bottle && req.tags == [:build]) }
   requirements.each do |req|
-    raise "formula platform requirements require review" unless req.tags.empty?
+    raise "formula platform requirements require review" unless req.tags.empty? || req.tags == [:build]
     if req.instance_of?(MacOSRequirement)
       raise "requires #{req.display_s} (host macOS #{macos})" unless req.allows?(MacOSVersion.new(macos))
     elsif req.instance_of?(ArchRequirement)

@@ -734,8 +734,11 @@ fn resolve_package(
         .as_str()
         .ok_or("missing archive checksum")?
         .to_owned();
-    if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || version.len() > 100 {
-        return Err("unsupported formula identity or conflicts".into());
+    if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("tap artifact requires a valid SHA-256 checksum".into());
+    }
+    if version.len() > 100 {
+        return Err("formula version exceeds 100 bytes".into());
     }
     model.as_object_mut().ok_or("invalid tap metadata")?.remove("tap_cask_binaries");
     if path.starts_with("Casks/") {
