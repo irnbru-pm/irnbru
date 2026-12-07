@@ -1639,6 +1639,28 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
+    fn build_only_xcode_requirement_tracks_the_selected_artifact() {
+        for (bottle, build_only, passes) in [(false, true, false), (true, true, true), (true, false, false)] {
+            let work = tempfile::tempdir().unwrap();
+            let store = "formula.example.tap.widget";
+            let mut jobs = Jobs::default();
+            jobs.start(&work.path().join("out"), store).unwrap();
+            let job = jobs.jobs.get_mut(store).unwrap();
+            let requirement = if build_only { r#"["99.0", :build]"# } else { r#""99.0""# };
+            let digest = "a".repeat(64);
+            let pour = if bottle {
+                format!("bottle do\n sha256 cellar: :any_skip_relocation, all: \"{digest}\"\n end")
+            } else { String::new() };
+            job.source = format!("class Widget < Formula\n version \"1\"\n url \"https://example.org/widget.tar.gz\"\n sha256 \"{digest}\"\n {pour}\n depends_on :xcode => {requirement}\nend");
+            match job.package(store, &"1".repeat(40)) {
+                Ok(pkg) => assert!(passes && pkg.metadata["bottle_tag"].is_string()),
+                Err(error) => assert!(!passes && error.to_string().contains("requires Xcode >= 99.0"), "{error}"),
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
     fn optional_hook_and_simple_cask() {
         let tarfile = || {
             let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(tempfile::tempfile().unwrap(), flate2::Compression::fast()));
