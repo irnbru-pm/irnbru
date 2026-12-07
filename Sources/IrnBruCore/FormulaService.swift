@@ -22,6 +22,8 @@ public struct FormulaServiceRow: Codable, Identifiable, Sendable {
     public let exitCode: Int?
     public let eligible: Bool
     public let issue: String?
+    public var arguments: [String]?
+    public var workingDirectory: String?
 
     public init(name: String, registered: Bool, loaded: Bool, pid: Int?, exitCode: Int?, eligible: Bool, issue: String?) {
         self.name = name; self.registered = registered; self.loaded = loaded

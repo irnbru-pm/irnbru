@@ -76,10 +76,10 @@ actor FormulaServices {
     }
 
     // Claim only regular plists belonging to this user and naming this exact job.
-    private func owned(_ url: URL, name: String) throws -> Bool {
+    private func registeredGeneration(_ url: URL, name: String) throws -> String? {
         var stat = Darwin.stat()
         if lstat(url.path, &stat) != 0 {
-            if errno == ENOENT { return false }
+            if errno == ENOENT { return nil }
             throw POSIXError(.EIO)
         }
         guard stat.st_uid == getuid(), stat.st_mode & S_IFMT == S_IFREG, stat.st_size <= 64 * 1024,
@@ -89,12 +89,13 @@ actor FormulaServices {
               args.prefix(3).elementsEqual([executable, "--service-exec", name]) else {
             throw InstallError.message("Unrecognized service file at \(url.path).")
         }
-        return true
+        return args[4]
     }
 
     func rows(_ packages: [Package]) throws -> [FormulaServiceRow] {
         let jobs = try jobs()
         var names = Set(jobs.keys)
+        let paths = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0.path) })
         let definitions = Dictionary(uniqueKeysWithValues: try packages.compactMap { p in
             try p.definition().map { (p.name, $0) }
         })
@@ -107,18 +108,37 @@ actor FormulaServices {
                 if BottlePlan.validName(name) { names.insert(name) }
             }
         }
-        return try names.sorted().map { name in
+        let generations = Dictionary(uniqueKeysWithValues: packages.compactMap { p in p.serviceGeneration.map { (p.name, $0) } })
+        return names.sorted().map { name in
             let spec = definitions[name], job = jobs[name]
-            let registered = try owned(file(name, login: true), name: name)
-            return FormulaServiceRow(name: name, registered: registered, loaded: job != nil, pid: job?.pid,
-                exitCode: job?.exit, eligible: spec != nil && spec?.unsupported == nil,
-                issue: spec == nil ? "Installed service definition unavailable." : spec?.unsupported)
+            do {
+                let login = try registeredGeneration(file(name, login: true), name: name)
+                let session = try registeredGeneration(file(name, login: false), name: name)
+                let pinned = login ?? session
+                let issue: String?
+                if spec == nil { issue = "Installed service definition unavailable." }
+                else if let unsupported = spec?.unsupported { issue = "Unsupported service field: " + unsupported }
+                else if let pinned, pinned != generations[name] { issue = "The service definition has changed. Restart to use the installed version." }
+                else { issue = nil }
+                var row = FormulaServiceRow(name: name, registered: login != nil, loaded: job != nil, pid: job?.pid,
+                    exitCode: job?.exit, eligible: spec != nil && spec?.unsupported == nil, issue: issue)
+                if let spec, let program = spec.arguments.first, let path = paths[name] {
+                    row.arguments = [path + "/" + program] + spec.arguments.dropFirst()
+                    row.workingDirectory = spec.prefix_workdir ? "/opt/bru" : nil
+                }
+                return row
+            } catch {
+                return FormulaServiceRow(name: name, registered: false, loaded: job != nil, pid: job?.pid,
+                    exitCode: job?.exit, eligible: false, issue: error.localizedDescription)
+            }
         }
     }
 
     func change(_ action: FormulaServiceAction, name: String, package: Package?) async throws {
         let login = file(name, login: true), session = file(name, login: false)
-        let registered = try owned(login, name: name), temporary = try owned(session, name: name)
+        let loginGeneration = try registeredGeneration(login, name: name)
+        let sessionGeneration = try registeredGeneration(session, name: name)
+        let registered = loginGeneration != nil, temporary = sessionGeneration != nil
         let job = try jobs()[name]
         guard job == nil || registered || temporary else { throw InstallError.message("Cannot verify ownership of the loaded service.") }
         if action == .stop {
@@ -134,7 +154,10 @@ actor FormulaServices {
             throw InstallError.message("No installed service definition for \(name).")
         }
         if let field = spec.unsupported { throw InstallError.message("Unsupported service field for \(name): \(field).") }
-        let persistent = action != .run
+        if action != .restart, let pinned = loginGeneration ?? sessionGeneration, pinned != generation {
+            throw InstallError.message("The service definition has changed. Restart " + name + " to use the installed version.")
+        }
+        let persistent = action != .run || registered
         if job != nil && action != .restart && (!persistent || registered) { return }
         let url = persistent ? login : session
         let plist: [String: Any] = [
@@ -147,7 +170,13 @@ actor FormulaServices {
         try data.write(to: url, options: .atomic)
         // A running temporary job can gain a login file without spawning a second PID.
         if job == nil || action == .restart {
-            _ = try launchctl(["bootstrap", domain, url.path])
+            do { _ = try launchctl(["bootstrap", domain, url.path]) }
+            catch {
+                if !(persistent ? registered : temporary), try jobs()[name] == nil {
+                    try files.removeItem(at: url)
+                }
+                throw error
+            }
         }
         if persistent && temporary { try files.removeItem(at: session) }
     }

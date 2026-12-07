@@ -148,7 +148,7 @@ It does not contain a root/kernel compromise or make installed code trustworthy.
 After a supported Target receives a credential, it controls that credential in
 its memory. See the shared [security model](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md).
 
-## Installation steps and services
+## Installation steps
 
 Declarative mkdir, touch, copy/move/remove, write, text replacement, and confined
 symlink creation (including source globs) are supported without package-name
@@ -159,6 +159,25 @@ not supported. Unknown scripts abort; they are not silently skipped.
 IrnBru rejects Container's recipe because its shutdown script has no execution exemption.
 
 See [ADR 0042](../adr/0042-generic-preparation-and-reviewed-script-exemptions.md).
+
+## Formula services
+
+Open **Services** below **Packages** to see eligible installed formulae and the current user’s managed jobs. **Status** shows whether the process is running. **Starts at Login** shows whether launchd will load it at the next login. Stopping an eligible formula leaves its row available for the next start.
+
+The same controls are available through `bru services`, the `brew` compatibility command and `bru --brew services`. For example, with memcached installed:
+
+```sh
+bru services list --json
+bru services run memcached       # current login session
+bru services start memcached     # also start at future logins
+bru services info memcached
+bru services restart memcached
+bru services stop memcached      # stop now and unregister
+```
+
+The helper reviews service changes. Eligible core receipts describe an immediate job with a regular executable in the keg’s bin or sbin directory, literal arguments, optional always-keep-alive behavior and an optional prefix working directory. New installs and upgrades record this metadata. A request for an unsupported descriptor reports the field that needs support. Scheduled jobs, custom service files, stateful database setup and system-wide daemons are outside this release.
+
+Stop running services before upgrading or uninstalling their packages. Login jobs check the pinned receipt at launch. After a package changes, restart its service to use the new generation.
 
 ## Uninstall
 
