@@ -5,7 +5,8 @@ import Testing
 
 // A real, uniquely named launchd job. Its registration lives under a temporary
 // home and its stand-in executable never touches the package prefix.
-@Test func formulaServiceSessionAndRegistration() async throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHD"] == "1"))
+func formulaServiceSessionAndRegistration() async throws {
     let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: home) }
@@ -22,8 +23,6 @@ import Testing
     }
     let initial = try await row()
     #expect(initial.eligible && !initial.loaded && !initial.registered)
-    // Headless build hosts can still exercise receipt discovery.
-    guard ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHD"] == "1" else { return }
     do {
         try await manager.change(.run, name: name, package: pkg)
         var running = try await row()
@@ -32,6 +31,10 @@ import Testing
             running = try await row()
         }
         #expect(running.pid != nil && !running.registered)
+        let other = FormulaServices.Package(name: name + "@2", path: pkg.path, service: definition, serviceGeneration: pkg.serviceGeneration)
+        let inventory = try await manager.rows([pkg, other]).filter { $0.name.hasPrefix(name) }
+        #expect(inventory.map(\.name) == [name, other.name])
+        #expect(inventory.map(\.status) == ["Running", "Stopped"])
         try await manager.change(.start, name: name, package: pkg)
         let promoted = try await row()
         #expect(promoted.registered && promoted.pid == running.pid)
