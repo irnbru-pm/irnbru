@@ -12,6 +12,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let dependencies: [String]
         let notices: [String]
         let cask_binaries: [String: String]?
+        var service: BottleService? = nil
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var post_install: String? = nil
@@ -28,6 +29,9 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
+            if let service = package.service {
+                guard service.valid, package.cask_binaries == nil, SandboxedFormula(package.name) == nil else { throw BottlePlan.invalid() }
+            }
             if let hook = package.post_install {
                 guard SandboxedFormula(package.name) != nil, !hook.isEmpty, hook.utf8.count <= 32768 else { throw BottlePlan.invalid() }
             }
@@ -131,7 +135,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
-                  actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
+                  actual.service == package.service, actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
                   actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
                   (actual.tap_conflicts ?? []) == (package.tap_conflicts ?? []),
                   (actual.preparation_notices ?? []) == package.notices else {

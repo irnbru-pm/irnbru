@@ -86,6 +86,14 @@ extension InstallationStore {
                 package["tapDescription"] = identity.tap_metadata?.desc
                 package["tapHomepage"] = identity.tap_metadata?.homepage
             }
+            if var service = identity.service {
+                if service.unsupported == nil, !manifest.entries.contains(where: { $0.path == service.arguments.first && $0.kind == "file" && $0.executable == true }) {
+                    service = BottleService(arguments: [], keep_alive: false, prefix_workdir: false, unsupported: "run executable")
+                }
+                let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+                package["service"] = String(decoding: try encoder.encode(service), as: UTF8.self)
+                package["serviceGeneration"] = manifest.generation
+            }
             if let conflicts = identity.tap_conflicts, !conflicts.isEmpty { package["tapConflicts"] = conflicts.joined(separator: " ") }
             if name == "rustup", identity.recipe == "full-bottle-v7" {
                 package["customization"] = "IrnBru provides the rustup, cargo, and rustc launchers so toolchain installs go through IrnBru’s approval flow."

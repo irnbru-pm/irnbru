@@ -44,7 +44,7 @@ pub(super) fn prepare(request: Request, names: &[String], output: &Path) -> Resu
         bottle_url: format!("https://registry.npmjs.org/{}", request.name), bottle_tag: "npm".into(),
         bottle_digest: digest.clone(), metadata_digest: hash(&serde_json::to_vec(&package)?),
         preparation_digest: Some(digest), dependencies: vec![], preparation_notices: vec!["Public npm registry. Package lifecycle scripts were disabled during preparation.".into()],
-        formula_review: None, tap_metadata: None, tap_conflicts: vec![], cask_binaries: None, keg_only: false,
+        formula_review: None, service: None, tap_metadata: None, tap_conflicts: vec![], cask_binaries: None, keg_only: false,
     })?;
     let generation = hash(prepared.identity.as_bytes());
     let rack = output.join("pkg").join(&name);

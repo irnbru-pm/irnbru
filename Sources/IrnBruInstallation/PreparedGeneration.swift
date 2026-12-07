@@ -29,6 +29,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let preparation_digest: String?
         let preparation_notices: [String]?
         var formula_review: FormulaPublication? = nil
+        var service: BottleService? = nil
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var cask_binaries: [String: String]? = nil
@@ -68,6 +69,9 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 2 * 1024 * 1024,
               !value.entries.isEmpty else { throw invalid() }
         let identity = try value.descriptor()
+        if let service = identity.service {
+            guard identity.recipe == "full-bottle-v7", service.valid else { throw invalid() }
+        }
         if let evidence = identity.formula_review {
             guard identity.recipe == "homebrew-formula-v1", evidence.valid(for: identity) else { throw invalid() }
         } else if value.identity.utf8.count > 128 * 1024 { throw invalid() }

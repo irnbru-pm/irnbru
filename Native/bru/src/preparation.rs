@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod service;
 mod npm;
 mod rustup;
 pub(crate) mod script_exemptions;
@@ -57,6 +58,8 @@ pub struct Identity {
     pub tap_conflicts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tap_metadata: Option<TapMetadata>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service: Option<service::BottleService>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formula_review: Option<crate::tap::homebrew::FormulaReview>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -232,7 +235,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                     "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
                     "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
                     "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
-                    "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries
+                    "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries
                 }));
             }
             let bottle = package.archive()?;
@@ -244,7 +247,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
-                "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries
+                "service":service::definition(package), "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries
             }))
         }).collect::<Result<Vec<_>>>()?;
         let bytes = serde_json::to_vec(&selection)?;
@@ -418,7 +421,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             bottle_tag: bottle.tag.clone(),
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
-            formula_review: None, cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
+            service: service::definition(package), formula_review: None, cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
             preparation_digest: None,
             keg_only: package.formula.is_keg_only(),
         };
