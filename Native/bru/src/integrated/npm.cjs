@@ -34,7 +34,7 @@ async function globalChange() {
       const active = require(path.join(selectNpm(), 'package.json')).version
       const pacote = require(path.join(dependencies, 'pacote'))
       const resolved = value.type === 'version' ? value.fetchSpec :
-        (await pacote.manifest(spec, { ...config.flat, registry, preferOnline: true })).version
+        (await pacote.manifest(spec, { ...config.flat, registry, preferOnline: true, before: new Date(Date.now() - 86400000) })).version
       if (resolved === active) {
         console.log('npm@' + active + ' is already current.')
         continue

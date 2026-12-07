@@ -3,14 +3,76 @@
 use super::homebrew::{DownloadReview, artifact_request};
 use crate::{Result, preparation::hash};
 use base64::{Engine, engine::general_purpose::STANDARD};
+use chrono::{DateTime, TimeDelta, Utc};
 use sha2::{Digest, Sha512};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::Read,
+    io::{Read, Seek},
     os::unix::fs::OpenOptionsExt,
     path::Path,
 };
+
+fn old_enough(published: &serde_json::Value, now: DateTime<Utc>) -> bool {
+    published
+        .as_str()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .is_some_and(|time| time <= now - TimeDelta::hours(24))
+}
+
+// npm sees the formula source as a local tarball, so npm's registry resolver
+// cannot apply its minimum age to that release. Bind its bytes to the dated
+// registry version before handing the archive to the formula.
+pub(super) async fn check_source(
+    review: &DownloadReview,
+    file: &mut fs::File,
+) -> Result<Option<DownloadReview>> {
+    for address in &review.urls {
+        let mut url = reqwest::Url::parse(address)?;
+        if url.host_str() != Some("registry.npmjs.org") {
+            continue;
+        }
+        url.set_query(None);
+        let (package, _) = url
+            .path()
+            .rsplit_once("/-/")
+            .ok_or("cannot identify npm source release")?;
+        let mut metadata_url = url.clone();
+        metadata_url.set_path(package);
+        let body = fetch(&metadata_url, 32 << 20).await?;
+        let metadata: serde_json::Value = serde_json::from_slice(&body)?;
+        let versions = metadata["versions"]
+            .as_object()
+            .ok_or("missing npm source versions")?;
+        let (version, release) = versions
+            .iter()
+            .find(|(_, release)| release["dist"]["tarball"].as_str() == Some(url.as_str()))
+            .ok_or("unrecognized npm source tarball")?;
+        if !old_enough(&metadata["time"][version], Utc::now()) {
+            return Err(format!("npm source {package}@{version} requires a verified publication time at least 24 hours ago").into());
+        }
+        let mut digest = Sha512::new();
+        file.rewind()?;
+        let mut buffer = [0; 65536];
+        loop {
+            let count = file.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            digest.update(&buffer[..count]);
+        }
+        file.rewind()?;
+        let integrity = format!("sha512-{}", STANDARD.encode(digest.finalize()));
+        if release["dist"]["integrity"].as_str() != Some(&integrity) {
+            return Err("npm source tarball integrity mismatch".into());
+        }
+        return Ok(Some(DownloadReview {
+            urls: vec![metadata_url.into()],
+            sha256: hash(&body),
+        }));
+    }
+    Ok(None)
+}
 
 pub(super) struct Registry {
     bytes: usize,
@@ -80,7 +142,7 @@ impl Registry {
             let expected = self
                 .integrities
                 .get(url.as_str())
-                .ok_or("npm tarball lacks registry SHA-512 integrity")?;
+                .ok_or("npm tarball requires registry SHA-512 integrity and a verified publication time at least 24 hours ago")?;
             if STANDARD.encode(Sha512::digest(&body)) != *expected {
                 return Err("npm registry tarball integrity mismatch".into());
             }
@@ -117,7 +179,11 @@ impl Registry {
             let versions = metadata["versions"]
                 .as_object()
                 .ok_or("expected npm package metadata")?;
-            for version in versions.values() {
+            let now = Utc::now();
+            for (number, version) in versions {
+                if !old_enough(&metadata["time"][number], now) {
+                    continue;
+                }
                 let dist = &version["dist"];
                 if let (Some(url), Some(sha)) = (
                     dist["tarball"].as_str(),
@@ -222,4 +288,19 @@ pub fn child(args: &[String]) -> Result<()> {
         .arg(job)
         .exec()
         .into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn npm_age_uses_a_full_day_and_requires_a_valid_timestamp() {
+        let now = "2026-12-07T13:00:00Z".parse().unwrap();
+        assert!(old_enough(&json!("2026-12-06T13:00:00Z"), now));
+        assert!(!old_enough(&json!("2026-12-06T13:00:00.001Z"), now));
+        assert!(!old_enough(&json!("2026-12-08T00:00:00Z"), now));
+        assert!(!old_enough(&json!(null), now));
+        assert!(!old_enough(&json!("unknown"), now));
+    }
 }

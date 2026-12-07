@@ -423,6 +423,9 @@ impl Jobs {
         let url = reqwest::Url::parse(&archive.url)?;
         let mut downloads =
             vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?];
+        if let Some(review) = super::npm::check_source(&downloads[0], &mut download).await? {
+            downloads.push(review);
+        }
         if let Some(resources) = package.metadata["python_resources"].as_array() {
             for (index, resource) in resources.iter().enumerate() {
                 let mut file =

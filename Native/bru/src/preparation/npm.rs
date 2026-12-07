@@ -17,9 +17,10 @@ pub(super) fn prepare(request: Request, names: &[String], output: &Path) -> Resu
     let stage = work.join("npm-prefix");
     let node = Path::new("/opt/bru/opt/node/bin/node").canonicalize()?;
     let bootstrap = concat!(include_str!("../integrated/npm-selection.cjs"), "\nrunNpm(process.argv[1], process.argv.slice(2))");
+    let cutoff = (chrono::Utc::now() - chrono::TimeDelta::hours(24)).to_rfc3339();
     let status = Command::new(&node)
         .args(["--jitless", "--input-type=commonjs", "-e", bootstrap, "--", "npm", "install", "--global",
-            "--ignore-scripts", "--engine-strict", "--no-audit", "--no-fund", "--prefix"])
+            "--before", &cutoff, "--ignore-scripts", "--engine-strict", "--no-audit", "--no-fund", "--prefix"])
         .arg(&stage).arg("--").arg(&request.spec)
         .env_clear().env("OPENSSL_CONF", "/dev/null").env("HOME", work).env("TMPDIR", work).env("PATH", "/opt/bru/bin:/usr/bin:/bin")
         .env("npm_config_registry", "https://registry.npmjs.org")
