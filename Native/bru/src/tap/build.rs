@@ -52,7 +52,9 @@ pub fn child(args: &[String]) -> Result<()> {
         r#"(version 1)
 (deny default)
 (allow sysctl-read file-read-metadata process-fork)
-(allow file-read* (subpath "/Library/Developer/CommandLineTools/SDKs"))
+(allow file-read* (subpath "/Library/Developer/CommandLineTools"))
+(allow file-map-executable (subpath "/Library/Developer/CommandLineTools/usr"))
+(allow process-exec (subpath "/Library/Developer/CommandLineTools/usr/bin") (subpath "/Library/Developer/CommandLineTools/usr/libexec"))
 (allow file-read* file-map-executable (subpath "/System") (subpath "/usr/lib") (subpath "/usr/bin") (subpath "/bin"))
 (allow process-exec (subpath "/usr/bin") (subpath "/bin"))
 (allow file-read* (literal "/") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random"))
@@ -130,6 +132,7 @@ pub fn child(args: &[String]) -> Result<()> {
         let mut command = Command::new(exe);
         command
             .env_clear()
+            .env("DEVELOPER_DIR", "/Library/Developer/CommandLineTools")
             .env("HOME", &work)
             .env("TMPDIR", &work)
             .env("PATH", std::env::join_paths(dirs)?)
@@ -167,6 +170,7 @@ pub fn child(args: &[String]) -> Result<()> {
                 continue;
             }
             if [
+                "DEVELOPER_DIR",
                 "PATH",
                 "HOME",
                 "TMPDIR",

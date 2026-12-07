@@ -28,6 +28,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert completed.returncode == 0 and completed.stdout == "..", completed
     assert (job / "build-work/prefix/second").read_text() == "from source"
     assert not list((job / "keg").iterdir())
+    if Path("/Library/Developer/CommandLineTools/usr/bin/clang++").is_file():
+        (job / "archive/probe.cc").write_text("#include <iostream>\nint main() { std::cout << 42; }\n")
+        compiled = run('test "$(xcrun --find clang++)" = "$DEVELOPER_DIR/usr/bin/clang++"; '
+                       'c++ probe.cc -o probe; test "$(./probe)" = 42')
+        assert compiled.returncode == 0, compiled
     assert run('cat "$1"').returncode
     assert run('echo unexpected > "$1"').returncode
     assert secret.read_text() == "private"
