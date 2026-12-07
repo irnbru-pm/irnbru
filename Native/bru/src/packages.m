@@ -30,6 +30,8 @@
 - (void)managedPackageState:(NSString *)tool reply:(void (^)(NSData *, NSString *))reply;
 - (void)upgradeManagedPackage:(NSString *)tool reply:(void (^)(NSString *, NSString *))reply;
 - (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
+- (void)formulaServicesWithReply:(void (^)(NSData *, NSString *))reply;
+- (void)changeFormulaService:(NSString *)name action:(NSString *)action reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)upgradeBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
@@ -63,6 +65,17 @@ char *bru_package_request(const char *operation, const char *name) {
         } else if (strcmp(operation, "managed-upgrade") == 0) {
             [peer upgradeManagedPackage:package reply:^(NSString *message, NSString *error) {
                 if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
+                state = @{@"result": message};
+            }];
+        } else if (strcmp(operation, "services") == 0) {
+            [peer formulaServicesWithReply:^(NSData *data, NSString *error) {
+                id rows = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                if (error || ![rows isKindOfClass:NSArray.class]) { failure = error ?: @"Invalid services inventory."; return; }
+                state = @{@"services": rows};
+            }];
+        } else if (strncmp(operation, "service-", 8) == 0) {
+            [peer changeFormulaService:package action:[NSString stringWithUTF8String:operation + 8] reply:^(NSString *message, NSString *error) {
+                if (!message || error) { failure = error ?: @"Service request failed."; return; }
                 state = @{@"result": message};
             }];
         } else if (strcmp(operation, "bottles") == 0) {

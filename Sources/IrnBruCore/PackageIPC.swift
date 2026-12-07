@@ -9,6 +9,8 @@ public enum PackageIdentity {
 @objc public protocol PackageService {
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func formulaServices(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func changeFormulaService(_ name: String, action: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void)

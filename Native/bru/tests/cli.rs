@@ -99,7 +99,7 @@ fn ambiguous_commands_fail_before_installation_checks() {
         );
     }
     for command in [
-        "e", "ex", "exec", "s", "services", "status",
+        "e", "ex", "exec", "s", "status",
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_bru"))
             .args([command, "--help"])
@@ -171,4 +171,18 @@ fn doctor_reads_repository_signing_override_even_when_the_login_shell_fails() {
     assert!(!report.contains("--global --unset"));
     git(&["config", "--local", "gpg.format", "ssh"]);
     assert!(!doctor().contains("overrides automatic launcher key selection"));
+}
+
+#[test]
+fn services_cli_help_and_argument_errors_are_local() {
+    for mode in [vec![], vec!["--brew"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_bru")).args(&mode).args(["services", "--help"]).output().unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("info FORMULA"));
+        for args in [vec!["start"], vec!["run", "--all"], vec!["start", "memcached", "--json"], vec!["info", "../memcached"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_bru")).args(&mode).arg("services").args(args).output().unwrap();
+            assert!(!output.status.success());
+            assert!(!String::from_utf8_lossy(&output.stderr).contains("unavailable"));
+        }
+    }
 }

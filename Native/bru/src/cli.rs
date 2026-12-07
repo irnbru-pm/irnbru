@@ -57,7 +57,7 @@ pub fn normalize(program: &OsStr, mut args: Vec<OsString>) -> Result<Vec<OsStrin
     }
     if let Some(first) = args.first_mut() {
         // Script verbs are exact-only so existing package abbreviations (notably un) survive.
-        if !matches!(first.to_str(), Some("bless" | "run" | "unbless" | "secret")) {
+        if !matches!(first.to_str(), Some("bless" | "run" | "unbless" | "secret" | "services")) {
             expand(first, COMMANDS)?;
         }
     }
@@ -81,6 +81,7 @@ pub fn invocation(
     let Some(command) = args.first().and_then(|s| s.to_str()) else {
         return Ok((true, args));
     };
+    if command == "services" { return Ok((true, args)); }
     if !matches!(
         command,
         "install"
@@ -254,7 +255,6 @@ mod tests {
         for command in [
             "exec",
             "e",
-            "services",
             "s",
             "status",
             "reinstall",

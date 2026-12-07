@@ -1,6 +1,7 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
 mod install_names;
 mod inventory;
+mod services;
 mod rustup;
 
 use crate::{
@@ -144,6 +145,8 @@ pub fn run() -> Result<()> {
                 println!("{}", reply["result"].as_str().ok_or("invalid npm publication reply")?);
             }
         }
+        [route, name, version, generation] if route == "--service-exec" => return services::execute(name, version, generation),
+        [command, params @ ..] if command == "services" => return services::run(params),
         [] => help(),
         [command] if command == "doctor" => crate::doctor::run()?,
         [flag] if flag == "--help" || flag == "-h" => help(),
@@ -326,6 +329,7 @@ fn help() {
   uninstall FORMULA...   Remove installed package files and links
   outdated               List outdated Homebrew packages
   list [--all]           List installed packages
+  services [COMMAND]     List and control formula services
   doctor                 Check helper setup, command paths and Git signing
 
 Blessed Scripts

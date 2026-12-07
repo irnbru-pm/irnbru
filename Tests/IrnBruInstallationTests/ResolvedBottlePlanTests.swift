@@ -180,3 +180,18 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         try approval.consume(job: job.uuidString, digest: changed.digest, connection: connection, connected: true)
     }
 }
+
+@Test func serviceDefinitionMustMatchApprovedArguments() throws {
+    var package = resolvedFixture()
+    let definition: [String: Any] = ["arguments": ["bin/fixture", "-l", "localhost"], "keep_alive": true, "prefix_workdir": true]
+    package["service"] = definition
+    let plan = try resolvedPlan(package)
+    try plan.validate(preparedResolvedFixture(package))
+    var changed = definition
+    changed["arguments"] = ["bin/fixture", "-l", "0.0.0.0"]
+    package["service"] = changed
+    #expect(throws: (any Error).self) { try plan.validate(preparedResolvedFixture(package)) }
+    changed["arguments"] = ["../fixture"]
+    package["service"] = changed
+    #expect(throws: (any Error).self) { try resolvedPlan(package) }
+}

@@ -393,6 +393,75 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
+    @MainActor private func servicePackages() async throws -> [FormulaServices.Package] {
+        let client = BottleInstallationClient()
+        defer { client.close() }
+        return try FormulaServices.packages(await client.inventory())
+    }
+
+    @MainActor private func listedServicePackages() async throws -> [FormulaServices.Package] {
+        let cache = PackageSnapshotCache.shared
+        cache.refresh()
+        if !cache.snapshot.refreshing, cache.snapshot.errors["inventory"] == nil, let inventory = cache.snapshot.inventory {
+            return try FormulaServices.packages(inventory)
+        }
+        return try await servicePackages()
+    }
+
+    func formulaServices(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do {
+            let packages = try await listedServicePackages()
+            let rows = try await FormulaServices.shared.rows(packages)
+            reply(try JSONEncoder().encode(rows), nil)
+        } catch { reply(nil, error.localizedDescription) } }
+    }
+
+    func changeFormulaService(_ name: String, action raw: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard let action = FormulaServiceAction(rawValue: raw), BottlePlan.validName(name) else {
+            reply(nil, "Invalid service request."); return
+        }
+        Task { @MainActor in
+            let manager = FormulaServices.shared
+            do { try await manager.reserve(name) } catch { reply(nil, error.localizedDescription); return }
+            let result: Result<String, Error>
+            do {
+                let package = try await servicePackages().first { $0.name == name }
+                if action != .stop {
+                    guard let service = try package?.definition() else { throw InstallError.message("No installed service definition for " + name) }
+                    if let field = service.unsupported { throw InstallError.message("Unsupported service field: " + field) }
+                }
+                let revision = approvals.currentRevision
+                let current = { @MainActor in
+                    self.connected.withLock { $0 } && self.approvals.isAvailable && self.approvals.currentRevision == revision
+                }
+                guard current(), !PackageReview.reviewing else { throw InstallError.message("Service review unavailable.") }
+                PackageReview.reviewing = true
+                defer { PackageReview.reviewing = false }
+                let alert = NSAlert()
+                alert.messageText = action.title + " — " + name
+                alert.informativeText = switch action {
+                case .stop: "Stop the service now and remove its login registration."
+                case .run: "Run the service in your current login session."
+                case .start, .restart: "Run the service now and register it to start at future logins."
+                }
+                if let package { alert.informativeText += "\n\n" + package.path }
+                alert.addButton(withTitle: action.title); alert.addButton(withTitle: "Cancel")
+                let response = await PackageReview.present(alert, willPresent: packageApprovalNotice, isCurrent: current)
+                try PackageReview.checkResponse(response, isCurrent: current())
+                try await approvals.authenticate()
+                let reviewed = try await servicePackages().first { $0.name == name }
+                guard current(), reviewed == package else { throw InstallError.message("Service changed during review. Retry the request.") }
+                try await manager.change(action, name: name, package: reviewed)
+                result = .success("Updated service " + name + ".")
+            } catch { result = .failure(error) }
+            await manager.release(name)
+            switch result {
+            case .success(let message): reply(message, nil)
+            case .failure(let error): reply(nil, error.localizedDescription)
+            }
+        }
+    }
+
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in
             let client = BottleInstallationClient(); defer { client.close() }
