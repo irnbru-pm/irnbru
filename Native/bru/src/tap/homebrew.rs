@@ -343,7 +343,8 @@ impl Jobs {
         Ok(Job {
             builder: {
                 let mut cmd = Command::new(std::env::current_exe()?);
-                cmd.arg("--tap-build").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?));
+                cmd.arg("--tap-build").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?))
+                    .arg(runtime.library.parent().unwrap().join("brew/Library/Homebrew/cmake/trap_fetchcontent_provider.cmake"));
                 Some(Interpreter::spawn(cmd, root.path(), "build")?)
             },
             npm: {
@@ -922,7 +923,10 @@ impl Job {
             None
         };
         let mut built_python = false;
-        let build_roots = super::build_dependencies::roots(package)?;
+        let mut build_roots = super::build_dependencies::roots(package)?;
+        if !build_roots.is_empty() {
+            build_roots.extend(package.formula.dependencies.iter().cloned());
+        }
         let mut build_count = 0u64;
         let resolve_tools = node;
         let mut node = Some(&resolve_tools);
@@ -1127,6 +1131,16 @@ impl Job {
             if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() {
                 fs::remove_dir(directory)?;
             }
+        }
+        if build_count > 0 {
+            // Linking a staged core bottle can copy its unrelocated install name into
+            // the new executable. Relocate validated output before recording its digest.
+            let mappings = vec![(path.join("build-work/prefix").to_string_lossy().into_owned(), opt_path)];
+            zb_io::extraction::patch::macos::relocate_prepared_keg(
+                &keg, &package.formula.name, &package.formula.effective_version(),
+                "/opt/homebrew", mappings.clone(),
+            )?;
+            crate::preparation::reject_build_paths(&keg, &mappings, "/opt/homebrew")?;
         }
         fs::rename(keg, stage)?;
         Ok(())

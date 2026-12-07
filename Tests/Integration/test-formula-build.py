@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 worker = Path(sys.argv[1]).resolve()
+provider = worker.parents[2] / "Helpers/FormulaRuby.app/Contents/Resources/brew/Library/Homebrew/cmake/trap_fetchcontent_provider.cmake"
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
     job, output = root / "job", root / "output"
@@ -20,8 +21,8 @@ with tempfile.TemporaryDirectory() as tmp:
     def run(*scripts):
         messages = [{"example": str(tool)}]
         for script in scripts:
-            messages.append({"cwd": ".", "argv": ["sh", "-ec", script, "build", str(secret), str(job / "keg")], "env": {}})
-        return subprocess.run([worker, "--tap-build", job, output],
+            messages.append({"cwd": ".", "argv": ["sh", "-ec", script, "build", str(secret), str(job / "keg"), str(provider.resolve())], "env": {}})
+        return subprocess.run([worker, "--tap-build", job, output, provider.resolve()],
                               input="".join(json.dumps(m) + "\n" for m in messages),
                               text=True, capture_output=True, timeout=30)
     completed = run('cat input > "$2/first"', 'test -z "${USER:-}"; cat input > "$2/second"')
@@ -33,6 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         compiled = run('test "$(xcrun --find clang++)" = "$DEVELOPER_DIR/usr/bin/clang++"; '
                        'c++ probe.cc -o probe; test "$(./probe)" = 42')
         assert compiled.returncode == 0, compiled
+    assert run('grep -q SET_DEPENDENCY_PROVIDER "$3"').returncode == 0
     assert run('cat "$1"').returncode
     assert run('echo unexpected > "$1"').returncode
     assert secret.read_text() == "private"

@@ -59,7 +59,7 @@ def homebrew_library(resources):
         with tarfile.open(fileobj=tree) as archive:
             for member in archive:
                 path = Path(member.name)
-                if not member.isfile() or not (path.suffix == ".rb" or path.name.startswith(("LICENSE", "COPYING"))):
+                if not member.isfile() or not (path.suffix == ".rb" or path == Path("Library/Homebrew/cmake/trap_fetchcontent_provider.cmake") or path.name.startswith(("LICENSE", "COPYING"))):
                     continue
                 dest = resources/"brew"/path
                 dest.parent.mkdir(parents=True, exist_ok=True)

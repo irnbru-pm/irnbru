@@ -20,7 +20,7 @@ pub(super) struct Request {
 }
 
 pub fn child(args: &[String]) -> Result<()> {
-    let [job, output] = args else {
+    let [job, output, cmake_provider] = args else {
         return Err("invalid formula build workspace".into());
     };
     let job = Path::new(job);
@@ -63,6 +63,7 @@ pub fn child(args: &[String]) -> Result<()> {
 (deny file-write-setugid)
 "#,
     );
+    profile.push_str(&format!("(allow file-read* (literal {}))\n", serde_json::to_string(cmake_provider)?));
     for (operations, dir) in [
         ("file-read*", &source),
         ("file-read*", &keg),
@@ -132,6 +133,7 @@ pub fn child(args: &[String]) -> Result<()> {
         let mut command = Command::new(exe);
         command
             .env_clear()
+            .env("CMAKE_PREFIX_PATH", std::env::join_paths(deps.0.values())?)
             .env("DEVELOPER_DIR", "/Library/Developer/CommandLineTools")
             .env("HOME", &work)
             .env("TMPDIR", &work)
