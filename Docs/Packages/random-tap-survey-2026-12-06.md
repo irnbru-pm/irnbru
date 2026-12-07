@@ -127,3 +127,9 @@ At tap commit `f9e9657be70436cf945e924d107576c59df0905f`, Shopify CLI 5.2.1 ship
 The same 50 names and tap pins yielded **30 publications**, up from 29. Buf was the addition. All 29 previous successes published again. The top-200 cohort reached 19 of 25 and the remaining ranks stayed at 11 of 25. Seventeen formulae failed preparation, two taps could not be resolved and one name was unsupported. Worker SHA-256 `67a754a587a679c15e248139a0664e321b7da9a59b2bd9699c1fa4746f9e6a69`.
 
 In a clean Apple Silicon macOS VM with no Go or IrnBru packages installed, the signed worker built Buf 1.76.0 at tap commit `644a3848ef9bc652eea49a4a6cd264dd2b78d2f7` using a temporary Go 1.27.4 bottle and an offline module proxy. The helper publication fixture sealed the VM's staged files. With the published prefix copied back to the VM at `/opt/bru`, `buf --version` printed `1.76.0` and `bru list` showed only Buf. Both protoc plugins, all three shell completions and the Buf man page were present. The temporary Go toolchain and module cache were gone.
+
+## Replay with Homebrew’s CMake provider
+
+The same 50 names and tap pins yielded **32 publications**, up from 30. All 30 previous successes published again. Symfony CLI passed after optional dependencies were skipped. Octobrew TUI passed with the pinned Homebrew CMake provider and staged FTXUI dependency. The top-200 cohort reached 20 of 25 and the remaining ranks reached 12 of 25. Worker SHA-256 `eaf1f8db0eae7b645527ff4cf562f0e6254813b52097719848502345681c5f2f`.
+
+The helper publication fixture published Octobrew TUI 1.0.1 and FTXUI 7.0.3. Using that prefix at `/opt/bru` in a clean Apple Silicon macOS VM, the command passed the tap’s version, help and unknown-option tests. All three FTXUI library references resolved under `/opt/bru/opt/ftxui`. CMake and Ninja were build-only dependencies.
