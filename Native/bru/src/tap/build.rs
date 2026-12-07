@@ -58,6 +58,8 @@ pub fn child(args: &[String]) -> Result<()> {
 (allow file-read* file-map-executable (subpath "/System") (subpath "/usr/lib") (subpath "/usr/bin") (subpath "/bin"))
 (allow process-exec (subpath "/usr/bin") (subpath "/bin"))
 (allow file-read* (literal "/") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random"))
+; CPython loads the system MIME database when pip opens a local wheel.
+(allow file-read-data (literal "/private/etc/apache2/mime.types"))
 (allow file-write-data (literal "/dev/null"))
 (deny network-outbound (remote ip) (with send-signal SIGKILL))
 (deny file-write-setugid)

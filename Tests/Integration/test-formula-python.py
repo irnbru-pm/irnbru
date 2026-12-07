@@ -74,8 +74,8 @@ for operation in (lambda: Path({str(private)!r}).read_bytes(),
     assert (helper / "libexec/bin/python").readlink() == Path("/opt/bru/opt/python@3.12/bin/python3.12")
     assert (helper / "libexec/lib/python3.12/site-packages/sample.py").is_file()
     manual = install("manual", dep, '''
-      system Formula["python@3.12"].opt_bin/"python3.12", "-m", "venv", "--without-pip", libexec
-      system libexec/"bin/python", "-c", "import sys; assert sys.version_info[:2] == (3, 12)"
+      system Formula["python@3.12"].opt_bin/"python3.12", "-m", "venv", libexec
+      system libexec/"bin/python", "-c", "import pip, sys; assert sys.version_info[:2] == (3, 12)"
       bin.install "tool"
     ''')
     assert "include-system-site-packages = false" in (manual / "libexec/pyvenv.cfg").read_text()
