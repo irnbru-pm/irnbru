@@ -52,6 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
   homepage "https://example.org/"
   url "https://example.org/example-1.0.tgz"
   sha256 "{hashlib.sha256(source.read_bytes()).hexdigest()}"
+  depends_on "unused-example" => :optional
   depends_on "go" => :build
   def install
     system "sh", "build.sh"

@@ -54,7 +54,7 @@ if phase == "resolve"
     # The file-only pour checks for unresolved references to the standard ARM prefix.
     candidate if candidate && [:any, :any_skip_relocation, "/opt/homebrew/Cellar"].include?(candidate.cellar)
   end
-  requirements = formula.requirements.reject { |req| bottle && req.tags == [:build] }
+  requirements = formula.requirements.reject { |req| req.optional? || (bottle && req.tags == [:build]) }
   requirements.each do |req|
     raise "formula platform requirements require review" unless req.tags.empty?
     if req.instance_of?(MacOSRequirement)
@@ -69,7 +69,8 @@ if phase == "resolve"
       raise "formula platform requirements require review"
     end
   end
-  build_deps, runtime_deps = formula.deps.partition { |dep| dep.instance_of?(Dependency) && dep.tags == [:build] }
+  required_deps = formula.deps.reject(&:optional?)
+  build_deps, runtime_deps = required_deps.partition { |dep| dep.instance_of?(Dependency) && dep.tags == [:build] }
   dependencies = runtime_deps.map do |dep|
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty?
     dep.name
