@@ -1,3 +1,4 @@
+mod archive;
 pub mod npm;
 pub mod python;
 pub mod build;

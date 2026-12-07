@@ -7,10 +7,15 @@ struct SandboxedFormula {
     let name: String
     var source: String { owner + "/" + tap }
     init?(_ store: String) {
-        let parts = store.components(separatedBy: ".")
-        guard parts.count == 4, parts[0] == "formula", parts.dropFirst().allSatisfy({ part in
+        let parts = store.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 4, parts[0] == "formula" else { return nil }
+        let tokens = parts[3].components(separatedBy: "@")
+        guard tokens.count <= 2, [parts[1], parts[2], tokens[0]].allSatisfy({ part in
             BottlePlan.validName(part) && part.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }
         }) else { return nil }
+        if tokens.count == 2 {
+            guard tokens[1].components(separatedBy: ".").allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        }
         owner = parts[1]; tap = parts[2]; name = parts[3]
     }
 
@@ -43,7 +48,11 @@ struct SandboxedFormula {
         let variants = [required] + disclosures.flatMap { disclosure in
             [required + [disclosure], required + [disclosure, Self.pythonNotice], required + [disclosure, Self.previousPythonNotice]]
         }
-        return variants.contains { notices == $0 || notices == $0 + [service] }
+        let caskNotes = ["Shell completions skipped.", "User data is preserved on removal."]
+        let suffix = notices.drop(while: { !caskNotes.contains($0) })
+        guard suffix.allSatisfy(caskNotes.contains) else { return false }
+        let base = Array(notices.dropLast(suffix.count))
+        return variants.contains { base == $0 || base == $0 + [service] }
     }
 
     func commandPaths(in entries: [PreparedGeneration.Entry]) -> [String] {
@@ -118,6 +127,7 @@ public struct FormulaPublication: Codable, Sendable {
     public let source_url: String
     public let source: String
     public let downloads: [Download]
+    public var ran_post_install: Bool? = nil
 
     func valid(for identity: PreparedGeneration.Identity) -> Bool {
         guard !source.isEmpty, source.utf8.count <= 256 * 1024,

@@ -18,6 +18,8 @@ import IrnBruAuthorization
     private var cancelOperation: (() -> Void)?
     private(set) var canceled = false
     private var finished = false
+    private(set) var selectedHooks: [String] = []
+    private var reviewDetails: PackageReviewDetails?
     private var approved = false
     private let approvalOnly: Bool
 
@@ -84,6 +86,7 @@ import IrnBruAuthorization
             confirmButton.title = "Publish"
         }
         let content = PackageReviewDetails(review: review, managed: managed, installing: confirmButton.title == "Install")
+        reviewDetails = content
         let total = content.packageCount
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
@@ -148,6 +151,7 @@ import IrnBruAuthorization
     @objc private func approveTimed() { rememberApproval = true; approve() }
     @objc func approve() {
         guard let decision, !canceled, !finished else { return }
+        selectedHooks = reviewDetails?.selectedHooks ?? []
         self.decision = nil; approved = true
         timedButton.isHidden = true; confirmButton.isHidden = true; cancelButton.isEnabled = false
         details.isHidden = true

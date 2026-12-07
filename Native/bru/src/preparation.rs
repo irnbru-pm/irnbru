@@ -93,11 +93,19 @@ pub fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn await_approval(mut input: impl std::io::Read) -> Result<()> {
+fn await_approval(mut input: impl std::io::Read) -> Result<std::collections::BTreeSet<String>> {
     let mut approval = [0u8];
     input.read_exact(&mut approval)?;
-    if approval != [1] { return Err("preparation was not approved".into()); }
-    Ok(())
+    match approval {
+        [1] => Ok(Default::default()),
+        [2] => {
+            let mut bytes = Vec::new();
+            input.take(4097).read_to_end(&mut bytes)?;
+            if bytes.len() > 4096 { return Err("oversized hook selection".into()); }
+            Ok(serde_json::from_slice(&bytes)?)
+        }
+        _ => Err("preparation was not approved".into()),
+    }
 }
 
 fn progress(output: &Path, message: &str) {
@@ -138,6 +146,9 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
                 "The formula may invoke verified archive executables in a separate offline sandbox.".to_owned()];
             if package.formula.dependencies.iter().any(|name| crate::tap::python::version(name).is_some()) { notices.push("Python builds may run the selected interpreter in an offline sandbox.".into()); }
             if package.metadata["service"]==true {notices.push("The formula declares a service. Installation does not start it.".into())}
+            if package.metadata["tap_cask_binaries"].is_object() {
+                notices.extend(serde_json::from_value::<Vec<String>>(package.metadata["cask_notices"].clone())?);
+            }
             Ok((None,notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
@@ -229,7 +240,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "name": package.formula.name, "version": package.formula.effective_version(),
                 "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
                 "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
-                "formula_sha256": package.metadata.get("formula_sha256"),
+                "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
                 "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries
@@ -241,7 +252,12 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         fs::write(&temporary, bytes)?;
         fs::rename(temporary, output.with_file_name("resolved.json"))?;
         // Only the privileged parent holds the other end; no worker-writable approval file.
-        await_approval(std::io::stdin())?;
+        commands.selected_hooks = await_approval(std::io::stdin())?;
+        for name in &commands.selected_hooks {
+            if !packages.iter().any(|p| p.formula.name == *name && p.metadata["post_install"].is_string()) {
+                return Err("unknown post_install selection".into());
+            }
+        }
     }
     // Only the runtime closure above is offered for publication. Stage verified
     // core build tools first so a shared dependency is prepared exactly once.
@@ -415,7 +431,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             });
             let reviewed_script = steps.len() == 1 && script_exemptions::find(&identity.name, &steps[0]).is_ok();
             let require_same_metadata = !steps.is_empty() && !reviewed_script;
-            if !reads_dependencies
+            if !package.metadata["post_install"].is_string() && !reads_dependencies
                 && let Some(bytes) = reusable_manifest(&installed, &identity, require_same_metadata)?
             {
                 let rack = output.join("pkg").join(&identity.name);

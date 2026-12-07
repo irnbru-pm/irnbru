@@ -166,10 +166,20 @@ public final class BottleWorker {
         }
         return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 1024 * 1024))
     }
-    public func beginPreparation() throws {
+    public func beginPreparation(selectedHooks: Set<String>) throws {
         guard approval >= 0 else { throw BottlePlan.invalid() }
-        var byte: UInt8 = 1
-        guard write(approval, &byte, 1) == 1 else { throw InstallationStore.failure() }
+        var message = Data([selectedHooks.isEmpty ? 1 : 2])
+        if !selectedHooks.isEmpty { message.append(try JSONEncoder().encode(selectedHooks.sorted())) }
+        guard message.count <= 4097 else { throw BottlePlan.invalid() }
+        try message.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let n = write(approval, bytes.baseAddress!.advanced(by: sent), bytes.count - sent)
+                if n < 0 && errno == EINTR { continue }
+                guard n > 0 else { throw InstallationStore.failure() }
+                sent += n
+            }
+        }
         close(approval); approval = -1
     }
     public func plan(requested: String, upgrading: Bool = false) throws -> BottlePlan {

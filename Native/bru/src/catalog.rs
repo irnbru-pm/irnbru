@@ -1,5 +1,5 @@
 use crate::policy;
-mod cask;
+pub(crate) mod cask;
 use futures::{StreamExt, stream::FuturesUnordered};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

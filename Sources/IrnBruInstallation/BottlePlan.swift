@@ -13,6 +13,7 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public var postInstallHooks: [String: String]? = nil
     public var formulaFiles: [String: [String]]? = nil
     public var formulaReviews: [String: FormulaPublication]? = nil
     public var removalPlanDigest: String? = nil

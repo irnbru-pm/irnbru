@@ -14,6 +14,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let cask_binaries: [String: String]?
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
+        var post_install: String? = nil
         var formula_sha256: String? = nil
         let keg_only: Bool
     }
@@ -27,6 +28,9 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
             guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
+            if let hook = package.post_install {
+                guard SandboxedFormula(package.name) != nil, !hook.isEmpty, hook.utf8.count <= 32768 else { throw BottlePlan.invalid() }
+            }
             if package.name.hasPrefix("formula.") {
                 guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(formulaDependencies.contains),
                       package.cask_binaries == nil, !package.keg_only,
@@ -108,15 +112,18 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             preparationNotices: packages.flatMap { package in package.notices.map { "\(package.name): \($0)" } },
             removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))
+        let hooks = Dictionary(uniqueKeysWithValues: packages.compactMap { p in p.post_install.map { (p.name, $0) } })
+        review.postInstallHooks = hooks.isEmpty ? nil : hooks
         review.resolved = true
         return review
     }
-    public func validate(_ plan: BottlePlan) throws {
+    public func validate(_ plan: BottlePlan, selectedHooks: Set<String> = []) throws {
         guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         for package in packages {
             if SandboxedFormula(package.name) != nil {
-                guard let source = prepared[package.name]?.formula_review?.source,
+                guard (prepared[package.name]?.formula_review?.ran_post_install ?? false) == selectedHooks.contains(package.name),
+                      let source = prepared[package.name]?.formula_review?.source,
                       TreeManifest.hash(Data(source.utf8)) == package.formula_sha256 else {
                     throw InstallError.message("Staged formula source differs from the pinned resolution.")
                 }

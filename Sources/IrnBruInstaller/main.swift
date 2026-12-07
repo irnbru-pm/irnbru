@@ -98,9 +98,9 @@ actor Installer {
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
-        if plan.packageNames.contains(where: { $0.hasPrefix("formula.") }) {
+        if review.postInstallHooks == nil && plan.packageNames.contains(where: { $0.hasPrefix("formula.") }) {
             connection.progress("Staging tap formulae for publication review…")
-            let (prepared, finalReview) = try await stage(value, connection: connection, store: store!)
+            let (prepared, finalReview) = try await stage(value, selectedHooks: [], connection: connection, store: store!)
             if !finalReview.current {
                 let inventory = try store!.bottleInventory()
                 guard TreeManifest.hash(inventory) == review.state else { throw InstallError.message("Installed packages changed during preparation.") }
@@ -149,7 +149,11 @@ actor Installer {
         }
         return try JSONEncoder().encode(review)
     }
-    func approveBottle(_ job: String, digest: String, connection: InstallerConnection) async throws -> BottleApprovalResult {
+    func approveBottle(_ job: String, digest: String, hooks: String, connection: InstallerConnection) async throws -> BottleApprovalResult {
+        guard hooks.utf8.count <= 4096 else { throw InstallError.message("Invalid post-install selection.") }
+        let selected = Set(hooks.split(separator: "\n").map(String.init))
+        let offered = pending[connection.id]?.review.postInstallHooks ?? [:]
+        guard selected.isSubset(of: Set(offered.keys)) else { throw InstallError.message("Invalid post-install selection.") }
         if var jobState = preparedJobs.removeValue(forKey: connection.id) {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
@@ -172,9 +176,9 @@ actor Installer {
         connection.progress("Rechecking installation state and running tools…")
         try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
-        let (prepared, finalReview) = try await stage(value, connection: connection, store: store)
+        let (prepared, finalReview) = try await stage(value, selectedHooks: selected, connection: connection, store: store)
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if !prepared.commandPublicationNotices.isEmpty {
+        if value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -186,8 +190,8 @@ actor Installer {
         return try finish(result, keeping: value.alreadyInstalled, store: store)
     }
 
-    private func stage(_ value: Pending, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
-        try value.worker.beginPreparation()
+    private func stage(_ value: Pending, selectedHooks: Set<String>, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
+        try value.worker.beginPreparation(selectedHooks: selectedHooks)
         let deadline = ContinuousClock.now.advanced(by: .seconds(600))
         var previousProgress: String?
         while try !value.worker.completed() {
@@ -200,7 +204,7 @@ actor Installer {
         guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
         connection.progress("Verifying prepared packages against the pinned resolution…")
         let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
-        try value.plan.validate(prepared)
+        try value.plan.validate(prepared, selectedHooks: selectedHooks)
         let finalReview = try store.bottleReview(prepared, job: value.worker.id)
         return (prepared, finalReview)
     }
@@ -342,8 +346,8 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func approveBottleStep(_ job: String, digest: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try JSONEncoder().encode(await installer.approveBottle(job, digest: digest, connection: connection)), nil) }
+    func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try JSONEncoder().encode(await installer.approveBottle(job, digest: digest, hooks: hooks, connection: connection)), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {

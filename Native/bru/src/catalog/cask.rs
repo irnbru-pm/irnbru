@@ -62,6 +62,10 @@ pub fn platform_metadata(name: &str, mut data: Value, platform: &str) -> Result<
 
 pub fn parse(name: &str, data: Value, platform: &str) -> Result<Package, String> {
     let data = platform_metadata(name, data, platform)?;
+    binary_package(name, data, platform)
+}
+
+pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<Package, String> {
     let version = data["version"].as_str().ok_or("missing cask version")?;
     component(version)?;
     if version == "latest"

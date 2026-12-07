@@ -386,9 +386,11 @@ dependencies = [
  "toml",
  "walkdir",
  "wiremock",
+ "xz2",
  "zb_core",
  "zb_io",
  "zip",
+ "zstd",
 ]
 
 [[package]]

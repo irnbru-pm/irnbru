@@ -36,9 +36,9 @@ import Synchronization
         guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleReview.self, from: data)
     }
-    func approve(_ review: BottleReview) async throws -> BottleApprovalResult {
+    func approve(_ review: BottleReview, hooks: [String] = []) async throws -> BottleApprovalResult {
         let data = try await request { peer, reply in
-            peer.approveBottleStep(review.job.uuidString, digest: review.digest, reply: reply)
+            peer.approveBottleStep(review.job.uuidString, digest: review.digest, hooks: hooks.joined(separator: "\n"), reply: reply)
         }
         guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleApprovalResult.self, from: data)

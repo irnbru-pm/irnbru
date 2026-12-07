@@ -575,7 +575,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try caller.accept()
                 if let pending {
                     if pending.resolved == true { packagePreparationNotice() }
-                    switch try await client.approve(pending) {
+                    switch try await client.approve(pending, hooks: operation.selectedHooks) {
                     case .completed(let result): results.append(result)
                     case .reviewCommands(let prepared):
                         guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,

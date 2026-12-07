@@ -4,6 +4,8 @@ import IrnBruUI
 
 /// Fixed-height, reusable rows keep large installation manifests out of text layout.
 @MainActor final class PackageReviewDetails: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    private var hookButtons: [String: NSButton] = [:]
+    var selectedHooks: [String] { hookButtons.filter { $0.value.state == .on }.keys.sorted() }
     let table = NSTableView()
     let tabs: NSSegmentedControl
     private let packageNames: [String]
@@ -49,7 +51,33 @@ import IrnBruUI
             }
         }
         let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
-        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: notices.isEmpty ? 360 : 510))
+        let hooks = review?.postInstallHooks ?? [:]
+        let baseHeight: CGFloat = notices.isEmpty ? 360 : 510
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: baseHeight + (hooks.isEmpty ? 0 : 116)))
+        if !hooks.isEmpty {
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: baseHeight, width: 600, height: 112))
+            scroll.hasVerticalScroller = true
+            scroll.hasHorizontalScroller = true
+            let stack = NSStackView()
+            stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
+            for (name, source) in hooks.sorted(by: { $0.key < $1.key }) {
+                let label = "Run post-install for " + name
+                let button = NSButton(checkboxWithTitle: label, target: nil, action: nil)
+                button.state = .off
+                hookButtons[name] = button
+                stack.addArrangedSubview(button)
+                let text = NSTextField(labelWithString: source)
+                text.isSelectable = true
+                text.maximumNumberOfLines = 0
+                text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+                text.setAccessibilityLabel(label + " source")
+                stack.addArrangedSubview(text)
+            }
+            stack.frame.size = stack.fittingSize
+            scroll.documentView = stack
+            stack.scroll(NSPoint(x: 0, y: stack.bounds.maxY))
+            addSubview(scroll)
+        }
         if !notices.isEmpty {
             let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
             heading.font = .boldSystemFont(ofSize: 13)

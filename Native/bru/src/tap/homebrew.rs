@@ -24,13 +24,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_ARCHIVE_MEMBERS: usize = 8192;
-const MAX_PATH_DEPTH: usize = 32;
+pub(super) const MAX_ARCHIVE_MEMBERS: usize = 8192;
+pub(super) const MAX_PATH_DEPTH: usize = 32;
 
 pub fn store_name(qualified: &str) -> Option<String> {
     let parts: Vec<_> = qualified.split('/').collect();
-    if parts.len() != 3
-        || !parts.iter().all(|s| {
+    if parts.len() != 3 { return None; }
+    let (base, version) = parts[2].split_once('@').unwrap_or((parts[2], ""));
+    if parts[2].contains('@') && !version.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    if ![parts[0], parts[1], base].iter().all(|s| {
             s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
                 && s.bytes()
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
@@ -43,7 +47,7 @@ pub fn store_name(qualified: &str) -> Option<String> {
 }
 
 pub fn qualified(store: &str) -> Option<String> {
-    let name = store.strip_prefix("formula.")?.replace('.', "/");
+    let name = store.strip_prefix("formula.")?.replacen('.', "/", 2);
     (store_name(&name).as_deref() == Some(store)).then_some(name)
 }
 
@@ -252,6 +256,7 @@ pub struct Job {
     resolve: Option<Interpreter>,
     install: Option<Interpreter>,
     source: String,
+    approved_hook: Option<String>,
     source_url: String,
     source_path: String,
     name: String,
@@ -263,6 +268,7 @@ pub struct Job {
 #[derive(Default)]
 pub struct Jobs {
     pub replay_revision: Option<String>,
+    pub selected_hooks: std::collections::BTreeSet<String>,
     pub replay_pins: BTreeMap<String, String>,
     spares: Vec<Job>,
     jobs: BTreeMap<String, Job>,
@@ -345,6 +351,7 @@ impl Jobs {
             resolve: Some(resolve),
             install: Some(install),
             source: String::new(),
+            approved_hook: None,
             source_url: String::new(),
             source_path: String::new(),
         })
@@ -415,6 +422,9 @@ impl Jobs {
             .jobs
             .get_mut(&package.formula.name)
             .ok_or("missing formula job")?;
+        if self.selected_hooks.contains(&package.formula.name) {
+            job.approved_hook = Some(package.metadata["post_install"].as_str().ok_or("unreviewed post_install selection")?.to_owned());
+        }
         let archive = package.archive()?;
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
@@ -441,6 +451,7 @@ impl Jobs {
         }
         job.install_archive(download, stage, package, &mut downloads, node)?;
         Ok(FormulaReview {
+            ran_post_install: job.approved_hook.is_some(),
             source_url: job.source_url.clone(),
             source: job.source.clone(),
             downloads,
@@ -450,6 +461,8 @@ impl Jobs {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct FormulaReview {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ran_post_install: bool,
     pub source_url: String,
     pub source: String,
     pub downloads: Vec<DownloadReview>,
@@ -646,6 +659,7 @@ async fn pinned_formula_source(
         paths.push(format!("Formula/lib/{name}.rb"));
     }
     paths.push(format!("Formula/{initial}/{name}.rb"));
+    paths.extend([format!("Casks/{name}.rb"), format!("Casks/{initial}/{name}.rb")]);
     for path in paths {
         if let Some(source) = catalog
             .text(&format!("{snapshot}/{path}"), 256 * 1024)
@@ -654,7 +668,7 @@ async fn pinned_formula_source(
             return Ok((path, source));
         }
     }
-    Err("formula not found at pinned tap revision".into())
+    Err(format!("No available formula named {name} at the pinned tap revision.").into())
 }
 
 // Pin DNS for each hop. Only the GHCR blob retry can carry a pull token.
@@ -723,6 +737,15 @@ fn resolve_package(
     if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || version.len() > 100 {
         return Err("unsupported formula identity or conflicts".into());
     }
+    model.as_object_mut().ok_or("invalid tap metadata")?.remove("tap_cask_binaries");
+    if path.starts_with("Casks/") {
+        let mut data = model.as_object_mut().unwrap().remove("cask").ok_or("missing cask metadata")?;
+        for key in ["version", "url", "sha256"] { data[key] = model[key].clone(); }
+        let pkg = crate::catalog::cask::binary_package(store, data, crate::catalog::cask::host_platform()?)?;
+        let PackageSource::Cask(binary) = pkg.source else { unreachable!() };
+        model["tap_cask_binaries"] = json!(binary.binaries);
+        model["cask_notices"] = json!(binary.notices);
+    }
     let conflicts: Vec<String> = serde_json::from_value(model["conflicts"].clone())?;
     if conflicts.len() > 32
         || conflicts
@@ -780,6 +803,10 @@ fn resolve_package(
     if !dependencies.is_empty() {
         model["dependencies"] = json!(dependencies);
     }
+    if let Some(hook) = model.get("post_install") {
+        let body = hook.as_str().ok_or("invalid post_install source")?;
+        if body.is_empty() || body.len() > 32768 || !source.contains(body) { return Err("post_install differs from pinned source".into()); }
+    }
     model["revision"] = rev.into();
     model["formula_sha256"] = hash(source.as_bytes()).into();
     let formula = serde_json::from_value(
@@ -820,11 +847,12 @@ impl Job {
         let mut magic = [0; 4];
         download.read_exact(&mut magic)?;
         let is_tar = magic.starts_with(&[0x1f, 0x8b]);
-        let raw = package.metadata["uncompressed"].as_bool() == Some(true)
+        let url = reqwest::Url::parse(&package.archive()?.url)?;
+        let filename = url.path_segments().and_then(|mut p| p.next_back()).ok_or("missing artifact filename")?;
+        let opaque = [".jar", ".apk", ".rock", ".docx", ".xlsx", ".pptx", ".ttf", ".otf", ".pkg", ".mpkg"]
+            .iter().any(|extension| filename.ends_with(extension));
+        let raw = opaque || magic.starts_with(b"#!") || package.metadata["uncompressed"].as_bool() == Some(true)
             || zb_io::extraction::patch::macos::is_standalone_executable(&mut download, &magic)?;
-        if !raw && !is_tar && magic != *b"PK\x03\x04" {
-            return Err("expected a ZIP, gzip-compressed tar archive, or standalone Mach-O executable".into());
-        }
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {
             if !is_tar {
@@ -848,11 +876,36 @@ impl Job {
                 &keg, store, &version, "/opt/homebrew", mappings.clone()
             )?;
             crate::preparation::reject_build_paths(&keg, &mappings, "/opt/homebrew")?;
+            if let Some(body) = &self.approved_hook {
+                fs::create_dir(path.join("archive"))?;
+                self.install.take().ok_or("formula job already consumed")?.run(
+                    json!({"store":store,"source":self.source,"path":self.source_path,"post_install":body,"poured":true}),
+                    || Ok(()),
+                )?;
+            }
             fs::rename(keg, stage)?;
             return Ok(());
         }
         let unpack = path.join("archive");
         fs::create_dir(&unpack)?;
+        if let Some(binaries) = package.metadata.get("tap_cask_binaries") {
+            if !is_tar { return Err("expected gzip tar for binary cask".into()); }
+            unpack_tar(download, &unpack, None)?;
+            let binaries: BTreeMap<String, String> = serde_json::from_value(binaries.clone())?;
+            fs::create_dir(stage)?;
+            let payload = stage.join("libexec");
+            fs::rename(&unpack, &payload)?;
+            let payload = payload.canonicalize()?;
+            fs::create_dir(stage.join("bin"))?;
+            for (target, source) in binaries {
+                let file = payload.join(&source);
+                if file.canonicalize()? != file || !file.is_file() || file.metadata()?.mode() & 0o111 == 0 {
+                    return Err("invalid cask binary source".into());
+                }
+                std::os::unix::fs::symlink(Path::new("../libexec").join(source), stage.join("bin").join(target))?;
+            }
+            return Ok(());
+        }
         let python = package.metadata["python_resources"].as_array();
         if python.is_some() {
             unpack_sdist(download, &unpack)?;
@@ -864,11 +917,14 @@ impl Job {
                 .ok_or("missing artifact filename")?;
             component(name)?;
             std::io::copy(&mut download, &mut File::create_new(unpack.join(name))?)?;
-        } else if is_tar {
+        } else if is_tar && [".tar.gz", ".tgz", ".crate"].iter().any(|s| filename.ends_with(s)) {
             extract_tar(download, &unpack, None, !super::build_dependencies::roots(package)?.is_empty())?;
             strip_archive_wrapper(&unpack)?;
-        } else {
+        } else if magic == *b"PK\x03\x04" {
             unpack_zip(download, &unpack)?;
+        } else {
+            super::archive::extract(download, &unpack, &package.archive()?.url, !super::build_dependencies::roots(package)?.is_empty())?;
+            strip_archive_wrapper(&unpack)?;
         }
         let keg = path.join("keg");
         fs::create_dir(&keg)?;
@@ -884,7 +940,7 @@ impl Job {
                 fs::create_dir(&dest)?;
             } else if entry.file_type().is_file() {
                 fs::copy(entry.path(), &dest)?;
-                let executable = entry.metadata()?.mode() & 0o111 != 0 || raw;
+                let executable = entry.metadata()?.mode() & 0o111 != 0 || (raw && !opaque);
                 fs::set_permissions(
                     &dest,
                     fs::Permissions::from_mode(if executable { 0o555 } else { 0o444 }),
@@ -919,10 +975,8 @@ impl Job {
         self.install
             .take()
             .ok_or("formula job already consumed")?
-            .evaluate(
-                &package.formula.name,
-                &self.source,
-                &self.source_path,
+            .run(
+                json!({"store":package.formula.name,"source":self.source,"path":self.source_path,"post_install":self.approved_hook}),
                 || {
                     let signal = format!("build-{build_count}");
                     if fs::symlink_metadata(path.join("requests").join(&signal)).is_ok() {
@@ -1357,8 +1411,12 @@ fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Resul
 }
 
 fn extract_tar(download: File, unpack: &Path, bottle_root: Option<&str>, source_links: bool) -> Result<()> {
+    extract_tar_stream(flate2::read::MultiGzDecoder::new(download), unpack, bottle_root, source_links)
+}
+
+pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: Option<&str>, source_links: bool) -> Result<()> {
     let mut links = Vec::new();
-    let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(download));
+    let mut tar = tar::Archive::new(reader);
     let mut total = 0u64;
     for (index, member) in tar.entries()?.raw(true).enumerate() {
         if index >= MAX_ARCHIVE_MEMBERS {
@@ -1545,6 +1603,54 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn optional_hook_and_simple_cask() {
+        let tarfile = || {
+            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(tempfile::tempfile().unwrap(), flate2::Compression::fast()));
+            for name in ["tool", "asset"] {
+                let mut hdr = tar::Header::new_ustar();
+                hdr.set_mode(0o755);
+                hdr.set_size(3);
+                hdr.set_cksum();
+                tar.append_data(&mut hdr, name, &b"abc"[..]).unwrap();
+            }
+            let mut file = tar.into_inner().unwrap().finish().unwrap();
+            file.rewind().unwrap();
+            file
+        };
+        for (cask, approve) in [(false, false), (false, true), (true, false)] {
+            let work = tempfile::tempdir().unwrap();
+            let store = "formula.example.tools.widget";
+            let mut jobs = Jobs::default();
+            jobs.start(&work.path().join("out"), store).unwrap();
+            let job = jobs.jobs.get_mut(store).unwrap();
+            let locator = r#"version "1.0"
+              url "https://example.org/widget.tar.gz"
+              sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""#;
+            if cask {
+                job.source_path = "Casks/widget.rb".into();
+                job.source = format!("cask \"widget\" do\n{locator}\n binary \"tool\", target: \"widget\"\nend");
+            } else {
+                job.source = format!("class Widget < Formula\n{locator}\n def install\n bin.install \"tool\"\n end\n def post_install\n (prefix/\"marker\").write(\"selected\")\n end\nend");
+            }
+            let pkg = job.package(store, &"a".repeat(40)).unwrap();
+            if approve {
+                let body = pkg.metadata["post_install"].as_str().unwrap();
+                assert!(body.trim_start().starts_with("def post_install"));
+                assert!(!body.contains("def install"));
+                job.approved_hook = Some(body.to_owned());
+            }
+            let stage = work.path().join("stage");
+            job.install_archive(tarfile(), &stage, &pkg, &mut Vec::new(), |_| Err("unexpected dependency".into())).unwrap();
+            assert_eq!(stage.join("marker").exists(), approve);
+            if cask {
+                assert_eq!(fs::read(stage.join("bin/widget")).unwrap(), b"abc");
+                assert_eq!(fs::read(stage.join("libexec/asset")).unwrap(), b"abc");
+            }
+        }
+    }
+
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
     fn resolves_computed_display_metadata() {

@@ -45,10 +45,39 @@ module Hardware
 end
 require "global"
 require "formulary"
-owner, tap, name = store.delete_prefix("formula.").split(".")
+owner, tap, name = store.delete_prefix("formula.").split(".", 3)
+if request.fetch("path").start_with?("Casks/")
+  require "cask/cask_loader"
+  cask = Cask::CaskLoader.from_content(request.fetch("source"), tap: Tap.fetch(owner, tap))
+  raise "unexpected cask token" unless cask.token == name
+  artifacts = cask.artifacts_list
+  artifacts.each do |a|
+    if a[:binary]&.length == 2 && a[:binary].last.is_a?(Hash) && a[:binary].last.keys == [:target]
+      a[:binary] = [a[:binary].first]
+    end
+    if a[:target]&.start_with?("/opt/bru/bin/")
+      a[:target] = "$HOMEBREW_PREFIX/bin/" + a[:target].delete_prefix("/opt/bru/bin/")
+    end
+  end
+  puts JSON.generate({version:cask.version.to_s, desc:cask.desc, homepage:cask.homepage, url:cask.url.to_s,
+    sha256:cask.sha256.to_s, dependencies:[], conflicts:[], cask:{disabled:cask.disabled?, artifacts:,
+    depends_on:cask.depends_on.to_h, conflicts_with:cask.conflicts_with, container:cask.container&.pairs,
+    rename:cask.rename_list, url_specs:cask.send(:url_specs)}})
+  exit
+end
 formula = Formulary.from_contents(name, Pathname(work)/"tap-tree"/request.fetch("path"), request.fetch("source"), tap: Tap.fetch(owner, tap))
+post_install = formula.method(:post_install) if formula.post_install_defined?
+hook_source = nil
+if post_install
+  path, = post_install.source_location
+  raise "cannot review post_install outside the pinned formula" unless path == (Pathname(work)/"tap-tree"/request.fetch("path")).to_s
+  first, _, last, = RubyVM::InstructionSequence.of(post_install).to_a.fetch(4).fetch(:code_location)
+  hook_source = request.fetch("source").lines[(first - 1)..(last - 1)].join
+  raise "invalid post_install source range" unless first.positive? && last >= first && hook_source.bytesize.between?(1, 32768)
+end
 python_venv = formula.is_a?(Language::Python::Virtualenv)
 if phase == "resolve"
+  raise "#{formula.full_name} #{DeprecateDisable.message(formula)}" if formula.disabled?
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
     candidate = formula.bottle_for_tag(Utils::Bottles.tag)
     # The file-only pour checks for unresolved references to the standard ARM prefix.
@@ -76,12 +105,13 @@ if phase == "resolve"
     dep.name
   end
   raise "formula resources and patches require review" unless (formula.resources.empty? || python_venv) && formula.stable.patches.empty?
-  raise "formula hooks require review" if formula.post_install_defined? || formula.class.post_install_steps_defined?
+  raise "formula hooks require review" if formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
   artifact = bottle ? bottle.resource : formula.stable
   metadata = { desc: formula.desc, homepage: formula.homepage, version: (bottle ? formula.pkg_version : formula.version).to_s,
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
+  metadata[:post_install] = hook_source if hook_source
   metadata[:build_dependencies] = build_deps.map(&:name) unless bottle || build_deps.empty?
   if python_venv && !bottle && !formula.resources.empty?
     metadata[:python_resources] = formula.resources.map do |resource|
@@ -216,7 +246,13 @@ else
       venv
     end
   end
-  Dir.chdir(archive) { formula.install }
+  Dir.chdir(archive) do
+    formula.install unless request["poured"]
+    if request["post_install"]
+      raise "post_install source changed after approval" unless hook_source == request["post_install"]
+      post_install.call
+    end
+  end
   raise "unfinished virtualenv installation" if pending_virtualenv
   # Homebrew marks shebang launchers and Mach-O executables executable during cleanup.
   require "cleaner"

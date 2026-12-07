@@ -12,6 +12,22 @@ extension PackageReviewDetailsTests {
             "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
         ]))
     }
+    @Test func hookSelectionShowsSourceAndStartsOff() throws {
+        let name = "formula.example.tap.widget"
+        let source = "def post_install\n  (prefix/\"marker\").write(\"selected\")\nend"
+        var manifest = try review(names: [name])
+        manifest.postInstallHooks = [name: source]
+        let view = PackageReviewDetails(review: manifest)
+        let stacks = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSStackView }
+        let stack = try #require(stacks.first)
+        let button = try #require(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first)
+        let labels = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
+        #expect(labels.contains(source))
+        #expect(view.selectedHooks.isEmpty)
+        button.performClick(nil)
+        #expect(view.selectedHooks == [name])
+        #expect(PackageReviewDetails(review: manifest).selectedHooks.isEmpty)
+    }
     @Test func cliShowsOnlyApproval() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
