@@ -23,11 +23,24 @@ Ship **Services** directly below **Packages** in the first release. Wire it into
 
 Show one row per canonical formula, including version suffixes. Build the inventory in the helper by combining all installed receipts with supported service definitions (including dependencies and formulae never started) with this user’s IrnBru launchd jobs and login registrations. This includes session-only jobs and stale registrations whose receipt has disappeared. Use this same inventory for the app and CLI.
 
-Show **Formula**, **Status** and **Starts at Login**. A temporary memcached instance should read “Running” and “No”. Offer **Run for This Session**, **Start at Login**, **Restart at Login** and **Stop** where applicable, using the helper’s existing service review path. Show the last exit status for a failed job and explain when a missing installation prevents a start.
+Show **Formula**, **Status** and **Starts at Login**. A temporary memcached instance should read “Running” and “No”. Offer **Run for This Session**, **Start at Login**, **Restart at Login** and **Stop** where applicable, using the same helper review as the CLI. Show the last exit status for a failed job and explain when a missing installation prevents a start.
 
 Refresh on page selection, after a service action and while the page is visible so CLI operations and process exits appear without reopening it. Preserve the selected formula across refreshes. Distinguish an empty inventory from an unavailable helper.
 
-## Implementation order
+## Delivery milestones
+
+Land these in order. Milestone 2 is the first usable sidebar. Milestone 4 is the first release candidate.
+
+| Milestone | Work | Acceptance test |
+| --- | --- | --- |
+| 1. Record eligibility | Carry the parsed service definition through bottle resolution, preparation verification and publication. Use fixtures for memcached, a formula without a service, and an unsupported service field. | After install, the protected receipt identifies which formula can run as a user service offline. A changed descriptor fails publication verification. |
+| 2. Ship read-only inventory to both clients | Give the helper one inventory query. Expose it through the app’s EngineService management connection and the CLI’s PackageService connection. Wire up the Services table, CLI list and info. | With two eligible formulae installed and only one running, the sidebar and CLI each show exactly two rows with matching status. Refresh preserves selection. Disconnecting the helper shows that status is unavailable. |
+| 3. Control a service from either client | Implement run, start, restart and stop once in the helper. Route the selected table row and parsed CLI command to that operation. Refresh both views from observed state after success, cancellation or failure. | Run memcached from the CLI, enable login from the app, then stop it from the CLI. The same sidebar row moves through running temporarily, running at login and stopped. A canceled operation preserves its previous state. |
+| 4. Verify the package lifecycle and ship | Exercise the signed app, helper and CLI in disposable login accounts. Run the release checks below and publish the verified compatibility scope. | A temporary run ends at logout. A registered job returns at login. Upgrade and uninstall handle running or stale jobs and preserve service data. |
+
+For the sidebar, identify rows by canonical formula name, including any version suffix. Keep the runtime status, login registration and available actions as separate fields in the helper’s response. This lets the view offer **Start at Login** for a session-only job and **Stop** for a managed job whose package has disappeared. When the helper is unreachable, disable actions until a fresh inventory arrives.
+
+## Implementation details
 
 1. **Carry the service definition with the installed bottle.** Extend the existing core JSON resolution, approved bottle plan, prepared manifest and protected receipt with a typed macOS service descriptor and its supported/unsupported disposition. Bind it to the same metadata digest, version and bottle reviewed for publication. Service commands read installed receipts offline. An older receipt can gain a descriptor through ordinary package installation or upgrade. An unsupported service stanza can explain a start failure without blocking an otherwise valid install. Keep the existing preparation checks for required install hooks. [Bottle approval design](../adr/0048-approve-resolved-bottles-before-preparation.md)
 2. **Translate the smallest real stanza.** Start with memcached’s literal argv, immediate run type, always-keep-alive and prefix working directory. Resolve recognized Homebrew placeholders structurally. Select the executable from the verified installed keg and serialize argv directly as plist strings. Report the offending field for unimplemented schedules, sockets, custom names, root requirements or keep-alive conditions. Add fixture coverage before accepting each form. [Memcached formula JSON](https://formulae.brew.sh/api/formula/memcached.json)
