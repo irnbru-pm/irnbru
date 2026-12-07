@@ -54,12 +54,25 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
             },
         }]);
     }
-    let steps: Vec<PostInstallStep> = serde_json::from_value(
-        metadata
-            .get("post_install_steps")
-            .cloned()
-            .unwrap_or(serde_json::json!([])),
-    )?;
+    let recipe = metadata.get("post_install_steps").cloned().unwrap_or(serde_json::json!([]));
+    let mut steps = Vec::new();
+    for entry in recipe.as_array().ok_or("expected a post-install step array")? {
+        // These operations affect live user state. Preserve the other keg steps and
+        // tell the installing user how to complete setup under their own identity.
+        let notice = if entry == &serde_json::json!({"type":"terminate_process","name":"gpg-agent"})
+            && name == "gnupg" {
+            Some("Existing GnuPG agents continue running. To restart your own agent after upgrading, run gpgconf --kill gpg-agent.".to_owned())
+        } else if (name == "postgresql" || name.strip_prefix("postgresql@").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())))
+            && entry == &serde_json::json!({"type":"init_data_dir","using":"postgresql_initdb","path":{"base":"var","path":name}}) {
+            Some(format!("Database initialization is deferred. For a new cluster, run /opt/bru/opt/{name}/bin/initdb --locale=en_US.UTF-8 -E UTF-8 -D \"$HOME/{name}-data\" as the database owner."))
+        } else {
+            None
+        };
+        steps.push(match notice {
+            Some(message) => PostInstallStep { guards: vec![], action: StepAction::Warn { message } },
+            None => serde_json::from_value(entry.clone())?,
+        });
+    }
     if steps.len() > 256 {
         return Err("too many installation steps".into());
     }
@@ -277,6 +290,22 @@ mod tests {
         assert_eq!(ordered_ca_bundle(&ba, None).unwrap(), ab);
         for different in [a.clone(), a.clone() + &a, ab.clone() + &b, ab.clone() + "# extra"] {
             assert_eq!(ordered_ca_bundle(&ba, Some(&different)).unwrap(), ab);
+        }
+    }
+
+    #[test]
+    fn deferring_user_setup_preserves_keg_steps_and_rejects_changed_targets() {
+        for (name, operation) in [
+            ("gnupg", serde_json::json!({"type":"terminate_process","name":"gpg-agent"})),
+            ("postgresql@16", serde_json::json!({"type":"init_data_dir","using":"postgresql_initdb","path":{"base":"var","path":"postgresql@16"}})),
+        ] {
+            let mkdir = serde_json::json!({"type":"mkdir_p","path":{"base":"var","path":"log"}});
+            let mut recipe = serde_json::json!({"post_install_steps":[mkdir, operation]});
+            let steps = validate(name, &recipe).unwrap();
+            assert_eq!(steps[0].action.kind(), "mkdir_p");
+            assert_eq!(notices(&steps).unwrap().len(), 1);
+            recipe["post_install_steps"][1]["sudo"] = serde_json::json!(true);
+            assert!(validate(name, &recipe).is_err());
         }
     }
 
