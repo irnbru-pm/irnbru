@@ -139,7 +139,8 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
     match &package.source {
         PackageSource::Formula(archive) => {
             let qualified=crate::tap::homebrew::qualified(&package.formula.name).ok_or("invalid qualified name")?;
-            let mode = if crate::tap::build_dependencies::roots(package)?.is_empty() { "in a file-only sandbox" }
+            let mode = if package.metadata["xcode_build"] == true { "with the selected Xcode in an offline sandbox" }
+                else if crate::tap::build_dependencies::roots(package)?.is_empty() { "in a file-only sandbox" }
                 else { "with temporary build tools in an offline sandbox" };
             let mut notices=vec![format!("Run {qualified} from {} {mode}.",archive.tag),
                 format!("Download {}. Review the staged files and public destinations before publication.",archive.url),

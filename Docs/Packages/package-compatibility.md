@@ -41,6 +41,10 @@ A Ruby `post_install` is optional. The install review shows the method from the 
 
 The download worker verifies the source checksum before unpacking. Gzip, XZ, bzip2, Zstandard, and plain tar payloads use the same tar member checks. Other file containers supported by the system archive reader, including 7-Zip, XAR and cpio, are materialized as bounded regular files and directories. Disk images requiring a mount and legacy formats requiring an external unpacker remain unsupported.
 
+A GitHub Git source can pin a full commit ID. Bru hashes the Git commit object, reconstructs its tree from the downloaded snapshot, and checks file contents, paths, and executable bits before using the source. The review also records the snapshot’s SHA-256. Tag-only Git sources lack a verifiable pin.
+
+A source build that declares Xcode as a build requirement checks the selected Xcode version. A compatible bottle skips that build-only requirement. For Xcode builds from pinned Git sources, the worker can prepare read-only local mirrors for versioned GitHub dependencies in `Package.resolved`. SwiftPM then builds offline with the selected Xcode.
+
 When a formula declares core `node` and uses Homebrew’s standard npm install helper, the builder runs npm from the selected Node keg. It loads Node’s libraries from the dependency versions selected in the same transaction, including already-installed versions the installer approved for reuse. npm lifecycle scripts are disabled, and registry downloads go through the download worker.
 
 A tap formula can invoke its declared, versioned Python directly to create a virtual environment. The source build worker runs those commands offline. Calling Homebrew’s virtualenv installation helper starts a separate offline wheel builder with the formula’s selected Python, its checksummed resources and IrnBru’s pinned build tools. Including the Ruby mixin alone does not start a Python build.

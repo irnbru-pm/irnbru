@@ -257,6 +257,7 @@ pub struct Job {
     install: Option<Interpreter>,
     source: String,
     approved_hook: Option<String>,
+    git_source: Option<(File, DownloadReview)>,
     source_url: String,
     source_path: String,
     name: String,
@@ -320,6 +321,7 @@ impl Jobs {
             "npm-replies",
             "python-work",
             "python-inputs",
+            "git-inputs",
         ] {
             fs::create_dir(root.path().join(dir))?;
         }
@@ -352,6 +354,7 @@ impl Jobs {
             install: Some(install),
             source: String::new(),
             approved_hook: None,
+            git_source: None,
             source_url: String::new(),
             source_path: String::new(),
         })
@@ -399,7 +402,13 @@ impl Jobs {
             job.source_url = format!("https://github.com/{canonical}/blob/{rev}/{path}");
             job.source_path = path;
             job.source = source;
-            let package = job.package(&store, &rev)?;
+            let mut package = job.package(&store, &rev)?;
+            if let Some(pin) = package.metadata["git_revision"].as_str() {
+                let (file, review) = super::git::snapshot(&package.archive()?.url, pin, job.root.path(), None).await?;
+                let PackageSource::Formula(ref mut archive) = package.source else { return Err("expected Git formula".into()); };
+                archive.sha256 = review.sha256.clone();
+                job.git_source = Some((file, review));
+            }
             for dep in package.formula.runtime_dependencies() {
                 if let Some(full) = qualified(&dep) {
                     if !self.jobs.contains_key(&dep) {
@@ -429,8 +438,18 @@ impl Jobs {
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
-        let mut downloads =
-            vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?];
+        let mut downloads = if let Some((file, review)) = job.git_source.take() {
+            download = file;
+            vec![review]
+        } else {
+            vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?]
+        };
+        if package.metadata["xcode_build"] == true {
+            let mirrors = if package.metadata["git_revision"].is_string() {
+                super::git::swift_mirrors(&mut download, path, &mut downloads).await?
+            } else { Vec::new() };
+            fs::write(path.join("git-inputs/xcode.json"), serde_json::to_vec(&mirrors)?)?;
+        }
         if let Some(review) = super::npm::check_source(&downloads[0], &mut download).await? {
             downloads.push(review);
         }
@@ -672,7 +691,7 @@ async fn pinned_formula_source(
 }
 
 // Pin DNS for each hop. Only the GHCR blob retry can carry a pull token.
-pub(super) async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
+pub(super) async fn artifact_client(url: &reqwest::Url) -> Result<reqwest::Client> {
     let domain = url.domain().ok_or("invalid artifact host")?;
     let addrs: Vec<_> = tokio::net::lookup_host((domain, 443))
         .await?
@@ -705,6 +724,11 @@ pub(super) async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Resp
         .read_timeout(Duration::from_secs(60))
         .timeout(Duration::from_secs(600))
         .build()?;
+    Ok(client)
+}
+
+pub(super) async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
+    let client = artifact_client(url).await?;
     let response = client
         .get(url.clone())
         .send()
@@ -734,7 +758,11 @@ fn resolve_package(
         .as_str()
         .ok_or("missing archive checksum")?
         .to_owned();
-    if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+    if model.get("git_revision").is_some() {
+        if !sha.is_empty() || path.starts_with("Casks/") || model.get("bottle_tag").is_some() || !model["git_revision"].is_string() {
+            return Err("expected a pinned Git formula source".into());
+        }
+    } else if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("tap artifact requires a valid SHA-256 checksum".into());
     }
     if version.len() > 100 {
@@ -854,8 +882,8 @@ impl Job {
         let filename = url.path_segments().and_then(|mut p| p.next_back()).ok_or("missing artifact filename")?;
         let opaque = [".jar", ".apk", ".rock", ".docx", ".xlsx", ".pptx", ".ttf", ".otf", ".pkg", ".mpkg"]
             .iter().any(|extension| filename.ends_with(extension));
-        let raw = opaque || magic.starts_with(b"#!") || package.metadata["uncompressed"].as_bool() == Some(true)
-            || zb_io::extraction::patch::macos::is_standalone_executable(&mut download, &magic)?;
+        let raw = package.metadata["git_revision"].is_null() && (opaque || magic.starts_with(b"#!") || package.metadata["uncompressed"].as_bool() == Some(true)
+            || zb_io::extraction::patch::macos::is_standalone_executable(&mut download, &magic)?);
         download.rewind()?;
         if package.metadata["bottle_tag"].is_string() {
             if !is_tar {
@@ -910,7 +938,10 @@ impl Job {
             return Ok(());
         }
         let python = package.metadata["python_resources"].as_array();
-        if python.is_some() {
+        if package.metadata["git_revision"].is_string() {
+            extract_tar(download, &unpack, None, false)?;
+            strip_archive_wrapper(&unpack)?;
+        } else if python.is_some() {
             unpack_sdist(download, &unpack)?;
         } else if raw {
             let url = reqwest::Url::parse(&package.archive()?.url)?;
@@ -970,7 +1001,7 @@ impl Job {
         let mut built_python = None;
         let mut build_roots = super::build_dependencies::roots(package)?;
         let mut build_kegs = BTreeMap::new();
-        let has_build_tools = !build_roots.is_empty();
+        let has_build_tools = !build_roots.is_empty() || package.metadata["xcode_build"] == true;
         if has_build_tools { build_roots.extend(package.formula.dependencies.iter().cloned()); }
         let mut build_count = 0u64;
         let resolve_tools = node;

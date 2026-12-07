@@ -1,4 +1,5 @@
 mod archive;
+mod git;
 pub mod npm;
 pub mod python;
 pub mod build;

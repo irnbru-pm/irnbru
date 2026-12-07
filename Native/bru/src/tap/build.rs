@@ -48,6 +48,24 @@ pub fn child(args: &[String]) -> Result<()> {
     let proxy = job.join("go-proxy");
     let keg = job.join("keg");
     let prefix = work.join("prefix");
+    let git_inputs = job.join("git-inputs");
+    let config = git_inputs.join("xcode.json");
+    let mut mirrors = Vec::<String>::new();
+    let mut developer = Path::new("/Library/Developer/CommandLineTools").to_owned();
+    if config.exists() {
+        mirrors = serde_json::from_reader(fs::File::open(config)?)?;
+        let selection = Command::new("/usr/bin/xcode-select")
+            .arg("-p")
+            .env_clear()
+            .output()?;
+        developer = Path::new(std::str::from_utf8(&selection.stdout)?.trim()).canonicalize()?;
+        if !selection.status.success()
+            || !developer.starts_with("/Applications")
+            || !developer.ends_with("Contents/Developer")
+        {
+            return Err("expected selected Xcode under /Applications".into());
+        }
+    }
     let mut profile = String::from(
         r#"(version 1)
 (deny default)
@@ -65,7 +83,10 @@ pub fn child(args: &[String]) -> Result<()> {
 (deny file-write-setugid)
 "#,
     );
-    profile.push_str(&format!("(allow file-read* (literal {}))\n", serde_json::to_string(cmake_provider)?));
+    profile.push_str(&format!(
+        "(allow file-read* (literal {}))\n",
+        serde_json::to_string(cmake_provider)?
+    ));
     for (operations, dir) in [
         ("file-read*", &source),
         ("file-read*", &keg),
@@ -86,8 +107,42 @@ pub fn child(args: &[String]) -> Result<()> {
             serde_json::to_string(dir)?
         ));
     }
+    if developer.ends_with("Contents/Developer") {
+        let contents = developer.parent().unwrap();
+        profile.push_str(&format!(
+            "(allow file-read* file-map-executable (subpath {}))\n",
+            serde_json::to_string(contents)?
+        ));
+        profile.push_str(&format!(
+            "(allow process-exec (subpath {}) (subpath {}))\n",
+            serde_json::to_string(&developer.join("Toolchains"))?,
+            serde_json::to_string(&developer.join("usr"))?
+        ));
+        profile.push_str(&format!(
+            "(allow file-read* (subpath {}))\n",
+            serde_json::to_string(&git_inputs)?
+        ));
+    }
     let libs = deps.library_dirs()?;
     crate::preparation_sandbox::apply(&CString::new(profile)?)?;
+    // Use SwiftPM's native build engine so link jobs run in the offline sandbox.
+    let swift_tools = work.join("swift-tools");
+    if developer.ends_with("Contents/Developer") {
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir(&swift_tools)?;
+        let wrapper = swift_tools.join("swift");
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
+if [ "$1" = build ]; then
+    shift
+    exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" build --build-system native -Xswiftc -F -Xswiftc "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/Library/Frameworks" -Xswiftc -I -Xswiftc "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/usr/lib" "$@"
+fi
+exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
+"#,
+        )?;
+        fs::set_permissions(wrapper, fs::Permissions::from_mode(0o755))?;
+    }
     loop {
         let line = read_line(&mut input)?;
         if line.is_empty() {
@@ -120,6 +175,11 @@ pub fn child(args: &[String]) -> Result<()> {
         }
         let (tool, args) = request.argv.split_first().ok_or("empty build command")?;
         let mut dirs: Vec<_> = deps.0.values().map(|p| p.join("bin")).collect();
+        if developer.ends_with("Contents/Developer") {
+            dirs.push(swift_tools.clone());
+            dirs.push(developer.join("Toolchains/XcodeDefault.xctoolchain/usr/bin"));
+            dirs.push(developer.join("usr/bin"));
+        }
         dirs.extend([
             Path::new("/usr/bin").to_owned(),
             Path::new("/bin").to_owned(),
@@ -127,34 +187,72 @@ pub fn child(args: &[String]) -> Result<()> {
         let requested = Path::new(tool);
         let exe = if let Ok(rel) = requested.strip_prefix("/opt/bru/opt") {
             let parts: Vec<_> = rel.components().map(|part| part.as_os_str()).collect();
-            if parts.len() != 3 || parts[1] != "bin" || !crate::preparation::safe_path(rel.to_str().unwrap_or("")) {
+            if parts.len() != 3
+                || parts[1] != "bin"
+                || !crate::preparation::safe_path(rel.to_str().unwrap_or(""))
+            {
                 return Err("invalid dependency executable".into());
             }
-            let dir = deps.0.get(parts[0].to_str().unwrap_or("")).ok_or("missing declared tool")?;
+            let dir = deps
+                .0
+                .get(parts[0].to_str().unwrap_or(""))
+                .ok_or("missing declared tool")?;
             let executable = dir.join("bin").join(parts[2]).canonicalize()?;
-            if !executable.starts_with(dir) { return Err("dependency executable escapes its keg".into()); }
+            if !executable.starts_with(dir) {
+                return Err("dependency executable escapes its keg".into());
+            }
             executable
         } else if let Ok(rel) = requested.strip_prefix(&keg) {
-            if !crate::preparation::safe_path(rel.to_str().unwrap_or("")) { return Err("invalid staged executable".into()); }
+            if !crate::preparation::safe_path(rel.to_str().unwrap_or("")) {
+                return Err("invalid staged executable".into());
+            }
             prefix.join(rel)
         } else {
-            if tool.contains('/') || tool.is_empty() { return Err("expected a declared build tool".into()); }
-            dirs
-            .iter()
-            .map(|p| p.join(tool))
-            .find(|p| p.is_file())
-            .ok_or("missing declared build tool")?
+            if tool.contains('/') || tool.is_empty() {
+                return Err("expected a declared build tool".into());
+            }
+            dirs.iter()
+                .map(|p| p.join(tool))
+                .find(|p| p.is_file())
+                .ok_or("missing declared build tool")?
         };
         let mut command = Command::new(exe);
         command
             .env_clear()
             .env("CMAKE_PREFIX_PATH", std::env::join_paths(deps.0.values())?)
-            .env("DEVELOPER_DIR", "/Library/Developer/CommandLineTools")
+            .env("DEVELOPER_DIR", &developer)
             .env("HOME", &work)
             .env("TMPDIR", &work)
             .env("PATH", std::env::join_paths(dirs)?)
             .env("DYLD_LIBRARY_PATH", std::env::join_paths(&libs)?)
-            .env("DYLD_FRAMEWORK_PATH", std::env::join_paths(deps.0.values().map(|p| p.join("Frameworks")))?);
+            .env(
+                "DYLD_FRAMEWORK_PATH",
+                std::env::join_paths(deps.0.values().map(|p| p.join("Frameworks")))?,
+            );
+        if developer.ends_with("Contents/Developer") {
+            command
+                .env(
+                    "SDKROOT",
+                    developer.join("Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"),
+                )
+                .env("LLVM_CAS_MAX_MAPPING_SIZE", "268435456")
+                .env("CLANG_MODULE_CACHE_PATH", work.join("clang-cache"))
+                .env("SWIFTPM_MODULECACHE_OVERRIDE", work.join("swift-cache"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_ALLOW_PROTOCOL", "file")
+                .env("GIT_CONFIG_COUNT", mirrors.len().to_string());
+            for (index, url) in mirrors.iter().enumerate() {
+                let local = reqwest::Url::from_directory_path(git_inputs.join(index.to_string()))
+                    .map_err(|_| "invalid SwiftPM mirror path")?;
+                command
+                    .env(
+                        format!("GIT_CONFIG_KEY_{index}"),
+                        format!("url.{local}.insteadOf"),
+                    )
+                    .env(format!("GIT_CONFIG_VALUE_{index}"), url);
+            }
+        }
         if let Some(go) = deps.0.get("go") {
             command
                 .env("GOROOT", go.join("libexec"))

@@ -111,6 +111,8 @@ if phase == "resolve"
   metadata = { desc: formula.desc, homepage: formula.homepage, version: (bottle ? formula.pkg_version : formula.version).to_s,
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
+  metadata[:git_revision] = artifact.specs[:revision] if !bottle && artifact.url.end_with?(".git") && artifact.specs[:revision] && artifact.checksum.to_s.empty?
+  metadata[:xcode_build] = true if !bottle && requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }
   metadata[:post_install] = hook_source if hook_source
   metadata[:build_dependencies] = build_deps.map(&:name) unless bottle || build_deps.empty?
   if python_venv && !bottle && !formula.resources.empty?
@@ -190,7 +192,7 @@ else
     executable = Pathname(command.to_s)
     declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/dep.name/"bin" }
     staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
-    if declared_tool || (staged_tool && build_count.positive?) || (deps.any? { |dep| dep.tags == [:build] } && !executable.absolute?)
+    if declared_tool || (staged_tool && build_count.positive?) || ((deps.any? { |dep| dep.tags == [:build] } || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
       requests = Pathname(work)/"requests"
       cwd = Pathname.pwd.relative_path_from(archive).to_s
       name = "build-#{build_count}"
