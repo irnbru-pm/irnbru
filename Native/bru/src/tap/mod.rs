@@ -1,4 +1,5 @@
-mod npm;
+pub mod npm;
+pub(crate) mod build_dependencies;
 use crate::Result;
 
 mod completion;

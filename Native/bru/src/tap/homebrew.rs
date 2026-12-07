@@ -63,8 +63,6 @@ impl Interpreter {
     fn start(runtime: &Runtime, job: &Path, store: &str, phase: &str) -> Result<Self> {
         let resources = runtime.library.parent().unwrap();
         let extension = resources.with_file_name("Frameworks").join("fiddle.bundle");
-        let stdout = tempfile::tempfile_in(job)?;
-        let stderr = tempfile::tempfile_in(job)?;
         let mut profile = include_str!("resolve.sb").to_owned();
         profile.push_str(r#"(allow file-read-data (subpath (param "TAP_TREE")))"#);
         // SIGKILL rules exclude the permitted destinations explicitly. A later
@@ -127,20 +125,7 @@ impl Interpreter {
         } else {
             None
         };
-        if phase == "npm" {
-            let tools = resources.join("node");
-            let node = tools.join("bin/node");
-            for (key, value) in [
-                ("NODE", node.clone()),
-                ("TOOLS", tools),
-                ("WORK", job.join("npm-work")),
-                ("REPLIES", job.join("npm-replies")),
-            ] {
-                cmd.arg("-D").arg(format!("{key}={}", value.display()));
-            }
-            cmd.arg("-p").arg(include_str!("npm/build.sb")).arg(node)
-                .args(["--jitless", "--no-addons", "-e", include_str!("npm/install.cjs"), "--"]).arg(job);
-        } else if phase == "python" {
+        if phase == "python" {
             let tools = resources.join("python");
             let binary = tools.join("bin/python3.13");
             for (key, value) in [
@@ -178,6 +163,12 @@ impl Interpreter {
                 .arg(phase)
                 .arg(xcode.unwrap_or_default());
         }
+        Self::spawn(cmd, job, phase)
+    }
+
+    fn spawn(mut cmd: Command, job: &Path, phase: &str) -> Result<Self> {
+        let stdout = tempfile::tempfile_in(job)?;
+        let stderr = tempfile::tempfile_in(job)?;
         cmd.env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", "/var/empty")
@@ -323,7 +314,7 @@ impl Jobs {
         };
         let root = tempfile::Builder::new()
             .permissions(fs::Permissions::from_mode(0o700))
-            .tempdir_in(parent)?;
+            .tempdir_in(&parent)?;
         let resolve = Interpreter::start(runtime, root.path(), store, "resolve")?;
         let install = Interpreter::start(runtime, root.path(), store, "install")?;
         let mut completions = BTreeMap::new();
@@ -344,7 +335,11 @@ impl Jobs {
             completions.insert(shell, Runner::invocation(root.path(), shell)?);
         }
         Ok(Job {
-            npm: Some(Interpreter::start(runtime, root.path(), store, "npm")?),
+            npm: {
+                let mut cmd = Command::new(std::env::current_exe()?);
+                cmd.arg("--tap-npm").arg(root.path()).arg(parent.join(output.file_name().ok_or("missing output name")?));
+                Some(Interpreter::spawn(cmd, root.path(), "npm")?)
+            },
             python: Some(Interpreter::start(runtime, root.path(), store, "python")?),
             root,
             name: String::new(),
@@ -417,7 +412,7 @@ impl Jobs {
         }
         Ok(())
     }
-    pub async fn prepare(&mut self, package: &Package, stage: &Path) -> Result<FormulaReview> {
+    pub(crate) async fn prepare(&mut self, package: &Package, stage: &Path, node: impl FnOnce() -> Result<super::build_dependencies::Closure>) -> Result<FormulaReview> {
         let job = self
             .jobs
             .get_mut(&package.formula.name)
@@ -443,7 +438,7 @@ impl Jobs {
                 );
             }
         }
-        job.install_archive(download, stage, package, &mut downloads)?;
+        job.install_archive(download, stage, package, &mut downloads, node)?;
         Ok(FormulaReview {
             source_url: job.source_url.clone(),
             source: job.source.clone(),
@@ -804,6 +799,7 @@ impl Job {
         stage: &Path,
         package: &Package,
         downloads: &mut Vec<DownloadReview>,
+        node: impl FnOnce() -> Result<super::build_dependencies::Closure>,
     ) -> Result<()> {
         let path = self.root.path();
         download.rewind()?;
@@ -896,7 +892,7 @@ impl Job {
             None
         };
         let mut built_python = false;
-        let mut built_npm = false;
+        let mut node = Some(node);
         self.install
             .take()
             .ok_or("formula job already consumed")?
@@ -905,17 +901,16 @@ impl Job {
                 &self.source,
                 &self.source_path,
                 || {
-                    if !built_npm && fs::symlink_metadata(path.join("requests/npm")).is_ok() {
+                    if fs::symlink_metadata(path.join("requests/npm")).is_ok() && let Some(resolve_node) = node.take() {
                         if !package.formula.runtime_dependencies().iter().any(|d| d == "node") {
                             return Err("npm install requires a declared core node dependency".into());
                         }
                         let mut registry = super::npm::Registry::new();
                         self.npm.take().ok_or("npm builder already consumed")?
-                            .run(json!({}), || registry.poll(path, downloads))?;
+                            .run(serde_json::to_value(resolve_node()?)?, || registry.poll(path, downloads))?;
                         // Ruby moves its own result. The broker never writes through a Ruby-controlled directory.
                         fs::rename(path.join("npm-work/prefix"), path.join("npm-result"))?;
                         File::create_new(path.join("answers/npm"))?;
-                        built_npm = true;
                     }
                     if !built_python && fs::symlink_metadata(path.join("requests/python")).is_ok() {
                         let count = python.ok_or("unexpected Python build")?.len();
@@ -1412,7 +1407,13 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("preview archive checksum mismatch".into());
     }
     fs::create_dir(destination)?;
-    job.install_archive(archive, &destination.join("keg"), &package, &mut Vec::new())
+    let node = || {
+        let output = temp.path().join("out");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(crate::preparation::prepare(&["node".into()], &output, &mut Jobs::default()))?;
+        super::build_dependencies::Closure::from_plan(&output)
+    };
+    job.install_archive(archive, &destination.join("keg"), &package, &mut Vec::new(), node)
 }
 
 #[cfg(test)]

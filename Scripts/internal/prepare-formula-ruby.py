@@ -103,14 +103,12 @@ def build(bundle, identity):
                     shutil.copyfileobj(src, out)
     import runpy
     runpy.run_path(str(ROOT/"Scripts/internal/prepare-formula-python.py"))["package"](resources, identity)
-    runpy.run_path(str(ROOT/"Scripts/internal/prepare-formula-node.py"))["package"](resources, identity)
     extension = bundle/"Contents/Frameworks/fiddle.bundle"
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", extension], check=True)
     binary.chmod(0o755)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(dict(
         CFBundleIdentifier="dev.mxcl.irnbru.formula-ruby", CFBundlePackageType="APPL",
         CFBundleExecutable="ruby", CFBundleVersion=PIN["version"], CFBundleShortVersionString=PIN["version"],
-        IrnBruNodeTools=hashlib.sha256((ROOT/"Native/bru/src/tap/npm/runtime.json").read_bytes()).hexdigest(),
         IrnBruPythonTools=hashlib.sha256((ROOT/"Native/bru/src/tap/python/tools.json").read_bytes()).hexdigest(),
         IrnBruHomebrewRevision=homebrew_library(resources), IrnBruRubyArchive=PIN["sha256"])))
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", bundle], check=True)

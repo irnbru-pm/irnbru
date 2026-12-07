@@ -11,6 +11,7 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--tap-npm" { return bru::tap::npm::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-invocation" {
         return bru::tap::invocation::child(&args.collect::<Vec<_>>());
     }

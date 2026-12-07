@@ -54,7 +54,6 @@ impl Runtime {
             .replace("{sha256}", pin["sha256"].as_str().unwrap());
         let requirement = format!("{requirement} and info[IrnBruHomebrewRevision] = \"{}\"", include_str!("brew-revision.txt").trim());
         let requirement = format!(r#"{requirement} and info[IrnBruPythonTools] = "{}""#, crate::preparation::hash(include_bytes!("python/tools.json")));
-        let requirement = format!(r#"{requirement} and info[IrnBruNodeTools] = "{}""#, crate::preparation::hash(include_bytes!("npm/runtime.json")));
         if !Command::new("/usr/bin/codesign")
             .env_clear()
             .args(["--verify", "--strict", "--deep"])

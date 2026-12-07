@@ -400,7 +400,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
-            identity.formula_review = Some(commands.prepare(package,&staged).await?);
+            identity.formula_review = Some(commands.prepare(package, &staged, || {
+                crate::tap::build_dependencies::Closure::staged("node", &identities, &output, &reused)
+            }).await?);
         } else {
             let downloader = if identity.cask_binaries.is_some() {
                 zb_io::network::download::StreamingDownloader::public_archive()

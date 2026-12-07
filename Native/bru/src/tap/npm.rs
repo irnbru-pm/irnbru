@@ -159,3 +159,67 @@ async fn fetch(url: &reqwest::Url, limit: usize) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+// Pre-spawned before the network worker enters Seatbelt. Only its private pipe
+// supplies the selected core kegs. Ruby cannot choose a tool or a library path.
+pub fn child(args: &[String]) -> Result<()> {
+    use super::build_dependencies::Closure;
+    use std::{ffi::CString, os::unix::process::CommandExt, process::Command};
+    let [job, output] = args else {
+        return Err("invalid npm workspace".into());
+    };
+    let job = Path::new(job);
+    let output = Path::new(output);
+    if unsafe { libc::getuid() == 0 || libc::getuid() != libc::geteuid() }
+        || job.canonicalize()? != job
+        || job.parent() != output.parent()
+    {
+        return Err("invalid npm build identity or workspace".into());
+    }
+    let mut input = Vec::new();
+    std::io::stdin().take(65537).read_to_end(&mut input)?;
+    if input.len() > 65536 {
+        return Err("build dependency graph exceeds limit".into());
+    }
+    let deps: Closure = serde_json::from_slice(&input)?;
+    deps.validate(output)?;
+    let tools = deps.0.get("node").ok_or("missing selected Node keg")?;
+    let node = tools.join("bin/node");
+    if node.canonicalize()? != node || !node.is_file() {
+        return Err("expected selected Node executable".into());
+    }
+    let mut profile = include_str!("npm/build.sb").to_owned();
+    for (key, value) in [
+        ("NODE", node.clone()),
+        ("TOOLS", tools.clone()),
+        ("WORK", job.join("npm-work")),
+        ("ARCHIVE", job.join("archive")),
+        ("REPLIES", job.join("npm-replies")),
+    ] {
+        profile = profile.replace(
+            &format!("(param \"{key}\")"),
+            &serde_json::to_string(&value)?,
+        );
+    }
+    let libraries = deps.library_dirs()?;
+    for lib in &libraries {
+        profile.push_str(&format!(
+            "\n(allow file-read* file-map-executable (subpath {}))",
+            serde_json::to_string(lib)?
+        ));
+    }
+    let search = std::env::join_paths(libraries)?;
+    crate::preparation_sandbox::apply(&CString::new(profile)?)?;
+    Err(Command::new(node)
+        .env("DYLD_LIBRARY_PATH", search)
+        .args([
+            "--jitless",
+            "--no-addons",
+            "-e",
+            include_str!("npm/install.cjs"),
+            "--",
+        ])
+        .arg(job)
+        .exec()
+        .into())
+}

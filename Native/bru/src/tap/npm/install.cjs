@@ -1,7 +1,6 @@
 // No sockets or subprocesses are available in this process. Interpose only on
 // npm's HTTP transport, below its registry resolution, cache and SRI checks.
 const fs = require('node:fs')
-fs.readFileSync(0) // Wait for a verified archive and a formula build request.
 const path = require('node:path')
 const {createRequire} = require('node:module')
 const job = process.argv[1]
