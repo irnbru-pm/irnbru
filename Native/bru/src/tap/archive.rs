@@ -161,6 +161,9 @@ pub(super) fn extract(mut file: File, dest: &Path, url: &str, links: bool) -> Re
             .rsplit_once('.')
             .ok_or("compressed file has no basename")?;
         crate::catalog::component(basename)?;
+        if decoded.metadata()?.len() > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
+            return Err("oversized compressed file payload".into());
+        }
         io::copy(&mut decoded, &mut File::create_new(dest.join(basename))?)?;
         return Ok(());
     }

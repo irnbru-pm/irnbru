@@ -37,6 +37,10 @@ reviewed capabilities. These are not machine-wide execution controls.
 
 Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before publication.
 
+A Ruby `post_install` is optional. The install review shows the method from the pinned formula next to an unchecked box for that package. Selecting it runs the method in the unprivileged staging sandbox before the helper reviews the resulting files for publication. A hook that needs network access, writes to the live prefix, or tries to launch an unavailable program can still fail. The selection applies only to this installation. Upstream-disabled formulae report Homebrew’s disable reason.
+
+The download worker verifies the source checksum before unpacking. Gzip, XZ, bzip2, Zstandard, and plain tar payloads use the same tar member checks. Other file containers supported by the system archive reader, including 7-Zip, XAR and cpio, are materialized as bounded regular files and directories. Disk images requiring a mount and legacy formats requiring an external unpacker remain unsupported.
+
 When a formula declares core `node` and uses Homebrew’s standard npm install helper, the builder runs npm from the selected Node keg. It loads Node’s libraries from the dependency versions selected in the same transaction, including already-installed versions the installer approved for reuse. npm lifecycle scripts are disabled, and registry downloads go through the download worker.
 
 A tap formula can invoke its declared, versioned Python directly to create a virtual environment. The source build worker runs those commands offline. Calling Homebrew’s virtualenv installation helper starts a separate offline wheel builder with the formula’s selected Python, its checksummed resources and IrnBru’s pinned build tools. Including the Ruby mixin alone does not start a Python build.
@@ -55,6 +59,8 @@ For a CLI such as Codex, use `bru install codex`, `bru upgrade codex`, and
 `bru uninstall codex`. On first install IrnBru checks Homebrew core first,
 then checks the official cask catalog when the formula is absent. Upgrades
 use the source recorded at installation.
+
+For a qualified tap name, IrnBru checks the formula locations and then the tap’s `Casks` directory at the same commit. Versioned names such as `tool@12` and `tool@3.12` use the same lookup. Tap casks are evaluated by the sandboxed Homebrew runtime and checked against the binary-cask artifact rules.
 
 A supported cask declares a concrete version, an HTTPS gzip tar archive with
 a SHA-256 for the host platform, and one or more `binary` artifacts. The
