@@ -7,6 +7,7 @@ import ServiceManagement
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, AppEvents {
     private var window: NSWindow!
+    private lazy var services = ServicesModel { [weak self] onError in self?.managementPeer(onError: onError) }
     private var navigation: ToolNavigation!
     private let exposureView = CredentialExposureView()
     private var exposureScanInProgress = false
@@ -194,6 +195,7 @@ import ServiceManagement
         ]
         navigation = ToolNavigation(pages: [
             ("Packages", "shippingbox", [packagesView.view]),
+            ("Services", "gearshape.2", [NSHostingView(rootView: FormulaServicesView(model: services))]),
             ("Blessed Scripts", "scroll", [scriptsView.view]),
             (CredentialExposureView.title, "exclamationmark.shield", [exposureView.view]),
             ("HARDENED TOOLS", "", []),
@@ -212,6 +214,7 @@ import ServiceManagement
         packagesView.outdatedCountChanged = navigation.setOutdatedCount
         navigation.revealLauncher = verifiedLaunchers.reveal
         navigation.didSelectPage = { [weak self] page in
+            self?.services.visible = page == "Services"
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
@@ -510,6 +513,7 @@ import ServiceManagement
         connection?.remoteObjectProxyWithErrorHandler(onError) as? EngineService
     }
     private func disconnected(_ message: String) {
+        services.invalidate(message)
         let reconnect = receivedSnapshot
         receivedSnapshot = false
         sshView.invalidateAvailability()

@@ -65,6 +65,7 @@ import IrnBruAuthorization
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Blessed Scripts" { return scriptToolbarItems }
+        if page.title == "Services" { return [] }
         if page.title == "Packages" { return packageToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         let credentialPage = page.views.first as? CredentialToolPage
@@ -99,7 +100,7 @@ import IrnBruAuthorization
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tool")))
         table.headerView = nil; table.style = .sourceList; table.rowSizeStyle = .default
         table.allowsEmptySelection = false; table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("Packages, Blessed Scripts, hardened tools, integrations and settings")
+        table.setAccessibilityLabel("Packages, Services, Blessed Scripts, hardened tools, integrations and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
         item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
@@ -110,7 +111,7 @@ import IrnBruAuthorization
         detail.view = NSView()
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
-            if ["Packages", "Blessed Scripts", CredentialExposureView.title].contains(page.title), let content = page.views.first { return content }
+            if ["Packages", "Services", "Blessed Scripts", CredentialExposureView.title].contains(page.title), let content = page.views.first { return content }
             let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "General": "Preferences for this Mac."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
