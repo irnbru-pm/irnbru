@@ -1,0 +1,313 @@
+{
+  "analytics": "https://formulae.brew.sh/api/analytics/install-on-request/365d.json",
+  "analyticsSHA256": "f7b5bd86a3d34d341141428aa1fab44ea92898c22c12ec36c37bec0829429ad5",
+  "period": [
+    "2025-12-08",
+    "2026-12-08"
+  ],
+  "seed": 1099969029925524176,
+  "eligible": 47881,
+  "excluded": [
+    "anomalyco/tap/opencode",
+    "anomalyco/tap/opencode-v2",
+    "antoniorodr/memo/memo",
+    "atlassian/acli/acli",
+    "azure/kubelogin/kubelogin",
+    "bats-core/bats-core/bats-assert",
+    "bats-core/bats-core/bats-file",
+    "bats-core/bats-core/bats-support",
+    "can1357/tap/omp",
+    "chargepoint/xcparse/xcparse",
+    "charmbracelet/tap/crush",
+    "databricks/tap/databricks",
+    "ddev/ddev/ddev",
+    "derailed/k9s/k9s",
+    "facebook/fb/idb-companion",
+    "fluxcd/tap/flux",
+    "gentleman-programming/tap/engram",
+    "gentleman-programming/tap/gentle-ai",
+    "getsentry/tools/sentry-cli",
+    "hashicorp/tap/terraform",
+    "hashicorp/tap/vault",
+    "jandedobbeleer/oh-my-posh/oh-my-posh",
+    "metalbear-co/mirrord/mirrord",
+    "mongodb/brew/mongodb-community",
+    "multica-ai/tap/multica",
+    "norwoodj/tap/helm-docs",
+    "openhue/cli/openhue-cli",
+    "oven-sh/bun/bun",
+    "puma/puma/puma-dev",
+    "rjyo/moshi/moshi-hook",
+    "sst/tap/opencode",
+    "steipete/tap/gifgrep",
+    "steipete/tap/gogcli",
+    "steipete/tap/goplaces",
+    "steipete/tap/imsg",
+    "steipete/tap/ordercli",
+    "steipete/tap/peekaboo",
+    "steipete/tap/remindctl",
+    "steipete/tap/sag",
+    "steipete/tap/songsee",
+    "steipete/tap/summarize",
+    "steipete/tap/wacli",
+    "stripe/stripe-cli/stripe",
+    "supabase/tap/supabase",
+    "tw93/tap/mole",
+    "valkyrie00/bbrew/bbrew",
+    "vmware-tanzu/carvel/vendir",
+    "wix/brew/applesimutils",
+    "xcodesorg/made/xcodes",
+    "yakitrak/yakitrak/obsidian-cli"
+  ],
+  "workerSHA256": "bbaac597ac9e5ad0a0ee84e9c582983a26bd94dd744df0e7c2cdddb39fd17407",
+  "sampling": "Uniform without replacement over sorted, lowercased third-party formula names in annual install-on-request analytics, after removing option suffixes and excluding the previous top 50.",
+  "tapPins": {
+    "adnankoroth/cliflow": "cc3d6e76ba5ff50ca19841efdc8cee7deccf3225",
+    "akira-toriyama/tap": "2ac17d810eb178e530e55033a21216be879fff37",
+    "alarcritty/vimwm": "e75369dbbb3871a0175954f942fefd62560298df",
+    "androidstern/nutshell": "92032a0170b5aead0a702d2df70a04c7a830baa8",
+    "aydinschwa/asap-cli": "62c3a7165c7590d214194ff0c0ddda0bfcee4e9a",
+    "badoo/qa-bottles": "78a941ccaa69e3050fe412f16392911b634f4218",
+    "beardicus/tap": "2dfe0350939ab595e86549f85e113e3ea10f334d",
+    "bigbes/tap": "98137f26c73a976e06bea44a09924922f9e4e9ee",
+    "brewsci/bio": "aaa192db5adc62c0b933172a3c5d80f8bf82e149",
+    "chiotter/doteramen": "803220461eb9c2573251354e042359c98f80b739",
+    "dakshbardoliwala/tap": "3e1db21fa792a194059524a83f2ce6b75a3ff3a7",
+    "dhth/tap": "8116c0bf4153d91d31aab4b6dd82b14afb7e3e2f",
+    "dliv/tools": "62f8c82fc67dde2cf2757e36b7519a50bcee3e1a",
+    "epicsagas/tap": "e2cf24c1d5c922bdd79bdab4ae6c67ec15dcc99b",
+    "excelano/tap": "6d3aedf54c3386248d187f48a0959a927c582044",
+    "fa-krug/tap": "003ef1088d6312da91c285dd33df04fb8c31eeaf",
+    "freecad/freecad": "12dd0c9ae7626a3ed3d8e3e378b6e06cf536ae37",
+    "gcstr/dockform": "d8aa4a83907721f7113d5d96f1826db858748973",
+    "handlename/tap": "4bd6c20f76841c0dc7d95bdbc620807687be40cc",
+    "harmonybrew/core": "4f58427efa94d2b195459ddd27bc75d8f46b5c7d",
+    "jsheffie/tap": "24a2dc1adb88b0c9ba1eed0aec834c0fdd930469",
+    "juzzydee/tap": "fc4de52e56b0bc9f69efc2beb95f042ebe0d83ab",
+    "kizzycode/tap": "438732b5c1c89ce20a84bc031282989afb2443ed",
+    "knocklabs/tap": "56ef5af5d344c291d7806203c0c0e52573a6f431",
+    "koekeishiya/formulae": "9c0021f8454e82c3af6ca8b0af4548589920e6ed",
+    "maidang1/tap": "13955478f03a59c0fcc3d59a637899bc07788866",
+    "makinahq/tap": "cec5d05ce835990096af565a5ed61e10c1263f5a",
+    "marcus/tap": "3ba89d93279b26d4313e6eb1081dd5298cfe93ec",
+    "marshallku/tap": "56bc22b5ed2cd3752ceb997c75aaa91f44ff02ce",
+    "matiaskorhonen/paper-age": "cea95e4439f0c96279eb02939905c3b04a690a1a",
+    "mohamedelashri/nida": "b3ccb2fa2e9fa3419c52afa75b62dfcb08bdf27f",
+    "mutte-me/tap": "429ce1c4579aec35b1ebf74cc8ab540ca4fd8cd7",
+    "opslevel/tap": "7a551a1f5e9efb97c8c07ac087d2511b22cbb1e1",
+    "paulgessinger/hep": "b04170999cce4ef86aa28c545795b4c944130325",
+    "performave/tap": "3c1bdb3c53d8ab92663ae2617dbe85bb54884fb7",
+    "shivammathur/extensions": "132f4d385e0c5bd437775cdf014f8e9151339bcc",
+    "smillerdev/tap": "ca77d50a8eb2835461b79eebb7c2ff8727797e2f",
+    "soundscaperenderer/ssr": "cc378246d55f26639a159d29f28896f2261839e9",
+    "staffreview/tap": "162da9b1f620c9f3d2211c34958bac42ab0ac662",
+    "tampakrap/tap": "eb27f88743f7d49824349455181a8d4db3a20185",
+    "thooams/tap": "827f863e75dbd35501337f0bdf1271f36f3f41a5",
+    "tinacms/tap": "b0e6d9a539c7441d5c856da0855e223d1f86966a",
+    "worksome/tap": "ed39fdfd7be784e2b31e4948df12da84ab3a1602",
+    "wreckingadm/mfdoit": "c55767e97fc33391677e196e2615ef376774961b",
+    "xwvike/tap": "1d4a4531b63793ff1037faf4cbb35fefd1e8d44b"
+  },
+  "sample": [
+    {
+      "name": "amogado/tap/ofmd",
+      "result": "unresolved-tap"
+    },
+    {
+      "name": "marshallku/tap/mac-smart-fans",
+      "result": "verified"
+    },
+    {
+      "name": "androidstern/nutshell/nutshell",
+      "result": "verified"
+    },
+    {
+      "name": "knocklabs/tap/knock@0.1.8",
+      "result": "failed"
+    },
+    {
+      "name": "brewsci/bio/artemis",
+      "result": "failed"
+    },
+    {
+      "name": "xwvike/tap/gong",
+      "result": "verified"
+    },
+    {
+      "name": "staffreview/tap/staff",
+      "result": "verified"
+    },
+    {
+      "name": "opslevel/tap/cli",
+      "result": "verified"
+    },
+    {
+      "name": "performave/tap/rift-plus",
+      "result": "verified"
+    },
+    {
+      "name": "harmonybrew/core/netris",
+      "result": "failed"
+    },
+    {
+      "name": "adnankoroth/cliflow/cliflow",
+      "result": "failed"
+    },
+    {
+      "name": "fa-krug/tap/zubi",
+      "result": "verified"
+    },
+    {
+      "name": "tinacms/tap/tinacloud",
+      "result": "verified"
+    },
+    {
+      "name": "gcstr/dockform/dockform",
+      "result": "verified"
+    },
+    {
+      "name": "thooams/tap/uolt",
+      "result": "failed"
+    },
+    {
+      "name": "mohamedelashri/nida/nida",
+      "result": "verified"
+    },
+    {
+      "name": "paulgessinger/hep/geomodel",
+      "result": "failed"
+    },
+    {
+      "name": "dakshbardoliwala/tap/alu",
+      "result": "verified"
+    },
+    {
+      "name": "tampakrap/tap/crossplane@1.19",
+      "result": "failed"
+    },
+    {
+      "name": "akira-toriyama/tap/jig",
+      "result": "failed"
+    },
+    {
+      "name": "jiseop121/pocketbase-multiview/pocketbase-multiview",
+      "result": "unresolved-tap"
+    },
+    {
+      "name": "smillerdev/tap/php-autoload-psr@8.3",
+      "result": "failed"
+    },
+    {
+      "name": "kizzycode/tap/kc-diceware",
+      "result": "failed"
+    },
+    {
+      "name": "worksome/tap/graphlint",
+      "result": "verified"
+    },
+    {
+      "name": "beardicus/tap/chatline",
+      "result": "failed"
+    },
+    {
+      "name": "excelano/tap/xql",
+      "result": "failed"
+    },
+    {
+      "name": "freecad/freecad/freecad@1.1.3_py313_qt6",
+      "result": "failed"
+    },
+    {
+      "name": "chiotter/doteramen/dote-ramen",
+      "result": "failed"
+    },
+    {
+      "name": "maidang1/tap/skills-manager",
+      "result": "verified"
+    },
+    {
+      "name": "shivammathur/extensions/protobuf@8.7",
+      "result": "failed"
+    },
+    {
+      "name": "jsheffie/tap/spacemap",
+      "result": "failed"
+    },
+    {
+      "name": "alarcritty/vimwm/vimwm",
+      "result": "failed"
+    },
+    {
+      "name": "aydinschwa/asap-cli/asap-cli",
+      "result": "verified"
+    },
+    {
+      "name": "juzzydee/tap/audio-analyzer",
+      "result": "verified"
+    },
+    {
+      "name": "wreckingadm/mfdoit/mfdoit",
+      "result": "failed"
+    },
+    {
+      "name": "shivammathur/extensions/msgpack@8.2",
+      "result": "failed"
+    },
+    {
+      "name": "handlename/tap/reviewer",
+      "result": "verified"
+    },
+    {
+      "name": "bigbes/tap/sc",
+      "result": "failed"
+    },
+    {
+      "name": "harmonybrew/core/lsix",
+      "result": "verified"
+    },
+    {
+      "name": "badoo/qa-bottles/fbsimctl",
+      "result": "failed"
+    },
+    {
+      "name": "soundscaperenderer/ssr/libmysofa",
+      "result": "failed"
+    },
+    {
+      "name": "epicsagas/tap/obsidian-forge",
+      "result": "verified"
+    },
+    {
+      "name": "makinahq/tap/spellcaster@0.5",
+      "result": "failed"
+    },
+    {
+      "name": "matiaskorhonen/paper-age/paper-age",
+      "result": "publication-failed"
+    },
+    {
+      "name": "mutte-me/tap/mutte",
+      "result": "verified"
+    },
+    {
+      "name": "dliv/tools/sid",
+      "result": "verified"
+    },
+    {
+      "name": "marcus/tap/frost",
+      "result": "verified"
+    },
+    {
+      "name": "dhth/tap/act3",
+      "result": "verified"
+    },
+    {
+      "name": "shivammathur/extensions/uploadprogress@8.7",
+      "result": "failed"
+    },
+    {
+      "name": "shivammathur/extensions/oauth@8.5",
+      "result": "failed"
+    }
+  ]
+}
