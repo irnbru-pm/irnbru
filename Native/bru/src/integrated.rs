@@ -405,9 +405,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     let packages = inventory["packages"]
         .as_array()
         .ok_or("invalid package inventory")?;
-    if packages.len() > 512 {
-        return Err("too many packages for one update check".into());
-    }
+    const UPDATE_CONCURRENCY: usize = 50;
     let tap_repos = packages.iter().filter_map(|p| {
         let name = crate::tap::homebrew::qualified(p["name"].as_str()?)?;
         let mut parts = name.split('/');
@@ -416,7 +414,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     let heads = stream::iter(tap_repos.into_iter().map(|repo| {
         let catalog = &catalog;
         async move { let head = catalog.tap_head(&repo).await; (repo, head) }
-    })).buffer_unordered(8).collect::<std::collections::BTreeMap<_, _>>().await;
+    })).buffer_unordered(UPDATE_CONCURRENCY).collect::<std::collections::BTreeMap<_, _>>().await;
     let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup").map(|package| {
         let catalog = &catalog;
         let heads = &heads;
@@ -460,7 +458,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
             };
             Ok::<Value, Box<dyn std::error::Error>>(result)
         }
-    })).buffer_unordered(8).collect::<Vec<_>>().await.into_iter().collect::<Result<Vec<_>>>()?;
+    })).buffer_unordered(UPDATE_CONCURRENCY).collect::<Vec<_>>().await.into_iter().collect::<Result<Vec<_>>>()?;
     results.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     Ok(serde_json::json!({"packages":results}))
 }
@@ -566,6 +564,29 @@ mod update_tests {
         write_outdated(&result, &mut output).unwrap();
         assert_eq!(String::from_utf8(output).unwrap(),
             "libffi  3.8.0      3.8.1\nnode    26.13.0_2  26.13.1\n");
+    }
+
+    #[tokio::test]
+    async fn checks_every_formula_in_a_large_inventory() {
+        use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
+        let server = MockServer::start().await;
+        Mock::given(method("GET")).respond_with(|request: &Request| {
+            let name = request.url.path().trim_start_matches('/').strip_suffix(".json").unwrap();
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "name": name, "tap": "homebrew/core", "versions": {"stable": "1.0"},
+                "dependencies": [], "bottle": {"stable": {"files": {}}}
+            }))
+        }).expect(513).mount(&server).await;
+        let packages: Vec<_> = (0..513).map(|i| {
+            serde_json::json!({"name": format!("pkg-{i:03}"), "version": "1.0"})
+        }).collect();
+        let result = check_updates_using(serde_json::json!({"packages": packages}), Catalog::for_update_test(server.uri())).await.unwrap();
+        let rows = result["packages"].as_array().unwrap();
+        assert_eq!(rows.len(), packages.len());
+        for (row, package) in rows.iter().zip(&packages) {
+            assert_eq!(row["name"], package["name"]);
+            assert_eq!(row["status"], "current");
+        }
     }
 
     #[tokio::test]
