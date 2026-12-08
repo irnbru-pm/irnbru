@@ -48,6 +48,8 @@ pub struct Identity {
     pub bottle_url: String,
     pub bottle_digest: String,
     pub bottle_tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_scheme: Option<u64>,
     pub metadata_digest: String,
     pub dependencies: Vec<Dependency>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -233,7 +235,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 return Ok(serde_json::json!({
                     "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
                     "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
-                    "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
+                    "version_scheme":id.version_scheme, "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
                     "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
                     "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries
                 }));
@@ -243,7 +245,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             Ok(serde_json::json!({
                 "name": package.formula.name, "version": package.formula.effective_version(),
                 "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
-                "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
+                "version_scheme": package.metadata.get("version_scheme"), "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
                 "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
@@ -313,7 +315,7 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
                         package: &crate::catalog::Package) -> Result<Option<Identity>> {
     let name = &package.formula.name;
     let version = package.formula.effective_version();
-    if package.source != PackageSource::Homebrew || roots.contains(name) || versions.get(name) != Some(&version) {
+    if package.source != PackageSource::Homebrew || versions.get(name) != Some(&version) {
         return Ok(None);
     }
     crate::catalog::component(name)?;
@@ -328,8 +330,9 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
     let receipt: Receipt = serde_json::from_reader(std::io::BufReader::new(file))?;
     let id: Identity = serde_json::from_str(&receipt.identity)?;
     if id.recipe != "full-bottle-v7" || &id.name != name || id.version != version ||
+        (roots.contains(name) && (id.bottle_digest != package.archive()?.sha256 || id.bottle_url != package.archive()?.url)) ||
         id.bottle_tag != package.archive()?.tag || id.keg_only != package.formula.is_keg_only() ||
-        id.cask_binaries.is_some() || id.preparation_digest.is_none() || !id.preparation_notices.is_empty() ||
+        id.cask_binaries.is_some() || id.preparation_digest.is_none() ||
         id.dependencies.iter().map(|d| &d.name).collect::<std::collections::BTreeSet<_>>() !=
             package.formula.runtime_dependencies().iter().collect() {
         return Ok(None);
@@ -419,6 +422,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             bottle_url: bottle.url.clone(),
             bottle_digest: bottle.sha256.clone(),
             bottle_tag: bottle.tag.clone(),
+            version_scheme: package.metadata["version_scheme"].as_u64(),
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
             service: service::definition(package), formula_review: None, cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
@@ -926,7 +930,7 @@ mod tests {
         }
         let roots = vec!["app".to_owned()];
         let versions = BTreeMap::from([("app".into(), "1".into()), ("dep".into(), "1".into())]);
-        assert!(installed_dependency(&store, &roots, &versions, &packages[1]).unwrap().is_none());
+        assert!(installed_dependency(&store, &roots, &versions, &packages[1]).unwrap().is_some());
         let mut republished = packages[0].metadata.clone();
         republished["bottle"]["stable"]["files"]["all"]["sha256"] = "c".repeat(64).into();
         republished["bottle"]["stable"]["files"]["all"]["url"] =
@@ -941,6 +945,7 @@ mod tests {
         assert!(!packages[0].formula.post_install_steps.is_empty());
         let older = BTreeMap::from([("dep".into(), "0.9".into())]);
         assert!(installed_dependency(&store, &roots, &older, &packages[0]).unwrap().is_none());
+        assert!(installed_dependency(&store, &["dep".into()], &versions, &packages[0]).unwrap().is_none());
         let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
         assert_eq!(selected.bottle_digest, digest);
         let retained = BTreeMap::from([(selected.name.clone(), selected)]);

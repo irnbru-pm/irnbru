@@ -9,6 +9,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     private let packagePreparationNotice: @Sendable () -> Void
     private let packageApprovalNotice: @Sendable () -> Void
     private let packageProgress: @Sendable (String) -> Void
+    private let cliPackageRequest: Bool
     private let reviewPackageInstall: Bool
     private let installingPackage = Mutex(false)
     private let checkingBottleUpdates = Mutex(false)
@@ -23,7 +24,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     let approvals: ToolApprovals
     let installation: InstallationClient
     let updates: ToolUpdates
-    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, flyApprovals: ToolApprovals, cloudGates: [String: ToolApprovals] = [:], updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}, packageProgress: @escaping @Sendable (String) -> Void = { _ in }) { self.gpg = gpg;
+    init(engine: Engine, installation: InstallationClient, approvals: ToolApprovals, awsApprovals: ToolApprovals, gcloudApprovals: ToolApprovals, cfApprovals: ToolApprovals, flyApprovals: ToolApprovals, cloudGates: [String: ToolApprovals] = [:], updates: ToolUpdates, ssh: SSHService, gpg: GPGService, reviewPackageInstall: Bool = false, cliPackageRequest: Bool = false, packageApprovalNotice: @escaping @Sendable () -> Void = {}, packagePreparationNotice: @escaping @Sendable () -> Void = {}, packageProgress: @escaping @Sendable (String) -> Void = { _ in }) { self.cliPackageRequest = cliPackageRequest; self.gpg = gpg;
         self.packageProgress = packageProgress
         self.reviewPackageInstall = reviewPackageInstall
         self.packagePreparationNotice = packagePreparationNotice
@@ -498,7 +499,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool) else { reply(nil, "Unknown managed package."); return }
         Task { @MainActor in do { reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func upgradeManagedPackage(_ tool: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func upgradeManagedPackage(_ tool: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
@@ -521,7 +522,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
                 try caller.accept()
-                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, foreground: !reviewPackageInstall, progress: packageProgress)
+                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: !reviewPackageInstall, progress: packageProgress)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
@@ -549,13 +550,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         changeBottle(bottles.joined(separator: "\n"), upgrading: true, showProgressWindow: true, toolUpgrades: tools, reply: reply)
     }
-    func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        changeBottle(name, upgrading: true, reply: reply)
+    func upgradeBottle(_ name: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(name, upgrading: true, allowRunning: allowRunning, reply: reply)
     }
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requester = removing ? ((try? scriptRequester()) ?? (try? scriptRequester(kind: .scriptRunner))) : nil
         var seen = Set<String>()
@@ -621,6 +622,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     operation.complete()
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(names.joined(separator: ", ")).", nil); return
                 }
+                func checkRunning(_ review: BottleReview?) throws {
+                    if cliPackageRequest, !allowRunning, let running = review?.running, !running.isEmpty {
+                        throw InstallError.message("Running packages: " + running.joined(separator: ", ") + ". Retry with bru upgrade --allow-running.")
+                    }
+                }
+                try checkRunning(review)
                 let pending = review?.current == false ? review : nil
                 var ticket: ToolApprovals.ReviewWindow?
                 if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
@@ -649,7 +656,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     case .reviewCommands(let prepared):
                         guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
                               prepared.resolved != true else { throw InstallError.message("Unexpected publication review.") }
-                        caller.begin("Publish commands")
+                        try checkRunning(prepared)
+                        caller.begin(prepared.running == nil ? "Publish commands" : "Upgrade Running Packages")
                         try await operation.review(prepared, publishing: true, willPresent: packageApprovalNotice)
                         try await approvals.authenticate()
                         guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {

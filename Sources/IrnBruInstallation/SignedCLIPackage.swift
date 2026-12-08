@@ -95,7 +95,7 @@ extension InstallationStore {
         try locked { InstallationState(installed: try activeBundle(package), candidate: package.catalog) }
     }
 
-    public func publishBundle(_ package: SignedCLIPackage, archive: Data, replacing: String?) throws -> String {
+    public func publishBundle(_ package: SignedCLIPackage, archive: Data, replacing: String?, allowRunning: Bool = false) throws -> String {
         let candidate = package.catalog
         try candidate.validate(archive, requestedDigest: candidate.digest)
         return try locked {
@@ -133,6 +133,9 @@ extension InstallationStore {
                 try validateBundlePermissions(bundle)
                 try package.verify(bundle)
                 guard try bundleReceipt(package, candidate.digest) == candidate else { throw InstallError.message("Invalid \(package.rawValue) generation receipt.") }
+            }
+            if let replacing, try Self.hasRunningProcesses(in: parent.appendingPathComponent(replacing)), !allowRunning {
+                throw InstallError.message(package.rawValue + " is running. Retry the upgrade or use bru upgrade --allow-running.")
             }
             if let alias = package.alias { try replacePublicLink("bin/" + alias, target: package.rawValue) }
             try replacePublicLink("bin/" + package.rawValue, target: package.link(candidate.digest))

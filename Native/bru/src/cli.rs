@@ -119,6 +119,10 @@ pub fn invocation(
         {
             continue;
         }
+        if command == "upgrade" && value == "--allow-running" && !positional {
+            translated.push(arg);
+            continue;
+        }
         if value.starts_with('-') {
             return Err(format!("brew compatibility: unsupported option {value:?}"));
         }

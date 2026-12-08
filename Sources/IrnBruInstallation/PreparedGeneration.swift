@@ -24,6 +24,7 @@ public struct PreparedGeneration: Codable, Sendable {
         let bottle_url: String
         let bottle_digest: String
         let bottle_tag: String
+        var version_scheme: UInt64? = nil
         let metadata_digest: String
         let dependencies: [Dependency]
         let preparation_digest: String?

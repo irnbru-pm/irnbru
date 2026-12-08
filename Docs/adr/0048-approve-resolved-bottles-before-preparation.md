@@ -40,11 +40,11 @@ publication. No progress message grants authority or replaces validation.
 The privileged installer checks the requested installed upgrade before starting
 resolution. After resolution, and again before releasing the worker, it checks
 installed members of the entire dependency closure: protected receipts, supported
-layout, existing managed links and running processes. A missing requested upgrade
-fails before resolution. A process inspection failure also fails closed. Checks
-are conservative across the closure because even same-version packages can gain
-a new generation during preparation. These checks do not hash entire installed
-payloads; existing content validation still runs before publication.
+layout and existing managed links. A missing requested upgrade fails before
+resolution. Once the concrete generations are known, the installer checks for
+processes using generations it will replace. The GUI asks for confirmation and
+the CLI requires `--allow-running`. Approval binds the names to the prepared
+job. A process inspection failure fails closed.
 
 A further preflight runs before sealing prepared files. The final locked
 running-process, identity, inventory, public-link and content checks remain: a

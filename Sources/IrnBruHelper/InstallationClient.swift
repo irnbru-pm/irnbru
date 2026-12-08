@@ -8,7 +8,7 @@ private struct InstallerPeer: @unchecked Sendable { let connection: NSXPCConnect
 
 final class InstallationClient: Sendable {
 
-    func perform(_ operation: String, replacing: String = "", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func perform(_ operation: String, replacing: String = "", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             var window: PackageOperationWindow?
             do {
@@ -30,7 +30,7 @@ final class InstallationClient: Sendable {
                 } else { payload = nil }
                 progress("Installing verified package…")
                 await window?.progress("Installing verified package…")
-                connect(operation, payload: payload, replacing: replacing) { result, failure in
+                connect(operation, payload: payload, replacing: replacing, allowRunning: allowRunning) { result, failure in
                     Task { @MainActor in
                         if let failure { progressWindow?.fail(failure) } else { progressWindow?.complete() }
                         reply(result, failure)
@@ -68,7 +68,7 @@ final class InstallationClient: Sendable {
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
     }
-    private func connect(_ operation: String, payload: Data?, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func connect(_ operation: String, payload: Data?, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
         connection.setCodeSigningRequirement(InstallationIdentity.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
@@ -87,12 +87,12 @@ final class InstallationClient: Sendable {
         }
         if case .bundle(let package) = ToolArtifact(operation: operation) {
             guard let payload else { finish(nil, "Missing package."); return }
-            proxy.publishBundle(payload, package: package.rawValue, digest: package.catalog.digest, replacing: replacing, reply: finish)
+            proxy.publishBundle(payload, package: package.rawValue, digest: package.catalog.digest, replacing: replacing, allowRunning: allowRunning, reply: finish)
         } else {
             switch operation {
             case "aws-install", "aws-update":
                 guard let payload else { finish(nil, "Missing package."); return }
-                proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, reply: finish)
+                proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, allowRunning: allowRunning, reply: finish)
             case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
             case "status": proxy.status(reply: finish)
             case "install":
@@ -100,7 +100,7 @@ final class InstallationClient: Sendable {
                 proxy.installGH(payload, digest: Catalog.current.digest, reply: finish)
             case "update":
                 guard let payload else { finish(nil, "Missing package."); return }
-                proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, reply: finish)
+                proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, allowRunning: allowRunning, reply: finish)
             case "remove": proxy.removeGH(digest: Catalog.current.digest, reply: finish)
             default: finish(nil, "Unknown operation.")
             }

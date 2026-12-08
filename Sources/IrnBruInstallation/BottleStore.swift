@@ -3,6 +3,12 @@ import Darwin
 import CProcessInfo
 
 extension InstallationStore {
+    public static func hasRunningProcesses(in directory: URL) throws -> Bool {
+        let result = av_process_running_under(directory.path)
+        guard result >= 0 else { throw InstallError.message("Cannot inspect processes in " + directory.path + ".") }
+        return result > 0
+    }
+
     public func preflightBottles(_ names: [String], requireInstalled: Set<String> = []) throws {
         guard !names.isEmpty, names.count <= BottlePlan.maximumResolvedPackages, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
         try locked {
@@ -34,9 +40,7 @@ extension InstallationStore {
                     let existing = try publicLink(path)
                     guard existing == target || existing == BottlePlan.publishedTarget(target) else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
                 }
-                guard av_process_running_under(base.appendingPathComponent("pkg/" + name).path) == 0 else {
-                    throw InstallError.message("\(name) is running or its processes cannot be inspected; upgrade deferred.")
-                }
+
             }
         }
     }
@@ -81,6 +85,7 @@ extension InstallationStore {
             var package = ["source": source, "name": name, "version": identity.version, "path": "/opt/bru/pkg/" + name + "/" + parts[3],
                 "size": String(manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }),
                 "installedAt": String(info.st_birthtimespec.tv_sec)]
+            package["versionScheme"] = identity.version_scheme.map { String($0) }
             if identity.recipe == "homebrew-formula-v1" {
                 package["tapRevision"] = identity.bottle_tag.components(separatedBy: "-").last
                 package["tapDescription"] = identity.tap_metadata?.desc
@@ -174,7 +179,7 @@ extension InstallationStore {
                     changes.append(label + " " + artifacts.sorted().joined(separator: ", "))
                 }
             }
-            return try plan.review(job: job, state: transition.state, changes: changes, previous: transition.previous.map {
+            return try plan.review(job: job, state: transition.state, running: runningReplacements(plan, transition), changes: changes, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
             }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, addingPythonAlias: transition.pythonAlias == true, selectedCommands: transition.selections.selectedCommands)
@@ -243,7 +248,18 @@ extension InstallationStore {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         return Transition(previous: previous, selections: selections, pythonAlias: pythonAlias, oldLinks: oldLinks, state: TreeManifest.hash(try encoder.encode(snapshot)))
     }
-    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, connected: () -> Bool) throws -> String {
+    private func runningReplacements(_ plan: BottlePlan, _ transition: Transition) throws -> [String] {
+        var names: [String] = []
+        for old in transition.previous {
+            guard let next = plan.generations.first(where: { $0.identity.name == old.identity.name }),
+                  next.manifest.generation != old.manifest.generation,
+                  try !PreparedGeneration.reusableReceipt(old.data, for: next.data) else { continue }
+            let directory = base.appendingPathComponent("pkg/" + old.identity.name + "/" + (try old.manifest.directory))
+            if try Self.hasRunningProcesses(in: directory) { names.append(old.identity.name) }
+        }
+        return names.sorted()
+    }
+    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, allowedRunning: Set<String> = [], connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
@@ -260,10 +276,8 @@ extension InstallationStore {
             let transition = try bottleTransition(installed)
             guard connected(), transition.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
             try verifyBottleGenerations(installed)
-            for item in transition.previous where installed.generations.first(where: { $0.identity.name == item.identity.name })?.manifest.generation != item.manifest.generation {
-                let running = av_process_running_under(base.appendingPathComponent("pkg/" + item.identity.name).path)
-                guard running == 0 else { throw InstallError.message("\(item.identity.name) is running or its processes cannot be inspected; upgrade deferred.") }
-            }
+            let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
+            guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
             try installConfiguration(installed, previous: transition.previous, publish: false)

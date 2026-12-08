@@ -375,8 +375,8 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         let review = try store.bottleReview(plan, job: UUID())
         #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: review.state) { true } }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: root.appendingPathComponent("store/bin/example").path) == original.links["bin/example"])
-        process.terminate(); process.waitUntilExit()
-        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        #expect(review.running == ["example"])
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state, allowedRunning: ["example"]) { true }
     }
 }
 
@@ -800,7 +800,7 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
     #expect(BottleWorker.failureMessage(status: 256, output: "HTTP 503").contains("Bottle preparation failed"))
 }
 
-@Test func preflightRejectsRunningToolsBeforePreparation() throws {
+@Test func preflightAllowsRunningToolsUntilPlanIsKnown() throws {
     let binary = try Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))
     try fixture(content: binary) { root, store, source, plan in
         _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
@@ -809,7 +809,7 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
         process.arguments = ["20"]
         try process.run()
         defer { process.terminate(); process.waitUntilExit() }
-        #expect(throws: (any Error).self) { try store.preflightBottles(["example"], requireInstalled: ["example"]) }
+        try store.preflightBottles(["example"], requireInstalled: ["example"])
     }
 }
 @Test func preflightRejectsMissingUpgradeAndChangedLinks() throws {

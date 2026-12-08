@@ -13,6 +13,7 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public var running: [String]? = nil
     public var postInstallHooks: [String: String]? = nil
     public var formulaFiles: [String: [String]]? = nil
     public var formulaReviews: [String: FormulaPublication]? = nil
@@ -190,7 +191,7 @@ public struct BottlePlan: Sendable {
         }
         return links
     }
-    public func review(job: UUID, state: String, changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
+    public func review(job: UUID, state: String, running: [String] = [], changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
@@ -205,9 +206,9 @@ public struct BottlePlan: Sendable {
         }
         // Hash exact prepared manifests as well as identities, state and public links.
         struct Binding: Encodable {
-            let upgrading: Bool; let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String
+            let running: [String]; let upgrading: Bool; let job: UUID; let requested: String; let manifests: [String]; let links: [String: String]; let state: String
         }
-        let digest = TreeManifest.hash(try encoder.encode(Binding(upgrading: upgrading, job: job, requested: requested,
+        let digest = TreeManifest.hash(try encoder.encode(Binding(running: running, upgrading: upgrading, job: job, requested: requested,
             manifests: generations.map { TreeManifest.hash($0.data) }, links: links, state: state)))
         let formulaReviews = Dictionary(uniqueKeysWithValues: generations.compactMap { item in
             item.identity.formula_review.map { (item.identity.name, $0) }
@@ -215,7 +216,7 @@ public struct BottlePlan: Sendable {
         let formulaFiles = Dictionary(uniqueKeysWithValues: generations.filter { formulaReviews[$0.identity.name] != nil }.map { item in
             (item.identity.name, item.manifest.entries.filter { $0.kind != "directory" }.map(\.path))
         })
-        return BottleReview(formulaFiles: formulaFiles.isEmpty ? nil : formulaFiles, formulaReviews: formulaReviews.isEmpty ? nil : formulaReviews, current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
+        return BottleReview(running: running.isEmpty ? nil : running, formulaFiles: formulaFiles.isEmpty ? nil : formulaFiles, formulaReviews: formulaReviews.isEmpty ? nil : formulaReviews, current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
                             preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }

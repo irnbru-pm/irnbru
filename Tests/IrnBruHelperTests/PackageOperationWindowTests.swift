@@ -74,6 +74,18 @@ extension PackageReviewDetailsTests {
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }
     }
+    @Test func runningUpgradeNamesPackagesAndRequiresConfirmation() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        var manifest = try review()
+        manifest.running = ["node"]
+        try await operation.review(manifest, publishing: true) {
+            #expect(operation.confirmButton.title == "Upgrade Anyway")
+            #expect(operation.status.stringValue.contains("Currently running: node"))
+            Task { @MainActor in operation.approve() }
+        }
+    }
     @Test func cliPreflightFailureStaysHidden() throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
@@ -97,6 +109,10 @@ extension PackageReviewDetailsTests {
         #expect(operation.spinner.isHidden)
         #expect(operation.cancelButton.title == "Close")
         #expect(operation.window.attachedSheet == nil)
+        let retry = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { retry.complete() }
+        operation.window.close()
+        #expect(PackageReview.reviewing)
         operation.progress("Stale progress")
         #expect(operation.status.stringValue == "node is running")
     }

@@ -4,6 +4,7 @@ import IrnBruAuthorization
 
 /// CLI requests show only approval; GUI requests keep progress in the same window.
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
+    private static var failures: [ObjectIdentifier: PackageOperationWindow] = [:]
     private static var active: PackageOperationWindow?
     let window: NSWindow
     private let title = NSTextField(labelWithString: "")
@@ -134,6 +135,12 @@ import IrnBruAuthorization
             status.stringValue = "Review the downloads, pinned formula source and staged paths before publishing under /opt/bru."
         }
         if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
+        if let running = review?.running, !running.isEmpty {
+            window.title = "Upgrade Running Packages"
+            title.stringValue = window.title
+            confirmButton.title = "Upgrade Anyway"
+            status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart these processes after upgrading to use the new version."
+        }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
             timedButton.isHidden = !windowSummary.offersWindowChoice
@@ -169,6 +176,8 @@ import IrnBruAuthorization
         finished = true
         decision?.resume(throwing: InstallError.message(message)); decision = nil
         if approvalOnly { window.close(); return }
+        Self.failures[ObjectIdentifier(self)] = self
+        releaseReview()
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
@@ -187,6 +196,10 @@ import IrnBruAuthorization
             cancelOperation?()
         }
         cancelOperation = nil
+        Self.failures.removeValue(forKey: ObjectIdentifier(self))
+        releaseReview()
+    }
+    private func releaseReview() {
         if Self.active === self { Self.active = nil; PackageReview.reviewing = false }
     }
 }

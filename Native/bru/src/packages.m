@@ -28,12 +28,12 @@
 
 @protocol PackageService
 - (void)managedPackageState:(NSString *)tool reply:(void (^)(NSData *, NSString *))reply;
-- (void)upgradeManagedPackage:(NSString *)tool reply:(void (^)(NSString *, NSString *))reply;
+- (void)upgradeManagedPackage:(NSString *)tool allowRunning:(BOOL)allowRunning reply:(void (^)(NSString *, NSString *))reply;
 - (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
 - (void)formulaServicesWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)changeFormulaService:(NSString *)name action:(NSString *)action reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
-- (void)upgradeBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
+- (void)upgradeBottle:(NSString *)name allowRunning:(BOOL)allowRunning reply:(void (^)(NSString *, NSString *))reply;
 - (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)packageInstallationState:(NSString *)package reply:(void (^)(NSData *, NSString *))reply;
 - (void)installPackage:(NSString *)package candidate:(NSString *)candidate reply:(void (^)(NSString *, NSString *))reply;
@@ -62,8 +62,8 @@ char *bru_package_request(const char *operation, const char *name) {
                 if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid managed package state."; return; }
                 state = decoded;
             }];
-        } else if (strcmp(operation, "managed-upgrade") == 0) {
-            [peer upgradeManagedPackage:package reply:^(NSString *message, NSString *error) {
+        } else if (strcmp(operation, "managed-upgrade") == 0 || strcmp(operation, "managed-upgrade-running") == 0) {
+            [peer upgradeManagedPackage:package allowRunning:strcmp(operation, "managed-upgrade-running") == 0 reply:^(NSString *message, NSString *error) {
                 if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
                 state = @{@"result": message};
             }];
@@ -90,8 +90,8 @@ char *bru_package_request(const char *operation, const char *name) {
                 if (error || !message) { failure = error ?: @"Uninstall failed."; return; }
                 state = @{@"result": message};
             }];
-        } else if (strcmp(operation, "bottle-upgrade") == 0) {
-            [peer upgradeBottle:package reply:^(NSString *message, NSString *error) {
+        } else if (strcmp(operation, "bottle-upgrade") == 0 || strcmp(operation, "bottle-upgrade-running") == 0) {
+            [peer upgradeBottle:package allowRunning:strcmp(operation, "bottle-upgrade-running") == 0 reply:^(NSString *message, NSString *error) {
                 failure = error;
                 if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
                 state = @{@"result": message};

@@ -170,7 +170,7 @@ fn prepare_using(
         bottle_url: "https://static.rust-lang.org/dist".into(),
         bottle_tag: "rustup".into(),
         bottle_digest: digest.clone(),
-        metadata_digest: hash(metadata.as_bytes()),
+        version_scheme: None, metadata_digest: hash(metadata.as_bytes()),
         preparation_digest: Some(digest),
         dependencies: vec![],
         preparation_notices: vec![notice],

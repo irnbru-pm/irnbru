@@ -137,8 +137,7 @@ and staging paths. It does not create hash aliases or infer ownership of public 
 - **Approval canceled or connection lost:** refresh inventory before retrying.
   A new attempt requires its own concrete review.
 - **Timeout:** refresh inventory first; publication may have completed.
-- **Tool running:** quit the tool and retry its update. Old generations remain
-  available to processes already using them.
+- **Tool running.** To upgrade the active generation, confirm the named packages in the app or pass `--allow-running` to `bru upgrade`. Restart the processes to use the new generation. Unattended updates wait until the tool exits.
 - **Signature, receipt, content or ownership validation failed:** stop and report
   the error. Do not bypass checks, change ownership, or re-sign the installed
   payload.
@@ -177,7 +176,7 @@ bru services stop memcached      # stop now and unregister
 
 The helper reviews service changes. Eligible core receipts describe an immediate job with a regular executable in the keg’s bin or sbin directory, literal arguments, optional always-keep-alive behavior and an optional prefix working directory. New installs and upgrades record this metadata. A request for an unsupported descriptor reports the field that needs support. Scheduled jobs, custom service files, stateful database setup and system-wide daemons are outside this release.
 
-Stop running services before upgrading or uninstalling their packages. Login jobs check the pinned receipt at launch. After a package changes, restart its service to use the new generation.
+Stop running services before uninstalling their packages. Login jobs check the pinned receipt at launch. After a package changes, restart its service to use the new generation.
 
 ## Uninstall
 

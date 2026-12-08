@@ -24,7 +24,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func installBottleWithProgress(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void)
-    func upgradeBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
+    func upgradeBottle(_ name: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func formulaServices(reply: @escaping @Sendable (Data?, String?) -> Void)
     func changeFormulaService(_ name: String, action: String, reply: @escaping @Sendable (String?, String?) -> Void)

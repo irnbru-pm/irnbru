@@ -8,6 +8,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let bottle_url: String
         let bottle_digest: String
         let bottle_tag: String
+        var version_scheme: UInt64? = nil
         let metadata_digest: String
         let dependencies: [String]
         let notices: [String]
@@ -135,7 +136,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
                   actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
-                  actual.service == package.service, actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
+                  actual.service == package.service, actual.version_scheme == package.version_scheme, actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
                   actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
                   (actual.tap_conflicts ?? []) == (package.tap_conflicts ?? []),
                   (actual.preparation_notices ?? []) == package.notices else {

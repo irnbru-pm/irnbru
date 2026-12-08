@@ -42,7 +42,7 @@ pub(super) fn prepare(request: Request, names: &[String], output: &Path) -> Resu
     prepared.identity = serde_json::to_string(&Identity {
         recipe: "npm-global-v1".into(), name: name.clone(), version: version.into(),
         bottle_url: format!("https://registry.npmjs.org/{}", request.name), bottle_tag: "npm".into(),
-        bottle_digest: digest.clone(), metadata_digest: hash(&serde_json::to_vec(&package)?),
+        bottle_digest: digest.clone(), version_scheme: None, metadata_digest: hash(&serde_json::to_vec(&package)?),
         preparation_digest: Some(digest), dependencies: vec![], preparation_notices: vec!["Public npm registry. Package lifecycle scripts were disabled during preparation.".into()],
         formula_review: None, service: None, tap_metadata: None, tap_conflicts: vec![], cask_binaries: None, keg_only: false,
     })?;

@@ -120,8 +120,14 @@ pub fn run() -> Result<()> {
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut args = args;
-    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "plan")) {
+    let allow_running = args.first().is_some_and(|arg| arg == "upgrade") && args.iter().any(|arg| arg == "--allow-running");
+    if allow_running { args.retain(|arg| arg != "--allow-running"); }
+    let upgrade = |operation: &str, name: &str| {
+        if allow_running { request(&format!("{operation}-running"), name) } else { request(operation, name) }
+    };
+    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "list" | "--prefix" | "plan")) {
         for name in args.iter_mut().skip(1) {
+            if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
             if name == "supabase/tap/supabase" {
                 *name = "supabase".to_owned();
             } else if let Some(store) = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)) {
@@ -202,6 +208,36 @@ pub fn run() -> Result<()> {
         }
         [command] if command == "list" => status()?,
         [command, flag] if command == "list" && flag == "--all" => status()?,
+        [command, names @ ..] if matches!(command.as_str(), "list" | "--prefix") && !names.is_empty() => {
+            if command == "--prefix" && names.len() != 1 { return Err("--prefix accepts one formula".into()); }
+            let prefix = std::path::Path::new(crate::PREFIX);
+            for name in installed_names(names)? {
+                let opt = prefix.join("opt").join(&name);
+                let directory = if opt.is_dir() {
+                    if command == "--prefix" { println!("{}", opt.display()); continue; }
+                    opt.canonicalize()?
+                } else {
+                    let tool = managed_tool(&name).ok_or_else(|| format!("{name} is not installed"))?;
+                    let command_path = prefix.join("bin").join(tool);
+                    let target = std::fs::read_link(&command_path).map_err(|_| format!("{name} is not installed"))?;
+                    let rack = prefix.join("pkg").join(if tool == "aws" { "awscli" } else { tool });
+                    let executable = command_path.parent().unwrap().join(target).canonicalize()?;
+                    let generation = executable.strip_prefix(&rack)?.components().next().ok_or("invalid managed generation")?;
+                    rack.join(generation)
+                };
+                if command == "--prefix" { println!("{}", directory.display()); continue; }
+                use std::io::Write;
+                let mut output = std::io::stdout().lock();
+                for entry in walkdir::WalkDir::new(directory).sort_by_file_name() {
+                    let entry = entry?;
+                    if !entry.file_type().is_dir()
+                        && let Err(error) = writeln!(output, "{}", entry.path().display()) {
+                        if error.kind() == std::io::ErrorKind::BrokenPipe { return Ok(()); }
+                        return Err(error.into());
+                    }
+                }
+            }
+        }
         [command, names @ ..] if command == "install" && !names.is_empty() => {
             let names = install_names::resolve(names)?;
             eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
@@ -209,12 +245,11 @@ pub fn run() -> Result<()> {
             println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
         }
         [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
+            let names = installed_names(names)?;
             if names.len() > 32 {
                 return Err("select at most 32 packages".into());
             }
-            for name in names {
-                policy::core_name(name)?;
-            }
+            for name in &names { policy::core_name(name)?; }
             if names.iter().any(|n| n == "bru") {
                 return Err("removing bru itself is not supported".into());
             }
@@ -234,22 +269,36 @@ pub fn run() -> Result<()> {
             let updates = runtime.block_on(async {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
-            let managed = [request("managed-state", "gh")?, request("managed-state", "aws")?, request("managed-state", "gcloud")?, request("managed-state", "cf")?, request("managed-state", "fly")?, request("managed-state", "az")?, request("managed-state", "doctl")?, request("managed-state", "vercel")?, request("managed-state", "firebase")?, request("managed-state", "supabase")?, request("managed-state", "railway")?, request("managed-state", "keyring")?];
+            let mut failures = Vec::new();
+            if let Err(error) = write_outdated(&updates, &mut std::io::sink()) { failures.push(error.to_string()); }
+            let mut managed = Vec::new();
+            for tool in MANAGED_TOOLS {
+                match request("managed-state", tool) {
+                    Ok(snapshot) => managed.push(snapshot),
+                    Err(error) => {
+                        failures.push(format!("{tool}: {error}"));
+                        managed.push(serde_json::json!({"installation":{"installed":null}}));
+                    }
+                }
+            }
             let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
-            upgrade_targets_using(&targets, request)?;
+            if !failures.is_empty() { eprintln!("Some updates could not be checked:\n{}", failures.join("\n")); }
+            if !targets.is_empty() || failures.is_empty() { upgrade_targets_using(&targets, upgrade)?; }
+            if !failures.is_empty() { return Err("Upgrade checks were incomplete.".into()); }
         }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
-            for name in names {
+            let names = installed_names(names)?;
+            for name in &names {
                 policy::core_name(name)?;
                 if name == "bru" {
                     return Err("use the tool's reviewed update controls in IrnBru".into());
                 }
             }
-            for name in names {
+            for name in &names {
                 eprintln!("irnbru: Preparing upgrade for {name}…");
-                let reply = match managed_tool(name) {
-                    Some(tool) => request("managed-upgrade", tool),
-                    None => request("bottle-upgrade", name),
+                let reply = match managed_tool(name).filter(|_| !std::path::Path::new(crate::PREFIX).join("opt").join(name).is_dir()) {
+                    Some(tool) => upgrade("managed-upgrade", tool),
+                    None => upgrade("bottle-upgrade", name),
                 }?;
                 println!(
                     "{}",
@@ -260,6 +309,19 @@ pub fn run() -> Result<()> {
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
     Ok(())
+}
+
+fn installed_names(names: &[String]) -> Result<Vec<String>> {
+    let opt = std::path::Path::new(crate::PREFIX).join("opt");
+    let mut resolved = Vec::new();
+    for name in names {
+        policy::core_name(name)?;
+        let canonical = if opt.join(name).is_dir() { name.clone() }
+            else if let Some(tool) = managed_tool(name) { tool.to_owned() }
+            else { install_names::resolve(std::slice::from_ref(name))?.remove(0) };
+        if !resolved.contains(&canonical) { resolved.push(canonical); }
+    }
+    Ok(resolved)
 }
 
 fn managed_tool(name: &str) -> Option<&str> {
@@ -274,9 +336,9 @@ fn managed_tool(name: &str) -> Option<&str> {
     })
 }
 
+const MANAGED_TOOLS: [&str; 12] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"];
+
 fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Result<Vec<(String, String)>> {
-    // Do not silently claim a complete upgrade if any discovery check failed.
-    write_outdated(updates, &mut std::io::sink())?;
     let mut targets = Vec::new();
     for package in updates["packages"].as_array().ok_or("invalid update results")? {
         if package["status"] == "available" && !(defer_majors && deferred(package["majorUpgradeDeadline"].as_f64())) {
@@ -285,7 +347,7 @@ fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Re
             targets.push(("bottle-upgrade".into(), name.into()));
         }
     }
-    for (tool, snapshot) in ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].into_iter().zip(managed) {
+    for (tool, snapshot) in MANAGED_TOOLS.into_iter().zip(managed) {
         let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
         let installed = state.get("installed");
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
@@ -326,9 +388,10 @@ fn help() {
 
   install FORMULA...     Review installation
   upgrade [FORMULA...]   Upgrade named packages or all outdated packages
+    --allow-running      Allow replacement of a running package
   uninstall FORMULA...   Remove installed package files and links
   outdated               List outdated Homebrew packages
-  list [--all]           List installed packages
+  list [FORMULA...]      List installed packages or files in a formula
   services [COMMAND]     List and control formula services
   doctor                 Check helper setup, command paths and Git signing
 
@@ -338,11 +401,8 @@ Blessed Scripts
   secret NAME            Read a named secret from an authorized Blessed Script
   unbless PATH           Revoke a Blessed Script
 
-execution
-  exec [+FORMULA...] EXENAME [ARGS...]
-
 modes
-  --prefix             Print installation prefix
+  --prefix [FORMULA]   Print installation or formula prefix
   --version, -v        Print version
   --help, -h           Show this help
   --brew               `brew` compatibility"
@@ -440,7 +500,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
             let result = match latest {
                 Ok((version, metadata)) => {
                     let state = update_status(installed, &version,
-                        metadata["version_scheme"].as_u64().unwrap_or(0),
+                        package["versionScheme"].as_str().and_then(|s| s.parse().ok()), metadata["version_scheme"].as_u64().unwrap_or(0),
                         metadata["disabled"].as_bool().unwrap_or(false));
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
@@ -463,17 +523,18 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     Ok(serde_json::json!({"packages":results}))
 }
 
-fn update_status(installed: &str, latest: &str, scheme: u64, disabled: bool) -> &'static str {
+fn update_status(installed: &str, latest: &str, installed_scheme: Option<u64>, scheme: u64, disabled: bool) -> &'static str {
     if disabled {
         return "disabled";
     }
-    let order = crate::version::compare_packages(latest, installed);
+    let order = installed_scheme.map(|old| scheme.cmp(&old)).unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| crate::version::compare_packages(latest, installed));
     if order.is_eq() {
         return "current";
     }
     // Existing protected receipts don't record version_scheme. Do not infer
     // ordering across a changed scheme from the version text alone.
-    if scheme != 0 {
+    if installed_scheme.is_none() && scheme != 0 && order.is_lt() {
         return "different";
     }
     if order.is_gt() { "available" } else { "ahead" }
@@ -499,7 +560,7 @@ mod update_tests {
         let mut calls = Vec::new();
         assert!(upgrade_targets_using(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }).is_err());
         assert_eq!(calls, ["dep"]);
-        assert!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).is_err());
+        assert_eq!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).unwrap(), targets[1..]);
         let current = serde_json::json!({"installation":{"installed":{"digest":"same"},"candidate":{"digest":"same"}}});
         assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current], true).unwrap().is_empty());
     }
@@ -617,12 +678,14 @@ mod update_tests {
     }
     #[test]
     fn update_checks_handle_revisions_prereleases_and_unknown_schemes() {
-        assert_eq!(update_status("1.0_9", "1.0_10", 0, false), "available");
-        assert_eq!(update_status("1.0_10", "1.0_9", 0, false), "ahead");
-        assert_eq!(update_status("1.0rc1", "1.0", 0, false), "available");
-        assert_eq!(update_status("1.0", "1.0rc1", 0, false), "ahead");
-        assert_eq!(update_status("1.0", "1.0_0", 0, false), "current");
-        assert_eq!(update_status("2025", "1.0", 1, false), "different");
-        assert_eq!(update_status("1.0", "1.0", 0, true), "disabled");
+        assert_eq!(update_status("1.0_9", "1.0_10", None, 0, false), "available");
+        assert_eq!(update_status("1.0_10", "1.0_9", None, 0, false), "ahead");
+        assert_eq!(update_status("1.0rc1", "1.0", None, 0, false), "available");
+        assert_eq!(update_status("1.0", "1.0rc1", None, 0, false), "ahead");
+        assert_eq!(update_status("1.0", "1.0_0", None, 0, false), "current");
+        assert_eq!(update_status("2025", "1.0", Some(0), 1, false), "available");
+        assert_eq!(update_status("1.0", "1.1", None, 1, false), "available");
+        assert_eq!(update_status("2025", "1.0", None, 1, false), "different");
+        assert_eq!(update_status("1.0", "1.0", None, 0, true), "disabled");
     }
 }

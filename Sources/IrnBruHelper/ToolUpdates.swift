@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import IrnBruCore
 import LocalAuthentication
 import IrnBruAuthorization
@@ -48,16 +48,29 @@ import IrnBruInstallation
         try store.write(JSONEncoder().encode(next), account: "preferences")
         preferences = next
     }
-    func update(candidate: String, replacing: String, tool: String = "gh", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    func update(candidate: String, replacing: String, tool: String = "gh", allowRunning: Bool? = nil, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         if let startupError { throw startupError }
         guard !busy, candidate == ManagedPackage(rawValue: tool)?.candidate?.digest else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
-        return try await publish(replacing: replacing, tool: tool, foreground: foreground, progress: progress)
+        let name = tool == "aws" ? "awscli" : tool
+        let directory = URL(fileURLWithPath: "/opt/bru/pkg/" + name + "/" + replacing)
+        var approved = allowRunning == true
+        if !approved, try InstallationStore.hasRunningProcesses(in: directory) {
+            guard allowRunning == nil else { throw InstallError.message(name + " is running. Retry with bru upgrade --allow-running.") }
+            let alert = NSAlert()
+            alert.messageText = "Upgrade " + name + " while it is running?"
+            alert.informativeText = "Restart the running process after upgrading to use the new version."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Upgrade Anyway")
+            guard await PackageReview.present(alert, willPresent: {}) == .alertSecondButtonReturn else { throw InstallError.canceled }
+            approved = true
+        }
+        return try await publish(replacing: replacing, tool: tool, allowRunning: approved, foreground: foreground, progress: progress)
     }
-    private func publish(replacing: String, tool: String = "gh", foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    private func publish(replacing: String, tool: String = "gh", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         defer { PackageSnapshotCache.shared.changed() }
         return try await withCheckedThrowingContinuation { continuation in
-            installer.perform(tool == "gh" ? "update" : tool + "-update", replacing: replacing, foreground: foreground, progress: progress) { result, failure in
+            installer.perform(tool == "gh" ? "update" : tool + "-update", replacing: replacing, allowRunning: allowRunning, foreground: foreground, progress: progress) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }

@@ -50,12 +50,12 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
                       let installed = state["installed"] as? [String: Any], installed["version"] as? String == "2.39.3" else { print(error ?? "Invalid AWS state"); exit(1) }
                 if operation == "aws-state" { print("Authenticated AWS installation state: passed"); exit(0) }
                 let next = retained.connection.remoteObjectProxyWithErrorHandler { _ in exit(1) } as! InstallationService
-                next.publishAWS(Data(), digest: digest, replacing: String(repeating: "a", count: 64)) { result, error in
+                next.publishAWS(Data(), digest: digest, replacing: String(repeating: "a", count: 64), allowRunning: false) { result, error in
                     guard result == nil, error?.contains("AWS installation changed") == true else { print(error ?? "Stale AWS update was not rejected"); exit(1) }
                     print("Stale AWS update refused by privileged service"); exit(0)
                 }
             }
-        case "invalid-aws": proxy.publishAWS(Data(), digest: "../../invalid", replacing: "", reply: reply)
+        case "invalid-aws": proxy.publishAWS(Data(), digest: "../../invalid", replacing: "", allowRunning: false, reply: reply)
         case "remove": proxy.removeGH(digest: "probe", reply: reply)
         case "invalid-install": proxy.installGH(Data("invalid".utf8), digest: "../../invalid", reply: reply)
         default: proxy.status(reply: reply)

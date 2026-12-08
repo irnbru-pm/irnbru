@@ -73,7 +73,7 @@ actor Installer {
             return try JSONEncoder().encode(review)
         }
         let name = missing.joined(separator: "\n")
-        connection.progress("Checking installed packages and running tools…")
+        connection.progress("Checking installed packages…")
         try store!.preflightBottles(missing, requireInstalled: upgrading ? Set(requested) : [])
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
@@ -93,7 +93,7 @@ actor Installer {
             }
         }
         let plan = resolution!
-        connection.progress("Checking dependency installations and running tools…")
+        connection.progress("Checking installed dependencies…")
         try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
@@ -158,7 +158,7 @@ actor Installer {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
             guard try store.bottleInventory() == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
-            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state) { connection.connected }
+            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, allowedRunning: Set(jobState.review.running ?? [])) { connection.connected }
             return try finish(result, keeping: jobState.alreadyInstalled, store: store)
         }
         if var removal = removals.removeValue(forKey: connection.id) {
@@ -173,12 +173,12 @@ actor Installer {
         guard let store else { throw InstallError.message("Installer unavailable.") }
         preparing = true; defer { preparing = false; value.worker.stop() }
         guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
-        connection.progress("Rechecking installation state and running tools…")
+        connection.progress("Rechecking installation state…")
         try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
         let (prepared, finalReview) = try await stage(value, selectedHooks: selected, connection: connection, store: store)
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -245,16 +245,16 @@ actor Installer {
         try setupStore()
         return try JSONEncoder().encode(store!.bundleState(package))
     }
-    func publishBundle(_ archive: Data, package name: String, digest: String, replacing: String) throws -> String {
+    func publishBundle(_ archive: Data, package name: String, digest: String, replacing: String, allowRunning: Bool) throws -> String {
         guard let package = SignedCLIPackage(rawValue: name), digest == package.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid signed CLI candidate.") }
         try setupStore()
-        return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing)
+        return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing, allowRunning: allowRunning)
     }
     func awsState() throws -> Data {
         try setupStore()
         return try JSONEncoder().encode(store!.awsState())
     }
-    func publishAWS(_ payload: Data, digest: String, replacing: String) throws -> String {
+    func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool) throws -> String {
         guard digest == AWSCatalog.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
         try setupStore()
         let state = try store!.awsState()
@@ -278,9 +278,9 @@ actor Installer {
         let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try resource(resources.appendingPathComponent("IrnBruAWS"), limit: 128 * 1024 * 1024)
         return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
-            let running = av_process_running_under("/opt/bru/pkg/awscli")
+            let running = av_process_running_under("/opt/bru/pkg/awscli/" + replacing)
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
-            return running > 0
+            return running > 0 && !allowRunning
         }
     }
 
@@ -297,7 +297,7 @@ actor Installer {
         try setupStore()
         return try JSONEncoder().encode(store!.state())
     }
-    func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "") throws -> String {
+    func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "", allowRunning: Bool = false) throws -> String {
         guard operation != "remove" else {
             throw InstallError.message("This legacy removal endpoint is disabled. Use the reviewed uninstall flow; generation cleanup remains disabled.")
         }
@@ -318,9 +318,9 @@ actor Installer {
         case "update":
             guard let data else { throw InstallError.message("Missing artifact.") }
             return try store.update(data, digest: digest, replacing: replacing) {
-                let running = av_process_running_under("/opt/bru/pkg/gh")
+                let running = av_process_running_under("/opt/bru/pkg/gh/" + replacing)
                 guard running >= 0 else { throw InstallError.message("Cannot check running tools; update deferred.") }
-                return running > 0
+                return running > 0 && !allowRunning
             }
         case "remove": return try store.remove(digest: digest)
         default: throw InstallError.message("Unsupported installer operation.")
@@ -397,11 +397,11 @@ final class Session: NSObject, InstallationService, Sendable {
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishBundle(_ archive: Data, package: String, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(archive, package: package, digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    func publishBundle(_ archive: Data, package: String, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(archive, package: package, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishAWS(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+    func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {
@@ -409,9 +409,9 @@ final class Session: NSObject, InstallationService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
-    func updateGH(_ payload: Data, digest: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func updateGH(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
-            do { reply(try await installer.perform("update", data: payload, digest: digest, replacing: replacing), nil) }
+            do { reply(try await installer.perform("update", data: payload, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) }
             catch { reply(nil, error.localizedDescription) }
         }
     }
