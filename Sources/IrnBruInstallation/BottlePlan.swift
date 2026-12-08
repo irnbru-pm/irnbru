@@ -171,7 +171,15 @@ public struct BottlePlan: Sendable {
             if item.identity.postgresql_links == true {
                 exports = try postgresqlExports(item)
             } else if item.identity.keg_only == true {
-                continue
+                // Homebrew's older Python bootstrap explicitly exports these two commands.
+                guard item.identity.recipe == "full-bottle-v7",
+                      ["python@3.10", "python@3.11"].contains(item.identity.name) else { continue }
+                let version = item.identity.name.dropFirst("python@".count)
+                let commands = ["bin/pip\(version)", "bin/wheel\(version)"]
+                exports = item.manifest.entries.compactMap { entry in
+                    guard commands.contains(entry.path), entry.kind == "file", entry.executable == true else { return nil }
+                    return (entry.path, entry.path)
+                }
             } else if item.identity.recipe == "npm-global-v1" {
                 exports = try NpmPackage.fromStoreName(item.identity.name).exports(item.manifest)
             } else if let binaries = item.identity.cask_binaries {

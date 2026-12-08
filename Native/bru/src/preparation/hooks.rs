@@ -102,6 +102,17 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if let Some(version) = super::legacy_python::reviewed(name, metadata) {
+        return Ok(vec![
+            serde_json::from_value(serde_json::json!({
+                "type": "set_permissions", "permissions": "u+w", "non_recursive": true,
+                "paths": [{"base": "frameworks", "path": format!("Python.framework/Versions/{version}/lib/python{version}/venv/scripts/**/*")}]
+            }))?,
+            PostInstallStep { guards: vec![], action: StepAction::Warn {
+                message: format!("Python {version} includes the bottled pip, setuptools and wheel. Use a virtual environment for project dependencies."),
+            }},
+        ]);
+    }
     if super::php::reviewed(name, metadata) {
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
             message: "To install PEAR or PECL packages or refresh channels, configure writable locations in your own PEAR configuration first.".into(),

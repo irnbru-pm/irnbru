@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod legacy_python;
 mod llvm;
 mod php;
 mod service;
@@ -511,6 +512,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 let _ = manifest(&staged, "{}")?;
                 let clang_link = llvm::detach_clang_config_link(&staged, &package.formula.post_install_steps)?;
                 stage_defaults(&staged)?;
+                if let Some(version) = legacy_python::reviewed(&identity.name, &package.metadata) {
+                    legacy_python::bootstrap(&staged, &identity.name, version)?;
+                }
                 hooks::dependency_inputs(
                     &package.formula.name,
                     &package.formula.effective_version(),
