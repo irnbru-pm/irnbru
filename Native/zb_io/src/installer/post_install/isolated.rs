@@ -121,7 +121,7 @@ fn normalize(
         }
         StepAction::SetPermissions {
             paths, permissions, ..
-        } if permissions == "u+w" => {
+        } if matches!(permissions.as_str(), "u+w" | "0755") => {
             for p in paths {
                 normalize_path(ctx, p, true)?;
             }
@@ -191,8 +191,8 @@ pub fn run_isolated_steps(
     run_isolated_steps_tracking_modes(ctx, input, &mut HashSet::new())
 }
 
-/// Record the individual files explicitly selected by a recipe, even when they
-/// already had u+w in staging. File identities survive keg-local renames.
+/// Record files whose owner-write bit must survive sealing, even when the bit
+/// was already set in staging. File identities survive keg-local renames.
 pub fn run_isolated_steps_tracking_modes(
     ctx: &PostInstallContext,
     input: &[PostInstallStep],
@@ -227,8 +227,8 @@ pub fn run_isolated_steps_tracking_modes(
         }
         if let StepAction::SetPermissions {
             paths,
+            permissions,
             non_recursive,
-            ..
         } = &step.action
         {
             for spec in paths {
@@ -259,11 +259,9 @@ pub fn run_isolated_steps_tracking_modes(
                         } else if !info.is_dir() {
                             return Err(fail(unsupported()));
                         }
-                        fs::set_permissions(
-                            entry.path(),
-                            fs::Permissions::from_mode(info.mode() | 0o200),
-                        )
-                        .map_err(|e| fail(StepError::io("setting owner-write permission")(e)))?;
+                        let mode = if permissions == "0755" { 0o755 } else { info.mode() | 0o200 };
+                        fs::set_permissions(entry.path(), fs::Permissions::from_mode(mode))
+                            .map_err(|e| fail(StepError::io("setting file permissions")(e)))?;
                     }
                 }
             }
@@ -469,6 +467,36 @@ mod tests {
         assert_eq!(writable.len(), 1);
         std::os::unix::fs::symlink(root.join("share/other"), dir.join("link")).unwrap();
         assert!(run_isolated_steps(&ctx, &recipe).is_err());
+    }
+
+    #[test]
+    fn redis_module_permissions_make_matched_files_executable_and_owner_writable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let modules = root.join("lib/redis/modules");
+        fs::create_dir_all(&modules).unwrap();
+        let file = modules.join("rejson.so");
+        let other = root.join("lib/redis/other.so");
+        for path in [&file, &other] {
+            fs::write(path, "fixture").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let ctx = context(&root);
+        let mut recipe = serde_json::json!([{
+            "type":"set_permissions", "paths":[{"base":"lib", "path":"redis/modules/*"}], "permissions":"0755"
+        }]);
+        let mut writable = HashSet::new();
+        run_isolated_steps_tracking_modes(&ctx, &steps(recipe.clone()), &mut writable).unwrap();
+        let info = file.metadata().unwrap();
+        assert_eq!(info.mode() & 0o7777, 0o755);
+        assert_eq!(writable, HashSet::from([(info.dev(), info.ino())]));
+        assert_eq!(other.metadata().unwrap().mode() & 0o7777, 0o640);
+
+        std::os::unix::fs::symlink(&other, modules.join("redirect.so")).unwrap();
+        assert!(run_isolated_steps(&ctx, &steps(recipe.clone())).is_err());
+        assert_eq!(other.metadata().unwrap().mode() & 0o7777, 0o640);
+        recipe[0]["permissions"] = "0777".into();
+        assert!(validate_isolated_steps(&ctx, &steps(recipe)).is_err());
     }
 
     #[test]
