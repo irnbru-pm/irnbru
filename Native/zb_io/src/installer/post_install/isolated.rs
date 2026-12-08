@@ -133,6 +133,8 @@ fn normalize(
                 normalize_path(ctx, p, true)?;
             }
         }
+        // Homebrew bottles the macOS runtimes. Only Linux generates specs and CRT links.
+        StepAction::ConfigureGccRuntime if cfg!(target_os = "macos") => {}
         StepAction::Warn { .. } => {}
         _ => return Err(unsupported()),
     }
@@ -300,7 +302,7 @@ pub fn run_isolated_steps_tracking_modes(
                 operands.push(target);
             }
             StepAction::Remove { paths, .. } => operands.extend(paths),
-            StepAction::Warn { .. } => {}
+            StepAction::ConfigureGccRuntime | StepAction::Warn { .. } => {}
             _ => return Err(fail(unsupported())),
         }
         for p in operands {
@@ -542,6 +544,17 @@ mod tests {
         assert!(!source.exists());
         run_isolated_steps(&ctx, &recipe).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"bundled executable");
+    }
+
+    #[test]
+    fn gcc_runtime_hook_accepts_bottled_macos_libraries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let ctx = context(&root);
+        let recipe = steps(serde_json::json!([{"type": "configure_gcc_runtime"}]));
+        assert_eq!(validate_isolated_steps(&ctx, &recipe).is_ok(), cfg!(target_os = "macos"));
+        assert_eq!(run_isolated_steps(&ctx, &recipe).is_ok(), cfg!(target_os = "macos"));
+        assert_eq!(fs::read_dir(root).unwrap().count(), 0);
     }
 
     #[test]
