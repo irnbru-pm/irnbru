@@ -168,8 +168,15 @@ extension InstallationStore {
         } catch { close(fd); throw error }
     }
     func treeRead(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> Data {
+        let (file, length) = try openTreeFile(name, parent: parent, size: size, mode: mode, limit: limit)
+        let data = try file.read(upToCount: length + 1) ?? Data()
+        guard data.count == length else { throw InstallError.message("Distribution file changed during read.") }
+        return data
+    }
+    func openTreeFile(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> (FileHandle, Int) {
         let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-        guard fd >= 0 else { throw Self.failure() }; defer { close(fd) }
+        guard fd >= 0 else { throw Self.failure() }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
               info.st_size >= 0, info.st_size <= (size ?? limit),
@@ -177,9 +184,7 @@ extension InstallationStore {
         if let mode {
             guard info.st_uid == owner, info.st_mode & 0o7777 == mode, Self.hasNoACL(fd) else { throw InstallError.message("Writable or unsafe installed resource.") }
         }
-        let data = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).read(upToCount: Int(info.st_size) + 1) ?? Data()
-        guard data.count == info.st_size else { throw InstallError.message("Distribution file changed during read.") }
-        return data
+        return (file, Int(info.st_size))
     }
     func treeWrite(_ name: String, parent: Int32, bytes: Data, mode: mode_t) throws {
         let fd = openat(parent, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)

@@ -23,7 +23,7 @@ private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) 
 }
 
 @Test func preparedManifestAcceptsLargeExecutablesUpToTheFileLimit() throws {
-    let limit = 512 * 1024 * 1024
+    let limit = 1024 * 1024 * 1024
     _ = try PreparedGeneration.decode(preparedData { $0[1]["size"] = limit })
     let oversized = try preparedData { $0[1]["size"] = limit + 1 }
     #expect(throws: (any Error).self) { try PreparedGeneration.decode(oversized) }
@@ -96,6 +96,24 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
         #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
     }
 }
+@Test func generationSealingChecksTheLastChunkBeforePublishing() throws {
+    try generationFixture { _, store, source, _ in
+        let file = source.appendingPathComponent("bin/tool")
+        var payload = Data(repeating: 42, count: 1024 * 1024 + 1)
+        let receipt = try preparedData { entries in
+            entries[1]["size"] = payload.count
+            entries[1]["digest"] = TreeManifest.hash(payload)
+        }
+        payload[payload.count - 1] = 0
+        try payload.write(to: file)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: receipt) }
+        payload[payload.count - 1] = 42
+        try payload.write(to: file)
+        let sealed = try store.sealPreparedGeneration(source: source, manifest: receipt)
+        #expect(try Data(contentsOf: sealed.directory.appendingPathComponent("bin/tool")) == payload)
+    }
+}
+
 @Test func sealAndVerifyExplicitOwnerWrite() throws {
     try generationFixture { _, store, source, _ in
         let receipt = try preparedData { entries in

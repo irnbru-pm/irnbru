@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import CryptoKit
 
 extension InstallationStore {
     // Internal preparation/publication primitive, deliberately absent from IPC.
@@ -46,9 +47,7 @@ extension InstallationStore {
                     guard sourceDirectory >= 0 else { throw Self.failure() }; close(sourceDirectory)
                     let directory = try directory(name, at: to); close(directory)
                 case "file":
-                    let bytes = try treeRead(name, parent: from, size: entry.size!, mode: nil)
-                    guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Prepared file changed: \(entry.path)") }
-                    try treeWrite(name, parent: to, bytes: bytes, mode: entry.sealedMode)
+                    try verifyGenerationFile(entry, name: name, source: from, destination: to)
                 case "symlink":
                     guard try generationLink(name, parent: from, protected: false) == entry.target else { throw InstallError.message("Prepared symlink changed.") }
                     guard symlinkat(entry.target!, to, name) == 0 else { throw Self.failure() }
@@ -79,8 +78,7 @@ extension InstallationStore {
             defer { close(parent) }
             switch entry.kind {
             case "file":
-                let bytes = try treeRead(name, parent: parent, size: entry.size!, mode: entry.sealedMode)
-                guard TreeManifest.hash(bytes) == entry.digest else { throw InstallError.message("Installed generation changed.") }
+                try verifyGenerationFile(entry, name: name, source: parent, destination: nil)
             case "directory":
                 let directory = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard directory >= 0 else { throw Self.failure() }; defer { close(directory) }
@@ -90,6 +88,36 @@ extension InstallationStore {
             default: throw InstallError.message("Invalid installed generation.")
             }
         }
+    }
+    // Hash exactly the bytes copied into the private stage, or re-read the sealed file.
+    private func verifyGenerationFile(_ entry: PreparedGeneration.Entry, name: String, source: Int32, destination: Int32?) throws {
+        let (input, length) = try openTreeFile(name, parent: source, size: entry.size!,
+                                              mode: destination == nil ? entry.sealedMode : nil)
+        var output: FileHandle?
+        if let destination {
+            let fd = openat(destination, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw Self.failure() }
+            output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        }
+        var verified = false
+        defer {
+            if !verified, output != nil, let destination { _ = unlinkat(destination, name, 0) }
+        }
+        var hash = SHA256(), remaining = length
+        while let chunk = try input.read(upToCount: min(1024 * 1024, remaining + 1)), !chunk.isEmpty {
+            guard chunk.count <= remaining else { throw InstallError.message("Generation file grew: " + entry.path) }
+            hash.update(data: chunk)
+            try output?.write(contentsOf: chunk)
+            remaining -= chunk.count
+        }
+        guard remaining == 0, hash.finalize().map({ String(format: "%02x", $0) }).joined() == entry.digest else {
+            throw InstallError.message("Generation file changed: " + entry.path)
+        }
+        if let output {
+            guard fchmod(output.fileDescriptor, entry.sealedMode) == 0 else { throw Self.failure() }
+            try output.synchronize()
+        }
+        verified = true
     }
     private func generationLink(_ name: String, parent: Int32, protected: Bool) throws -> String {
         var info = stat(), bytes = [UInt8](repeating: 0, count: 1025)

@@ -24,6 +24,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const MAX_DOWNLOAD_BYTES: u64 = 512 << 20;
+pub(super) const MAX_EXPANDED_BYTES: u64 = 1 << 30;
 pub(super) const MAX_ARCHIVE_MEMBERS: usize = 8192;
 pub(super) const MAX_PATH_DEPTH: usize = 32;
 
@@ -442,7 +444,7 @@ impl Jobs {
             download = file;
             vec![review]
         } else {
-            vec![download_verified(url, &archive.sha256, &mut download, zb_io::extraction::MAX_BOTTLE_FILE_BYTES).await?]
+            vec![download_verified(url, &archive.sha256, &mut download, MAX_DOWNLOAD_BYTES).await?]
         };
         if package.metadata["xcode_build"] == true {
             let mirrors = if package.metadata["git_revision"].is_string() {
@@ -1213,7 +1215,7 @@ impl Job {
             if e.file_type().is_file() {
                 let size = e.metadata()?.len();
                 output_bytes += size;
-                if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES || output_bytes > 512 << 20 {
+                if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES || output_bytes > MAX_EXPANDED_BYTES {
                     return Err("oversized formula output".into());
                 }
                 zb_io::extraction::patch::rewrite_text_file(e.path(), &paths)?;
@@ -1379,11 +1381,15 @@ fn unpack_zip(download: File, unpack: &Path) -> Result<()> {
             fs::create_dir_all(&dest)?;
             continue;
         }
-        if mode & 0o170000 != 0o100000 || member.size() > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
-            return Err("expected a bounded regular ZIP member".into());
+        if mode & 0o170000 != 0o100000 {
+            return Err(format!("ZIP member {relative:?} is not a regular file (mode {mode:o})").into());
+        }
+        let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES;
+        if member.size() > limit {
+            return Err(format!("ZIP member {relative:?} declares {} bytes, exceeding the {limit}-byte file limit", member.size()).into());
         }
         total += member.size();
-        if total > 512 << 20 {
+        if total > MAX_EXPANDED_BYTES {
             return Err("expanded ZIP exceeds limit".into());
         }
         fs::create_dir_all(dest.parent().unwrap())?;
@@ -1565,7 +1571,7 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
         }
         if !header.entry_type().is_file()
             || size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES
-            || total + size > 512 << 20
+            || total + size > MAX_EXPANDED_BYTES
         {
             return Err("expected a bounded regular tar member".into());
         }
@@ -1615,7 +1621,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
     let package = job.package(&store, &pin[..40])?;
     let mut archive = tempfile::tempfile_in(temp.path())?;
     let file = File::open(zip)?;
-    let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES;
+    let limit = MAX_DOWNLOAD_BYTES;
     if file.metadata()?.len() > limit {
         return Err(format!("preview archive exceeds the {limit}-byte limit").into());
     }

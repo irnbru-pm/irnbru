@@ -142,7 +142,7 @@ pub(super) fn extract(mut file: File, dest: &Path, url: &str, links: bool) -> Re
             }
         };
         let mut decoded = tempfile::tempfile_in(dest.parent().ok_or("missing build workspace")?)?;
-        const LIMIT: u64 = (512 + 16) << 20;
+        const LIMIT: u64 = super::homebrew::MAX_EXPANDED_BYTES + (16 << 20);
         if io::copy(&mut (&mut reader).take(LIMIT + 1), &mut decoded)? > LIMIT {
             return Err("oversized decompressed archive".into());
         }
@@ -214,7 +214,7 @@ pub(super) fn extract(mut file: File, dest: &Path, url: &str, links: bool) -> Re
         }
         fs::create_dir_all(target.parent().unwrap())?;
         let mut output = File::create_new(target)?;
-        let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES.min((512 << 20) - total);
+        let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES.min(super::homebrew::MAX_EXPANDED_BYTES - total);
         let n = io::copy(&mut (&mut reader).take(limit + 1), &mut output)?;
         if n > limit {
             return Err("oversized archive payload".into());
