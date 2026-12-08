@@ -150,9 +150,12 @@ public struct BottlePlan: Sendable {
                     guard links.updateValue("bru", forKey: "bin/" + command) == nil else { throw Self.invalid() }
                 }
             }
-            if item.identity.keg_only == true { continue }
             let exports: [(String, String)]
-            if item.identity.recipe == "npm-global-v1" {
+            if item.identity.postgresql_links == true {
+                exports = try postgresqlExports(item)
+            } else if item.identity.keg_only == true {
+                continue
+            } else if item.identity.recipe == "npm-global-v1" {
                 exports = try NpmPackage.fromStoreName(item.identity.name).exports(item.manifest)
             } else if let binaries = item.identity.cask_binaries {
                 exports = binaries.map { ("bin/" + $0.key, $0.value) }
@@ -190,6 +193,26 @@ public struct BottlePlan: Sendable {
             }
         }
         return links
+    }
+    private static func postgresqlExports(_ item: Generation) throws -> [(String, String)] {
+        let name = item.identity.name
+        guard let major = PreparedGeneration.postgresqlMajor(name, version: item.identity.version) else { throw invalid() }
+        let directories = ["include", "lib", "share"]
+        let entries = item.manifest.entries
+        let roots = Set(entries.filter { $0.kind == "directory" }.map(\.path))
+        guard roots.contains("bin"), directories.allSatisfy({ roots.contains($0 + "/postgresql") }) else { throw invalid() }
+        return entries.compactMap { entry in
+            let parts = entry.path.split(separator: "/", maxSplits: 2)
+            guard entry.kind != "directory", parts.last != ".DS_Store" else { return nil }
+            if parts.count == 2, parts[0] == "bin" {
+                return ("bin/\(parts[1])-\(major)", entry.path)
+            }
+            if parts.count == 3, parts[1] == "postgresql", directories.contains(String(parts[0])),
+               !parts[2].split(separator: "/").contains(".DS_Store") {
+                return ("\(parts[0])/\(name)/\(parts[2])", entry.path)
+            }
+            return nil
+        }
     }
     public func review(job: UUID, state: String, running: [String] = [], changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]

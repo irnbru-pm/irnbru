@@ -66,6 +66,8 @@ pub struct Identity {
     pub formula_review: Option<crate::tap::homebrew::FormulaReview>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cask_binaries: Option<BTreeMap<String,String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postgresql_links: Option<bool>,
     pub keg_only: bool,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -237,7 +239,8 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                     "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
                     "version_scheme":id.version_scheme, "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
                     "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
-                    "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries
+                    "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries,
+                    "postgresql_links":id.postgresql_links
                 }));
             }
             let bottle = package.archive()?;
@@ -249,7 +252,8 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
-                "service":service::definition(package), "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries
+                "service":service::definition(package), "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries,
+                "postgresql_links":hooks::postgresql_links(&package.formula.name, &package.metadata).then_some(true)
             }))
         }).collect::<Result<Vec<_>>>()?;
         let bytes = serde_json::to_vec(&selection)?;
@@ -332,6 +336,7 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
     if id.recipe != "full-bottle-v7" || &id.name != name || id.version != version ||
         (roots.contains(name) && (id.bottle_digest != package.archive()?.sha256 || id.bottle_url != package.archive()?.url)) ||
         id.bottle_tag != package.archive()?.tag || id.keg_only != package.formula.is_keg_only() ||
+        id.postgresql_links != hooks::postgresql_links(name, &package.metadata).then_some(true) ||
         id.cask_binaries.is_some() || id.preparation_digest.is_none() ||
         id.dependencies.iter().map(|d| &d.name).collect::<std::collections::BTreeSet<_>>() !=
             package.formula.runtime_dependencies().iter().collect() {
@@ -426,6 +431,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             metadata_digest: hash(&serde_json::to_vec(&package.metadata)?),
             dependencies,
             service: service::definition(package), formula_review: None, cask_binaries, preparation_notices, tap_conflicts: tap_conflicts(package)?, tap_metadata: tap_metadata(package),
+            postgresql_links: hooks::postgresql_links(&package.formula.name, &package.metadata).then_some(true),
             preparation_digest: None,
             keg_only: package.formula.is_keg_only(),
         };
@@ -518,6 +524,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     &staged,
                     &package.formula.post_install_steps,
                 )?;
+                if identity.name == "ruby" {
+                    hooks::prepare_ruby_dylib(&package.metadata, &staged)?;
+                }
                 normalize_examples(&staged)?;
                 if package.formula.name == "ca-certificates" {
                     hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;

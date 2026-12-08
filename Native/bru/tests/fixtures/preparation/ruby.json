@@ -1,0 +1,33 @@
+[
+  {
+    "paths": [
+      {
+        "path": "{{HOMEBREW_PREFIX}}/lib/ruby/gems/{{version.major_minor}}.0/gems/bundler-*"
+      }
+    ],
+    "recursive": true,
+    "type": "remove"
+  },
+  {
+    "source": {
+      "base": "prefix",
+      "path": "lib/libruby.dylib"
+    },
+    "id": "{{HOMEBREW_PREFIX}}/opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib",
+    "resolve_source": true,
+    "guards": [
+      {
+        "condition": "on",
+        "value": "macos",
+        "id": "1"
+      },
+      {
+        "base": "homebrew_prefix",
+        "path": "opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib",
+        "condition": "if_exists",
+        "id": "2"
+      }
+    ],
+    "type": "change_dylib_id"
+  }
+]

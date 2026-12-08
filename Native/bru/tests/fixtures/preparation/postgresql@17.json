@@ -1,0 +1,62 @@
+[
+  {
+    "path": {
+      "base": "var",
+      "path": "log"
+    },
+    "type": "mkdir_p"
+  },
+  {
+    "source": {
+      "base": "prefix",
+      "path": "include/postgresql"
+    },
+    "target": {
+      "base": "homebrew_prefix",
+      "path": "include/{{formula_name}}"
+    },
+    "type": "link_dir"
+  },
+  {
+    "source": {
+      "base": "prefix",
+      "path": "lib/postgresql"
+    },
+    "target": {
+      "base": "homebrew_prefix",
+      "path": "lib/{{formula_name}}"
+    },
+    "type": "link_dir"
+  },
+  {
+    "source": {
+      "base": "prefix",
+      "path": "share/postgresql"
+    },
+    "target": {
+      "base": "homebrew_prefix",
+      "path": "share/{{formula_name}}"
+    },
+    "type": "link_dir"
+  },
+  {
+    "source": {
+      "base": "prefix",
+      "path": "bin"
+    },
+    "target": {
+      "base": "homebrew_prefix",
+      "path": "bin"
+    },
+    "suffix": "-{{version.major}}",
+    "type": "link_children"
+  },
+  {
+    "path": {
+      "base": "var",
+      "path": "{{formula_name}}"
+    },
+    "using": "postgresql_initdb",
+    "type": "init_data_dir"
+  }
+]

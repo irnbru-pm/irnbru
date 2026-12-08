@@ -45,6 +45,7 @@ pub(super) fn prepare(request: Request, names: &[String], output: &Path) -> Resu
         bottle_digest: digest.clone(), version_scheme: None, metadata_digest: hash(&serde_json::to_vec(&package)?),
         preparation_digest: Some(digest), dependencies: vec![], preparation_notices: vec!["Public npm registry. Package lifecycle scripts were disabled during preparation.".into()],
         formula_review: None, service: None, tap_metadata: None, tap_conflicts: vec![], cask_binaries: None, keg_only: false,
+        postgresql_links: None,
     })?;
     let generation = hash(prepared.identity.as_bytes());
     let rack = output.join("pkg").join(&name);

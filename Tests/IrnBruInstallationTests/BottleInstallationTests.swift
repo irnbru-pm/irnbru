@@ -101,6 +101,60 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
         #expect(throws: (any Error).self) { try store.publishBottle(plan, source: source, expectedState: state) { true } }
     }
 }
+
+@Test func publishesUpgradesAndRemovesVersionedPostgreSQLLinks() throws {
+    try fixture { root, store, source, _ in
+        let hash = String(repeating: "a", count: 64)
+        let files = ["bin/psql", "include/postgresql/server/postgres.h", "lib/postgresql/plpgsql.dylib", "share/postgresql/extension/plpgsql.control"]
+        let directories = ["bin", "include", "include/postgresql", "include/postgresql/server", "lib", "lib/postgresql", "share", "share/postgresql", "share/postgresql/extension"]
+        func prepared(_ name: String, _ version: String, links: Bool = true) throws -> Data {
+            let content = Data(version.utf8)
+            var identity: [String: Any] = [
+                "recipe": "full-bottle-v7", "name": name, "version": version, "bottle_tag": "arm64_tahoe",
+                "bottle_url": "https://ghcr.io/v2/homebrew/core/\(name)/blobs/sha256:" + hash,
+                "bottle_digest": hash, "metadata_digest": hash, "preparation_digest": hash,
+                "keg_only": true, "dependencies": []
+            ]
+            if links { identity["postgresql_links"] = true }
+            let encoded = try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys])
+            let generation = source.appendingPathComponent("pkg/\(name)/\(version)")
+            for path in directories {
+                try FileManager.default.createDirectory(at: generation.appendingPathComponent(path), withIntermediateDirectories: true)
+            }
+            for path in files { try content.write(to: generation.appendingPathComponent(path)) }
+            var entries: [[String: Any]] = directories.map { ["path": $0, "kind": "directory"] }
+            entries += files.map { ["path": $0, "kind": "file", "size": content.count,
+                                    "digest": TreeManifest.hash(content), "executable": $0.hasPrefix("bin/")] }
+            return try JSONSerialization.data(withJSONObject: ["format": 1, "identity": String(decoding: encoded, as: UTF8.self), "entries": entries])
+        }
+        let old = try prepared("postgresql@17", "17.11")
+        let other = try prepared("postgresql@18", "18.7")
+        let first = try BottlePlan(requested: "postgresql@17\npostgresql@18", manifests: [old, other])
+        let review = try store.bottleReview(first, job: UUID())
+        #expect(review.destinations.contains("/opt/bru/bin/psql-17"))
+        _ = try store.publishBottle(first, source: source, expectedState: review.state) { true }
+        let storeRoot = root.appendingPathComponent("store")
+        let links17 = ["bin/psql-17", "include/postgresql@17/server/postgres.h",
+                       "lib/postgresql@17/plpgsql.dylib", "share/postgresql@17/extension/plpgsql.control"]
+        for path in links17 {
+            #expect(try Data(contentsOf: storeRoot.appendingPathComponent(path)) == Data("17.11".utf8))
+        }
+        #expect(!FileManager.default.fileExists(atPath: storeRoot.appendingPathComponent("bin/psql").path))
+        let upgrade = try BottlePlan(requested: "postgresql@17", manifests: [prepared("postgresql@17", "17.12")], upgrading: true)
+        _ = try store.publishBottle(upgrade, source: source, expectedState: store.bottleState(for: upgrade)) { true }
+        for path in links17 {
+            #expect(try Data(contentsOf: storeRoot.appendingPathComponent(path)) == Data("17.12".utf8))
+        }
+        let removal = try store.removalPlan(["postgresql@17"])
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        for path in links17 { #expect(!FileManager.default.fileExists(atPath: storeRoot.appendingPathComponent(path).path)) }
+        #expect(try Data(contentsOf: storeRoot.appendingPathComponent("bin/psql-18")) == Data("18.7".utf8))
+        #expect(throws: (any Error).self) { try PreparedGeneration.decode(prepared("example", "17.12")) }
+        let plain = try BottlePlan(requested: "postgresql@16", manifests: [prepared("postgresql@16", "16.12", links: false)])
+        #expect(Set(plain.links.keys) == ["opt/postgresql@16"])
+    }
+}
+
 @Test func cancellationAndChangedStateCannotActivate() throws {
     try fixture { root, store, source, plan in
         let state = try store.bottleState(for: plan)

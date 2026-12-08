@@ -111,7 +111,7 @@ exact-content and exact-invocation exemption; the CA bundle script is the first.
 It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
 configuration is published under `/opt/bru/etc`.
 
-For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. These two host operations are deferred for both direct installs and dependencies.
+For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also publish versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby’s review explains how to remove an obsolete Bundler from a gem home you manage if it shadows the bundled version. These instructions appear for direct installs and dependencies.
 
 For fontconfig, the install review reports that font cache creation is deferred
 until first use. To use the bottle's supplied font directories and matching

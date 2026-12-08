@@ -34,6 +34,7 @@ public struct PreparedGeneration: Codable, Sendable {
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var cask_binaries: [String: String]? = nil
+        var postgresql_links: Bool? = nil
         var keg_only: Bool? = nil
     }
     public struct Entry: Codable, Sendable {
@@ -84,6 +85,10 @@ public struct PreparedGeneration: Codable, Sendable {
         guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
         if identity.isVersioned {
             guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
+        }
+        if let links = identity.postgresql_links {
+            guard links, identity.recipe == "full-bottle-v7", identity.keg_only == true,
+                  Self.postgresqlMajor(identity.name, version: identity.version) != nil else { throw invalid() }
         }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
@@ -192,6 +197,14 @@ public struct PreparedGeneration: Codable, Sendable {
         return try existing == comparisonData(approved)
     }
     func descriptor() throws -> Identity { try JSONDecoder().decode(Identity.self, from: Data(identity.utf8)) }
+    static func postgresqlMajor(_ name: String, version: String) -> Substring? {
+        let prefix = "postgresql@"
+        guard name.hasPrefix(prefix) else { return nil }
+        let major = name.dropFirst(prefix.count)
+        guard !major.isEmpty, major.utf8.allSatisfy({ (48...57).contains($0) }),
+              version.split(separator: ".").first == major else { return nil }
+        return major
+    }
     func resolve(_ path: String, paths: [String: Entry], name: String) throws -> String {
         var pending = path.components(separatedBy: "/"), resolved: [String] = [], links = 0
         let prefix = "/opt/bru/pkg/\(name)/\(try directory)/"

@@ -175,6 +175,7 @@ fn prepare_using(
         dependencies: vec![],
         preparation_notices: vec![notice],
         formula_review: None, service: None, tap_metadata: None, tap_conflicts: vec![], cask_binaries: None,
+        postgresql_links: None,
         keg_only: true,
     })?;
     let generation = hash(prepared.identity.as_bytes());

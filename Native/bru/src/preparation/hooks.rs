@@ -1,7 +1,85 @@
 //! Generic isolated steps. Script authority comes only from reviewed, exact-content exemptions.
 use super::{Result, hash};
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::MetadataExt, path::Path};
 use zb_core::{PostInstallStep, StepAction};
+
+pub(super) fn postgresql_links(name: &str, metadata: &serde_json::Value) -> bool {
+    let Some(major) = name.strip_prefix("postgresql@").filter(|major| {
+        !major.is_empty() && major.bytes().all(|b| b.is_ascii_digit())
+    }) else { return false; };
+    if metadata["keg_only"] != true || !metadata["versions"]["stable"].as_str()
+        .is_some_and(|version| version.split('.').next() == Some(major)) {
+        return false;
+    }
+    let Some(steps) = metadata["post_install_steps"].as_array() else { return false; };
+    let links = steps.iter().filter(|step| is_public_link(step)).collect::<Vec<_>>();
+    let mut expected = ["include", "lib", "share"].map(|dir| serde_json::json!({
+        "type": "link_dir", "source": {"base": "prefix", "path": format!("{dir}/postgresql")},
+        "target": {"base": "homebrew_prefix", "path": format!("{dir}/{{{{formula_name}}}}")}
+    })).to_vec();
+    expected.push(serde_json::json!({
+        "type": "link_children", "source": {"base": "prefix", "path": "bin"},
+        "target": {"base": "homebrew_prefix", "path": "bin"}, "suffix": "-{{version.major}}"
+    }));
+    links == expected.iter().collect::<Vec<_>>()
+}
+
+fn is_public_link(step: &serde_json::Value) -> bool {
+    matches!(step["type"].as_str(), Some("link_dir" | "link_children"))
+}
+
+fn ruby_dylib_step() -> serde_json::Value {
+    serde_json::json!({
+        "type": "change_dylib_id", "source": {"base": "prefix", "path": "lib/libruby.dylib"},
+        "id": "{{HOMEBREW_PREFIX}}/opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib",
+        "resolve_source": true, "guards": [
+            {"condition": "on", "value": "macos", "id": "1"},
+            {"condition": "if_exists", "base": "homebrew_prefix", "id": "2",
+             "path": "opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib"}
+        ]
+    })
+}
+
+fn ruby_cleanup_step() -> serde_json::Value {
+    serde_json::json!({"type": "remove", "recursive": true, "paths": [
+        {"path": "{{HOMEBREW_PREFIX}}/lib/ruby/gems/{{version.major_minor}}.0/gems/bundler-*"}
+    ]})
+}
+
+pub(super) fn prepare_ruby_dylib(metadata: &serde_json::Value, root: &Path) -> Result<()> {
+    if !metadata["post_install_steps"].as_array().is_some_and(|steps| steps.contains(&ruby_dylib_step())) {
+        return Ok(());
+    }
+    let mut version = metadata["versions"]["stable"].as_str().ok_or("missing Ruby version")?.split('.');
+    let major = version.next().unwrap_or_default();
+    let minor = version.next().unwrap_or_default();
+    if [major, minor].iter().any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit())) {
+        return Err("invalid Ruby major.minor version".into());
+    }
+    patch_ruby_dylib(root, &Path::new(crate::PREFIX).join("opt"), &format!("{major}.{minor}"))
+}
+
+fn patch_ruby_dylib(root: &Path, opt: &Path, version: &str) -> Result<()> {
+    let installed = opt.join(format!("ruby@{version}/lib/libruby.{version}.dylib"));
+    // Match Homebrew's guard by inspecting the active library's existence only.
+    match fs::metadata(&installed) {
+        Ok(info) if info.is_file() => {}
+        Ok(_) => return Err("active versioned Ruby library is not a file".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    let lib = root.join("lib");
+    let source = lib.join("libruby.dylib").canonicalize()?;
+    if lib.canonicalize()? != lib || source.parent() != Some(lib.as_path()) {
+        return Err("Ruby dylib resolves outside its staged library directory".into());
+    }
+    let info = fs::metadata(&source)?;
+    if !info.is_file() || info.nlink() != 1 {
+        return Err("staged Ruby dylib must be a private regular file".into());
+    }
+    zb_io::extraction::patch::macos::set_install_name(&source, installed.to_str().ok_or("invalid Ruby install name")?)?;
+    Ok(())
+}
 
 pub(super) fn context(
     name: &str,
@@ -55,16 +133,24 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         }]);
     }
     let recipe = metadata.get("post_install_steps").cloned().unwrap_or(serde_json::json!([]));
+    let publishes_postgresql_links = postgresql_links(name, metadata);
     let mut steps = Vec::new();
     for entry in recipe.as_array().ok_or("expected a post-install step array")? {
+        if (publishes_postgresql_links && is_public_link(entry)) || (name == "ruby" && entry == &ruby_dylib_step()) {
+            continue;
+        }
         // These operations affect live user state. Preserve the other keg steps and
         // tell the installing user how to complete setup under their own identity.
         let notice = if entry == &serde_json::json!({"type":"terminate_process","name":"gpg-agent"})
             && name == "gnupg" {
             Some("Existing GnuPG agents continue running. To restart your own agent after upgrading, run gpgconf --kill gpg-agent.".to_owned())
         } else if (name == "postgresql" || name.strip_prefix("postgresql@").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())))
-            && entry == &serde_json::json!({"type":"init_data_dir","using":"postgresql_initdb","path":{"base":"var","path":name}}) {
+            && [name, "{{formula_name}}"].into_iter().any(|path| {
+                entry == &serde_json::json!({"type":"init_data_dir","using":"postgresql_initdb","path":{"base":"var","path":path}})
+            }) {
             Some(format!("Database initialization is deferred. For a new cluster, run /opt/bru/opt/{name}/bin/initdb --locale=en_US.UTF-8 -E UTF-8 -D \"$HOME/{name}-data\" as the database owner."))
+        } else if name == "ruby" && entry == &ruby_cleanup_step() {
+            Some("If an older Bundler shadows the bundled version, check gem list bundler --local and gem env home. Use gem uninstall bundler -v VERSION --install-dir GEM_HOME for the obsolete non-default copy in a gem home you manage.".into())
         } else {
             None
         };
@@ -307,6 +393,70 @@ mod tests {
             recipe["post_install_steps"][1]["sudo"] = serde_json::json!(true);
             assert!(validate(name, &recipe).is_err());
         }
+    }
+
+    #[test]
+    fn postgresql_accepts_reviewed_links_and_defers_cluster_setup() {
+        let steps: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/preparation/postgresql@17.json"
+        )).unwrap();
+        let mut metadata = serde_json::json!({"keg_only": true, "versions": {"stable": "17.12"}, "post_install_steps": steps});
+        let name = "postgresql@17";
+        assert!(postgresql_links(name, &metadata));
+        let steps = validate(name, &metadata).unwrap();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].action.kind(), "mkdir_p");
+        assert!(notices(&steps).unwrap()[0].contains("$HOME/postgresql@17-data"));
+        metadata["post_install_steps"][4]["suffix"] = "-other".into();
+        assert!(!postgresql_links(name, &metadata));
+        assert!(validate(name, &metadata).is_err());
+    }
+
+    #[test]
+    fn ruby_classifies_only_the_reviewed_cleanup_and_dylib_steps() {
+        let steps: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/preparation/ruby.json"
+        )).unwrap();
+        let mut metadata = serde_json::json!({"versions": {"stable": "4.0.10"}, "post_install_steps": steps});
+        let steps = validate("ruby", &metadata).unwrap();
+        assert_eq!(steps.len(), 1);
+        assert!(notices(&steps).unwrap()[0].contains("gem uninstall bundler"));
+        metadata["post_install_steps"][1]["source"]["path"] = "lib/other.dylib".into();
+        assert!(validate("ruby", &metadata).is_err());
+    }
+
+    #[test]
+    fn ruby_dylib_id_changes_only_with_an_active_matching_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let lib = root.join("lib");
+        fs::create_dir(&lib).unwrap();
+        let source = lib.join("libruby.4.0.dylib");
+        let code = root.join("library.c");
+        fs::write(&code, "int test_ruby_library(void) { return 0; }\n").unwrap();
+        let status = std::process::Command::new("/usr/bin/clang")
+            .args(["-dynamiclib", "-Wl,-headerpad_max_install_names", "-install_name", "/original/libruby.4.0.dylib"])
+            .arg(&code).arg("-o").arg(&source).status().unwrap();
+        assert!(status.success());
+        std::os::unix::fs::symlink("libruby.4.0.dylib", lib.join("libruby.dylib")).unwrap();
+        let opt = root.join("opt");
+        let active = opt.join("ruby@4.0/lib/libruby.4.0.dylib");
+        let before = fs::read(&source).unwrap();
+        patch_ruby_dylib(&root, &opt, "4.0").unwrap();
+        assert_eq!(before, fs::read(&source).unwrap());
+
+        fs::create_dir_all(active.parent().unwrap()).unwrap();
+        fs::write(&active, b"installed library").unwrap();
+        patch_ruby_dylib(&root, &opt, "4.0").unwrap();
+        let output = std::process::Command::new("/usr/bin/otool").arg("-D").arg(&source).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout).lines().last(), active.to_str());
+        assert!(std::process::Command::new("/usr/bin/codesign").arg("--verify").arg(&source).status().unwrap().success());
+
+        fs::remove_file(lib.join("libruby.dylib")).unwrap();
+        std::os::unix::fs::symlink(&active, lib.join("libruby.dylib")).unwrap();
+        assert!(patch_ruby_dylib(&root, &opt, "4.0").is_err());
+        assert_eq!(fs::read(&active).unwrap(), b"installed library");
     }
 
     #[test]
