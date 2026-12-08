@@ -144,6 +144,7 @@ else
     raise "expected an installed executable" unless tool.absolute? && tool.to_s.start_with?(keg.to_s + "/")
     slot = slots.next
     payload = { digest: Digest::SHA256.file(tool).hexdigest, args: arguments.map(&:to_s),
+                build_home: ENV["HOME"] == archive.to_s,
                 shell: environment["SHELL"], prefix_env: ENV.select { |key, value| key.end_with?("_INSTALL") && value == (keg/"bin").to_s }.keys }
     raise "unsupported tool environment" unless (environment.keys - ["SHELL"]).empty?
     (Pathname(work)/"requests"/"#{slot}.json").write(JSON.generate(payload))

@@ -17,6 +17,8 @@ pub(super) struct Invocation {
     pub args: Vec<String>,
     pub shell: Option<String>,
     pub prefix_env: Vec<String>,
+    #[serde(default)]
+    pub build_home: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -80,7 +82,7 @@ pub fn child(args: &[String]) -> Result<()> {
     }
     let scratch = root.join("tool-output").join(slot);
     let quote = |p: &Path| serde_json::to_string(p);
-    let profile = include_str!("completion.sb")
+    let mut profile = include_str!("completion.sb")
         .replace(
             "REVIEWED_READ_SCOPE",
             &format!("(literal {})", quote(&exe)?),
@@ -91,11 +93,21 @@ pub fn child(args: &[String]) -> Result<()> {
             quote(&scratch)?,
             quote(&vendor)?
         );
+    let mut home = Path::new("/var/empty").to_owned();
+    let mut file_limit = 8 << 20;
+    if call.build_home {
+        // A formula can request HOME=buildpath. Only the new invocation-private
+        // directory is writable as HOME; its contents never enter the keg.
+        home = root.join(format!("tool-home-{slot}"));
+        std::fs::create_dir(&home)?;
+        profile.push_str(&format!("\n(allow file-read* file-write* (subpath {}))\n(deny file-write-setugid)", quote(&home)?));
+        file_limit = exe.metadata()?.len().clamp(file_limit, zb_io::extraction::MAX_BOTTLE_FILE_BYTES);
+    }
     crate::preparation_sandbox::apply(&CString::new(profile)?)?;
     if super::hex(&super::completion::binary_digest(&exe)?) != call.digest {
         return Err("verified tool digest changed".into());
     }
-    for (resource, value) in [(libc::RLIMIT_FSIZE, 8 << 20), (libc::RLIMIT_CPU, 10)] {
+    for (resource, value) in [(libc::RLIMIT_FSIZE, file_limit), (libc::RLIMIT_CPU, 10)] {
         if unsafe {
             libc::setrlimit(
                 resource,
@@ -111,7 +123,7 @@ pub fn child(args: &[String]) -> Result<()> {
     }
     let mut cmd = Command::new(&exe);
     cmd.env_clear()
-        .env("HOME", "/var/empty")
+        .env("HOME", home)
         .current_dir(&scratch)
         .args(call.args);
     if let Some(shell) = call.shell {

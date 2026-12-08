@@ -80,7 +80,11 @@ impl Runner {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             crate::cancel::check()?;
-            if let Some(status) = self.child.try_wait()? {
+            let status = self.child.try_wait()?;
+            if self.output.metadata()?.len() > 8 << 20 || self.diagnostic.metadata()?.len() > 8 << 20 {
+                return Err("completion output exceeds 8 MiB".into());
+            }
+            if let Some(status) = status {
                 if !status.success() {
                     self.diagnostic.rewind()?;
                     let mut message = Vec::new();
@@ -99,10 +103,6 @@ impl Runner {
                 return Err(format!("{shell} completion timed out").into());
             }
             std::thread::sleep(Duration::from_millis(25));
-        }
-        let size = self.output.metadata()?.len();
-        if size > 8 * 1024 * 1024 {
-            return Err("invalid completion output length".into());
         }
         self.output.rewind()?;
         Ok(&mut self.output)

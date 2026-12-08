@@ -26,6 +26,14 @@ fn sandboxed_invocation_binds_digest_and_forwards_formula_arguments() {
 #include <string.h>
 int main(int argc, char **argv) {
     if (argc != 3 || !getenv("SHELL") || strcmp(argv[2], getenv("SHELL"))) return 1;
+    const char *home = getenv("HOME");
+    if (!home) return 2;
+    if (!strcmp(argv[2], "zsh")) {
+        char path[4096];
+        if (!strcmp(home, "/var/empty") || snprintf(path, sizeof(path), "%s/cache", home) >= sizeof(path)) return 3;
+        FILE *cache = fopen(path, "wx");
+        if (!cache || fclose(cache)) return 4;
+    } else if (strcmp(home, "/var/empty")) return 5;
     printf("%s %s\n", argv[1], argv[2]);
     return 0;
 }
@@ -55,7 +63,7 @@ int main(int argc, char **argv) {
         let gate = serde_json::to_vec(&serde_json::json!({
             "member": "example",
             "invocation":{"digest": digest.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-                "args":["generate-script", shell], "shell":shell, "prefix_env":[]}
+                "args":["generate-script", shell], "shell":shell, "prefix_env":[], "build_home":shell == "zsh"}
         }))
         .unwrap();
         child.stdin.take().unwrap().write_all(&gate).unwrap();
@@ -73,6 +81,8 @@ int main(int argc, char **argv) {
             format!("generate-script {shell}\n").as_bytes()
         );
     }
+    assert!(stage.join("tool-home-zsh/cache").is_file());
+    assert!(!stage.join("tool-output/zsh/cache").exists());
     for rejected in [run("fish", &[0; 32]), run("--version", &digest)] {
         assert!(!rejected.status.success());
         assert!(rejected.stdout.is_empty());
