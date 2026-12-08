@@ -32,9 +32,11 @@ private struct PackageInspectorDetails: View {
     @State private var attempt = 0
 
     var body: some View {
+        let links = PackageInspectorMetadata.displayLinks(
+            homepage: row.tapHomepage ?? metadata?.homepage, repository: metadata?.repository)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                OpenGraphPreview(homepage: row.tapHomepage ?? metadata?.homepage, fallback: metadata?.repository)
+                OpenGraphPreview(homepage: links.homepage, fallback: links.repository)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
@@ -46,10 +48,10 @@ private struct PackageInspectorDetails: View {
                 if let summary = metadata?.summary ?? (row.description.isEmpty ? nil : row.description) {
                     Text(verbatim: summary).textSelection(.enabled)
                 }
-                if let homepage = row.tapHomepage ?? metadata?.homepage, homepage != metadata?.repository {
+                if let homepage = links.homepage {
                     Link(destination: homepage) { linkLabel("Homepage", systemImage: "globe") }
                 }
-                if let repository = metadata?.repository {
+                if let repository = links.repository {
                     Link(destination: repository) { linkLabel("Source Repository", systemImage: "chevron.left.forwardslash.chevron.right") }
                 }
                 if let history = row.formulaRevisionHistoryURL {
@@ -290,6 +292,18 @@ struct PackageInspectorMetadata {
         }
         json = String(decoding: try JSONSerialization.data(withJSONObject: document,
             options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+    }
+
+    static func displayLinks(homepage: URL?, repository: URL?) -> (homepage: URL?, repository: URL?) {
+        if let repository {
+            return (homepage == repository ? nil : homepage, repository)
+        }
+        if let homepage, let host = homepage.host?.lowercased(),
+           homepage.path().split(separator: "/").count >= 2,
+           host.hasPrefix("gitlab.") || ["github.com", "bitbucket.org", "codeberg.org", "git.sr.ht"].contains(host) {
+            return (nil, homepage)
+        }
+        return (homepage, nil)
     }
 
     var releaseNotesURL: URL? {

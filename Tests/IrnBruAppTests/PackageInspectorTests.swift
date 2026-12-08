@@ -48,6 +48,38 @@ import Testing
     #expect(PackageInspectorMetadata.openGraphImage(in: "<title>Project</title>", relativeTo: page) == nil)
 }
 
+@Test(arguments: [
+    ("https://github.com/cli/cli#readme", true),
+    ("https://gitlab.com/gitlab-org/cli", true),
+    ("https://gitlab.gnome.org/GNOME/zenity", true),
+    ("https://codeberg.org/forgejo/forgejo", true),
+    ("https://bitbucket.org/blaze-lib/blaze", true),
+    ("https://git.sr.ht/~sircmpwn/scdoc", true),
+    ("https://github.com/cli/", false),
+    ("https://cli.github.com/", false),
+    ("https://cli.github.io/project/docs", false),
+    ("https://project.pages.gitlab.gnome.org/project/docs", false),
+    ("https://github.com.example.org/cli/cli", false),
+])
+func inspectorLabelsRepositoryHomepages(url: String, isRepository: Bool) throws {
+    let homepage = try #require(URL(string: url))
+    let links = PackageInspectorMetadata.displayLinks(homepage: homepage, repository: nil)
+    #expect(links.homepage == (isRepository ? nil : homepage))
+    #expect(links.repository == (isRepository ? homepage : nil))
+}
+
+@Test func inspectorPreservesAnExplicitRepositoryAndDeduplicatesIdenticalLinks() throws {
+    let homepage = try #require(URL(string: "https://github.com/example/project"))
+    let repository = try #require(URL(string: "https://example.org/source"))
+    let links = PackageInspectorMetadata.displayLinks(homepage: homepage, repository: repository)
+    #expect(links.homepage == homepage)
+    #expect(links.repository == repository)
+
+    let duplicate = PackageInspectorMetadata.displayLinks(homepage: homepage, repository: homepage)
+    #expect(duplicate.homepage == nil)
+    #expect(duplicate.repository == homepage)
+}
+
 @Test func inspectorBuildsLatestReleaseLinkFromGitHubMetadata() throws {
     let latest = "https://github.com/cli/cli/releases/latest"
     for (json, expected) in [
