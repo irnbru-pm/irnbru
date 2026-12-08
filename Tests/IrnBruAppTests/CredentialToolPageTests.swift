@@ -111,7 +111,7 @@ import Testing
     #expect(window.title == "Packages")
     let sidebar = try #require((navigation.splitViewItems[0].viewController.view as? NSScrollView)?.documentView as? NSTableView)
     #expect(sidebar.hiddenRowIndexes == IndexSet([1, 2, 3]))
-    navigation.setInstalledPackages(["gh", "awscli", "gcloud"])
+    navigation.setInstalledPackages(["gh", "awscli", "gcloud-cli"])
     #expect(sidebar.hiddenRowIndexes.isEmpty)
     #expect(window.title == "GitHub CLI")
     #expect(window.toolbar?.items.filter { $0.target === github }.map(\.label) == ["Homepage", "Source on GitHub"])
