@@ -100,6 +100,13 @@ fn normalize(
             path(ctx, source)?;
             path(ctx, target)?;
         }
+        StepAction::InstallGzippedExecutable { source, target } => {
+            path(ctx, source)?;
+            path(ctx, target)?;
+            if Path::new(&source.path) == Path::new(&target.path) {
+                return Err(unsupported());
+            }
+        }
         StepAction::Remove {
             paths,
             sudo: Sudo::Never,
@@ -287,7 +294,8 @@ pub fn run_isolated_steps_tracking_modes(
             | StepAction::Inreplace { path, .. } => operands.push(path),
             StepAction::Copy { source, target, .. }
             | StepAction::Move { source, target, .. }
-            | StepAction::MoveChildren { source, target } => {
+            | StepAction::MoveChildren { source, target }
+            | StepAction::InstallGzippedExecutable { source, target } => {
                 operands.push(source);
                 operands.push(target);
             }
@@ -497,6 +505,43 @@ mod tests {
         assert_eq!(other.metadata().unwrap().mode() & 0o7777, 0o640);
         recipe[0]["permissions"] = "0777".into();
         assert!(validate_isolated_steps(&ctx, &steps(recipe)).is_err());
+    }
+
+    #[test]
+    fn bazel_gzip_step_replaces_only_the_staged_executable() {
+        use std::io::Write;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("libexec/bin");
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("bazel-real.gz");
+        let target = dir.join("bazel-real");
+        let ctx = context(&root);
+        let recipe = steps(serde_json::json!([{
+            "type":"install_gzipped_executable",
+            "source":{"base":"libexec","path":"bin/bazel-real.gz"},
+            "target":{"base":"libexec","path":"bin/bazel-real"}
+        }]));
+        fs::write(&target, b"placeholder").unwrap();
+        fs::write(&source, b"invalid gzip").unwrap();
+        assert!(run_isolated_steps(&ctx, &recipe).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"placeholder");
+        assert!(source.exists());
+
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gzip.write_all(b"bundled executable").unwrap();
+        fs::write(&source, gzip.finish().unwrap()).unwrap();
+        fs::remove_file(&target).unwrap();
+        std::os::unix::fs::symlink(&source, &target).unwrap();
+        assert!(run_isolated_steps(&ctx, &recipe).is_err());
+        fs::remove_file(&target).unwrap();
+        run_isolated_steps(&ctx, &recipe).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"bundled executable");
+        assert_eq!(target.metadata().unwrap().mode() & 0o7777, 0o755);
+        assert!(!source.exists());
+        run_isolated_steps(&ctx, &recipe).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"bundled executable");
     }
 
     #[test]

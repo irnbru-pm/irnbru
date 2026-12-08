@@ -902,22 +902,30 @@ fn set_permissions(
 }
 
 fn install_gzipped_executable(source: &Path, target: &Path) -> Result<(), StepError> {
-    if !source.exists() {
-        return Ok(());
-    }
+    let compressed = match fs::File::open(source) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(StepError::io(format!("opening {}", source.display()))(error)),
+    };
     let failed = |what: &str| StepError::io(format!("{what} {}", target.display()));
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(failed("creating directory for"))?;
-    }
-    let compressed =
-        fs::File::open(source).map_err(StepError::io(format!("opening {}", source.display())))?;
-    let mut content = Vec::new();
-    flate2::read::GzDecoder::new(compressed)
-        .read_to_end(&mut content)
+    let parent = target.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(failed("creating directory for"))?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(failed("writing"))?;
+    let limit = crate::extraction::MAX_BOTTLE_FILE_BYTES;
+    let mut contents = flate2::read::MultiGzDecoder::new(compressed).take(limit + 1);
+    let size = std::io::copy(&mut contents, &mut file)
         .map_err(StepError::io(format!("decompressing {}", source.display())))?;
-    write_atomically(target, &content)?;
-    fs::set_permissions(target, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+    if size > limit {
+        return Err(StepError::Failed(format!(
+            "{} exceeds the bottle file size limit",
+            target.display()
+        )));
+    }
+    file.as_file()
+        .set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .map_err(failed("setting mode of"))?;
+    file.persist(target)
+        .map_err(|error| failed("writing")(error.error))?;
     fs::remove_file(source).map_err(StepError::io(format!("removing {}", source.display())))
 }
 

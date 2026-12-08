@@ -597,7 +597,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
         if identity.cask_binaries.is_none() && !(identity.recipe == "homebrew-formula-v1") {
-            let mappings = vec![
+            let mut mappings = vec![
                 (
                     output
                         .join(format!("prepare-{name}"))
@@ -618,6 +618,16 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     format!("/opt/bru/pkg/{name}/{version}"),
                 ),
             ];
+            if (name == "bazel" || name.starts_with("bazel@"))
+                && let Some(jdk) = identity.dependencies.iter().find(|dependency| {
+                    dependency.name == "openjdk" || dependency.name.starts_with("openjdk@")
+                })
+            {
+                mappings.push((
+                    "@@HOMEBREW_JAVA@@".into(),
+                    format!("/opt/bru/opt/{}/libexec/openjdk.jdk/Contents/Home", jdk.name),
+                ));
+            }
             progress(&output, &format!("Relocating and verifying {name} ({position})…"));
             zb_io::extraction::patch::macos::relocate_prepared_keg(
                 &destination,
