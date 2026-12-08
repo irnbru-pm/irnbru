@@ -405,6 +405,20 @@ impl Jobs {
             job.source_path = path;
             job.source = source;
             let mut package = job.package(&store, &rev)?;
+            // A bare name selects core first. Only the requesting tap's pinned
+            // snapshot is eligible as a fallback.
+            let tree = job.root.path().join("tap-tree");
+            for dep in &mut package.formula.dependencies {
+                if qualified(dep).is_none()
+                    && formula_paths(dep).iter().any(|path| tree.join(path).is_file())
+                    && catalog.find(dep).await?.is_none()
+                {
+                    *dep = store_name(&format!("{tap}/{dep}")).ok_or("invalid same-tap dependency")?;
+                }
+            }
+            if !package.formula.dependencies.is_empty() {
+                package.metadata["dependencies"] = json!(package.formula.dependencies);
+            }
             super::build_dependencies::resolve_names(&mut package, catalog).await?;
             if let Some(pin) = package.metadata["git_revision"].as_str() {
                 let (file, review) = super::git::snapshot(&package.archive()?.url, pin, job.root.path(), None).await?;
@@ -701,17 +715,24 @@ pub async fn update_metadata(
     Ok((package.formula.effective_version(), package.metadata))
 }
 
+fn formula_paths(name: &str) -> Vec<String> {
+    let mut paths = vec![format!("Formula/{name}.rb"), format!("{name}.rb")];
+    if name.starts_with("lib") {
+        paths.push(format!("Formula/lib/{name}.rb"));
+    }
+    if let Some(initial) = name.chars().next() {
+        paths.push(format!("Formula/{initial}/{name}.rb"));
+    }
+    paths
+}
+
 async fn pinned_formula_source(
     catalog: &crate::catalog::Catalog,
     snapshot: &str,
     name: &str,
 ) -> Result<(String, String)> {
+    let mut paths = formula_paths(name);
     let initial = name.chars().next().ok_or("empty formula name")?;
-    let mut paths = vec![format!("Formula/{name}.rb"), format!("{name}.rb")];
-    if name.starts_with("lib") {
-        paths.push(format!("Formula/lib/{name}.rb"));
-    }
-    paths.push(format!("Formula/{initial}/{name}.rb"));
     paths.extend([format!("Casks/{name}.rb"), format!("Casks/{initial}/{name}.rb")]);
     for path in paths {
         if let Some(source) = catalog
@@ -1488,6 +1509,34 @@ fn check_appledouble(data: &[u8]) -> Result<()> {
 
 // Vendor tarballs are flat. Bottle paths must descend from the selected keg.
 // Raw headers prevent hidden extension records from bypassing the entry and size limits.
+// PAX values can contain arbitrary bytes. Consume the declared record length
+// before inspecting the next key. None of these attributes are applied to disk.
+fn check_pax_metadata(mut data: &[u8], global: bool) -> Result<()> {
+    if data.is_empty() { return Err("empty PAX metadata".into()); }
+    while !data.is_empty() {
+        let space = data.iter().position(|&b| b == b' ').ok_or("missing PAX record length")?;
+        let digits = &data[..space];
+        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+            return Err("invalid PAX record length".into());
+        }
+        let length: usize = std::str::from_utf8(digits)?.parse()?;
+        let body = data.get(space + 1..length).and_then(|r| r.strip_suffix(b"\n"))
+            .ok_or("invalid PAX record boundary")?;
+        let eq = body.iter().position(|&b| b == b'=').ok_or("missing PAX record key")?;
+        let key = std::str::from_utf8(&body[..eq])?;
+        let value = &body[eq + 1..];
+        let xattr = key.strip_prefix("LIBARCHIVE.xattr.").or_else(|| key.strip_prefix("SCHILY.xattr."));
+        let inert = matches!(key, "mtime" | "atime" | "ctime")
+            || (key == "SCHILY.fflags" && value == b"compressed")
+            || xattr.is_some_and(|name| name == "com.apple.provenance" || name.starts_with("com.apple.cs."));
+        if key != "comment" && (global || !inert) {
+            return Err("unsupported PAX metadata".into());
+        }
+        data = &data[length..];
+    }
+    Ok(())
+}
+
 fn unpack_tar(download: File, unpack: &Path, bottle_root: Option<&str>) -> Result<()> {
     extract_tar(download, unpack, bottle_root, false)
 }
@@ -1512,31 +1561,7 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
             }
             let mut data = Vec::new();
             member.read_to_end(&mut data)?;
-            // A comment is inert. Global overrides would change subsequent raw headers.
-            // The tar iterator stops at a blank line. Check framing before accepting any keys.
-            if !data.ends_with(b"\n") || data.starts_with(b"\n") || data.windows(2).any(|s| s == b"\n\n") {
-                return Err("malformed PAX metadata".into());
-            }
-            for record in tar::PaxExtensions::new(&data) {
-                let record = record?;
-                let key = record.key()?;
-                if key == "comment" {
-                    continue;
-                }
-                if global_pax {
-                    return Err("unsupported global PAX metadata".into());
-                }
-                if !(key == "SCHILY.fflags" && record.value_bytes() == b"compressed")
-                    && !matches!(key, "mtime" | "atime" | "ctime")
-                    && !matches!(
-                        key,
-                        "LIBARCHIVE.xattr.com.apple.provenance"
-                            | "SCHILY.xattr.com.apple.provenance"
-                    )
-                {
-                    return Err("unsupported bottle PAX metadata".into());
-                }
-            }
+            check_pax_metadata(&data, global_pax)?;
             continue;
         }
         let header = member.header();
@@ -1865,6 +1890,28 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn recommended_dependencies_are_installed_by_default() {
+        let work = tempfile::tempdir().unwrap();
+        let mut jobs = Jobs::default();
+        let store = "formula.example.tools.widget";
+        jobs.start(&work.path().join("out"), store).unwrap();
+        let job = jobs.jobs.get_mut(store).unwrap();
+        job.source = r#"class Widget < Formula
+          version "1.0"
+          url "https://example.org/widget.tar.gz"
+          sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          depends_on "required"
+          depends_on "default-tool" => :recommended
+          depends_on "extra" => :optional
+          depends_on "builder" => [:build, :recommended]
+        end"#.into();
+        let package = job.package(store, &"a".repeat(40)).unwrap();
+        assert_eq!(package.formula.dependencies, ["required", "default-tool"]);
+        assert_eq!(super::super::build_dependencies::roots(&package).unwrap(), ["builder"]);
+    }
+
+    #[test]
     #[ignore = "requires the signed Apple Silicon FormulaRuby runtime"]
     fn rejects_incompatible_arch_requirement() {
         let work = tempfile::tempdir().unwrap();
@@ -2083,6 +2130,17 @@ mod tests {
                 assert!(dir.path().join(path.strip_prefix("tool/1.0/").unwrap()).is_file());
             }
         }
+    }
+
+    #[test]
+    fn local_pax_xattrs_use_binary_record_lengths() {
+        let body = b"SCHILY.xattr.com.apple.cs.CodeSignature=\0\n\n\xff\n";
+        let mut record = format!("{} ", body.len() + 3).into_bytes();
+        record.extend_from_slice(body);
+        assert!(check_pax_metadata(&record, false).is_ok());
+        assert!(check_pax_metadata(&record, true).is_err());
+        record.extend_from_slice(b"13 path=evil\n");
+        assert!(check_pax_metadata(&record, false).is_err());
     }
 
     #[test]

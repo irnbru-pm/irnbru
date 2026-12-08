@@ -99,11 +99,11 @@ if phase == "resolve"
     end
   end
   required_deps = formula.deps.reject(&:optional?)
-  build_deps, runtime_deps = required_deps.partition { |dep| dep.instance_of?(Dependency) && dep.tags == [:build] }
-  dependencies = runtime_deps.map do |dep|
-    raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty?
-    dep.name
+  required_deps.each do |dep|
+    raise "unsupported dependency tags" unless dep.instance_of?(Dependency) && (dep.tags - [:build, :recommended]).empty?
   end
+  build_deps, runtime_deps = required_deps.partition(&:build?)
+  dependencies = runtime_deps.map(&:name)
   if !bottle && ((!python_venv && !formula.resources.empty?) || !formula.stable.patches.empty?)
     raise "formula resources and patches require review"
   end
@@ -204,7 +204,7 @@ else
     executable = Pathname(command.to_s)
     declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/build_aliases.fetch(dep.name, dep.name)/"bin" }
     staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
-    if declared_tool || (staged_tool && build_count.positive?) || ((deps.any? { |dep| dep.tags == [:build] } || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
+    if declared_tool || (staged_tool && build_count.positive?) || ((deps.any? { |dep| dep.build? && !dep.optional? } || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
       requests = Pathname(work)/"requests"
       cwd = Pathname.pwd.relative_path_from(archive).to_s
       name = "build-#{build_count}"
