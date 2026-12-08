@@ -442,13 +442,7 @@ impl Jobs {
             download = file;
             vec![review]
         } else {
-            // :nounzip installs the download itself as a file in the keg.
-            let limit = if package.metadata["uncompressed"].as_bool() == Some(true) {
-                zb_io::extraction::MAX_BOTTLE_FILE_BYTES
-            } else {
-                256 << 20
-            };
-            vec![download_verified(url, &archive.sha256, &mut download, limit).await?]
+            vec![download_verified(url, &archive.sha256, &mut download, zb_io::extraction::MAX_BOTTLE_FILE_BYTES).await?]
         };
         if package.metadata["xcode_build"] == true {
             let mirrors = if package.metadata["git_revision"].is_string() {
@@ -562,7 +556,15 @@ async fn download_verified(
     download: &mut File,
     limit: u64,
 ) -> Result<DownloadReview> {
-    let (mut response, urls) = artifact_response(url).await?;
+    let (response, urls) = artifact_response(url).await?;
+    write_verified_download(response, sha, download, limit).await?;
+    Ok(DownloadReview { urls, sha256: sha.into() })
+}
+
+async fn write_verified_download(mut response: reqwest::Response, sha: &str, download: &mut File, limit: u64) -> Result<()> {
+    if let Some(length) = response.content_length().filter(|&length| length > limit) {
+        return Err(format!("tap download declares {length} bytes, exceeding the {limit}-byte limit").into());
+    }
     let mut bytes = 0;
     let mut digest = Sha256::new();
     while let Some(chunk) = response
@@ -580,10 +582,7 @@ async fn download_verified(
     if super::hex(&digest.finalize()) != sha {
         return Err("vendor archive checksum mismatch".into());
     }
-    Ok(DownloadReview {
-        urls,
-        sha256: sha.into(),
-    })
+    Ok(())
 }
 
 // A tap may read relative inputs during resolution or installation. Materialize
@@ -1615,7 +1614,12 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
     let pin = hash(job.source.as_bytes());
     let package = job.package(&store, &pin[..40])?;
     let mut archive = tempfile::tempfile_in(temp.path())?;
-    let mut input = File::open(zip)?.take((256 << 20) + 1);
+    let file = File::open(zip)?;
+    let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES;
+    if file.metadata()?.len() > limit {
+        return Err(format!("preview archive exceeds the {limit}-byte limit").into());
+    }
+    let mut input = file.take(limit + 1);
     let mut digest = Sha256::new();
     let mut buffer = [0; 65536];
     loop {
@@ -1626,7 +1630,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         digest.update(&buffer[..n]);
         archive.write_all(&buffer[..n])?;
     }
-    if archive.metadata()?.len() > 256 << 20
+    if archive.metadata()?.len() > limit
         || super::hex(&digest.finalize()) != package.archive()?.sha256
     {
         return Err("preview archive checksum mismatch".into());
@@ -1644,6 +1648,37 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn download_size_is_checked_before_and_during_streaming() {
+        use std::net::TcpListener;
+        async fn response(headers: &str, body: &[u8]) -> reqwest::Response {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let mut reply = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n\r\n").into_bytes();
+            reply.extend_from_slice(body);
+            std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut request = [0; 1024];
+                socket.read(&mut request).unwrap();
+                socket.write_all(&reply).unwrap();
+            });
+            reqwest::Client::builder().no_proxy().build().unwrap()
+                .get(format!("http://{address}/")).send().await.unwrap()
+        }
+        let mut output = tempfile::tempfile().unwrap();
+        // The server closes without sending the advertised body. Reading it would yield a transport error.
+        let oversized = response("Content-Length: 6", b"").await;
+        let error = write_verified_download(oversized, "", &mut output, 5).await.unwrap_err();
+        assert!(error.to_string().contains("declares 6 bytes"));
+        assert_eq!(output.metadata().unwrap().len(), 0);
+
+        let streamed = response("Transfer-Encoding: chunked", b"6\r\nabcdef\r\n0\r\n\r\n").await;
+        let error = write_verified_download(streamed, "", &mut output, 5).await.unwrap_err();
+        assert!(error.to_string().contains("exceeds the 5-byte limit"));
+        let exact = response("Content-Length: 5", b"abcde").await;
+        write_verified_download(exact, &hash(b"abcde"), &mut output, 5).await.unwrap();
+    }
+
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
     fn build_only_xcode_requirement_tracks_the_selected_artifact() {
