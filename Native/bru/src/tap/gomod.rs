@@ -70,6 +70,10 @@ fn hash_zip(bytes: &[u8], expanded: &mut u64) -> Result<String> {
     Ok(STANDARD.encode(sum.finalize()))
 }
 
+pub(super) fn module_root<'a>(tree: &Path, cwd: &'a Path) -> Option<&'a Path> {
+    cwd.ancestors().take_while(|p| p.starts_with(tree)).find(|p| p.join("go.mod").is_file())
+}
+
 pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadReview>) -> Result<()> {
     if source.join("vendor/modules.txt").is_file() || !source.join("go.sum").exists() {
         return Ok(());
@@ -192,6 +196,18 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_enclosing_module_only_inside_the_archive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let tree = tmp.path().join("tree");
+        let module = tree.join("src");
+        fs::create_dir_all(&module).unwrap();
+        fs::write(tmp.path().join("go.mod"), "").unwrap();
+        fs::write(module.join("go.mod"), "").unwrap();
+        assert_eq!(module_root(&tree, &module.join("cmd")), Some(module.as_path()));
+        assert_eq!(module_root(&tree, &tree), None);
+    }
 
     #[test]
     fn module_digest_uses_sorted_file_names_and_content_digests() {

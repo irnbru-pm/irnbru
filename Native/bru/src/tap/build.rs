@@ -254,7 +254,7 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
             }
         }
         if let Some(go) = deps.0.get("go") {
-            let module_mode = if tree.join("vendor/modules.txt").is_file() { "vendor" } else { "readonly" };
+            let module_mode = if super::gomod::module_root(&tree, &cwd).is_some_and(|p| p.join("vendor/modules.txt").is_file()) { "vendor" } else { "readonly" };
             command
                 .env("GOROOT", go.join("libexec"))
                 .env("GOPATH", work.join("gopath"))
@@ -279,6 +279,9 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
                 .replace(source.to_str().unwrap(), tree.to_str().unwrap())
         };
         for (key, val) in &request.env {
+            if key == "GOPROXY" && val.is_empty() && deps.0.contains_key("go") {
+                continue; // An unset formula preference uses the worker's offline proxy.
+            }
             if key == "GOPATH" {
                 if !Path::new(val).starts_with(job) {
                     return Err("GOPATH outside the build job".into());

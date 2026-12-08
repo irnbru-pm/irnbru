@@ -169,9 +169,10 @@ else
     def opt_bin = opt_prefix/"bin"
     def opt_libexec = opt_prefix/"libexec"
   end
+  build_aliases = request["build_aliases"] || {}
   Formula.define_singleton_method(:[]) do |dependency|
     raise "undeclared formula lookup" unless dependencies.include?(dependency)
-    dep_path.new(Pathname("/opt/bru/opt")/dependency)
+    dep_path.new(Pathname("/opt/bru/opt")/build_aliases.fetch(dependency, dependency))
   end
   formula.define_singleton_method(:`) do |command|
     name = /\Awhich ([a-zA-Z0-9_+.@-]+)\z/.match(command)&.[](1)
@@ -196,8 +197,12 @@ else
       File.rename(Pathname(work)/"npm-result", keg/"libexec")
       next true
     end
+    if args.empty? && command.is_a?(String) && !command.start_with?("/") && command.match?(/\s/)
+      raise "shell evaluation requires review" if command.match?(/[|&;<>()$`\n*?{}\[\]~]/)
+      command, *args = Shellwords.split(command)
+    end
     executable = Pathname(command.to_s)
-    declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/dep.name/"bin" }
+    declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/build_aliases.fetch(dep.name, dep.name)/"bin" }
     staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
     if declared_tool || (staged_tool && build_count.positive?) || ((deps.any? { |dep| dep.tags == [:build] } || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
       requests = Pathname(work)/"requests"

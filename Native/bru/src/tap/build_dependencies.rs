@@ -24,6 +24,44 @@ pub(crate) fn roots(package: &crate::catalog::Package) -> Result<Vec<String>> {
     Ok(names)
 }
 
+// Resolve aliases before planning the private tool closure so the same keg name
+// is used for review, staging and toolchain configuration.
+pub(super) async fn resolve_names(package: &mut crate::catalog::Package, catalog: &crate::catalog::Catalog) -> Result<()> {
+    let mut names = roots(package)?;
+    if names.is_empty() { return Ok(()); }
+    let mut aliases = BTreeMap::new();
+    for name in &mut names {
+        if let Some(exact) = catalog.find(name).await? {
+            if exact.formula.name == *name { continue; }
+            if !exact.formula.aliases.contains(name) { return Err("unconfirmed core build dependency".into()); }
+            aliases.insert(name.clone(), exact.formula.name.clone());
+            *name = exact.formula.name;
+            continue;
+        }
+        let url = format!("https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/Aliases/{name}");
+        let Some(link) = catalog.text(&url, 512).await? else { continue };
+        let canonical = alias_target(&link)?;
+        let target = catalog.fetch(canonical).await?;
+        if target.formula.name != canonical || !target.formula.aliases.contains(name) {
+            return Err(format!("unconfirmed core alias {name} for {canonical}").into());
+        }
+        aliases.insert(name.clone(), canonical.to_owned());
+        *name = canonical.to_owned();
+    }
+    package.metadata["build_dependencies"] = serde_json::json!(names);
+    package.metadata["build_aliases"] = serde_json::json!(aliases);
+    Ok(())
+}
+
+fn alias_target(link: &str) -> Result<&str> {
+    let path = link.trim().strip_prefix("../Formula/").ok_or("invalid core alias path")?;
+    let (shard, file) = path.split_once('/').ok_or("missing core formula shard")?;
+    let name = file.strip_suffix(".rb").ok_or("invalid core alias target")?;
+    crate::policy::core_name(name)?;
+    if (shard.len() != 1 && shard != "lib") || !name.starts_with(shard) { return Err("invalid core formula shard".into()); }
+    Ok(name)
+}
+
 impl Closure {
     pub fn staged(
         roots: &[String],
@@ -130,6 +168,15 @@ impl Closure {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn core_aliases_name_a_formula_in_its_shard() {
+        assert_eq!(alias_target("../Formula/g/go.rb").unwrap(), "go");
+        assert_eq!(alias_target("../Formula/lib/libfoo.rb").unwrap(), "libfoo");
+        for invalid in ["../../go.rb", "../Formula/g/../go.rb", "../Formula/g/go.sh", "../Formula/z/go.rb"] {
+            assert!(alias_target(invalid).is_err());
+        }
+    }
 
     #[test]
     fn confines_library_search_to_unique_selected_files() {

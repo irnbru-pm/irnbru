@@ -405,6 +405,7 @@ impl Jobs {
             job.source_path = path;
             job.source = source;
             let mut package = job.package(&store, &rev)?;
+            super::build_dependencies::resolve_names(&mut package, catalog).await?;
             if let Some(pin) = package.metadata["git_revision"].as_str() {
                 let (file, review) = super::git::snapshot(&package.archive()?.url, pin, job.root.path(), None).await?;
                 let PackageSource::Formula(ref mut archive) = package.source else { return Err("expected Git formula".into()); };
@@ -1023,9 +1024,6 @@ impl Job {
                 return Err("unsupported archive snapshot member".into());
             }
         }
-        if super::build_dependencies::roots(package)?.iter().any(|n| n == "go") && unpack.join("go.mod").is_file() {
-            super::gomod::prefetch(&unpack, path, downloads)?;
-        }
         let primary = vendor.join(&self.name);
         let digest = if primary.is_file() {
             Some(completion::binary_digest(&primary)?)
@@ -1035,6 +1033,7 @@ impl Job {
         let mut built_python = None;
         let mut build_roots = super::build_dependencies::roots(package)?;
         let mut build_kegs = BTreeMap::new();
+        let mut prepared_go_module = false;
         let has_build_tools = !build_roots.is_empty() || package.metadata["xcode_build"] == true;
         if has_build_tools { build_roots.extend(package.formula.dependencies.iter().cloned()); }
         let mut build_count = 0u64;
@@ -1044,7 +1043,7 @@ impl Job {
             .take()
             .ok_or("formula job already consumed")?
             .run(
-                json!({"store":package.formula.name,"source":self.source,"path":self.source_path,"post_install":self.approved_hook}),
+                json!({"store":package.formula.name,"source":self.source,"path":self.source_path,"post_install":self.approved_hook,"build_aliases":package.metadata["build_aliases"]}),
                 || {
                     let signal = format!("build-{build_count}");
                     if fs::symlink_metadata(path.join("requests").join(&signal)).is_ok() {
@@ -1070,6 +1069,17 @@ impl Job {
                             let closure = resolve_tools(&build_roots)?;
                             writeln!(pipe,"{}",serde_json::to_string(&closure)?)?;
                             build_kegs = closure.0;
+                        }
+                        if build_kegs.contains_key("go") && !prepared_go_module {
+                            if request.cwd != "." && !crate::preparation::safe_path(&request.cwd) {
+                                return Err("invalid source build directory".into());
+                            }
+                            // Use the immutable archive snapshot, even if Ruby rewrote its worktree.
+                            let cwd = vendor.join(&request.cwd);
+                            if let Some(module) = super::gomod::module_root(&vendor, &cwd) {
+                                super::gomod::prefetch(module, path, downloads)?;
+                                prepared_go_module = true;
+                            }
                         }
                         writeln!(pipe,"{}",serde_json::to_string(&request)?)?;
                         let started = Instant::now();
@@ -1644,7 +1654,9 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
         return Err("formula source exceeds limit".into());
     }
     let pin = hash(job.source.as_bytes());
-    let package = job.package(&store, &pin[..40])?;
+    let mut package = job.package(&store, &pin[..40])?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    runtime.block_on(super::build_dependencies::resolve_names(&mut package, &crate::catalog::Catalog::new()?))?;
     let mut archive = tempfile::tempfile_in(temp.path())?;
     let file = File::open(zip)?;
     let limit = MAX_DOWNLOAD_BYTES;
