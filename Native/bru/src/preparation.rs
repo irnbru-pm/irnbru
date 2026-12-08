@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod php;
 mod service;
 mod npm;
 mod rustup;
@@ -526,6 +527,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 )?;
                 if identity.name == "ruby" {
                     hooks::prepare_ruby_dylib(&package.metadata, &staged)?;
+                }
+                if php::reviewed(&identity.name, &package.metadata) {
+                    php::configure(&staged, &identity.name, &identity.version, bottle.build_prefix())?;
+                }
+                if identity.name == "composer" {
+                    php::prepare_composer(&staged, bottle.build_prefix())?;
                 }
                 normalize_examples(&staged)?;
                 if package.formula.name == "ca-certificates" {

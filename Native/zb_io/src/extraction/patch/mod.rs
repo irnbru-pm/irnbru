@@ -7,6 +7,7 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 pub(crate) mod macho;
 mod phar;
+pub use phar::relocate_bottled_phar;
 pub(crate) mod text;
 pub use text::rewrite_text_file;
 

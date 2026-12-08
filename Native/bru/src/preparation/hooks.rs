@@ -102,6 +102,11 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if super::php::reviewed(name, metadata) {
+        return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
+            message: "To install PEAR or PECL packages or refresh channels, configure writable locations in your own PEAR configuration first.".into(),
+        }}]);
+    }
     if name == "rustup" {
         let recipe: serde_json::Value = serde_json::from_str(include_str!("../../preparation/rustup.json"))?;
         if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup publication recipe".into()); }

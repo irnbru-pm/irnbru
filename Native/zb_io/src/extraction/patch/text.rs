@@ -56,7 +56,7 @@ pub(crate) fn is_binary(path: &Path) -> io::Result<bool> {
     Ok(head[..n].contains(&0) && !head[..n].starts_with(b"#!"))
 }
 
-fn replace_all(haystack: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn replace_all(haystack: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
     if from.is_empty() {
         return None;
     }
@@ -90,7 +90,7 @@ fn replace_all(haystack: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn write_preserving_mode(path: &Path, content: &[u8]) -> io::Result<()> {
+pub(super) fn write_preserving_mode(path: &Path, content: &[u8]) -> io::Result<()> {
     let permissions = fs::metadata(path)?.permissions();
     let mode = permissions.mode();
     let readonly = mode & 0o200 == 0;
