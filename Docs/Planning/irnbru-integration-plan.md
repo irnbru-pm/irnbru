@@ -280,21 +280,21 @@ the top 200 entries in Homebrew’s 30-day install-on-request ranking, including
 seven of the top 100. Some failures appeared only when resolving a dependency.
 [Homebrew install-on-request rankings](https://formulae.brew.sh/api/analytics/install-on-request/30d.json)
 
-Start with GnuPG and Redis, then Ruby. For each row, install through the signed
-helper and exercise the listed workflow as the installing user. Track other
-unsupported formulas in the compatibility guide through the catalog audit below.
+Implement package preparation and publish package-owned links through the signed
+helper. Put actions involving running processes, existing data, credentials or
+user-owned configuration in the install review, with who should act and when.
+Review the exact recipe before replacing an upstream step with instructions.
 
-| Package or dependency | Hook work | Release check |
-| --- | --- | --- |
-| GnuPG | Handle the request to terminate `gpg-agent` on install or upgrade. Determine when an existing agent needs restarting. | Install and upgrade GnuPG with an agent already running. Verify signing with a test key, and install Poppler and `pass` through their normal dependency paths. |
-| Redis | Apply the requested `0755` mode to Redis modules and preserve the required permissions through sealing. | Start a temporary Redis instance and load a shipped module as the installing user. |
-| Ruby | Handle Bundler cleanup in the shared prefix and the conditional Ruby dylib ID change. | Upgrade Ruby with an existing user-installed gem, run Bundler, and verify CocoaPods and fastlane start. |
-| GCC | Support `configure_gcc_runtime` and relocation of its runtime libraries. | Compile and run a program with the installed compiler. Install the Homebrew NumPy, R and Open MPI formulas and exercise their runtimes. |
-| D-Bus | Support creation and reuse of the machine ID requested by `dbus-uuidgen`. | Verify the ID survives reinstall and upgrade. Install Qt and OpenCV; import OpenCV to exercise its GCC and D-Bus dependency graph. |
-| PostgreSQL, MySQL and MariaDB | Handle database initialization. PostgreSQL 17 and 18 also need versioned directory and command links. Cover supported PostgreSQL 15–18 and MySQL 8.4 alongside the current MySQL and MariaDB formulas. | For each family, initialize an empty data directory, create and query a table, and verify its data survives reinstall. Exercise upgrades with existing data and check the versioned PostgreSQL commands. |
-| PHP and Composer | Support `configure_php` using the shared `/opt/bru/etc` configuration. | Install PHP directly and Composer as a fresh request. Check `php --ini`, run a PHP script, and install a dependency in a disposable Composer project. |
-| Zig | Support the versioned LLVM dependency’s `configure_clang_system` step. | Install Zig through Bru and compile and run a small program with `zig cc`. |
-| Python 3.10 and 3.11 | Support the older bottles’ `bootstrap_cpython` step. | For each minor, create a venv with its versioned interpreter, install a package with pip, recreate the venv in place and import the package. |
+| Package or dependency | Implement | Provide user instructions | Release check |
+| --- | --- | --- | --- |
+| GnuPG and other services | | Restart your own GnuPG agent after an upgrade. Stop or restart Boring and container services when needed. Configure credentials and start OrientDB explicitly. | Upgrade GnuPG with an agent running, then follow the instructions and sign with a test key. Check the Poppler and `pass` dependency paths. |
+| PostgreSQL | Publish versioned directory entries and command links for PostgreSQL 17–19. | Initialize a new cluster as its intended owner in a writable directory. | Install two majors side by side, run their suffixed commands, and verify the links on upgrade and uninstall. Initialize a disposable cluster, query a table, and verify an upgrade preserves it. |
+| Ruby | Apply the conditional dylib ID change when the matching versioned Ruby library exists. | If an older, separately installed Bundler shadows the bundled version, remove the obsolete copy from the gem home you manage. | Exercise the dylib guard with and without a matching library. Upgrade with an existing user gem, run Bundler, and verify CocoaPods and fastlane start. |
+| Redis and Bazel | Apply `0755` to Redis modules and preserve the intended modes through sealing. Unpack Bazel’s bundled executable. | | Run Bazel and load a shipped Redis module in a temporary server. |
+| GCC, PHP, LLVM and older Python | Implement `configure_gcc_runtime`, `configure_php`, `configure_clang_system`, and `bootstrap_cpython`. | | Compile and run a program with GCC and `zig cc`. Check PHP configuration and a disposable Composer install. Create and reuse a Python 3.10/3.11 venv and install a package in it. |
+| D-Bus | Generate and reuse an IrnBru-owned machine ID. | Start the session or system bus when needed. | Verify the ID survives upgrade, then exercise the Qt and OpenCV dependency paths. |
+| Shared indexes and package preparation | Generate GSettings, GTK, GIO, GdkPixbuf, MIME, desktop, DocBook and Texinfo indexes used at runtime. Review exact recipes for package assets such as dictionaries, package caches, compiler configuration, and app signing. | Leave optional cache warming to the user or first use, as with fontconfig. Verify first-run behavior before deferring Planetiler’s AOT cache. | Install providers and consumers, exercise their runtime lookups, and check that an upgrade refreshes the indexes. |
+| Data stores and local configuration | Publish package-supplied defaults. | Initialize new MySQL, MariaDB, Percona, Cayley and Kafka stores as their intended owner. Document OpenSearch keystore and OpenSSH host-key setup, account selection for Nagios and wemux, and writable game data paths. Surface Percona’s system-config warning. | Verify direct and dependency installs leave existing state intact, then follow the instructions against a disposable configuration. |
 
 ### Planned formula pins and daily post-install checks
 
