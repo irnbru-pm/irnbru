@@ -442,7 +442,13 @@ impl Jobs {
             download = file;
             vec![review]
         } else {
-            vec![download_verified(url, &archive.sha256, &mut download, 256 << 20).await?]
+            // :nounzip installs the download itself as a file in the keg.
+            let limit = if package.metadata["uncompressed"].as_bool() == Some(true) {
+                zb_io::extraction::MAX_BOTTLE_FILE_BYTES
+            } else {
+                256 << 20
+            };
+            vec![download_verified(url, &archive.sha256, &mut download, limit).await?]
         };
         if package.metadata["xcode_build"] == true {
             let mirrors = if package.metadata["git_revision"].is_string() {
@@ -554,7 +560,7 @@ async fn download_verified(
     url: reqwest::Url,
     sha: &str,
     download: &mut File,
-    limit: usize,
+    limit: u64,
 ) -> Result<DownloadReview> {
     let (mut response, urls) = artifact_response(url).await?;
     let mut bytes = 0;
@@ -564,9 +570,9 @@ async fn download_verified(
         .await
         .map_err(reqwest::Error::without_url)?
     {
-        bytes += chunk.len();
+        bytes += chunk.len() as u64;
         if bytes > limit {
-            return Err("vendor archive exceeds limit".into());
+            return Err(format!("tap download exceeds the {limit}-byte limit").into());
         }
         digest.update(&chunk);
         download.write_all(&chunk)?;
