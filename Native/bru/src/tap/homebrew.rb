@@ -127,6 +127,10 @@ if phase == "resolve"
   metadata[:bottle_tag] = bottle.tag.to_s if bottle
   puts JSON.generate(metadata)
 else
+  # Formula helpers read Homebrew's default build flags from ENV. The worker
+  # configures the compiler and its subprocess environment separately.
+  require "extend/ENV/shared"
+  ENV.extend(SharedEnvExtension)
   keg = Pathname(work)/"keg"
   archive = Pathname(work)/"archive"
   formula.define_singleton_method(:prefix) { keg }

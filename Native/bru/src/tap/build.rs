@@ -254,6 +254,7 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
             }
         }
         if let Some(go) = deps.0.get("go") {
+            let module_mode = if tree.join("vendor/modules.txt").is_file() { "vendor" } else { "readonly" };
             command
                 .env("GOROOT", go.join("libexec"))
                 .env("GOPATH", work.join("gopath"))
@@ -267,10 +268,9 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
                 .env("GOSUMDB", "off")
                 .env("GOTOOLCHAIN", "local")
                 .env("GOENV", "off")
-                .env("GOFLAGS", "-mod=readonly -modcacherw");
-            if tree.join("vendor/modules.txt").is_file() {
-                command.env("GOFLAGS", "-mod=vendor -modcacherw");
-            }
+                // The staged source is a snapshot. Its enclosing checkout has
+                // no bearing on the version embedded by the formula.
+                .env("GOFLAGS", format!("-mod={module_mode} -modcacherw -buildvcs=false"));
         }
         // Preserve formula-supplied build flags and map staging paths to scratch.
         // Tool selection, loader paths and offline module policy belong to the worker.
