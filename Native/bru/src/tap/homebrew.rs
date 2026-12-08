@@ -1891,24 +1891,38 @@ mod tests {
 
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
-    fn recommended_dependencies_are_installed_by_default() {
-        let work = tempfile::tempdir().unwrap();
-        let mut jobs = Jobs::default();
-        let store = "formula.example.tools.widget";
-        jobs.start(&work.path().join("out"), store).unwrap();
-        let job = jobs.jobs.get_mut(store).unwrap();
-        job.source = r#"class Widget < Formula
-          version "1.0"
-          url "https://example.org/widget.tar.gz"
-          sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          depends_on "required"
-          depends_on "default-tool" => :recommended
-          depends_on "extra" => :optional
-          depends_on "builder" => [:build, :recommended]
-        end"#.into();
-        let package = job.package(store, &"a".repeat(40)).unwrap();
-        assert_eq!(package.formula.dependencies, ["required", "default-tool"]);
-        assert_eq!(super::super::build_dependencies::roots(&package).unwrap(), ["builder"]);
+    fn install_dependencies_track_the_selected_artifact() {
+        for tag in ["all", "x86_64_linux"] {
+            let work = tempfile::tempdir().unwrap();
+            let mut jobs = Jobs::default();
+            let store = "formula.example.tools.widget";
+            jobs.start(&work.path().join("out"), store).unwrap();
+            let job = jobs.jobs.get_mut(store).unwrap();
+            let digest = "a".repeat(64);
+            job.source = format!(r#"class Widget < Formula
+              version "1.0"
+              url "https://example.org/widget.tar.gz"
+              sha256 "{digest}"
+              bottle do
+                sha256 cellar: :any_skip_relocation, {tag}: "{digest}"
+              end
+              depends_on "required"
+              depends_on "default-tool" => :recommended
+              depends_on "extra" => :optional
+              depends_on "builder" => [:build, :recommended]
+              depends_on "compiler" => [:build, :test]
+              depends_on "test-suite" => :test
+            end"#);
+            let package = job.package(store, &"a".repeat(40)).unwrap();
+            assert_eq!(package.formula.dependencies, ["required", "default-tool"]);
+            let tools = super::super::build_dependencies::roots(&package).unwrap();
+            assert_eq!(package.metadata["bottle_tag"].is_string(), tag == "all");
+            if tag == "all" {
+                assert!(tools.is_empty());
+            } else {
+                assert_eq!(tools, ["builder", "compiler"]);
+            }
+        }
     }
 
     #[test]

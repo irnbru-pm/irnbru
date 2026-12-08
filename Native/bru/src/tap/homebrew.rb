@@ -76,6 +76,10 @@ if post_install
   raise "invalid post_install source range" unless first.positive? && last >= first && hook_source.bytesize.between?(1, 32768)
 end
 python_venv = formula.is_a?(Language::Python::Virtualenv)
+install_deps = formula.deps.reject(&:optional?).select do |dep|
+  raise "unsupported dependency tags" unless dep.instance_of?(Dependency) && (dep.tags - [:build, :test, :recommended]).empty?
+  dep.build? || !dep.test?
+end
 if phase == "resolve"
   raise "#{formula.full_name} #{DeprecateDisable.message(formula)}" if formula.disabled?
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
@@ -98,11 +102,7 @@ if phase == "resolve"
       raise "formula platform requirements require review"
     end
   end
-  required_deps = formula.deps.reject(&:optional?)
-  required_deps.each do |dep|
-    raise "unsupported dependency tags" unless dep.instance_of?(Dependency) && (dep.tags - [:build, :recommended]).empty?
-  end
-  build_deps, runtime_deps = required_deps.partition(&:build?)
+  build_deps, runtime_deps = install_deps.partition(&:build?)
   dependencies = runtime_deps.map(&:name)
   if !bottle && ((!python_venv && !formula.resources.empty?) || !formula.stable.patches.empty?)
     raise "formula resources and patches require review"
@@ -164,7 +164,7 @@ else
     answer.binread
   end
   # Lookups see only declared dependencies and the isolated build PATH.
-  dependencies = formula.deps.map(&:name)
+  dependencies = install_deps.map(&:name)
   dep_path = Struct.new(:opt_prefix) do
     def opt_bin = opt_prefix/"bin"
     def opt_libexec = opt_prefix/"libexec"
@@ -202,9 +202,9 @@ else
       command, *args = Shellwords.split(command)
     end
     executable = Pathname(command.to_s)
-    declared_tool = deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/build_aliases.fetch(dep.name, dep.name)/"bin" }
+    declared_tool = install_deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/build_aliases.fetch(dep.name, dep.name)/"bin" }
     staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
-    if declared_tool || (staged_tool && build_count.positive?) || ((deps.any? { |dep| dep.build? && !dep.optional? } || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
+    if declared_tool || (staged_tool && build_count.positive?) || ((install_deps.any?(&:build?) || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
       requests = Pathname(work)/"requests"
       cwd = Pathname.pwd.relative_path_from(archive).to_s
       name = "build-#{build_count}"
@@ -238,10 +238,10 @@ else
   end
   pending_virtualenv = false
   if python_venv
-    formula.define_singleton_method(:python_names) { deps.map(&:name).grep(/^python(?:@|$)/) }
+    formula.define_singleton_method(:python_names) { dependencies.grep(/^python(?:@|$)/) }
     formula.define_singleton_method(:virtualenv_create) do |root, python, system_site_packages:, without_pip:|
       raise "unsupported virtualenv configuration" unless root == libexec && without_pip
-      dependency = deps.map(&:name).find { |d| d.match?(/\Apython@3\.\d+\z/) && d.delete("@") == python }
+      dependency = dependencies.find { |d| d.match?(/\Apython@3\.\d+\z/) && d.delete("@") == python }
       raise "virtualenv requires a declared versioned Python" unless dependency
       raise "unfinished virtualenv installation" if pending_virtualenv
       pending_virtualenv = true
