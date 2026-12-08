@@ -126,12 +126,21 @@ pub fn run() -> Result<()> {
         if allow_running { request(&format!("{operation}-running"), name) } else { request(operation, name) }
     };
     if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "list" | "--prefix" | "plan")) {
+        let installing = matches!(args[0].as_str(), "install" | "plan");
         for name in args.iter_mut().skip(1) {
             if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
             if name == "supabase/tap/supabase" {
                 *name = "supabase".to_owned();
-            } else if let Some(store) = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)) {
-                *name = store;
+            } else if let Some(store) = crate::tap::homebrew::store_name(name) {
+                if !installing {
+                    *name = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)).unwrap_or(store);
+                    continue;
+                }
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+                let (target, _) = runtime.block_on(crate::tap::redirect::resolve(&Catalog::new()?, name, None))?;
+                if target != *name { eprintln!("{name} → {target}"); }
+                *name = if target == "supabase/tap/supabase" { "supabase".into() }
+                        else { crate::tap::homebrew::store_name(&target).unwrap_or(target) };
             }
         }
     }

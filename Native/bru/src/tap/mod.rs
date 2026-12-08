@@ -1,3 +1,4 @@
+pub mod redirect;
 mod archive;
 mod git;
 pub mod npm;

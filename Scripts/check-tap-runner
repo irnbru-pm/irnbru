@@ -51,8 +51,15 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         dest = Path(tmp) / "out"
         with tempfile.TemporaryFile(mode="w+") as log:
-            result = subprocess.run([worker, "--replay-tap", rev, dest, *pins, store], stdout=log,
-                                    stderr=subprocess.STDOUT, timeout=600)
+            route = subprocess.run([worker, "--resolve-tap", rev, *pins, store],
+                                   stdout=subprocess.PIPE, stderr=log, text=True, timeout=120)
+            target = name
+            result = route
+            if route.returncode == 0:
+                target, rev = json.loads(route.stdout)
+                store = "formula." + target.replace("/", ".") if rev else target
+                command = [worker, "--replay-tap", rev, dest, *pins, store] if rev else [worker, dest, store]
+                result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=600)
             if result.returncode:
                 log.seek(0)
                 # Include bounded stderr context from the sandbox child, including multiline failures.
@@ -67,10 +74,10 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
                     raise ValueError(f"{name}: expected one staged manifest")
                 manifest = json.loads(files[0].read_text())
                 identity = json.loads(manifest["identity"])
-                if identity["bottle_tag"] != "commit-" + rev or identity["name"] != store:
+                if identity["name"] != store or (rev and identity["bottle_tag"] != "commit-" + rev):
                     raise ValueError(f"{name}: staged identity differs from requested pin")
                 record = {"status": "staged", "version": identity["version"], "sha256": identity["bottle_digest"],
-                          "entries": manifest["entries"], "downloads": identity["formula_review"]["downloads"]}
+                          "entries": manifest["entries"], "downloads": identity["formula_review"]["downloads"] if rev else []}
                 if verify_publication:
                     check = subprocess.run(
                         ["swift", "test", "--skip-build", "--filter", "sealsRustPreparedBottleArtifacts"],
@@ -80,6 +87,8 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
                         record.update(status="publication-failed", error=check.stdout[-3000:])
                     else:
                         record["publication"] = "verified"
+            if target != name:
+                record["resolved_to"] = target
     if worker_stamp(worker) != stamp:
         raise RuntimeError("worker changed during replay")
     save(checkpoint, record)

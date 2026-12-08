@@ -26,12 +26,15 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&failures)?);
         return Ok(());
     }
-    let replay_revision = if output == "--replay-tap" {
+    let resolve_only = output == "--resolve-tap";
+    let replay_revision = if output == "--replay-tap" || resolve_only {
         let rev = args.next().ok_or("missing tap revision")?;
         if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("expected a full tap commit".into());
         }
-        output = args.next().ok_or("missing replay destination")?;
+        if !resolve_only {
+            output = args.next().ok_or("missing replay destination")?;
+        }
         Some(rev)
     } else {
         None
@@ -73,6 +76,14 @@ fn run() -> bru::Result<()> {
         && (names.len() != 1 || bru::tap::homebrew::qualified(&names[0]).is_none())
     {
         return Err("replay requires one qualified formula".into());
+    }
+    if resolve_only {
+        let name = bru::tap::homebrew::qualified(&names[0]).ok_or("invalid replay identity")?;
+        pins.insert(name.rsplit_once('/').unwrap().0.to_owned(), replay_revision.unwrap());
+        let target = tokio::runtime::Builder::new_current_thread().enable_all().build()?
+            .block_on(bru::tap::redirect::resolve(&bru::catalog::Catalog::new()?, &name, Some(&pins)))?;
+        println!("{}", serde_json::to_string(&target)?);
+        return Ok(());
     }
     commands.replay_revision = replay_revision;
     commands.replay_pins = pins;
