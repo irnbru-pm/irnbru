@@ -102,6 +102,37 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
     }
 }
 
+@Test func ordinaryCfFormulaRetainsItsOwnInstallAndRemoval() throws {
+    try fixture { _, store, source, _ in
+        let plan = try BottlePlan(requested: "cf", manifests: [bottle("cf")])
+        let generation = plan.generations[0].manifest.generation
+        let bin = source.appending(path: "pkg/cf/\(generation)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appending(path: "cf"))
+
+        let state = try store.bottleState(for: plan)
+        _ = try store.publishBottle(plan, source: source, expectedState: state) { true }
+        #expect(try store.bundleState(.cf).installed == nil)
+        #expect(try store.removalPlan(["cloudflare-cli"]).items.isEmpty)
+
+        let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let archive = project.appending(path: "Build/release-verification/cf/cf-darwin-arm64.tar.gz")
+        if FileManager.default.fileExists(atPath: archive.path) {
+            let data = try Data(contentsOf: archive)
+            let error = #expect(throws: InstallError.self) {
+                try store.publishBundle(.cf, archive: data, replacing: nil)
+            }
+            #expect(error?.localizedDescription == "cloudflare-cli conflicts with cf. Uninstall cf first.")
+        }
+
+        let removal = try store.removalPlan(["cf"])
+        #expect(removal.items.map(\.name) == ["cf"])
+        _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
+        #expect(try store.publicLink("bin/cf") == nil)
+    }
+}
+
 @Test func publishesUpgradesAndRemovesVersionedPostgreSQLLinks() throws {
     try fixture { root, store, source, _ in
         let hash = String(repeating: "a", count: 64)
