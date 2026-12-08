@@ -545,6 +545,14 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     llvm::restore_clang_config_link(&staged)?;
                 }
                 normalize_examples(&staged)?;
+                if identity.name == "hunspell" {
+                    let dictionaries = staged.join("share/hunspell");
+                    if fs::symlink_metadata(staged.join("share")).is_ok_and(|info| info.is_dir())
+                        && fs::read_link(&dictionaries).ok().as_deref() == Some(Path::new("../../../../share/hunspell")) {
+                        // The runtime now searches the shared directory directly.
+                        fs::remove_file(dictionaries)?;
+                    }
+                }
                 if identity.name == "qt" {
                     let dependencies = identity.dependencies.iter().map(|dep| {
                         let root = reused.get(&dep.name).cloned()
@@ -649,6 +657,15 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     mappings.push((
                         format!("{prefix}/var/lib/dbus"),
                         "/opt/bru/etc/dbus-1".into(),
+                    ));
+                }
+            }
+            if name == "hunspell" && fs::symlink_metadata(destination.join("share/hunspell"))
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
+                for cellar in [format!("{}/Cellar", bottle.build_prefix()), "@@HOMEBREW_CELLAR@@".into()] {
+                    mappings.push((
+                        format!("{cellar}/hunspell/{version}/share/hunspell"),
+                        "/opt/bru/share/hunspell".into(),
                     ));
                 }
             }
