@@ -206,7 +206,7 @@ pub(super) fn run_step(
         StepAction::InstallGzippedExecutable { source, target } => {
             install_gzipped_executable(&resolve(ctx, source)?, &resolve(ctx, target)?)?
         }
-        StepAction::ConfigureClangSystem => clang::configure_clang_system(ctx)?,
+        StepAction::ConfigureClangSystem => clang::configure_clang_system(&ctx.prefix.join("etc/clang"))?,
         StepAction::ConfigureGccRuntime => {
             if cfg!(target_os = "linux") {
                 return Err(StepError::Unsupported(

@@ -11,24 +11,25 @@
 //! clang picks the one matching its default target. Nothing to do on Linux.
 
 #[cfg(target_os = "macos")]
+use std::ffi::CStr;
 use std::path::Path;
 
-use super::{PostInstallContext, StepError};
+use super::StepError;
 
 #[cfg(target_os = "macos")]
 const CLT_SDKS: &str = "/Library/Developer/CommandLineTools/SDKs";
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn configure_clang_system(_ctx: &PostInstallContext) -> Result<(), StepError> {
+pub(super) fn configure_clang_system(_config_dir: &Path) -> Result<(), StepError> {
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn configure_clang_system(ctx: &PostInstallContext) -> Result<(), StepError> {
+pub(super) fn configure_clang_system(config_dir: &Path) -> Result<(), StepError> {
     let macos = macos_version()?;
     let kernel = kernel_major()?;
     write_config_files(
-        &ctx.prefix.join("etc/clang"),
+        config_dir,
         &macos,
         &kernel,
         super::template::arch(),
@@ -39,26 +40,43 @@ pub(super) fn configure_clang_system(ctx: &PostInstallContext) -> Result<(), Ste
 /// Sur on (`26`), `10.x` before.
 #[cfg(target_os = "macos")]
 fn macos_version() -> Result<String, StepError> {
-    zb_core::macos_major_version()
-        .map(|major| major.to_string())
-        .ok_or_else(|| StepError::Failed("cannot read the macOS version".to_string()))
+    version_major(c"kern.osproductversion")
 }
 
 /// The Darwin kernel major, `25` for macOS 26.
 #[cfg(target_os = "macos")]
 fn kernel_major() -> Result<String, StepError> {
-    let output = std::process::Command::new("/usr/bin/uname")
-        .arg("-r")
-        .output()
-        .map_err(StepError::io("uname -r"))?;
-    let release = String::from_utf8_lossy(&output.stdout);
-    release
-        .trim()
-        .split('.')
-        .next()
-        .filter(|major| !major.is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| StepError::Failed("cannot read the kernel version".to_string()))
+    version_major(c"kern.osrelease")
+}
+
+#[cfg(target_os = "macos")]
+fn version_major(key: &CStr) -> Result<String, StepError> {
+    // Read the host version without launching a command in the preparation sandbox.
+    let mut buffer = [0u8; 64];
+    let mut length = buffer.len();
+    if unsafe {
+        libc::sysctlbyname(
+            key.as_ptr(),
+            buffer.as_mut_ptr().cast(),
+            &mut length,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0
+    {
+        return Err(StepError::io(key.to_string_lossy())(
+            std::io::Error::last_os_error(),
+        ));
+    }
+    let major = buffer
+        .get(..length)
+        .and_then(|bytes| CStr::from_bytes_with_nul(bytes).ok())
+        .and_then(|version| version.to_str().ok())
+        .and_then(|version| version.split('.').next())
+        .and_then(|major| major.parse::<u32>().ok());
+    major
+        .map(|value| value.to_string())
+        .ok_or_else(|| StepError::Failed(format!("invalid value for {}", key.to_string_lossy())))
 }
 
 #[cfg(target_os = "macos")]

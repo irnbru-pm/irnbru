@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod llvm;
 mod php;
 mod service;
 mod npm;
@@ -508,6 +509,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 progress(&output, &format!("Preparing {} ({position})…", package.formula.name));
                 fs::rename(source, &staged)?;
                 let _ = manifest(&staged, "{}")?;
+                let clang_link = llvm::detach_clang_config_link(&staged, &package.formula.post_install_steps)?;
                 stage_defaults(&staged)?;
                 hooks::dependency_inputs(
                     &package.formula.name,
@@ -533,6 +535,9 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 }
                 if identity.name == "composer" {
                     php::prepare_composer(&staged, bottle.build_prefix())?;
+                }
+                if clang_link {
+                    llvm::restore_clang_config_link(&staged)?;
                 }
                 normalize_examples(&staged)?;
                 if package.formula.name == "ca-certificates" {

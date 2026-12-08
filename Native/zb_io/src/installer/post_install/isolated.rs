@@ -133,8 +133,8 @@ fn normalize(
                 normalize_path(ctx, p, true)?;
             }
         }
-        // Homebrew bottles the macOS runtimes. Only Linux generates specs and CRT links.
-        StepAction::ConfigureGccRuntime if cfg!(target_os = "macos") => {}
+        // GCC's macOS runtimes are already bottled. Clang needs only the native SDK writer.
+        StepAction::ConfigureGccRuntime | StepAction::ConfigureClangSystem if cfg!(target_os = "macos") => {}
         StepAction::Warn { .. } => {}
         _ => return Err(unsupported()),
     }
@@ -232,6 +232,12 @@ pub fn run_isolated_steps_tracking_modes(
             applies &= holds;
         }
         if !applies {
+            continue;
+        }
+        if matches!(step.action, StepAction::ConfigureClangSystem) {
+            let config = ctx.keg.join("etc/clang");
+            check(&ctx.keg, &config).map_err(fail)?;
+            super::clang::configure_clang_system(&config).map_err(fail)?;
             continue;
         }
         if let StepAction::SetPermissions {
