@@ -974,7 +974,8 @@ impl Job {
                 fs::create_dir(&dest)?;
             } else if entry.file_type().is_file() {
                 fs::copy(entry.path(), &dest)?;
-                let executable = entry.metadata()?.mode() & 0o111 != 0 || (raw && !opaque);
+                let executable = entry.metadata()?.mode() & 0o111 != 0 || (raw && !opaque)
+                    || completion::is_native_executable(&dest)?;
                 fs::set_permissions(
                     &dest,
                     fs::Permissions::from_mode(if executable { 0o555 } else { 0o444 }),
