@@ -190,7 +190,13 @@ func sealsRustPreparedBottleArtifacts() throws {
             process.waitUntilExit()
             #expect(process.terminationStatus == 0)
         }
-        for (path, target) in plan.links {
+        var expectedLinks = plan.links
+        let installed = Set(plan.generations.map(\.identity.name))
+        for family in CommandFamily.allCases {
+            let winner = family.winner(installed: installed, explicit: Set(plan.requestedNames))
+            expectedLinks.merge(family.targets(winner)) { _, selected in selected }
+        }
+        for (path, target) in expectedLinks {
             let published = root.appendingPathComponent("store").appendingPathComponent(path)
             #expect(try FileManager.default.destinationOfSymbolicLink(atPath: published.path) == target)
         }
