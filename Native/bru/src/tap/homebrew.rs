@@ -605,7 +605,8 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
     fs::create_dir(tree)?;
     let reader = flate2::read::GzDecoder::new(compressed).take(256 << 20);
     let mut archive = tar::Archive::new(reader);
-    let prefix = format!("{}-{rev}", repo.split('/').next_back().unwrap());
+    let mut prefix = None;
+    let revision_suffix = format!("-{rev}");
     for (index, entry) in archive.entries()?.enumerate() {
         if index >= 65536 {
             return Err("too many tap snapshot entries".into());
@@ -614,13 +615,10 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
         if !entry.header().entry_type().is_file() {
             continue;
         }
-        let path = entry.path()?.into_owned();
-        let suffix = path.strip_prefix(&prefix)?;
-        if suffix
-            .components()
-            .any(|part| !matches!(part, std::path::Component::Normal(_)))
-        {
-            return Err("invalid tap snapshot path".into());
+        let path = entry.path()?;
+        let suffix = tap_snapshot_path(&path, &revision_suffix, &mut prefix)?;
+        if suffix.as_os_str().is_empty() {
+            return Err("expected a file beneath the tap snapshot root".into());
         }
         let target = tree.join(suffix);
         fs::create_dir_all(target.parent().ok_or("missing snapshot parent")?)?;
@@ -636,6 +634,34 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
         return Err("tap snapshot exceeds expanded limit".into());
     }
     Ok(())
+}
+
+// GitHub names the archive wrapper after the current repository, even when the
+// pinned codeload URL uses its former name. Every extracted file must share that wrapper.
+fn tap_snapshot_path<'a>(path: &'a Path, revision_suffix: &str, prefix: &mut Option<String>) -> Result<&'a Path> {
+    use std::path::Component;
+    let mut parts = path.components();
+    let Some(Component::Normal(first)) = parts.next() else {
+        return Err("invalid tap snapshot root".into());
+    };
+    let root = first.to_str().ok_or("invalid tap snapshot root")?;
+    match prefix {
+        Some(expected) if expected != root => return Err("mixed tap snapshot roots".into()),
+        None => {
+            let repo = root.strip_suffix(revision_suffix).ok_or("tap snapshot root does not match pinned commit")?;
+            if repo.is_empty() || matches!(repo, "." | "..")
+                || !repo.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+                return Err("invalid tap snapshot repository name".into());
+            }
+            *prefix = Some(root.to_owned());
+        }
+        _ => {}
+    }
+    let suffix = parts.as_path();
+    if parts.any(|part| !matches!(part, Component::Normal(_))) {
+        return Err("invalid tap snapshot path".into());
+    }
+    Ok(suffix)
 }
 
 async fn formula_inputs(
@@ -1654,6 +1680,22 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn renamed_tap_snapshot_requires_one_root_at_the_pin() {
+        let pin = format!("-{}", "a".repeat(40));
+        let root = format!("renamed-repo{pin}");
+        let mut prefix = None;
+        assert_eq!(tap_snapshot_path(Path::new(&root), &pin, &mut prefix).unwrap(), Path::new(""));
+        let member = format!("{root}/Formula/v.rb");
+        assert_eq!(tap_snapshot_path(Path::new(&member), &pin, &mut prefix).unwrap(), Path::new("Formula/v.rb"));
+        for invalid in [format!("other{pin}/v.rb"), format!("{root}/../outside"), format!("/{member}")] {
+            assert!(tap_snapshot_path(Path::new(&invalid), &pin, &mut prefix).is_err());
+        }
+        for invalid in ["name-wrong-revision/v.rb".into(), format!("{pin}/v.rb"), format!("..{pin}/v.rb")] {
+            assert!(tap_snapshot_path(Path::new(&invalid), &pin, &mut None).is_err());
+        }
+    }
+
     #[tokio::test]
     async fn download_size_is_checked_before_and_during_streaming() {
         use std::net::TcpListener;
