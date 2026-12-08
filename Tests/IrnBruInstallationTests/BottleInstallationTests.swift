@@ -1049,6 +1049,35 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
+@Test func qtCompatibilityLinksRequireADeclaredSealedMember() throws {
+    let provider = try versionedBottle("qtbase", command: "qmake")
+    let framework = "../../../../opt/qtbase/lib/QtCore.framework"
+    func plan(_ target: String, consumer name: String = "qt", dependency: String = "qtbase", hasFramework: Bool = true) throws -> BottlePlan {
+        var module = try #require(JSONSerialization.jsonObject(with: provider) as? [String: Any])
+        var entries = try #require(module["entries"] as? [[String: Any]])
+        entries.append(["path": "lib", "kind": "directory"])
+        if hasFramework { entries.append(["path": "lib/QtCore.framework", "kind": "directory"]) }
+        module["entries"] = entries
+        var consumer = try #require(JSONSerialization.jsonObject(with: versionedBottle(name)) as? [String: Any])
+        var identity = try #require(JSONSerialization.jsonObject(with: Data((consumer["identity"] as! String).utf8)) as? [String: Any])
+        identity["dependencies"] = [["name": dependency]]
+        consumer["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        consumer["entries"] = [
+            ["path": "Frameworks", "kind": "directory"],
+            ["path": "Frameworks/QtCore.framework", "kind": "symlink", "target": target],
+            ["path": "bin", "kind": "directory"],
+            ["path": "bin/qmake", "kind": "symlink", "target": "../../../../opt/qtbase/bin/qmake"]
+        ]
+        return try BottlePlan(requested: name, manifests: [consumer, module].map { try JSONSerialization.data(withJSONObject: $0) })
+    }
+    #expect(try plan(framework).links["bin/qmake"] == "../pkg/qtbase/1.0/bin/qmake")
+    #expect(throws: InstallError.self) { try plan(framework, consumer: "other") }
+    #expect(throws: InstallError.self) { try plan(framework, dependency: "other") }
+    #expect(throws: InstallError.self) { try plan(framework, hasFramework: false) }
+    #expect(throws: InstallError.self) { try plan("../" + framework) }
+    #expect(throws: InstallError.self) { try plan(framework + "/Versions/Current") }
+}
+
 @Test func versionedDependencyRecoveryChangesWhatRetainedConsumersResolve() throws {
     try fixture { root, store, source, _ in
         let consumerProgram = Data("#!/bin/sh\nexec '\(root.path)/store/opt/dependency/bin/dependency'\n".utf8)

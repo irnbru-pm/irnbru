@@ -16,6 +16,7 @@ use std::{
 
 pub const RECIPE: &str = "full-bottle-v2";
 mod hooks;
+mod qt;
 mod legacy_python;
 mod llvm;
 mod php;
@@ -544,6 +545,14 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     llvm::restore_clang_config_link(&staged)?;
                 }
                 normalize_examples(&staged)?;
+                if identity.name == "qt" {
+                    let dependencies = identity.dependencies.iter().map(|dep| {
+                        let root = reused.get(&dep.name).cloned()
+                            .unwrap_or_else(|| output.join(format!("prepare-{}", dep.name)));
+                        (dep.name.as_str(), root)
+                    }).collect::<Vec<_>>();
+                    qt::retarget(&staged, &dependencies)?;
+                }
                 if package.formula.name == "ca-certificates" {
                     hooks::order_ca_bundle(&staged, &package.formula.effective_version())?;
                 }

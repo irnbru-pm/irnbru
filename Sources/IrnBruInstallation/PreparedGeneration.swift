@@ -61,6 +61,17 @@ public struct PreparedGeneration: Codable, Sendable {
                   PreparedGeneration.component(parts[2]) else { return nil }
             return (parts[0], "bin/" + parts[2])
         }
+        var qtDependency: (name: String, path: String)? {
+            guard kind == "symlink", let target, path.contains("/"), let root = path.split(separator: "/").first,
+                  ["Frameworks", "bin", "include", "lib", "libexec", "share"].contains(root) else { return nil }
+            let prefix = String(repeating: "../", count: 2 + path.components(separatedBy: "/").count) + "opt/"
+            guard target.hasPrefix(prefix) else { return nil }
+            let parts = target.dropFirst(prefix.count).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            let member = root == "Frameworks" ? "lib/" + path.dropFirst("Frameworks/".count) : path
+            guard parts.count == 2, parts[0].hasPrefix("qt"), parts[0] != "qt",
+                  BottlePlan.validName(String(parts[0])), parts[1] == member else { return nil }
+            return (String(parts[0]), member)
+        }
         var sealedMode: mode_t { (executable == true ? 0o555 : 0o444) | (owner_writable == true ? 0o200 : 0) }
         let target: String?
     }
@@ -243,6 +254,12 @@ public struct PreparedGeneration: Codable, Sendable {
                 links += 1
                 guard links <= 40 else { throw Self.invalid() }
                 resolved.removeLast()
+                if name == "qt", pending.isEmpty, let reference = entry.qtDependency {
+                    let identity = try descriptor()
+                    guard identity.recipe == "full-bottle-v7",
+                          identity.dependencies.contains(where: { $0.name == reference.name }) else { throw Self.invalid() }
+                    return "/opt/bru/opt/" + reference.name + "/" + reference.path
+                }
                 if pending.isEmpty, path.hasPrefix("libexec/"), let command = entry.dependencyCommand {
                     let identity = try descriptor()
                     if identity.recipe == "full-bottle-v7" {

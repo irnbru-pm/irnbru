@@ -115,6 +115,17 @@ public struct BottlePlan: Sendable {
                 }
             }
         }
+        if let qt = values["qt"], qt.identity.recipe == "full-bottle-v7" {
+            let references = Dictionary(grouping: qt.manifest.entries.compactMap(\.qtDependency), by: \.name)
+            for (name, members) in references {
+                guard let provider = values[name], provider.identity.recipe == "full-bottle-v7" else { throw Self.invalid() }
+                let entries = Dictionary(uniqueKeysWithValues: provider.manifest.entries.map { ($0.path, $0) })
+                for member in members {
+                    let path = try provider.manifest.resolve(member.path, paths: entries, name: name)
+                    guard entries[path] != nil else { throw Self.invalid() }
+                }
+            }
+        }
         generations = ordered
         configuration = try Self.configuration(for: ordered)
         self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)
@@ -188,6 +199,7 @@ public struct BottlePlan: Sendable {
                 exports = item.manifest.entries.compactMap { entry in
                     let parts = entry.path.components(separatedBy: "/")
                     guard roots.contains(parts[0]), !(["full-bottle-v7", "homebrew-formula-v1"].contains(item.identity.recipe) && parts[0] == "libexec"),
+                          !(item.identity.name == "qt" && item.identity.recipe == "full-bottle-v7" && entry.qtDependency != nil),
                           parts.count > 1, entry.kind != "directory" else { return nil }
                     return (entry.path, entry.path)
                 }
