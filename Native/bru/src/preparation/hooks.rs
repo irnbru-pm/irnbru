@@ -118,6 +118,19 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
             message: "To install PEAR or PECL packages or refresh channels, configure writable locations in your own PEAR configuration first.".into(),
         }}]);
     }
+    if name == "dbus" && metadata["post_install_steps"] == serde_json::json!([{
+        "type": "run", "command": {"base": "bin", "path": "dbus-uuidgen"},
+        "args": ["--ensure={{var}}/lib/dbus/machine-id"]
+    }]) {
+        return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
+            message: concat!(
+                "Bru maintains /opt/bru/etc/dbus-1/machine-id. To start the session bus, run ",
+                "launchctl bootstrap gui/$(id -u) /opt/bru/opt/dbus/org.freedesktop.dbus-session.plist. ",
+                "For a system bus, create /var/run/dbus, install the supplied org.freedesktop.dbus-system.plist ",
+                "in /Library/LaunchDaemons, and bootstrap it in the system domain as root."
+            ).into(),
+        }}]);
+    }
     if name == "rustup" {
         let recipe: serde_json::Value = serde_json::from_str(include_str!("../../preparation/rustup.json"))?;
         if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup publication recipe".into()); }

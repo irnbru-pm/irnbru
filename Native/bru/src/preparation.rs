@@ -634,6 +634,15 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     format!("/opt/bru/pkg/{name}/{version}"),
                 ),
             ];
+            if name == "dbus" {
+                // Binary relocation pads the directory prefix before the machine-id filename.
+                for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
+                    mappings.push((
+                        format!("{prefix}/var/lib/dbus"),
+                        "/opt/bru/etc/dbus-1".into(),
+                    ));
+                }
+            }
             if (name == "bazel" || name.starts_with("bazel@"))
                 && let Some(jdk) = identity.dependencies.iter().find(|dependency| {
                     dependency.name == "openjdk" || dependency.name.starts_with("openjdk@")

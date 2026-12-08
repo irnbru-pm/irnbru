@@ -952,6 +952,41 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
+@Test func dbusMachineIDSurvivesRemovalReinstallAndUpgrade() throws {
+    try fixture { root, store, source, _ in
+        func publish(_ version: String, upgrading: Bool = false) throws {
+            let bytes = Data(version.utf8)
+            let plan = try BottlePlan(requested: "dbus",
+                manifests: [versionedBottle("dbus", version: version, content: bytes)], upgrading: upgrading)
+            let bin = source.appendingPathComponent("pkg/dbus/\(version)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try bytes.write(to: bin.appendingPathComponent("dbus"))
+            let review = try store.bottleReview(plan, job: UUID())
+            #expect(review.destinations.contains("/opt/bru/etc/dbus-1/machine-id"))
+            _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        }
+
+        let destination = root.appendingPathComponent("store/etc/dbus-1/machine-id")
+        try publish("1.0")
+        let id = try Data(contentsOf: destination)
+        #expect(String(decoding: id, as: UTF8.self).wholeMatch(of: /[0-9a-f]{32}\n/) != nil)
+        let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+        #expect(attributes[.posixPermissions] as? Int == 0o444)
+        _ = try store.uninstall(store.removalPlan(["dbus"]), connected: { true }, isRunning: { _ in false })
+        #expect(try Data(contentsOf: destination) == id)
+        try publish("1.0")
+        #expect(try Data(contentsOf: destination) == id)
+        try publish("2.0", upgrading: true)
+        #expect(try Data(contentsOf: destination) == id)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/dbus")) == Data("2.0".utf8))
+
+        try FileManager.default.removeItem(at: destination)
+        try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: source.appendingPathComponent("foreign-id"))
+        #expect(throws: InstallError.self) { try publish("3.0", upgrading: true) }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/dbus")) == Data("2.0".utf8))
+    }
+}
+
 @Test func versionedBottleReusesVerifiedContentsAfterFormulaMetadataChanges() throws {
     try fixture { root, store, source, _ in
         let bin = source.appendingPathComponent("pkg/example/1.0/bin")

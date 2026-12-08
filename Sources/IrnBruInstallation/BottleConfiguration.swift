@@ -20,6 +20,12 @@ struct BottleConfiguration {
 }
 
 extension BottlePlan {
+    static let dbusMachineID = "etc/dbus-1/machine-id"
+
+    var installsDBus: Bool {
+        generations.contains { $0.identity.name == "dbus" && $0.identity.recipe == "full-bottle-v7" }
+    }
+
     static func configuration(for generations: [Generation], validateReferences: Bool = true) throws -> [String: BottleConfiguration] {
         var files: [String: BottleConfiguration] = [:]
         var provided: [String: Set<String>] = [:]
@@ -45,6 +51,9 @@ extension BottlePlan {
                 guard entry.path.hasPrefix(prefix) else { continue }
                 let path = "etc/" + entry.path.dropFirst(prefix.count)
                 let canonical = path.precomposedStringWithCanonicalMapping.lowercased()
+                guard canonical != dbusMachineID && !canonical.hasPrefix(dbusMachineID + "/") else {
+                    throw InstallError.message("Reserved configuration path /opt/bru/\(path).")
+                }
                 if let prior = spellings.updateValue(path, forKey: canonical), prior != path { throw invalid() }
                 var target: String?
                 if let resolved {
@@ -140,6 +149,7 @@ extension InstallationStore {
     }
 
     func installConfiguration(_ plan: BottlePlan, previous: [BottlePlan.Generation], publish: Bool) throws {
+        if plan.installsDBus { try ensureDBusMachineID(publish: publish) }
         let old = try BottlePlan.configuration(for: previous, validateReferences: false)
         var history: [String: [String: Set<String>]] = [:]
         for (path, file) in plan.configuration.sorted(by: { $0.key < $1.key }) {
@@ -184,5 +194,30 @@ extension InstallationStore {
             }
             guard renameat(parent, temporary, parent, destination) == 0, fsync(parent) == 0 else { throw Self.failure() }
         }
+    }
+
+    private func ensureDBusMachineID(publish: Bool) throws {
+        let parts = BottlePlan.dbusMachineID.components(separatedBy: "/")
+        guard let parent = try configurationParent(parts, create: publish) else { return }
+        defer { close(parent) }
+        let name = parts.last!
+        var info = stat()
+        if fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            let bytes = try treeRead(name, parent: parent, size: 33, mode: 0o444)
+            let hex = bytes.dropLast()
+            guard bytes.last == 10, hex.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                  hex.contains(where: { $0 != 48 }) else {
+                throw InstallError.message("Invalid D-Bus machine ID at /opt/bru/\(BottlePlan.dbusMachineID).")
+            }
+            return
+        }
+        guard errno == ENOENT else { throw Self.failure() }
+        guard publish else { return }
+        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let temporary = ".bru-config-" + UUID().uuidString
+        defer { _ = unlinkat(parent, temporary, 0) }
+        try treeWrite(temporary, parent: parent, bytes: Data((id + "\n").utf8), mode: 0o444)
+        guard renameatx_np(parent, temporary, parent, name, UInt32(RENAME_EXCL)) == 0,
+              fsync(parent) == 0 else { throw Self.failure() }
     }
 }

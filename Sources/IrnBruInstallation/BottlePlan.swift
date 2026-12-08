@@ -245,6 +245,7 @@ public struct BottlePlan: Sendable {
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
             generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
+        if installsDBus { destinations.append("/opt/bru/" + Self.dbusMachineID) }
         if generations.contains(where: { $0.identity.recipe == "npm-global-v1" && $0.identity.name == "npm.npm" }) {
             destinations += ["/opt/bru/bin/npm", "/opt/bru/bin/npx"]
         }
