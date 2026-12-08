@@ -25,7 +25,7 @@ import IrnBruUI
         let batch = installing && managed.count + bottles.count > 1
         let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
         let visible = ordered.filter { !installed.contains($0.name) }
-        packageNames = managed.map { $0 == .aws ? "awscli" : $0.rawValue } + visible.map(\.name)
+        packageNames = managed.map(\.packageName) + visible.map(\.name)
         let packageRows = managed.map { "\($0.name)    \($0.candidate!.version)    ·    \($0.source)" } + visible.map { package in
             let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
             return "\(review?.npmPackageName ?? package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(role)"

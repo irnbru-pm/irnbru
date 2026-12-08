@@ -31,12 +31,19 @@ private struct PackageInspectorDetails: View {
     @State private var unavailable = false
     @State private var attempt = 0
 
+    private var managedPackage: ManagedPackage? {
+        row.isManagedTool ? ManagedPackage(installName: row.name) : nil
+    }
+
     var body: some View {
+        let isCloudflare = managedPackage == .cf
         let links = PackageInspectorMetadata.displayLinks(
-            homepage: row.tapHomepage ?? metadata?.homepage, repository: metadata?.repository)
+            homepage: row.tapHomepage ?? metadata?.homepage ?? (isCloudflare ? URL(string: "https://developers.cloudflare.com/cf/") : nil),
+            repository: metadata?.repository ?? (isCloudflare ? URL(string: "https://github.com/irnbru-pm/cf/tree/irnbru") : nil))
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                OpenGraphPreview(homepage: links.homepage, fallback: links.repository)
+                OpenGraphPreview(homepage: links.homepage, fallback: links.repository,
+                    bundledImage: isCloudflare ? Bundle.module.url(forResource: "CloudflarePreview", withExtension: "jpg") : nil)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
@@ -59,7 +66,7 @@ private struct PackageInspectorDetails: View {
                 } else if let version = row.updateVersion, version != row.version, let notes = metadata?.releaseNotesURL {
                     Link(destination: notes) { linkLabel("Release Notes", systemImage: "doc.text") }
                 }
-                if let folder = PackageInspectorMetadata.installedFolder(row.name, digest: row.installedDigest) {
+                if let folder = PackageInspectorMetadata.installedFolder(managedPackage?.storageName ?? row.name, digest: row.installedDigest) {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([folder])
                     } label: {
@@ -137,7 +144,7 @@ private struct PackageInspectorDetails: View {
                         attempt += 1
                     }
                     .buttonStyle(.link)
-                } else {
+                } else if !isCloudflare {
                     ProgressView("Loading package metadata…").controlSize(.small)
                 }
                 if let customization = row.customization {
@@ -157,6 +164,7 @@ private struct PackageInspectorDetails: View {
             .padding(16)
         }
         .task(id: attempt) {
+            guard !isCloudflare else { return }
             do {
                 if let formula = row.tapFormula {
                     let result = try await formula.fetch()
@@ -164,7 +172,8 @@ private struct PackageInspectorDetails: View {
                     tapSource = result
                     return
                 }
-                let result = try await PackageInspectorMetadata.fetch(row.name)
+                let isCask = row.source == "Homebrew cask" || [.az, .gcloud, .vercel].contains(managedPackage)
+                let result = try await PackageInspectorMetadata.fetch(row.name, isCask: isCask)
                 try Task.checkCancellation()
                 metadata = result
             } catch {
@@ -259,10 +268,12 @@ struct PackageInspectorMetadata {
     enum Source: String {
         case pkgSo = "pkg.so"
         case homebrew = "Homebrew"
+        case homebrewCask = "Homebrew Cask"
 
         func pageURL(for name: String) -> URL? {
             guard BottlePlan.validName(name) else { return nil }
-            let base = self == .pkgSo ? "https://pkg.so/brew/" : "https://formulae.brew.sh/formula/"
+            let base = self == .pkgSo ? "https://pkg.so/brew/"
+                : self == .homebrewCask ? "https://formulae.brew.sh/cask/" : "https://formulae.brew.sh/formula/"
             return URL(string: base)!.appending(component: name)
         }
     }
@@ -281,7 +292,7 @@ struct PackageInspectorMetadata {
         guard !document.isEmpty, document["error"] == nil else { throw URLError(.cannotDecodeContentData) }
         self.source = source
         let details = document["data"] as? [String: Any]
-        summary = source == .homebrew ? document["desc"] as? String
+        summary = source != .pkgSo ? document["desc"] as? String
             : document["summary"] as? String ?? details?["summary"] as? String
         homepage = Self.webURL(document["homepage"] as? String ?? details?["homepage"] as? String)
         repository = Self.webURL(document["repository"] as? String ?? details?["repository"] as? String)
@@ -356,7 +367,7 @@ struct PackageInspectorMetadata {
         }
     }
 
-    @concurrent static func fetch(_ name: String, load: @Sendable (URL) async throws -> Data = { url in
+    @concurrent static func fetch(_ name: String, isCask: Bool = false, load: @Sendable (URL) async throws -> Data = { url in
         try await download(url, limit: 1_048_576, host: url.host).0
     }) async throws -> Self {
         guard let page = Source.pkgSo.pageURL(for: name) else { throw URLError(.badURL) }
@@ -364,8 +375,9 @@ struct PackageInspectorMetadata {
             return try await Self(data: load(page.appendingPathExtension("json")))
         } catch {
             try Task.checkCancellation()
-            let formula = URL(string: "https://formulae.brew.sh/api/formula/")!.appending(component: name)
-            return try await Self(data: load(formula.appendingPathExtension("json")), source: .homebrew)
+            let kind = isCask ? "cask" : "formula"
+            let endpoint = URL(string: "https://formulae.brew.sh/api/\(kind)/")!.appending(component: name)
+            return try await Self(data: load(endpoint.appendingPathExtension("json")), source: isCask ? .homebrewCask : .homebrew)
         }
     }
 

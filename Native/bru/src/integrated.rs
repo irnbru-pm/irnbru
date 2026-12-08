@@ -326,7 +326,7 @@ fn installed_names(names: &[String]) -> Result<Vec<String>> {
     for name in names {
         policy::core_name(name)?;
         let canonical = if opt.join(name).is_dir() { name.clone() }
-            else if let Some(tool) = managed_tool(name) { tool.to_owned() }
+            else if let Some(tool) = managed_tool(name) { managed_package_name(tool).to_owned() }
             else { install_names::resolve(std::slice::from_ref(name))?.remove(0) };
         if !resolved.contains(&canonical) { resolved.push(canonical); }
     }
@@ -336,13 +336,27 @@ fn installed_names(names: &[String]) -> Result<Vec<String>> {
 fn managed_tool(name: &str) -> Option<&str> {
     Some(match name {
         "firebase-cli" | "firebase-tools" => "firebase",
-        "vercel-cli" | "vc" => "vercel",
+        "vercel-cli" => "vercel",
         "azure-cli" => "az",
+        "cloudflare-cli" | "cloudflare" => "cf",
         "flyctl" => "fly",
-        "aws" | "awscli" => "aws",
-        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "supabase" | "railway" | "keyring" | "cf" | "fly" => name,
+        "aws" | "awscli" | "awscli@2" => "aws",
+        "gcloud-cli" | "google-cloud-sdk" => "gcloud",
+        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "supabase" | "railway" | "keyring" => name,
         _ => return None,
     })
+}
+
+fn managed_package_name(tool: &str) -> &str {
+    match tool {
+        "aws" => "awscli",
+        "az" => "azure-cli",
+        "cf" => "cloudflare-cli",
+        "firebase" => "firebase-cli",
+        "fly" => "flyctl",
+        "gcloud" => "gcloud-cli",
+        _ => tool,
+    }
 }
 
 const MANAGED_TOOLS: [&str; 12] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"];
@@ -378,7 +392,7 @@ fn deferred(deadline: Option<f64>) -> bool {
 fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
     if targets.is_empty() { println!("No packages are eligible for Upgrade All."); }
     for (index, (operation, name)) in targets.iter().enumerate() {
-        let package = if operation == "managed-upgrade" && name == "aws" { "awscli" } else { name };
+        let package = if operation == "managed-upgrade" { managed_package_name(name) } else { name };
         eprintln!("irnbru: Preparing upgrade for {package} ({} of {})…", index + 1, targets.len());
         let reply = perform(operation, name)?;
         println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);

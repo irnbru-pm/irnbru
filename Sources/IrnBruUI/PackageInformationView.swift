@@ -25,12 +25,13 @@ struct PackageInformation: Sendable {
         if ["az", "azure-cli"].contains(name) { return Self(description: "Azure CLI with protected user login.", homepage: URL(string: "https://learn.microsoft.com/cli/azure/")) }
         if name == "doctl" { return Self(description: "DigitalOcean CLI with protected contexts.", homepage: URL(string: "https://docs.digitalocean.com/reference/doctl/")) }
         if name == "vercel" { return Self(description: "Vercel CLI with protected login.", homepage: URL(string: "https://vercel.com/docs/cli")) }
-        if name == "firebase" { return Self(description: "Firebase CLI with protected login.", homepage: URL(string: "https://firebase.google.com/docs/cli")) }
+        if name == "firebase-cli" { return Self(description: "Firebase CLI with protected login.", homepage: URL(string: "https://firebase.google.com/docs/cli")) }
         if name == "supabase" { return Self(description: "Supabase CLI with protected login.", homepage: URL(string: "https://supabase.com/docs/reference/cli")) }
         if name == "keyring" { return Self(description: "Store and retrieve secrets by service and account.", homepage: URL(string: "https://keyring.readthedocs.io")) }
         if name == "railway" { return Self(description: "Railway CLI with protected login.", homepage: URL(string: "https://docs.railway.com/cli")) }
-        if name == "fly" { return Self(description: "Fly.io CLI with protected login and execution control.", homepage: URL(string: "https://fly.io/docs/flyctl/")) }
-        if name == "cf" {
+        if name == "flyctl" { return Self(description: "Fly.io CLI with protected login and execution control.", homepage: URL(string: "https://fly.io/docs/flyctl/")) }
+        if name == "gcloud-cli" { return Self(description: "Google Cloud CLI with protected user OAuth.", homepage: URL(string: "https://cloud.google.com/cli/")) }
+        if name == "cloudflare-cli" {
             return Self(description: "Cloudflare CLI with protected OAuth profiles.", homepage: URL(string: "https://developers.cloudflare.com/cf/"))
         }
         if name == "gh" {

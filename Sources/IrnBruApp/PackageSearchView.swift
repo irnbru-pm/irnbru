@@ -97,17 +97,17 @@ import IrnBruUI
 
     func show(packages: [PackageCatalog.Package]) {
         self.packages = Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        self.packages["az"] = .init(name: "az", desc: "Managed Azure public-cloud user session.", homepage: "https://learn.microsoft.com/cli/azure/", executables: ["az"])
+        self.packages["azure-cli"] = .init(name: "azure-cli", desc: "Managed Azure public-cloud user session.", homepage: "https://learn.microsoft.com/cli/azure/", executables: ["az"])
         self.packages["doctl"] = .init(name: "doctl", desc: "Managed DigitalOcean context.", homepage: "https://docs.digitalocean.com/reference/doctl/", executables: ["doctl"])
         self.packages["vercel"] = .init(name: "vercel", desc: "Vercel CLI with protected login.", homepage: "https://vercel.com/docs/cli", executables: ["vercel", "vc"])
-        self.packages["firebase"] = .init(name: "firebase", desc: "Firebase CLI with protected login.", homepage: "https://firebase.google.com/docs/cli", executables: ["firebase"])
+        self.packages["firebase-cli"] = .init(name: "firebase-cli", desc: "Firebase CLI with protected login.", homepage: "https://firebase.google.com/docs/cli", executables: ["firebase"])
         self.packages["supabase"] = .init(name: "supabase", desc: "Supabase CLI with protected login.", homepage: "https://supabase.com/docs/reference/cli", executables: ["supabase"])
         self.packages["keyring"] = .init(name: "keyring", desc: "Store and retrieve secrets by service and account.", homepage: "https://keyring.readthedocs.io", executables: ["keyring"])
         self.packages["railway"] = .init(name: "railway", desc: "Railway CLI with protected login.", homepage: "https://docs.railway.com/cli", executables: ["railway"])
-        self.packages["fly"] = .init(name: "fly", desc: "Fly.io CLI with protected login and execution control.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
-        self.packages["cf"] = .init(name: "cf", desc: "Cloudflare CLI with protected OAuth profiles.",
+        self.packages["flyctl"] = .init(name: "flyctl", desc: "Fly.io CLI with protected login and execution control.", homepage: "https://fly.io/docs/flyctl/", executables: ["fly", "flyctl"])
+        self.packages["cloudflare-cli"] = .init(name: "cloudflare-cli", desc: "Cloudflare CLI with protected OAuth profiles.",
             homepage: "https://developers.cloudflare.com/cf/", executables: ["cf", "cloudflare"])
-        self.packages["gcloud"] = .init(name: "gcloud", desc: "Google Cloud CLI with protected user OAuth.",
+        self.packages["gcloud-cli"] = .init(name: "gcloud-cli", desc: "Google Cloud CLI with protected user OAuth.",
             homepage: "https://cloud.google.com/sdk/gcloud", executables: ["gcloud"])
         catalogStatus = nil
         refreshKeepingSelection()
@@ -151,7 +151,7 @@ import IrnBruUI
 
     private static func installRowName(_ name: String) -> String {
         guard let package = ManagedPackage(installName: name) else { return name }
-        return package == .aws ? "awscli" : package.rawValue
+        return package.packageName
     }
 
     func controlTextDidChange(_ notification: Notification) { updateResults() }

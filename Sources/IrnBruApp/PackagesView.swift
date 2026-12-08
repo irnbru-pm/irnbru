@@ -584,7 +584,7 @@ import SwiftUI
             let tool = package.rawValue
             guard let data = snapshot.tools[tool], let snapshot = try? JSONDecoder().decode(UpdateSnapshot.self, from: data) else { continue }
             let state = snapshot.installation
-            let name = tool == "aws" ? "awscli" : tool
+            let name = package.packageName
             next.removeAll { $0.name == name && $0.isManagedTool }
             if let installed = state.installed {
                 let update = state.updateAvailable

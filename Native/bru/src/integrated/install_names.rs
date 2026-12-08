@@ -65,11 +65,9 @@ fn resolve_using(names: &[String], packages: &[Package]) -> Result<Vec<String>> 
     let mut resolved = Vec::new();
     for requested in names {
         let name = requested.as_str();
-        let canonical = if name == "bru"
-            || name == "jq"
-            || super::managed_tool(name).is_some()
-            || exact.contains(name)
-        {
+        let canonical = if let Some(tool) = super::managed_tool(name) {
+            super::managed_package_name(tool)
+        } else if name == "bru" || name == "jq" || exact.contains(name) {
             name
         } else {
             aliases.get(name).copied().unwrap_or(name)
@@ -87,10 +85,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keeps_homebrew_names_distinct_from_managed_cli_commands() {
+        for name in ["cf", "fly", "vc"] {
+            assert_eq!(super::super::managed_tool(name), None, "{name}");
+        }
+        for (name, tool, canonical) in [
+            ("azure-cli", "az", "azure-cli"),
+            ("cloudflare-cli", "cf", "cloudflare-cli"),
+            ("firebase-tools", "firebase", "firebase-cli"),
+            ("flyctl", "fly", "flyctl"),
+            ("google-cloud-sdk", "gcloud", "gcloud-cli"),
+            ("awscli@2", "aws", "awscli"),
+        ] {
+            assert_eq!(super::super::managed_tool(name), Some(tool));
+            assert_eq!(super::super::managed_package_name(tool), canonical);
+        }
+    }
+
+    #[test]
     fn resolves_only_exact_aliases_and_deduplicates_in_request_order() {
         let packages: Vec<Package> = serde_json::from_str(r#"[
-            {"name":"python@9.1","aliases":["python","python3","existing","vc"],"executables":["pip"]},
-            {"name":"existing"}
+            {"name":"python@9.1","aliases":["python","python3","existing","cloudflare-cli","vc"],"executables":["pip"]},
+            {"name":"existing"},
+            {"name":"vc"}
         ]"#).unwrap();
         let names = [
             "pip",
@@ -99,12 +116,13 @@ mod tests {
             "existing",
             "python3",
             "python@9.1",
+            "cloudflare-cli",
             "py",
         ]
         .map(String::from);
         assert_eq!(
             resolve_using(&names, &packages).unwrap(),
-            ["pip", "python@9.1", "vc", "existing", "py"]
+            ["pip", "python@9.1", "vc", "existing", "cloudflare-cli", "py"]
         );
     }
 }

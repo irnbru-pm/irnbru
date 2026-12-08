@@ -63,7 +63,7 @@ public struct BottlePlan: Sendable {
         guard request.utf8.count <= 8192 else { throw invalid() }
         let names = request.components(separatedBy: "\n")
         guard names.count <= maximumResolvedPackages, Set(names).count == names.count,
-              names.allSatisfy({ validName($0) && !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains($0) }) else { throw invalid() }
+              names.allSatisfy({ validName($0) && !ManagedPackage.reservesBottleName($0) }) else { throw invalid() }
         return names
     }
     public init(requested: String, manifests: [Data], upgrading: Bool = false) throws {
@@ -75,7 +75,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>(), bytes = 0
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !ManagedPackage.reservesBottleName(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             bytes += manifest.entries.reduce(0) { $0 + ($1.size ?? 0) }
             guard bytes <= 4 * 1024 * 1024 * 1024 else { throw Self.invalid() }
@@ -176,7 +176,8 @@ public struct BottlePlan: Sendable {
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
-                      !(command && ["bru", "bru-gpg", "cf", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
+                      !(command && ["bru", "bru-gpg", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
+                      (!command || parts[1].lowercased() != "cf" || item.identity.name == "cf"),
                       (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
                       links[destination] == nil,
                       normalized.insert(destination.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }

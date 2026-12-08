@@ -4,9 +4,28 @@ import Foundation
 public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
     case jq, gh, aws, gcloud, cf, fly, az, doctl, vercel, firebase, supabase, railway, keyring
     public init?(installName: String) {
-        if ["vc", "vercel-cli"].contains(installName) { self = .vercel; return }
-        if ["firebase-cli", "firebase-tools"].contains(installName) { self = .firebase; return }
-        self.init(rawValue: installName == "azure-cli" ? "az" : installName == "awscli" ? "aws" : installName == "flyctl" ? "fly" : installName)
+        switch installName {
+        case "aws", "awscli", "awscli@2": self = .aws
+        case "az", "azure-cli": self = .az
+        case "cloudflare-cli", "cloudflare": self = .cf
+        case "firebase", "firebase-cli", "firebase-tools": self = .firebase
+        case "flyctl": self = .fly
+        case "gcloud", "gcloud-cli", "google-cloud-sdk": self = .gcloud
+        case "vercel-cli": self = .vercel
+        case "cf", "fly": return nil
+        default: self.init(rawValue: installName)
+        }
+    }
+    public var packageName: String {
+        switch self {
+        case .aws: "awscli"
+        case .az: "azure-cli"
+        case .cf: "cloudflare-cli"
+        case .firebase: "firebase-cli"
+        case .fly: "flyctl"
+        case .gcloud: "gcloud-cli"
+        default: rawValue
+        }
     }
     public var name: String { self == .keyring ? "Keyring" : self == .jq ? "jq" : self == .az ? "Azure CLI" : self == .doctl ? "doctl" : self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : rawValue.capitalized + " CLI" }
     public var source: String {
@@ -20,4 +39,9 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
         SignedCLIPackage(rawValue: rawValue)?.catalog ?? ( self == .aws ? Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0) : self == .gh ? .current : nil)
     }
     public var command: String { "/opt/bru/bin/" + rawValue }
+    public var storageName: String { self == .aws ? packageName : rawValue }
+
+    static func reservesBottleName(_ name: String) -> Bool {
+        name == "bru" || (ManagedPackage(installName: name).map { $0 != .jq } ?? false)
+    }
 }

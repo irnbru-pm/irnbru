@@ -13,7 +13,7 @@ IrnBru packages Google's CLI with a private Python runtime and a small credentia
 On Apple silicon, enable the privileged installer in IrnBru and keep the menu helper running. Install the reviewed package and confirm which command your shell selects.
 
 ```sh
-bru install gcloud
+bru install gcloud-cli
 command -v gcloud                    # /opt/bru/bin/gcloud
 gcloud --version
 gcloud auth login
@@ -67,7 +67,7 @@ The adapter intercepts the SDK's store, SQLite access-token cache, legacy creden
 
 ## Updates, removal and validation
 
-Use `bru upgrade gcloud` after updating IrnBru to a build with a new candidate. The helper authorizes the active generation matching its own pin. Use `bru uninstall gcloud` to remove the public command and all installed gcloud versions. Uninstall preserves Keychain records. Revoke sessions before uninstalling if you want to remove the corresponding credentials.
+Use `bru upgrade gcloud-cli` after updating IrnBru to a build with a new candidate. The helper authorizes the active generation matching its own pin. Use `bru uninstall gcloud-cli` to remove the public command and all installed gcloud versions. Uninstall preserves Keychain records. Revoke sessions before uninstalling if you want to remove the corresponding credentials.
 
 Maintainers can build and check the integration from the repository root:
 

@@ -84,9 +84,9 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     try install("gcloud-cli", tap: "custom/tap")
     #expect(scan().isEmpty)
     try install("google-cloud-sdk", tap: "homebrew/cask")
-    #expect(scan() == ["gcloud"])
+    #expect(scan() == ["gcloud-cli"])
     try install("gcloud-cli", tap: "homebrew/cask")
-    #expect(scan() == ["gcloud"])
+    #expect(scan() == ["gcloud-cli"])
 }
 
 @Test @MainActor func onboardingSheetFitsAndRestoresOptionalStep() throws {

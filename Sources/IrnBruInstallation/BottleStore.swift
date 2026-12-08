@@ -15,6 +15,9 @@ extension InstallationStore {
             try recoverBottles()
             _ = try explicitPackages()
             for name in names {
+                if name == "cf", try activeBundle(.cf) != nil {
+                    throw InstallError.message("cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
+                }
                 guard let link = try publicLink("opt/" + name) else {
                     if name == "rustup" {
                         for command in RustToolchain.proxies where try publicLink("bin/" + command) != nil {
@@ -210,6 +213,9 @@ extension InstallationStore {
             }
         }
         let adding = Set(plan.generations.map(\.identity.name))
+        if adding.contains("cf"), try activeBundle(.cf) != nil {
+            throw InstallError.message("cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
+        }
         let selections = try commandSelections(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
         var oldLinks = try BottlePlan.publicLinks(previous)
         var snapshot: [String: String] = [:]

@@ -1,13 +1,14 @@
 import AppKit
 import IrnBruUI
 import IrnBruAuthorization
+import IrnBruInstallation
 
 @MainActor final class ToolNavigation: NSSplitViewController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate, VerifiedLauncherNavigation {
     private let table = NSTableView()
     private let detail = NSViewController()
     private let pages: [(title: String, symbol: String, views: [NSView])]
     private let requiredPackages = Dictionary(uniqueKeysWithValues: CredentialTool.allCases.compactMap { tool in
-        tool.packageName.map { (tool.title, $0) }
+        ManagedPackage(rawValue: tool.rawValue).map { (tool.title, $0.packageName) }
     })
     private let brandImages: [String: NSImage] = Dictionary(uniqueKeysWithValues: CredentialTool.allCases.compactMap { tool in
         guard let url = Bundle.module.url(forResource: tool.rawValue, withExtension: "svg", subdirectory: "SidebarMarks"),

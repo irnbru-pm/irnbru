@@ -136,6 +136,16 @@ func inspectorLabelsRepositoryHomepages(url: String, isRepository: Bool) throws 
     #expect(metadata.summary == "GitHub CLI")
 }
 
+@Test func inspectorUsesTheCaskEndpointForGoogleCloudCLI() async throws {
+    let metadata = try await PackageInspectorMetadata.fetch("gcloud-cli", isCask: true) { url in
+        if url.host == "pkg.so" { throw URLError(.resourceUnavailable) }
+        #expect(url.absoluteString == "https://formulae.brew.sh/api/cask/gcloud-cli.json")
+        return Data(#"{"desc":"Google Cloud CLI","homepage":"https://cloud.google.com/cli/"}"#.utf8)
+    }
+    #expect(metadata.summary == "Google Cloud CLI")
+    #expect(metadata.source.pageURL(for: "gcloud-cli")?.absoluteString == "https://formulae.brew.sh/cask/gcloud-cli")
+}
+
 @Test func inspectorLinksRevisionOnlyCoreUpdatesToFormulaHistory() {
     func history(_ name: String, _ installed: String, _ update: String?, source: String = "Homebrew core") -> String? {
         PackagesView.Row(name: name, version: installed, source: source, updates: "", updateVersion: update)

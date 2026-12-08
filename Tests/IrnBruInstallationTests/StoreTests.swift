@@ -348,7 +348,8 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         _ = try store.publishBundle(package, archive: archive, replacing: nil)
         #expect(try store.bundleState(package).installed == package.catalog)
         #expect(throws: (any Error).self) { try store.publishBundle(package, archive: archive, replacing: nil) }
-        let plan = try store.removalPlan([package.rawValue])
+        let managed = try #require(ManagedPackage(rawValue: package.rawValue))
+        let plan = try store.removalPlan([managed.packageName])
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
         #expect(try store.bundleState(package).installed == nil)
         _ = try store.publishBundle(package, archive: archive, replacing: nil)
@@ -373,10 +374,31 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         _ = try store.publishBundle(package, archive: archive, replacing: nil)
         #expect(try store.bundleState(package).installed == package.catalog)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == package.rawValue)
-        let plan = try store.removalPlan([package == .fly ? "flyctl" : package.rawValue])
+        let managed = try #require(ManagedPackage(rawValue: package.rawValue))
+        let plan = try store.removalPlan([managed.packageName])
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
         #expect(try store.publicLink("bin/" + aliasName) == nil)
         #expect(try store.bundleState(package).installed == nil)
+    }
+}
+
+@Test func cloudflareIsotopeConflictsWithTheOrdinaryCfFormula() throws {
+    try fixture { directory, store in
+        let package = SignedCLIPackage.cf
+        let digest = package.catalog.digest
+        let generation = directory.appending(path: "managed/pkg/cf/\(digest)")
+        try FileManager.default.createDirectory(at: generation, withIntermediateDirectories: true)
+        let receipt = generation.appending(path: "receipt.json")
+        try JSONEncoder().encode(package.catalog).write(to: receipt)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: receipt.path)
+        try store.replacePublicLink("bin/cf", target: package.link(digest))
+        try store.replacePublicLink("bin/cloudflare", target: "cf")
+        #expect(try store.removalPlan(["cf"]).items.isEmpty)
+        #expect(try store.removalPlan(["cloudflare-cli"]).items.map(\.name) == ["cloudflare-cli"])
+        let error = #expect(throws: InstallError.self) {
+            try store.preflightBottles(["cf"])
+        }
+        #expect(error?.localizedDescription == "cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
     }
 }
 

@@ -42,7 +42,8 @@ struct OnboardingDiscovery {
         let fm = FileManager.default
         let tools = CredentialTool.allCases.filter { tool in
             guard tool.packageName != nil else { return false }
-            let names = [tool.rawValue] + (tool == .fly ? ["flyctl"] : tool == .vercel ? ["vc"] : tool == .cf ? ["cloudflare"] : [])
+            let names = tool == .cf ? ["cloudflare"] : tool == .fly ? ["flyctl"]
+                : tool == .vercel ? ["vercel", "vc"] : [tool.rawValue]
             return paths.filter { $0.hasPrefix("/") }.contains { path in
                 names.contains { fm.isExecutableFile(atPath: path + "/" + $0) }
             }
@@ -56,7 +57,7 @@ struct OnboardingDiscovery {
                 if let data = try? Data(contentsOf: receipt),
                    let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                    (fields["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
-                    credentialPackages.insert("gcloud")
+                    credentialPackages.insert(ManagedPackage.gcloud.packageName)
                 }
             }
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
@@ -117,7 +118,9 @@ struct OnboardingDiscovery {
     private var installedDuringSetup = Set<String>()
     private var migratingAccount: String?
     private var movedCredentialTools = Set<String>()
-    private var remainingCredentialTools: [String] { discovery.credentialPackages.filter { !movedCredentialTools.contains($0) } }
+    private var remainingCredentialTools: [String] {
+        discovery.credentialPackages.filter { !movedCredentialTools.contains(ManagedPackage(installName: $0)?.storageName ?? $0) }
+    }
     private weak var pickerAction: NSButton?
     private var accountRowsRevision = UUID()
     private let counter = NSTextField(labelWithString: "")
@@ -378,7 +381,7 @@ struct OnboardingDiscovery {
         }
     }
     private func addAccountRow(_ tool: CredentialTool) {
-        guard let package = tool.packageName else { return }
+        guard let package = tool.packageName, let managed = ManagedPackage(rawValue: tool.rawValue) else { return }
         let title = NSTextField(labelWithString: tool.title)
         title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         let status = NSTextField(wrappingLabelWithString: "Checking account…")
@@ -404,7 +407,7 @@ struct OnboardingDiscovery {
                 else if protected { status.stringValue = "Signed in to IrnBru" }
                 else if let command = tool.freshLoginCommand {
                     let installed = FileManager.default.isExecutableFile(atPath: "/opt/bru/bin/" + tool.rawValue)
-                    let install = installed ? "" : "/opt/bru/bin/bru install " + package + "\n"
+                    let install = installed ? "" : "/opt/bru/bin/bru install " + managed.packageName + "\n"
                     status.stringValue = "Not signed in to IrnBru · Fresh sign in required\n" + install + command
                 } else { status.stringValue = "Not signed in" }
                 button.isEnabled = available && failure == nil && !self.settingsBusy
@@ -414,7 +417,7 @@ struct OnboardingDiscovery {
 
     @objc private func migrateAccount(_ sender: NSButton) {
         guard let package = sender.identifier?.rawValue, !settingsBusy, let peer = peer() else { return }
-        guard let tool = ManagedPackage(installName: package) else { return }
+        guard let tool = ManagedPackage(rawValue: package == "awscli" ? "aws" : package) else { return }
         settingsBusy = true; settingsRequest = UUID(); migratingAccount = package
         let id = settingsRequest
         render()
@@ -422,7 +425,7 @@ struct OnboardingDiscovery {
             var failure: String?
             if !FileManager.default.isExecutableFile(atPath: tool.command) {
                 failure = await withCheckedContinuation { continuation in
-                    install(package) { result, error in
+                    install(tool.packageName) { result, error in
                         continuation.resume(returning: error ?? (result == nil ? "Installation did not complete." : nil))
                     }
                 }

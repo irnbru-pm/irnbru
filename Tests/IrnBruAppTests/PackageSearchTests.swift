@@ -162,14 +162,24 @@ import Testing
     for query in ["firebase", "firebase-cli", "firebase-tools"] {
         picker.search.stringValue = query
         picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-        #expect(picker.results == (query == "firebase" ? ["firebase", "firebase-helper"] : ["firebase"]))
+        #expect(picker.results == (query == "firebase" ? ["firebase-cli", "firebase-helper"] : ["firebase-cli"]))
         picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-        #expect(picker.selectedPackage == "firebase")
+        #expect(picker.selectedPackage == "firebase-cli")
         #expect(picker.packageToInstall == nil)
     }
     picker.search.stringValue = ""
     picker.show(suggestions: ["firebase-cli", "firebase"])
-    #expect(picker.results == ["firebase"])
+    #expect(picker.results == ["firebase-cli"])
+}
+
+@Test @MainActor func cloudflarePackageNameDoesNotShadowHomebrewsCf() {
+    let picker = PackageSearchView(installedSources: ["cloudflare-cli": "IrnBru Isotope"])
+    picker.show(packages: [.init(name: "cf", desc: "Timestamp formatter", homepage: nil, executables: ["cf"])])
+    picker.search.stringValue = "cf"
+    picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    #expect(picker.results == ["cf", "cloudflare-cli"])
+    picker.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(picker.packageToInstall == "cf")
 }
 
 @Test @MainActor func versionedPackagesFollowExactAliasInDescendingVersionOrder() {

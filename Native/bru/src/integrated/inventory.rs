@@ -127,8 +127,9 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             _ => receipt::<Version>(&path)?.version,
         };
         component(&version)?;
-        rows.push((package.into(), version, bin.display().to_string()));
+        rows.push((super::managed_package_name(command).into(), version, bin.display().to_string()));
     }
+    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     Ok(rows)
 }
 

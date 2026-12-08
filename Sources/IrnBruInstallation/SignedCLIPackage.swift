@@ -73,6 +73,7 @@ extension InstallationStore {
     }
 
     func activeBundle(_ package: SignedCLIPackage) throws -> Catalog? {
+        if package == .cf, try publicLink("opt/cf") != nil { return nil }
         guard let target = try publicLink("bin/" + package.rawValue) else { return nil }
         let parts = target.split(separator: "/")
         guard parts.count == 8 else { throw InstallError.message("Unrecognized \(package.rawValue) link.") }
@@ -99,6 +100,9 @@ extension InstallationStore {
         let candidate = package.catalog
         try candidate.validate(archive, requestedDigest: candidate.digest)
         return try locked {
+            if package == .cf, try publicLink("opt/cf") != nil {
+                throw InstallError.message("cloudflare-cli conflicts with cf. Uninstall cf first.")
+            }
             let active = try activeBundle(package)
             guard active?.digest == replacing else { throw InstallError.message("The \(package.rawValue) installation changed. Refresh and retry.") }
             if let alias = package.alias, let existing = try publicLink("bin/" + alias), existing != package.rawValue { throw InstallError.message("The \(alias) command is already owned by another installation.") }
@@ -139,7 +143,8 @@ extension InstallationStore {
             }
             if let alias = package.alias { try replacePublicLink("bin/" + alias, target: package.rawValue) }
             try replacePublicLink("bin/" + package.rawValue, target: package.link(candidate.digest))
-            return "Installed \(package.rawValue) \(candidate.version) at /opt/bru/bin/\(package.rawValue)."
+            let name = ManagedPackage(rawValue: package.rawValue)?.packageName ?? package.rawValue
+            return "Installed \(name) \(candidate.version) at /opt/bru/bin/\(package.rawValue)."
         }
     }
 }

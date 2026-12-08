@@ -563,11 +563,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
         let names = items.map { item in
-            installing ? (ManagedPackage(installName: item)?.rawValue ?? item) : item
+            installing ? (ManagedPackage(installName: item)?.packageName ?? item) : item
         }.filter { !installing || seen.insert($0).inserted }
-        let managed = installing ? names.compactMap(ManagedPackage.init(rawValue:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
-        let managedNames = Set(managed.map(\.rawValue))
+        let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
+        let managedNames = Set(managed.map(\.packageName))
         let bottles = installing ? names.filter { !managedNames.contains($0) } : names
+        if managedNames.contains("cloudflare-cli"), bottles.contains("cf") {
+            reply(nil, "cloudflare-cli conflicts with cf. Install only one."); return
+        }
         guard !removing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || !bottles.contains("gh")),
@@ -614,6 +617,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     } else if state.installed == nil { candidates.append(package) }
                 }
                 let review = bottles.isEmpty ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
+                if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
+                    throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
+                }
                 let revision = approvals.currentRevision
                 approvalRevision = revision
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }

@@ -56,7 +56,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                 guard package.bottle_url.hasPrefix(prefix), package.bottle_url.hasSuffix(suffix),
                       package.bottle_url.dropFirst(prefix.count).dropLast(suffix.count).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ BottlePlan.validName(String($0)) }) else { throw BottlePlan.invalid() }
             }
-            guard BottlePlan.validName(package.name), !["bru", "gh", "awscli", "gcloud", "cf", "fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(package.name),
+            guard BottlePlan.validName(package.name), !ManagedPackage.reservesBottleName(package.name),
                   package.version.utf8.count <= 128, !package.version.isEmpty,
                   package.version.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }),
                   Catalog.validDigest(package.bottle_digest), Catalog.validDigest(package.metadata_digest),

@@ -103,7 +103,7 @@ import IrnBruAuthorization
             if total > 1 { confirmButton.title = "Install \(total) Packages" }
             let requestedBottles = Set(review?.requested.components(separatedBy: "\n") ?? [])
             let requestedCount = managed.count + requestedBottles.subtracting(content.installedNames).count
-            let alreadyInstalled = requested.subtracting(managed.map(\.rawValue)).subtracting(review?.packages.map(\.name) ?? [])
+            let alreadyInstalled = requested.subtracting(managed.map(\.packageName)).subtracting(review?.packages.map(\.name) ?? [])
                 .union(content.installedNames).count
             let dependencies = total - requestedCount
             if dependencies > 0 || alreadyInstalled > 0 {
