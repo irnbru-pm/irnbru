@@ -988,6 +988,32 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
+@Test func privateBottleLinksRequireADeclaredDependencyExecutable() throws {
+    let provider = try versionedBottle("runtime", command: "tool")
+    func plan(_ target: String, dependency: String = "runtime", executable: Bool = true) throws -> BottlePlan {
+        var consumer = try #require(JSONSerialization.jsonObject(with: versionedBottle()) as? [String: Any])
+        var identity = try #require(JSONSerialization.jsonObject(with: Data((consumer["identity"] as! String).utf8)) as? [String: Any])
+        identity["dependencies"] = [["name": dependency]]
+        consumer["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        consumer["entries"] = [["path": "libexec", "kind": "directory"], ["path": "libexec/bin", "kind": "directory"],
+            ["path": "libexec/bin/current", "kind": "symlink", "target": "tool"],
+            ["path": "libexec/bin/tool", "kind": "symlink", "target": target]]
+        var runtime = try #require(JSONSerialization.jsonObject(with: provider) as? [String: Any])
+        var entries = try #require(runtime["entries"] as? [[String: Any]])
+        entries[1]["executable"] = executable
+        runtime["entries"] = entries
+        return try BottlePlan(requested: "example", manifests: [consumer, runtime].map { try JSONSerialization.data(withJSONObject: $0) })
+    }
+    let relative = "../../../../../opt/runtime/bin/tool"
+    _ = try plan(relative)
+    _ = try plan("/opt/bru/opt/runtime/bin/tool")
+    #expect(throws: (any Error).self) { try plan(relative, dependency: "other") }
+    #expect(throws: (any Error).self) { try plan(relative, executable: false) }
+    for target in ["../../../../../../opt/runtime/bin/tool", relative + "/../tool", relative + "-missing", "/usr/bin/tool"] {
+        #expect(throws: (any Error).self) { try plan(target) }
+    }
+}
+
 @Test func versionedDependencyRecoveryChangesWhatRetainedConsumersResolve() throws {
     try fixture { root, store, source, _ in
         let consumerProgram = Data("#!/bin/sh\nexec '\(root.path)/store/opt/dependency/bin/dependency'\n".utf8)

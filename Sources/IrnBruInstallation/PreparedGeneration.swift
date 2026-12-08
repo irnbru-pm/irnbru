@@ -44,6 +44,23 @@ public struct PreparedGeneration: Codable, Sendable {
         let size: Int?
         let executable: Bool?
         var owner_writable: Bool? = nil
+        // A private tool in a bottled keg can link to a declared dependency's bin.
+        // Reject traversal through intermediate components when recognizing a relative target.
+        var dependencyCommand: (name: String, path: String)? {
+            guard kind == "symlink", path.hasPrefix("libexec/"), let target else { return nil }
+            let prefix: String
+            if target.hasPrefix("/") { prefix = "/opt/bru/opt/" }
+            else {
+                // pkg/<name>/<version> plus the link's parent inside the keg.
+                let levels = 2 + path.components(separatedBy: "/").count
+                prefix = String(repeating: "../", count: levels) + "opt/"
+            }
+            guard target.hasPrefix(prefix) else { return nil }
+            let parts = target.dropFirst(prefix.count).components(separatedBy: "/")
+            guard parts.count == 3, BottlePlan.validName(parts[0]), parts[1] == "bin",
+                  PreparedGeneration.component(parts[2]) else { return nil }
+            return (parts[0], "bin/" + parts[2])
+        }
         var sealedMode: mode_t { (executable == true ? 0o555 : 0o444) | (owner_writable == true ? 0o200 : 0) }
         let target: String?
     }
@@ -226,6 +243,13 @@ public struct PreparedGeneration: Codable, Sendable {
                 links += 1
                 guard links <= 40 else { throw Self.invalid() }
                 resolved.removeLast()
+                if pending.isEmpty, path.hasPrefix("libexec/"), let command = entry.dependencyCommand {
+                    let identity = try descriptor()
+                    if identity.recipe == "full-bottle-v7" {
+                        guard identity.dependencies.contains(where: { $0.name == command.name }) else { throw Self.invalid() }
+                        return "/opt/bru/opt/" + command.name + "/" + command.path
+                    }
+                }
                 if pending.isEmpty, path == entry.path, let dependency = SandboxedFormula.pythonDependency(entry) {
                     let identity = try descriptor()
                     guard identity.recipe == "homebrew-formula-v1",

@@ -98,6 +98,23 @@ public struct BottlePlan: Sendable {
         }
         for name in requestedNames { try visit(name) }
         guard visited.count == values.count else { throw Self.invalid() }
+        // Resolve each referenced command against the provider's sealed receipt once.
+        var requiredCommands: [String: Set<String>] = [:]
+        for item in ordered where item.identity.recipe == "full-bottle-v7" {
+            for command in item.manifest.entries.compactMap(\.dependencyCommand) {
+                requiredCommands[command.name, default: []].insert(command.path)
+            }
+        }
+        for (name, commands) in requiredCommands {
+            guard let provider = values[name], provider.identity.recipe == "full-bottle-v7" else { throw Self.invalid() }
+            let entries = Dictionary(uniqueKeysWithValues: provider.manifest.entries.map { ($0.path, $0) })
+            for command in commands {
+                let path = try provider.manifest.resolve(command, paths: entries, name: name)
+                guard let executable = entries[path], executable.kind == "file", executable.executable == true else {
+                    throw InstallError.message("Missing dependency executable at /opt/bru/opt/" + name + "/" + command)
+                }
+            }
+        }
         generations = ordered
         configuration = try Self.configuration(for: ordered)
         self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)
