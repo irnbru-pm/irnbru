@@ -32,8 +32,10 @@ public struct FormulaServiceRow: Codable, Identifiable, Sendable {
 
     public var status: String {
         if pid != nil { return "Running" }
-        if let exitCode, exitCode != 0 { return "Error (\(exitCode))" }
-        return loaded ? "Waiting" : "Stopped"
+        guard loaded else { return "Stopped" }
+        if let exitCode, exitCode < 0 { return "Terminated by signal \(exitCode.magnitude)" }
+        if let exitCode, exitCode > 0 { return "Failed (exit code \(exitCode))" }
+        return "Waiting"
     }
 
     public func allows(_ action: FormulaServiceAction) -> Bool {

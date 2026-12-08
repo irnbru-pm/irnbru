@@ -50,3 +50,15 @@ func formulaServiceSessionAndRegistration() async throws {
         throw error
     }
 }
+
+@Test func serviceStatusDescribesTheCurrentProcessAndLastExit() {
+    func status(loaded: Bool = true, pid: Int? = nil, exit: Int?) -> String {
+        FormulaServiceRow(name: "piknik", registered: true, loaded: loaded, pid: pid,
+                          exitCode: exit, eligible: true, issue: nil).status
+    }
+    #expect(status(exit: 1) == "Failed (exit code 1)")
+    #expect(status(exit: -15) == "Terminated by signal 15")
+    #expect(status(pid: 123, exit: 1) == "Running")
+    #expect(status(exit: 0) == "Waiting")
+    #expect(status(loaded: false, exit: nil) == "Stopped")
+}
