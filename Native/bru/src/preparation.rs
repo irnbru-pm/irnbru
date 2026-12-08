@@ -318,8 +318,8 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
     }
     crate::catalog::component(name)?;
     crate::catalog::component(&version)?;
-    // Keep the existing hook replay rules for kegs derived from host or dependency inputs.
-    if !package.formula.post_install_steps.is_empty() { return Ok(None); }
+    // Post-install output belongs to the installed generation. The sealer verifies
+    // that tree against its receipt before publishing the dependent.
     let path = store.join(name).join(&version).join(".irnbru-receipt.json");
     let file = fs::File::open(path)?;
     if file.metadata()?.len() > 8 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
@@ -931,8 +931,14 @@ mod tests {
         republished["bottle"]["stable"]["files"]["all"]["sha256"] = "c".repeat(64).into();
         republished["bottle"]["stable"]["files"]["all"]["url"] =
             format!("https://ghcr.io/v2/homebrew/core/dep/blobs/sha256:{}", "c".repeat(64)).into();
+        // OpenSSL derives its certificate setup from another package. Resolving a
+        // dependent must retain those installed results even if inputs changed.
+        republished["post_install_steps"] = json!([{"type":"symlink","force":true,
+            "source":{"path":"{{etc}}/ca-certificates/cert.pem"},"target":{"path":"{{pkgetc}}/cert.pem"}}]);
         packages[0].formula = serde_json::from_value(republished.clone()).unwrap();
         packages[0].metadata = republished;
+        validate_package(&mut packages[0]).unwrap();
+        assert!(!packages[0].formula.post_install_steps.is_empty());
         let older = BTreeMap::from([("dep".into(), "0.9".into())]);
         assert!(installed_dependency(&store, &roots, &older, &packages[0]).unwrap().is_none());
         let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
@@ -947,6 +953,7 @@ mod tests {
             let manifest: Manifest = serde_json::from_slice(&fs::read(rack.join("1.json")).unwrap()).unwrap();
             let id: Identity = serde_json::from_str(&manifest.identity).unwrap();
             if id.name == "dep" {
+                assert_eq!(fs::read(rack.join("1.json")).unwrap(), fs::read(store.join("dep/1/.irnbru-receipt.json")).unwrap());
                 assert_eq!(id.metadata_digest, "b".repeat(64));
                 assert_eq!(id.bottle_digest, digest);
             } else {
