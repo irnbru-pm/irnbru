@@ -1687,6 +1687,39 @@ mod tests {
 
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
+    fn source_resources_and_patches_track_the_selected_artifact() {
+        let digest = "a".repeat(64);
+        for declaration in [
+            format!("resource \"extra\" do\n url \"https://example.org/extra.tar.gz\"\n sha256 \"{digest}\"\n end"),
+            format!("patch do\n url \"https://example.org/fix.patch\"\n sha256 \"{digest}\"\n end"),
+        ] {
+            for (tag, compatible) in [("all", true), ("x86_64_linux", false)] {
+                let work = tempfile::tempdir().unwrap();
+                let store = "formula.example.tap.widget";
+                let mut jobs = Jobs::default();
+                jobs.start(&work.path().join("out"), store).unwrap();
+                let job = jobs.jobs.get_mut(store).unwrap();
+                job.source = format!(r#"class Widget < Formula
+                  version "1"
+                  url "https://example.org/widget.tar.gz"
+                  sha256 "{digest}"
+                  bottle do
+                    sha256 cellar: :any_skip_relocation, {tag}: "{digest}"
+                  end
+                  {declaration}
+                end"#);
+                let result = job.package(store, &"1".repeat(40));
+                if compatible {
+                    assert!(result.unwrap().metadata["bottle_tag"].is_string());
+                } else {
+                    assert!(result.err().unwrap().to_string().contains("formula resources and patches require review"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
     fn build_only_xcode_requirement_tracks_the_selected_artifact() {
         for (bottle, build_only, passes) in [(false, true, false), (true, true, true), (true, false, false)] {
             let work = tempfile::tempdir().unwrap();

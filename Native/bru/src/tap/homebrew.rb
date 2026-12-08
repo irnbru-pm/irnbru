@@ -104,7 +104,9 @@ if phase == "resolve"
     raise "only plain runtime dependencies are supported" unless dep.instance_of?(Dependency) && dep.tags.empty?
     dep.name
   end
-  raise "formula resources and patches require review" unless (formula.resources.empty? || python_venv) && formula.stable.patches.empty?
+  if !bottle && ((!python_venv && !formula.resources.empty?) || !formula.stable.patches.empty?)
+    raise "formula resources and patches require review"
+  end
   raise "formula hooks require review" if formula.class.post_install_steps_defined?
   raise "unsupported keg-only formula" if formula.keg_only?
   artifact = bottle ? bottle.resource : formula.stable
