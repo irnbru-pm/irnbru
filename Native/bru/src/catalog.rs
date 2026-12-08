@@ -393,9 +393,21 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
     if metadata["disabled"] == true {
         return Err("formula is disabled upstream".into());
     }
-    let formula: Formula = serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?;
+    let mut formula: Formula = serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?;
     policy::core_name(&formula.name)?;
     component(&formula.effective_version())?;
+    if formula.name == "openvino" {
+        // The bottled virtualenv uses the same interpreter as the build.
+        for python in &formula.build_dependencies {
+            if python.strip_prefix("python@").is_some_and(|version| {
+                version.split_once('.').is_some_and(|(major, minor)| {
+                    [major, minor].into_iter().all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                })
+            }) && !formula.dependencies.contains(python) {
+                formula.dependencies.push(python.clone());
+            }
+        }
+    }
     for name in formula
         .runtime_dependencies()
         .iter()
@@ -422,6 +434,19 @@ pub fn component(value: &str) -> Result<(), String> {
         return Err(format!("unsafe package path component: {value:?}"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn openvino_includes_the_bottled_virtualenv_interpreter() {
+    let metadata = serde_json::json!({
+        "name": "openvino", "tap": "homebrew/core", "versions": {"stable": "2026.5.0"},
+        "bottle": {"stable": {"files": {}}},
+        "dependencies": ["numpy"], "build_dependencies": ["cmake", "python@3.15"]
+    });
+    let package = parse(&serde_json::to_vec(&metadata).unwrap()).unwrap();
+    assert_eq!(package.formula.runtime_dependencies(), ["numpy", "python@3.15"]);
+    assert_eq!(package.metadata, metadata);
 }
 
 #[cfg(test)]
