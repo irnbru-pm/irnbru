@@ -206,9 +206,12 @@ impl Catalog {
                 "post_install_steps",
                 "disabled",
                 "revision",
+                "version_scheme",
                 "versions",
                 "dependencies",
                 "build_dependencies",
+                "uses_from_macos",
+                "requirements",
                 "variations",
                 "keg_only",
                 "keg_only_reason",
@@ -222,7 +225,8 @@ impl Catalog {
             let current_formula = core_formula(current);
             let current_bottle = current_formula
                 .and_then(|formula| policy::core_bottle(&formula).map(|bottle| (formula, bottle)));
-            let reviewed_bottle = policy::core_bottle(&parse_metadata(reviewed.clone())?.formula)?;
+            let reviewed_formula = parse_metadata(reviewed.clone())?.formula;
+            let reviewed_bottle = policy::core_bottle(&reviewed_formula)?;
             match current_bottle {
                 Ok((current_formula, bottle)) if bottle != reviewed_bottle => {
                     changes.insert(
@@ -234,17 +238,43 @@ impl Catalog {
                     );
                     if let Some(scripts) = reviewed["irnbru_reviewed_scripts"].as_object() {
                         let result =
-                            script_digests(&downloader, &current_formula, &bottle, scripts.keys())
+                            bottle_scripts(&downloader, &current_formula, &bottle, scripts.keys())
                                 .await;
                         match result {
                             Ok(values) => {
-                                for (path, expected) in scripts {
-                                    compare(
-                                        &mut changes,
-                                        &format!("bottle script {path}"),
-                                        expected,
-                                        &values[path],
-                                    );
+                                let paths: Vec<_> = scripts
+                                    .iter()
+                                    .filter(|(path, digest)| {
+                                        &script_digest(values[*path].as_deref()) != *digest
+                                    })
+                                    .map(|(path, _)| path)
+                                    .collect();
+                                if !paths.is_empty() {
+                                    let previous = bottle_scripts(
+                                        &downloader,
+                                        &reviewed_formula,
+                                        &reviewed_bottle,
+                                        paths.iter().copied(),
+                                    )
+                                    .await;
+                                    for path in paths {
+                                        let expected = &scripts[path];
+                                        let before = previous
+                                            .as_ref()
+                                            .ok()
+                                            .and_then(|values| values[path].as_deref())
+                                            .filter(|bytes| {
+                                                &script_digest(Some(bytes)) == expected
+                                            });
+                                        let after = values[path].as_deref();
+                                        changes.insert(
+                                            format!("bottle script {path}"),
+                                            Change {
+                                                reviewed: script_value(expected.clone(), before),
+                                                upstream: script_value(script_digest(after), after),
+                                            },
+                                        );
+                                    }
                                 }
                             }
                             Err(error) => {
@@ -291,12 +321,23 @@ fn bottle_value(bottle: &SelectedBottle) -> Value {
     json!({"tag": bottle.tag, "sha256": bottle.sha256, "url": bottle.url, "cellar": bottle.cellar})
 }
 
-async fn script_digests(
+fn script_digest(bytes: Option<&[u8]>) -> Value {
+    json!(bytes.map(crate::preparation::hash))
+}
+
+fn script_value(digest: Value, bytes: Option<&[u8]>) -> Value {
+    let contents = bytes
+        .filter(|bytes| bytes.len() <= 64 * 1024)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    json!({"sha256": digest, "utf8": contents})
+}
+
+async fn bottle_scripts(
     downloader: &zb_io::network::download::StreamingDownloader,
     formula: &Formula,
     bottle: &SelectedBottle,
     paths: impl Iterator<Item = &String>,
-) -> crate::Result<BTreeMap<String, Value>> {
+) -> crate::Result<BTreeMap<String, Option<Vec<u8>>>> {
     let directory = tempfile::tempdir()?;
     let extracted = downloader
         .extract(
@@ -315,16 +356,16 @@ async fn script_digests(
     let mut values = BTreeMap::new();
     for relative in paths {
         let path = root.join(relative);
-        let digest = if path.canonicalize().is_ok_and(|canonical| canonical == path)
+        let content = if path.canonicalize().is_ok_and(|canonical| canonical == path)
             && path
                 .metadata()
                 .is_ok_and(|info| info.is_file() && info.len() <= 1024 * 1024)
         {
-            json!(crate::preparation::hash(&std::fs::read(&path)?))
+            Some(std::fs::read(&path)?)
         } else {
-            Value::Null
+            None
         };
-        values.insert(relative.clone(), digest);
+        values.insert(relative.clone(), content);
     }
     Ok(values)
 }

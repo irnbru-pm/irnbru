@@ -61,7 +61,9 @@ pin. It downloads and inspects script bytes without executing them.
 
 These recipes require additional review for Apple Silicon macOS. For each one,
 the installer rejects the whole request if it resolves that formula, including
-through a runtime dependency.
+through a runtime dependency. The audit also found eight affected dependents:
+`agda`, `libsolv`, `micromamba`, `naturaldocs`, `netatalk`, `nuget`, `osc` and
+`socktainer`.
 
 | Formula | Rejected operation |
 | --- | --- |
@@ -89,7 +91,8 @@ reviewed formula snapshot and bottle digest. The snapshot records Homebrew's
 catalog revision, the formula's source checksum, the exact invocation recipe
 and the Apple Silicon bottle selected during review. The daily check reports
 the old and new source checksum, recipe, bottle or script digest when those
-inputs change. A maintainer reviews the upstream formula and any bundled
+inputs change. For changed text scripts, it includes the contents when the
+reviewed and upstream bottles are available. A maintainer reviews the upstream formula and any bundled
 scripts and repeats the relevant staging and runtime checks before advancing
 the pin. Adding a pin requires committing the reviewed metadata and the SHA-256
 of any bundled post-install script the handling depends on.

@@ -169,6 +169,53 @@
       }
     }
   },
+  "boring": {
+    "name": "boring",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/b/boring.rb",
+    "ruby_source_checksum": {
+      "sha256": "f3d8af2dc0b5ab30f9089d2070cb5721c110156d4b4825b5909edb0e15f834d1"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.18.3",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [],
+    "build_dependencies": [
+      "go"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "name": "boring",
+        "type": "terminate_process"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/boring/blobs/sha256:8b3575ca05245970a3e05d3a2f4059696da0eff9de90027af73f632e42c42880",
+            "sha256": "8b3575ca05245970a3e05d3a2f4059696da0eff9de90027af73f632e42c42880"
+          }
+        }
+      }
+    }
+  },
   "ca-certificates": {
     "name": "ca-certificates",
     "tap": "homebrew/core",
@@ -229,6 +276,98 @@
     },
     "irnbru_reviewed_scripts": {
       "libexec/post-install": "da9391b40cabf30802bab7f27cfbdd4292bbc79155a4731e671526351ee24825"
+    }
+  },
+  "cayley": {
+    "name": "cayley",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/c/cayley.rb",
+    "ruby_source_checksum": {
+      "sha256": "b893fe3fcd00612b9836a92ba38c6bfef04cc182aa86ffe7dfff0abfd284fca5"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.7.7",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [],
+    "build_dependencies": [
+      "breezy",
+      "go",
+      "mercurial"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "cayley"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "cayley",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "mkdir_p"
+      },
+      {
+        "command": {
+          "base": "bin",
+          "path": "cayley"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "cayley",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "run",
+        "args": [
+          "init",
+          "--config={{etc}}/cayley.yml"
+        ]
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/cayley/bin/cayley",
+        "http",
+        "--config=$HOMEBREW_PREFIX/etc/cayley.conf"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/cayley",
+      "log_path": "$HOMEBREW_PREFIX/var/log/cayley.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/cayley.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/cayley/blobs/sha256:003d129d37b6752ed0431b4a65c34f49edd46864957d45d294068da53c968178",
+            "sha256": "003d129d37b6752ed0431b4a65c34f49edd46864957d45d294068da53c968178"
+          }
+        }
+      }
     }
   },
   "composer": {
@@ -977,6 +1116,86 @@
       }
     }
   },
+  "kafka": {
+    "name": "kafka",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/k/kafka.rb",
+    "ruby_source_checksum": {
+      "sha256": "b942d530b31003208cd4f5c1430bd37b05cc9b792ede569bc0ca654ef418be00"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.4.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "openjdk"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "log/kafka"
+        },
+        "type": "mkdir_p"
+      },
+      {
+        "command": {
+          "base": "libexec",
+          "path": "post-install"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/kraft-combined-logs/meta.properties",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "run"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/kafka/bin/kafka-server-start",
+        "$HOMEBREW_PREFIX/etc/kafka/server.properties"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX",
+      "log_path": "$HOMEBREW_PREFIX/var/log/kafka/kafka_output.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/kafka/kafka_output.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "all": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/kafka/blobs/sha256:c50c944f3a17752f275a34eff7d86092b6920a33e528cb33e92c835a6aeabe3a",
+            "sha256": "c50c944f3a17752f275a34eff7d86092b6920a33e528cb33e92c835a6aeabe3a"
+          }
+        }
+      }
+    },
+    "irnbru_reviewed_scripts": {
+      "libexec/post-install": "4e2bfba87ee2a3fe15ad9437ded268d5f4b06b7623baa5c50b0b05a3cc904de6"
+    }
+  },
   "librsvg": {
     "name": "librsvg",
     "tap": "homebrew/core",
@@ -1141,6 +1360,1096 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/llvm/22/blobs/sha256:c115c8e72a294c14a8d6df324ae6441a4b9aa854f5724d61f7f2bc012698fad7",
             "sha256": "c115c8e72a294c14a8d6df324ae6441a4b9aa854f5724d61f7f2bc012698fad7"
+          }
+        }
+      }
+    }
+  },
+  "mariadb": {
+    "name": "mariadb",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb.rb",
+    "ruby_source_checksum": {
+      "sha256": "7039b33efd6bb02859b223ff0422fad522c04d3e6ac8047aaf4c76b68ffd05a3"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "13.1.2",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "fmt",
+      "pkgconf",
+      "openjdk"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [
+      "mariadb@13.1"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb/bin/mariadbd-safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/blobs/sha256:8b31e117671db68de7d93ed506b300a137c48e1f39b86f1e2307611fae29ef7b",
+            "sha256": "8b31e117671db68de7d93ed506b300a137c48e1f39b86f1e2307611fae29ef7b"
+          }
+        }
+      }
+    }
+  },
+  "mariadb@10.6": {
+    "name": "mariadb@10.6",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb@10.6.rb",
+    "ruby_source_checksum": {
+      "sha256": "11348ebc63d61c06e7a5e008005aa4128da1be22a4b5b751ea5db2612fe162e0"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "10.6.28",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 1,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "openjdk",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses",
+      "xz"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb@10.6/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.6/blobs/sha256:c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3",
+            "sha256": "c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3"
+          }
+        }
+      }
+    }
+  },
+  "mysql": {
+    "name": "mysql",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mysql.rb",
+    "ruby_source_checksum": {
+      "sha256": "56df110e5dfa9263ce407da178de3619ad8cab0f8636cd7217b38e045a9b3666"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "26.10.0.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "lz4",
+      "openssl@4",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "ventura": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_ventura": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [
+      "mysql@26.10"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mysql/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:c262317d6f177f75204f34cd25972a3eabfed3e6f85353a07cdad6db26aca38d",
+            "sha256": "c262317d6f177f75204f34cd25972a3eabfed3e6f85353a07cdad6db26aca38d"
+          }
+        }
+      }
+    }
+  },
+  "opensearch": {
+    "name": "opensearch",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/o/opensearch.rb",
+    "ruby_source_checksum": {
+      "sha256": "26cc3866c88794466682b19897f88de8dbd3fbacabb7c5ada22c0900da2d73e5"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.10.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "openjdk@25"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "command": {
+          "base": "bin",
+          "path": "opensearch-keystore"
+        },
+        "guards": [
+          {
+            "path": "{{etc}}/opensearch/opensearch.keystore",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "run",
+        "args": [
+          "create"
+        ]
+      }
+    ],
+    "service": {
+      "run": "$HOMEBREW_PREFIX/opt/opensearch/bin/opensearch",
+      "run_type": "immediate",
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "log_path": "$HOMEBREW_PREFIX/var/log/opensearch.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/opensearch.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/opensearch/blobs/sha256:4d65215427f7732e51a418f704de7cae35f2a4a62ecbca3b0e3689f81b125363",
+            "sha256": "4d65215427f7732e51a418f704de7cae35f2a4a62ecbca3b0e3689f81b125363"
+          }
+        }
+      }
+    },
+    "irnbru_reviewed_scripts": {
+      "bin/opensearch-keystore": "bddcda38cd455545771c8ec979a7a024907a641104d45555ca89554de58edd6f",
+      "libexec/bin/opensearch-keystore": "39506cc268a930ac1a9c5964108053c1f4a26ddca98690a2ee13f7e3efa5d5e7"
+    }
+  },
+  "openssh": {
+    "name": "openssh",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/o/openssh.rb",
+    "ruby_source_checksum": {
+      "sha256": "805ef385f7786857e03c69d0a5bafba33ce240eb2d43fd66166b616b207f431a"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "10.6p2",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "ldns",
+      "libfido2",
+      "openssl@4"
+    ],
+    "build_dependencies": [
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "mandoc": "build"
+      },
+      {
+        "lsof": "test"
+      },
+      "krb5",
+      "libedit",
+      "libxcrypt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "ldns",
+          "libfido2",
+          "openssl@4",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "ldns",
+          "libfido2",
+          "openssl@4",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "mkdir_p"
+      },
+      {
+        "paths": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-backup"
+          }
+        ],
+        "permissions": "0700",
+        "non_recursive": true,
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "set_permissions"
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_dsa_key"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_dsa_key",
+            "condition": "if_exists",
+            "id": "2"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_dsa_key.pub"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_dsa_key.pub",
+            "condition": "if_exists",
+            "id": "3"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_ecdsa_key"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_ecdsa_key",
+            "condition": "if_exists",
+            "id": "4"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_ecdsa_key.pub"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_ecdsa_key.pub",
+            "condition": "if_exists",
+            "id": "5"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_ed25519_key"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_ed25519_key",
+            "condition": "if_exists",
+            "id": "6"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_ed25519_key.pub"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_ed25519_key.pub",
+            "condition": "if_exists",
+            "id": "7"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_mldsa44_ed25519_key"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_mldsa44_ed25519_key",
+            "condition": "if_exists",
+            "id": "8"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_mldsa44_ed25519_key.pub"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_mldsa44_ed25519_key.pub",
+            "condition": "if_exists",
+            "id": "9"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_rsa_key"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_rsa_key",
+            "condition": "if_exists",
+            "id": "10"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "ssh/ssh_host_rsa_key.pub"
+        },
+        "target": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-backup"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          },
+          {
+            "base": "etc",
+            "path": "ssh/ssh_host_rsa_key.pub",
+            "condition": "if_exists",
+            "id": "11"
+          }
+        ],
+        "type": "move",
+        "overwrite": false
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "lib/openssh/host-keys-migrated-v1"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "lib/openssh/host-keys-migrated-v1",
+            "condition": "unless_exists",
+            "id": "1"
+          }
+        ],
+        "type": "touch"
+      },
+      {
+        "command": {
+          "base": "bin",
+          "path": "ssh-keygen"
+        },
+        "type": "run",
+        "args": [
+          "-A"
+        ]
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/openssh/blobs/sha256:5686aec4f22f807d68dc4cba6b22d32e86f0f41b5e93391a533b04bdb65ffb45",
+            "sha256": "5686aec4f22f807d68dc4cba6b22d32e86f0f41b5e93391a533b04bdb65ffb45"
+          }
+        }
+      }
+    }
+  },
+  "orientdb": {
+    "name": "orientdb",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/o/orientdb.rb",
+    "ruby_source_checksum": {
+      "sha256": "cab3080e47b3b2fcec9587374b48bf2cd6ae06cd86edd126c774d7054bfeaf76"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.2.58",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "openjdk"
+    ],
+    "build_dependencies": [
+      "maven"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "path": "{{var}}/log/orientdb/orientdb.err"
+        },
+        "type": "touch"
+      },
+      {
+        "path": {
+          "path": "{{var}}/log/orientdb/orientdb.log"
+        },
+        "type": "touch"
+      },
+      {
+        "command": {
+          "base": "libexec",
+          "path": "post-install"
+        },
+        "type": "run"
+      }
+    ],
+    "service": {
+      "run": "$HOMEBREW_PREFIX/opt/orientdb/libexec/bin/server.sh",
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/orientdb",
+      "log_path": "$HOMEBREW_PREFIX/var/log/orientdb/sout.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/orientdb/serror.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "all": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/orientdb/blobs/sha256:749f7b824f1298e03cdcf19412d05226e70c2562d9f67a1f7aefd39721b60059",
+            "sha256": "749f7b824f1298e03cdcf19412d05226e70c2562d9f67a1f7aefd39721b60059"
+          }
+        }
+      }
+    },
+    "irnbru_reviewed_scripts": {
+      "libexec/post-install": "452bc228e76d23de38587ed92d21ba0f1b5637974271232afac1a22d65ab94b6"
+    }
+  },
+  "percona-server": {
+    "name": "percona-server",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/percona-server.rb",
+    "ruby_source_checksum": {
+      "sha256": "261638ef46bfdb5829acee41a698e6761c65e8d8b09f3140dcb07175ddd1fbf8"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "9.7.4-4",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "libfido2",
+      "lz4",
+      "openldap",
+      "openssl@4",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "krb5",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [
+      "percona-server@9.7"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "message": "A system my.cnf may interfere with a Homebrew-built server starting correctly.",
+        "guards": [
+          {
+            "path": "/etc/{my.cnf,mysql/my.cnf}",
+            "condition": "if_exists",
+            "id": "1"
+          }
+        ],
+        "type": "warn"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/percona-server/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:9ed8565f305a814bf1c03e9cb7e29aeffbb22abc7c201c07ae203e0a1d2e985f",
+            "sha256": "9ed8565f305a814bf1c03e9cb7e29aeffbb22abc7c201c07ae203e0a1d2e985f"
           }
         }
       }
@@ -1398,6 +2707,65 @@
           }
         }
       }
+    }
+  },
+  "planetiler": {
+    "name": "planetiler",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/planetiler.rb",
+    "ruby_source_checksum": {
+      "sha256": "1fce6b0b86cb78a1700b74265e201a17e041a0d6f65511df2215d3ba3094a13e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.11.2",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "openjdk"
+    ],
+    "build_dependencies": [
+      "go",
+      "maven"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "command": {
+          "base": "bin",
+          "path": "planetiler"
+        },
+        "type": "run",
+        "args": [
+          "setup"
+        ]
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/planetiler/blobs/sha256:04162cc4b9f25044436a63f72f5e253cd67f505730a880ef3795e0b11e94bcc7",
+            "sha256": "04162cc4b9f25044436a63f72f5e253cd67f505730a880ef3795e0b11e94bcc7"
+          }
+        }
+      }
+    },
+    "irnbru_reviewed_scripts": {
+      "bin/planetiler": "15bd9c3b646652972db4859251b6227eb6a86ae4fa277d5432992c853ff90cc5"
     }
   },
   "postgresql@16": {
