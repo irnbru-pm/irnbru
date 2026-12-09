@@ -174,7 +174,7 @@ public struct PreparedGeneration: Codable, Sendable {
             guard component(dependency.name), dependency.name != identity.name, (identity.isVersioned ? dependency.generation == nil : dependency.generation.map(Catalog.validDigest) == true),
                   dependencies.insert(dependency.name.lowercased()).inserted else { throw invalid() }
         }
-        var paths: [String: Entry] = [:], normalized = Set<String>(), total = 0
+        var paths: [String: Entry] = [:], normalized = Set<String>()
         for entry in value.entries {
             guard safePath(entry.path), paths[entry.path] == nil,
                   normalized.insert(entry.path.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw invalid() }
@@ -182,8 +182,6 @@ public struct PreparedGeneration: Codable, Sendable {
             case "file":
                 guard let size = entry.size, size >= 0, size <= IRNBRU_MAX_BOTTLE_FILE_BYTES,
                       let digest = entry.digest, Catalog.validDigest(digest), entry.executable != nil, entry.target == nil else { throw invalid() }
-                total += size
-                guard total <= 2 * 1024 * 1024 * 1024 else { throw invalid() }
             case "directory":
                 guard entry.size == nil, entry.digest == nil, entry.owner_writable == nil, entry.executable == nil, entry.target == nil else { throw invalid() }
             case "symlink":

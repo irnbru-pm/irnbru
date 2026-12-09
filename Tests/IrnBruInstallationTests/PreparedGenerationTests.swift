@@ -29,6 +29,18 @@ private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) 
     #expect(throws: (any Error).self) { try PreparedGeneration.decode(oversized) }
 }
 
+@Test func publicationAcceptsFiveGiBOfPreparedFiles() throws {
+    let manifest = try preparedData { entries in
+        for index in 0..<5 {
+            var file = entries[1]
+            file["path"] = "share/payload-\(index)"
+            file["size"] = 1 << 30
+            entries.append(file)
+        }
+    }
+    _ = try BottlePlan(requested: "fixture", manifests: [manifest])
+}
+
 @Test func preparedManifestBindsIdentityAndFullTree() throws {
     let value = try PreparedGeneration.decode(preparedData())
     #expect(try value.descriptor().version == "1.2_3")

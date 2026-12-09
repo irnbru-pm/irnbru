@@ -400,7 +400,6 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     let mut reused = BTreeMap::new();
     let mut writable_paths = BTreeMap::new();
     let mut serialized = BTreeMap::new();
-    let mut prepared_bytes = 0u64;
     for (index, package) in packages.iter().enumerate() {
         let position = format!("{} of {}", index + 1, packages.len());
         *current = Some(&package.formula.name);
@@ -488,7 +487,6 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             };
             let extracted = downloader
                 .with_bottle_limits()
-                .with_remaining_bottle_budget(4 * 1024 * 1024 * 1024 - prepared_bytes)
                 .extract(
                     &bottle.url,
                     &bottle.sha256,
@@ -588,14 +586,6 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             }
         }
         writable_paths.insert(identity.name.clone(), selected);
-        prepared_bytes += prepared
-            .entries
-            .iter()
-            .map(|e| e.size.unwrap_or(0))
-            .sum::<u64>();
-        if prepared_bytes > 4 * 1024 * 1024 * 1024 {
-            return Err("preparation job exceeds storage budget".into());
-        }
         identity.preparation_digest = Some(if identity.cask_binaries.is_some() || (identity.recipe == "homebrew-formula-v1") { hash(&serde_json::to_vec(&prepared)?) } else { hooks::digest(&staged, prepared)? });
         let bytes = serde_json::to_string(&identity)?;
         let identity_limit = if identity.formula_review.is_some() { 2 * 1024 * 1024 } else { 128 * 1024 };
@@ -606,7 +596,6 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         if !crate::preparation_sandbox::active() { println!("Staged {} {}", identity.name, identity.version); }
         identities.insert(identity.name.clone(), identity);
     }
-    let mut prepared_bytes = 0u64;
     for name in private {
         fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
         identities.remove(name);
@@ -727,14 +716,6 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 entry.owner_writable = Some(true);
             }
         }
-        prepared_bytes += prepared
-            .entries
-            .iter()
-            .map(|e| e.size.unwrap_or(0))
-            .sum::<u64>();
-        if prepared_bytes > 4 * 1024 * 1024 * 1024 {
-            return Err("preparation job exceeds storage budget".into());
-        }
         let manifest_bytes = serde_json::to_vec(&prepared)?;
         if manifest_bytes.len() > 8 * 1024 * 1024 {
             return Err("prepared manifest exceeds size limit".into());
@@ -837,7 +818,6 @@ pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
 
 fn manifest_with_limit(root: &Path, identity: &str, max_entries: usize) -> Result<Manifest> {
     let mut entries = Vec::new();
-    let mut total = 0u64;
     for entry in walkdir::WalkDir::new(root)
         .follow_links(false)
         .min_depth(1)
@@ -876,10 +856,6 @@ fn manifest_with_limit(root: &Path, identity: &str, max_entries: usize) -> Resul
         } else if info.is_dir() {
             item.kind = "directory".into();
         } else if info.is_file() && info.nlink() == 1 && info.len() <= zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
-            total += info.len();
-            if total > 2 * 1024 * 1024 * 1024 {
-                return Err("package exceeds size limit".into());
-            }
             let mut file = fs::File::open(entry.path())?;
             let mut hasher = Sha256::new();
             let mut bytes = [0u8; 65536];
