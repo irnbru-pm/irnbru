@@ -4,6 +4,10 @@ use std::{os::unix::fs::symlink, path::Path};
 
 fn recipe(name: &str) -> Option<(Value, &'static str)> {
     Some(match name {
+        "boring" => (json!([{"type": "terminate_process", "name": "boring"}]), concat!(
+            "Boring tunnels are managed by your user. If you have tunnels running during an upgrade, ",
+            "stop them with your existing Boring process when ready, then start them again using the upgraded Boring."
+        )),
         "opensearch" => (json!([{
             "type": "run", "command": {"base": "bin", "path": "opensearch-keystore"}, "args": ["create"],
             "guards": [{"path": "{{etc}}/opensearch/opensearch.keystore", "condition": "unless_exists", "id": "1"}]
@@ -91,7 +95,7 @@ mod tests {
 
     #[test]
     fn manual_recipes_require_exact_order_and_arguments() {
-        for name in ["opensearch", "openssh", "orientdb", "planetiler"] {
+        for name in ["boring", "opensearch", "openssh", "orientdb", "planetiler"] {
             let (steps, expected) = recipe(name).unwrap();
             let mut metadata = json!({"post_install_steps": steps});
             assert_eq!(notice(name, &metadata).unwrap(), Some(expected));
