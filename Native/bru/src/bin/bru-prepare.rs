@@ -87,6 +87,8 @@ fn run() -> bru::Result<()> {
     }
     let review_downloads = replay_revision.is_some() && !resolve_only && args.peek().is_some_and(|x| x == "--review-downloads");
     if review_downloads { args.next(); }
+    let review_inputs = replay_revision.is_some() && !resolve_only && args.peek().is_some_and(|x| x == "--review-inputs");
+    if review_inputs { args.next(); }
     let names = args.collect::<Vec<_>>();
     let output_path = std::path::PathBuf::from(&output);
     let cargo_job = isolated && output_path.join("cargo-request.json").is_file();
@@ -110,6 +112,7 @@ fn run() -> bru::Result<()> {
         return Ok(());
     }
     commands.review_downloads = review_downloads;
+    commands.review_inputs = review_inputs;
     commands.replay_revision = replay_revision;
     commands.replay_pins = pins;
     for name in &names {

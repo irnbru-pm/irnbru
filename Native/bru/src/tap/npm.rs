@@ -25,7 +25,7 @@ fn old_enough(published: &serde_json::Value, now: DateTime<Utc>) -> bool {
 // registry version before handing the archive to the formula.
 pub(super) async fn check_source(
     review: &DownloadReview,
-    file: &mut fs::File,
+    file: &mut fs::File, gate: Option<&super::review::Gate>,
 ) -> Result<Option<DownloadReview>> {
     for address in &review.urls {
         let mut url = reqwest::Url::parse(address)?;
@@ -39,6 +39,7 @@ pub(super) async fn check_source(
             .ok_or("cannot identify npm source release")?;
         let mut metadata_url = url.clone();
         metadata_url.set_path(package);
+        if let Some(gate) = gate { gate.approve(vec![super::review::Input::new(&metadata_url, "registry metadata")])?; }
         let body = fetch(&metadata_url, 32 << 20).await?;
         let metadata: serde_json::Value = serde_json::from_slice(&body)?;
         let versions = metadata["versions"]
@@ -74,6 +75,33 @@ pub(super) async fn check_source(
     Ok(None)
 }
 
+// The immutable archive snapshot is separate from the writable npm build tree.
+pub(super) fn review_lock(root: &Path, gate: &super::review::Gate) -> Result<()> {
+    for filename in ["npm-shrinkwrap.json", "package-lock.json"] {
+        let lock = root.join(filename);
+        if !lock.is_file() { continue; }
+        if lock.metadata()?.len() > 64 << 20 { return Err("oversized npm lockfile".into()); }
+        let data: serde_json::Value = serde_json::from_reader(fs::File::open(lock)?)?;
+        let mut inputs = Vec::new();
+        if let Some(packages) = data["packages"].as_object() {
+            for item in packages.values() {
+                let (Some(raw), Some(integrity)) = (item["resolved"].as_str(), item["integrity"].as_str()) else { continue };
+                let url = reqwest::Url::parse(raw)?;
+                if url.origin().ascii_serialization() != "https://registry.npmjs.org" ||
+                    !integrity.strip_prefix("sha512-").is_some_and(|s| STANDARD.decode(s).is_ok_and(|b| b.len() == 64)) { continue; }
+                let Some((name, _)) = url.path().rsplit_once("/-/") else { continue };
+                let mut metadata = url.clone();
+                metadata.set_path(name);
+                inputs.push(super::review::Input::new(&metadata, "registry metadata"));
+                inputs.push(super::review::Input::new(&url, integrity));
+            }
+        }
+        gate.approve(inputs)?;
+        break;
+    }
+    Ok(())
+}
+
 pub(super) struct Registry {
     bytes: usize,
     expanded: u64,
@@ -93,7 +121,7 @@ impl Registry {
         }
     }
 
-    pub fn poll(&mut self, job: &Path, reviews: &mut Vec<DownloadReview>) -> Result<()> {
+    pub fn poll(&mut self, job: &Path, reviews: &mut Vec<DownloadReview>, gate: Option<&super::review::Gate>) -> Result<()> {
         let path = job.join("npm-work").join(format!("request-{}", self.index));
         let mut signal = match OpenOptions::new()
             .read(true)
@@ -123,6 +151,10 @@ impl Registry {
             return Err("npm dependency requires a non-registry download".into());
         }
         // The Ruby handshake is synchronous even when called from a Tokio transaction.
+        let pin = if url.path().ends_with(".tgz") {
+            format!("sha512-{}", self.integrities.get(url.as_str()).ok_or("unverified npm tarball")?)
+        } else { "registry metadata".into() };
+        if let Some(gate) = gate { gate.approve(vec![super::review::Input::new(&url, &pin)])?; }
         let remaining = (16usize << 30) - self.bytes;
         let body = std::thread::scope(|scope| {
             scope

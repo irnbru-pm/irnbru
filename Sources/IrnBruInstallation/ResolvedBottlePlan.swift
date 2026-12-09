@@ -19,6 +19,10 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var tap_metadata: TapMetadata? = nil
         var tap_conflicts: [String]? = nil
         var post_install: String? = nil
+        var planned_inputs: [ReviewedInput]? = nil
+        var build_inputs: [ReviewedInput]? = nil
+        var formula_source: String? = nil
+        var git_revision: String? = nil
         var formula_sha256: String? = nil
         var postgresql_links: Bool? = nil
         let keg_only: Bool
@@ -26,7 +30,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     let packages: [Package]
     public var packageNames: [String] { packages.map(\.name) }
     public init(data: Data) throws {
-        guard data.count <= 1024 * 1024 else { throw BottlePlan.invalid() }
+        guard data.count <= 8 * 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)
         guard !packages.isEmpty, packages.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
         var seen = Set<String>(), formulaDependencies = Set<String>()
@@ -42,6 +46,14 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             }
             if let hook = package.post_install {
                 guard SandboxedFormula(package.name) != nil, !hook.isEmpty, hook.utf8.count <= 32768 else { throw BottlePlan.invalid() }
+            }
+            if let source = package.formula_source {
+                guard source.utf8.count <= 256 << 10, TreeManifest.hash(Data(source.utf8)) == package.formula_sha256 else { throw BottlePlan.invalid() }
+            }
+            guard ((package.planned_inputs ?? []) + (package.build_inputs ?? [])).allSatisfy(\.valid) else { throw BottlePlan.invalid() }
+            if let git = package.git_revision {
+                guard package.name.hasPrefix("formula."), git == package.bottle_digest, git.utf8.count == 40,
+                      git.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw BottlePlan.invalid() }
             }
             if package.name.hasPrefix("formula.") {
                 guard let live = SandboxedFormula(package.name), package.dependencies.allSatisfy(formulaDependencies.contains),
@@ -61,7 +73,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard BottlePlan.validName(package.name), !ManagedPackage.reservesBottleName(package.name),
                   package.version.utf8.count <= 128, !package.version.isEmpty,
                   package.version.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }),
-                  Catalog.validDigest(package.bottle_digest), Catalog.validDigest(package.metadata_digest),
+                  (package.git_revision != nil || Catalog.validDigest(package.bottle_digest)), Catalog.validDigest(package.metadata_digest),
                   BottlePlan.validName(package.bottle_tag),
                   Set(package.dependencies).count == package.dependencies.count,
                   package.dependencies.allSatisfy({ seen.contains($0) }), seen.insert(package.name).inserted,
@@ -121,9 +133,15 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
             packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", downloadBytes: $0.download_bytes, retained: $0.retained, bottleDigest: $0.bottle_digest) },
-            preparationNotices: packages.flatMap { package in package.notices.map { "\(package.name): \($0)" } },
+            preparationNotices: packages.flatMap { package in
+                let inputs = (package.planned_inputs ?? []).map { $0.description }
+                let tools = (package.build_inputs ?? []).map { "Build dependency · " + $0.description }
+                return (package.notices + inputs + tools).map { "\(package.name): \($0)" }
+            },
             removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))
+        let sources = Dictionary(uniqueKeysWithValues: packages.compactMap { p in p.formula_source.map { (p.name, $0) } })
+        review.formulaSources = sources.isEmpty ? nil : sources
         let hooks = Dictionary(uniqueKeysWithValues: packages.compactMap { p in p.post_install.map { (p.name, $0) } })
         review.postInstallHooks = hooks.isEmpty ? nil : hooks
         review.resolved = true
@@ -143,7 +161,8 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             guard let actual = prepared[package.name], actual.recipe == (SandboxedFormula(package.name) != nil ? "homebrew-formula-v1" : package.cask_binaries == nil ? "full-bottle-v7" : "binary-cask-v1"), actual.keg_only == package.keg_only, actual.cask_binaries == package.cask_binaries,
                   actual.postgresql_links == package.postgresql_links,
                   actual.version == package.version, actual.bottle_url == package.bottle_url,
-                  actual.bottle_digest == package.bottle_digest, actual.bottle_tag == package.bottle_tag,
+                  actual.formula_review?.git_revision == package.git_revision,
+                  (package.git_revision != nil || actual.bottle_digest == package.bottle_digest), actual.bottle_tag == package.bottle_tag,
                   actual.service == package.service, actual.version_scheme == package.version_scheme, actual.metadata_digest == package.metadata_digest, actual.tap_metadata == package.tap_metadata,
                   actual.dependencies.map(\.name).sorted() == package.dependencies.sorted(),
                   (actual.tap_conflicts ?? []) == (package.tap_conflicts ?? []),

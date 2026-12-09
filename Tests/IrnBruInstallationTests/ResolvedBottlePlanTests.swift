@@ -109,6 +109,17 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     let request = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: 1 << 30)
     let large = try request.review(for: review)
     #expect(large.downloadSize == request)
+    let url = "https://example.com/archive"
+    let redirect = ReviewedInput(url: "https://cdn.example.com/file", pin: artifact.bottleDigest, origin: url)
+    let supplement = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: 0, inputs: [redirect])
+    let next = try supplement.review(for: review)
+    #expect(next.job == review.job && next.digest != review.digest)
+    #expect(next.preparationNotices?.contains(redirect.description) == true)
+    var changed = supplement
+    changed.inputs = [.init(url: "https://other.example.com/file", pin: artifact.bottleDigest, origin: url)]
+    #expect(try changed.review(for: review).digest != next.digest)
+    changed.inputs = [.init(url: "http://example.com/file", pin: artifact.bottleDigest, origin: url)]
+    #expect(throws: (any Error).self) { try changed.review(for: review) }
     let increased = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: request.limit + 1)
     #expect(try increased.review(for: review).digest != large.digest)
     #expect(throws: (any Error).self) {

@@ -1,6 +1,7 @@
-//! Verify a GitHub snapshot against the commit and recursive Git tree before use.
-use super::homebrew::{DownloadReview, artifact_client, artifact_response, extract_tar_stream};
+//! Fetch a pinned Git tree over reviewed smart HTTPS. No checkout, hooks, or Git network subprocess.
+use super::homebrew::{DownloadReview, artifact_client, reviewed_response, extract_tar_stream};
 use crate::Result;
+use super::review::{Gate, Input};
 use flate2::{Compression, read::GzDecoder, write::ZlibEncoder};
 use reqwest::Url;
 use sha1_checked::{Digest, Sha1};
@@ -8,7 +9,6 @@ use sha2::Digest as _;
 use std::{
     fs::{self, File},
     io::{Read, Seek, Write},
-    os::unix::fs::PermissionsExt,
     path::Path,
 };
 
@@ -36,166 +36,148 @@ fn object(kind: &str, bytes: &[u8], database: Option<&Path>) -> Result<Vec<u8>> 
     Ok(id.hash().to_vec())
 }
 
-fn tree(dir: &Path, database: Option<&Path>) -> Result<Vec<u8>> {
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_| "invalid Git filename")?;
-        if name.eq_ignore_ascii_case(".git") {
-            return Err("unexpected Git metadata".into());
-        }
-        let ty = entry.file_type()?;
-        let (mode, id, key) = if ty.is_dir() {
-            ("40000", tree(&entry.path(), database)?, format!("{name}/"))
-        } else if ty.is_file() {
-            let mode = if entry.metadata()?.permissions().mode() & 0o111 == 0 {
-                "100644"
-            } else {
-                "100755"
-            };
-            (
-                mode,
-                object("blob", &fs::read(entry.path())?, database)?,
-                name.clone(),
-            )
-        } else {
-            return Err("unsupported Git object type".into());
-        };
-        entries.push((key, format!("{mode} {name}\0"), id));
-    }
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut data = Vec::new();
-    for (_, entry, id) in entries {
-        data.extend(entry.bytes());
-        data.extend(id);
-    }
-    object("tree", &data, database)
-}
-
 fn packet(line: &str) -> String {
     format!("{:04x}{line}", line.len() + 4)
 }
 
+pub(crate) fn discovery_url(remote: &str) -> Result<Url> {
+    let mut url = Url::parse(remote)?;
+    if url.query().is_some() || url.fragment().is_some() { return Err("invalid Git remote".into()); }
+    let path = format!("{}/info/refs", url.path().trim_end_matches('/'));
+    url.set_path(&path);
+    url.set_query(Some("service=git-upload-pack"));
+    Ok(url)
+}
+
 pub(super) async fn snapshot(
-    remote: &str,
-    revision: &str,
-    work: &Path,
-    database: Option<&Path>,
+    remote: &str, revision: &str, work: &Path, database: Option<&Path>, gate: Option<&Gate>,
 ) -> Result<(File, DownloadReview)> {
-    let url = Url::parse(remote)?;
-    let repo = url.path().trim_start_matches('/').trim_end_matches(".git");
-    if remote != format!("https://github.com/{repo}.git")
-        && remote != format!("https://github.com/{repo}")
-    {
-        return Err("expected a GitHub HTTPS repository".into());
+    let oid = git2::Oid::from_str(revision)?;
+    if oid.to_string() != revision { return Err("expected full Git commit pin".into()); }
+    let discovery = discovery_url(remote)?;
+    let (mut advert, mut urls) = reviewed_response(discovery, revision, gate).await?;
+    let mut endpoint = advert.url().clone();
+    let base = endpoint.path().strip_suffix("/info/refs").ok_or("unexpected Git discovery redirect")?;
+    endpoint.set_path(&format!("{base}/git-upload-pack"));
+    endpoint.set_query(None);
+    let mut capabilities = Vec::new();
+    while let Some(chunk) = advert.chunk().await? {
+        if capabilities.len() + chunk.len() > 16 << 20 { return Err("oversized Git advertisement".into()); }
+        capabilities.extend(chunk);
     }
-    if repo.split('/').count() != 2
-        || !repo.split('/').all(|p| {
-            !p.is_empty()
-                && p != "."
-                && p != ".."
-                && p.bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-        })
-        || revision.len() != 40
-        || !revision
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return Err("expected a repository and full Git commit pin".into());
-    }
-    let endpoint = Url::parse(&format!("https://github.com/{repo}.git/git-upload-pack"))?;
-    let body = packet(&format!("want {revision} shallow filter\n"))
-        + &packet("deepen 1\n")
-        + &packet("filter tree:0\n")
-        + "0000"
-        + &packet("done\n");
-    let mut response = artifact_client(&endpoint)
-        .await?
-        .post(endpoint.clone())
-        .header("Content-Type", "application/x-git-upload-pack-request")
-        .body(body)
-        .send()
-        .await?
-        .error_for_status()?;
-    let mut wire = Vec::new();
+    if !capabilities.starts_with(b"001e# service=git-upload-pack\n0000") { return Err("invalid Git advertisement".into()); }
+    let shallow = capabilities.split(|b| b.is_ascii_whitespace() || *b == 0).any(|s| s == b"shallow");
+    let mut body = packet(&format!("want {revision}\n"));
+    if shallow { body += &packet("deepen 1\n"); }
+    body += "0000";
+    body += &packet("done\n");
+    let mut response = artifact_client(&endpoint).await?.post(endpoint.clone())
+        .header("Content-Type", "application/x-git-upload-pack-request").body(body).send().await?;
+    if !response.status().is_success() { return Err(format!("Git upload-pack returned {}", response.status()).into()); }
+    urls.insert(0, remote.to_owned());
+    urls.push(endpoint.into());
+    let temp = tempfile::tempdir_in(work)?;
+    let repo = git2::Repository::init_opts(temp.path(), git2::RepositoryInitOptions::new().bare(true).external_template(false))?;
+    let odb = repo.odb()?;
+    let mut writer = odb.packwriter()?;
+    let mut header = Vec::new();
+    let mut started = false;
+    let mut size = 0u64;
     while let Some(chunk) = response.chunk().await? {
-        if wire.len() + chunk.len() > 1 << 20 {
-            return Err("oversized Git commit response".into());
-        }
-        wire.extend(chunk);
+        size += chunk.len() as u64;
+        if size > 2 << 30 { return Err("oversized Git pack".into()); }
+        if started { writer.write_all(&chunk)?; continue; }
+        header.extend(chunk);
+        let shallow_line = format!("shallow {revision}");
+        let with_lf = packet(&(shallow_line.clone() + "\n")) + "0000";
+        let without_lf = packet(&shallow_line) + "0000";
+        let line = header.strip_prefix(with_lf.as_bytes()).or_else(|| header.strip_prefix(without_lf.as_bytes())).unwrap_or(&header);
+        if let Some(pack) = line.strip_prefix(b"0008NAK\n") {
+            writer.write_all(pack)?;
+            started = true;
+            header.clear();
+        } else if header.len() > 1024 { return Err("unexpected Git pack framing".into()); }
     }
-    let shallow = format!("0034shallow {revision}0000");
-    let wire = wire.strip_prefix(shallow.as_bytes()).unwrap_or(&wire);
-    let pack = wire
-        .strip_prefix(b"0008NAK\nPACK\0\0\0\x02\0\0\0\x01")
-        .ok_or("expected a single Git commit")?;
-    let mut bytes = pack.iter();
-    let mut byte = bytes.next().ok_or("missing Git object")?;
-    if byte & 0x70 != 0x10 {
-        return Err("expected packed Git commit".into());
-    }
-    while byte & 128 != 0 {
-        byte = bytes.next().ok_or("invalid pack header")?;
-    }
-    let mut commit = Vec::new();
-    flate2::read::ZlibDecoder::new(bytes.as_slice())
-        .take(1048577)
-        .read_to_end(&mut commit)?;
-    if commit.len() > 1 << 20 || super::hex(&object("commit", &commit, database)?) != revision {
+    if !started { return Err("missing Git pack".into()); }
+    writer.commit()?;
+    let commit = odb.read(oid)?;
+    if commit.kind() != git2::ObjectType::Commit || object("commit", commit.data(), database)? != oid.as_bytes() {
         return Err("Git commit verification failed".into());
     }
-    let snapshot_url = Url::parse(&format!(
-        "https://codeload.github.com/{repo}/tar.gz/{revision}"
-    ))?;
-    let (mut response, mut urls) = artifact_response(snapshot_url).await?;
-    urls.insert(0, endpoint.to_string());
-    urls.insert(0, remote.to_owned());
-    let mut digest = sha2::Sha256::new();
-    let mut file = tempfile::tempfile_in(work)?;
-    while let Some(chunk) = response.chunk().await? {
-        if file.stream_position()? + chunk.len() as u64 > 128 << 20 {
-            return Err("oversized Git source archive".into());
+    let tree = repo.find_commit(oid)?.tree_id();
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(tempfile::tempfile_in(work)?, Compression::fast()));
+    let mut pending = vec![(tree, String::from("source"), 0)];
+    let mut entries = 0usize;
+    let mut expanded = 0u64;
+    while let Some((oid, parent, depth)) = pending.pop() {
+        let raw = odb.read(oid)?;
+        if depth >= super::homebrew::MAX_PATH_DEPTH || raw.kind() != git2::ObjectType::Tree || object("tree", raw.data(), database)? != oid.as_bytes() {
+            return Err("invalid Git tree".into());
         }
-        digest.update(&chunk);
-        file.write_all(&chunk)?;
+        for entry in repo.find_tree(oid)?.iter() {
+            entries += 1;
+            let name = entry.name().ok_or("non-UTF8 Git path")?;
+            let path = format!("{parent}/{name}");
+            if entries > super::homebrew::MAX_ARCHIVE_MEMBERS || name.contains('/') || name.eq_ignore_ascii_case(".git") || !crate::preparation::safe_path(&path) {
+                return Err("invalid Git source member".into());
+            }
+            match entry.filemode_raw() {
+                0o040000 => pending.push((entry.id(), path, depth + 1)),
+                mode @ (0o100644 | 0o100755 | 0o120000) => {
+                    let (size, kind) = odb.read_header(entry.id())?;
+                    expanded += size as u64;
+                    if kind != git2::ObjectType::Blob || expanded > 16 << 30 || size as u64 > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
+                        return Err("invalid Git source blob".into());
+                    }
+                    let blob = odb.read(entry.id())?;
+                    if object("blob", blob.data(), database)? != entry.id().as_bytes() { return Err("Git blob verification failed".into()); }
+                    let mut h = tar::Header::new_gnu();
+                    if mode == 0o120000 {
+                        let target = std::str::from_utf8(blob.data())?;
+                        if target.is_empty() || target.len() > 1024 || target.bytes().any(|b| b < 32 || b == 127) {
+                            return Err("invalid Git symlink".into());
+                        }
+                        h.set_size(0);
+                        h.set_entry_type(tar::EntryType::Symlink);
+                        tar.append_link(&mut h, path, target)?;
+                        continue;
+                    }
+                    h.set_size(size as u64);
+                    h.set_mode(mode as u32 & 0o777);
+                    tar.append_data(&mut h, path, blob.data())?;
+                }
+                _ => return Err("unsupported Git source member type".into()),
+            }
+        }
+    }
+    let mut file = tar.into_inner()?.finish()?;
+    file.rewind()?;
+    if database.is_some() {
+        // SwiftPM checks out this object database directly. Apply the source archive
+        // confinement checks before exposing it to the offline build.
+        let checkout = tempfile::tempdir_in(work)?;
+        extract_tar_stream(GzDecoder::new(&file), checkout.path(), None, true)?;
+        file.rewind()?;
+    }
+    let mut hash = sha2::Sha256::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 { break; }
+        hash.update(&buffer[..count]);
     }
     file.rewind()?;
-    let dir = tempfile::tempdir_in(work)?;
-    extract_tar_stream(GzDecoder::new(&file), dir.path(), None, false)?;
-    let root = dir.path().join(format!(
-        "{}-{revision}",
-        repo.split('/').next_back().unwrap()
-    ));
-    if fs::read_dir(dir.path())?.count() != 1 {
-        return Err("unexpected Git archive layout".into());
-    }
-    let verified = super::hex(&tree(&root, database)?);
-    if !commit.starts_with(format!("tree {verified}\n").as_bytes()) {
-        return Err("Git tree verification failed".into());
-    }
-    file.rewind()?;
-
-    Ok((
-        file,
-        DownloadReview {
-            urls,
-            sha256: super::hex(&digest.finalize()),
-        },
-    ))
+    Ok((file, DownloadReview { urls, sha256: super::hex(&hash.finalize()) }))
 }
 
 pub(super) async fn swift_mirrors(
     file: &mut File,
     work: &Path,
-    reviews: &mut Vec<DownloadReview>,
+    reviews: &mut Vec<DownloadReview>, gate: Option<&Gate>,
 ) -> Result<Vec<String>> {
     let dir = tempfile::tempdir_in(work)?;
     file.rewind()?;
-    extract_tar_stream(GzDecoder::new(&*file), dir.path(), None, false)?;
+    extract_tar_stream(GzDecoder::new(&*file), dir.path(), None, true)?;
     file.rewind()?;
     let root = fs::read_dir(dir.path())?
         .next()
@@ -215,6 +197,13 @@ pub(super) async fn swift_mirrors(
         .ok_or("invalid Package.resolved")?;
     if pins.len() > 16 {
         return Err("too many SwiftPM dependencies".into());
+    }
+    if let Some(gate) = gate {
+        let inputs = pins.iter().map(|pin| {
+            let remote = pin["location"].as_str().or_else(|| pin["repositoryURL"].as_str()).ok_or("missing SwiftPM repository")?;
+            Ok(Input::new(&discovery_url(remote)?, pin["state"]["revision"].as_str().ok_or("missing SwiftPM pin")?))
+        }).collect::<Result<Vec<_>>>()?;
+        gate.approve(inputs)?;
     }
     let mut urls = Vec::new();
     for (index, pin) in pins.iter().enumerate() {
@@ -241,7 +230,7 @@ pub(super) async fn swift_mirrors(
         }
         let db = work.join("git-inputs").join(index.to_string());
         fs::create_dir(&db)?;
-        let (_, review) = snapshot(url, rev, work, Some(&db)).await?;
+        let (_, review) = snapshot(url, rev, work, Some(&db), gate).await?;
         reviews.push(review);
         fs::create_dir_all(db.join("refs/tags"))?;
         fs::write(db.join("refs/tags").join(version), format!("{rev}\n"))?;
@@ -256,24 +245,21 @@ pub(super) async fn swift_mirrors(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    #[ignore = "requires a public smart-HTTPS Git server"]
+    async fn verified_pinned_snapshot() {
+        let remote = std::env::var("IRNBRU_TEST_GIT_URL").unwrap();
+        let revision = std::env::var("IRNBRU_TEST_GIT_REVISION").unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let (file, review) = snapshot(&remote, &revision, work.path(), None, None).await.unwrap();
+        assert_eq!(review.urls.first(), Some(&remote));
+        let extract = tempfile::tempdir().unwrap();
+        extract_tar_stream(GzDecoder::new(file), extract.path(), None, true).unwrap();
+        assert!(extract.path().join("source").is_dir());
+    }
     #[test]
-    fn git_tree_binds_filenames_contents_and_executable_bits() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("hello");
-        fs::write(&path, b"world\n").unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-        let initial = tree(tmp.path(), None).unwrap();
-        assert_eq!(
-            super::super::hex(&object("blob", b"world\n", None).unwrap()),
-            "cc628ccd10742baea8241c5924df992b5c019f71"
-        );
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_ne!(tree(tmp.path(), None).unwrap(), initial);
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-        fs::write(&path, b"other\n").unwrap();
-        assert_ne!(tree(tmp.path(), None).unwrap(), initial);
-        fs::write(&path, b"world\n").unwrap();
-        fs::rename(&path, tmp.path().join("other")).unwrap();
-        assert_ne!(tree(tmp.path(), None).unwrap(), initial);
+    fn git_objects_bind_bytes_and_kind() {
+        assert_eq!(super::super::hex(&object("blob", b"world\n", None).unwrap()), "cc628ccd10742baea8241c5924df992b5c019f71");
+        assert_ne!(object("tree", b"world\n", None).unwrap(), object("blob", b"world\n", None).unwrap());
     }
 }

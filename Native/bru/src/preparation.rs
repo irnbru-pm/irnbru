@@ -245,62 +245,6 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             }
         }
     }
-    if crate::preparation_sandbox::active() || commands.review_downloads {
-        use futures::StreamExt;
-        // A slow mirror must not hold up review. Keep partial results when the shared deadline expires.
-        let mut probes = futures::stream::iter(packages.iter().rev().filter(|p| {
-            !retained.contains_key(&p.formula.name) && p.metadata["git_revision"].is_null()
-        }).map(|package| async move {
-            let bottle = package.archive().ok()?;
-            let bytes = crate::tap::homebrew::artifact_length(&bottle.url).await?;
-            Some(((package.formula.name.clone(), bottle.sha256), bytes))
-        })).buffer_unordered(6);
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {
-            while let Some(result) = probes.next().await {
-                if let Some((key, bytes)) = result { commands.reviewed_sizes.insert(key, bytes); }
-            }
-        }).await;
-        drop(probes);
-        let selection = packages.iter().map(|package| {
-            if let Some(id) = retained.get(&package.formula.name) {
-                return Ok(serde_json::json!({
-                    "retained":true, "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
-                    "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
-                    "version_scheme":id.version_scheme, "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
-                    "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
-                    "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries,
-                    "postgresql_links":id.postgresql_links
-                }));
-            }
-            let bottle = package.archive()?;
-            let (binaries, notices) = declarations(package)?;
-            Ok(serde_json::json!({
-                "retained": false, "download_bytes": commands.reviewed_sizes.get(&(package.formula.name.clone(), bottle.sha256.clone())),
-                "name": package.formula.name, "version": package.formula.effective_version(),
-                "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
-                "version_scheme": package.metadata.get("version_scheme"), "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
-                "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
-                "dependencies": package.formula.runtime_dependencies(),
-                "keg_only": package.formula.is_keg_only(),
-                "service":service::definition(package), "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries,
-                "postgresql_links":hooks::postgresql_links(&package.formula.name, &package.metadata).then_some(true)
-            }))
-        }).collect::<Result<Vec<_>>>()?;
-        let bytes = serde_json::to_vec(&selection)?;
-        if bytes.len() > 1024 * 1024 { return Err("resolved plan exceeds size limit".into()); }
-        let temporary = output.with_file_name("resolved.tmp");
-        fs::write(&temporary, bytes)?;
-        fs::rename(temporary, output.with_file_name("resolved.json"))?;
-    }
-    if crate::preparation_sandbox::active() {
-        // Only the privileged parent holds the other end; no worker-writable approval file.
-        commands.selected_hooks = await_approval(std::io::stdin())?;
-        for name in &commands.selected_hooks {
-            if !packages.iter().any(|p| p.formula.name == *name && p.metadata["post_install"].is_string()) {
-                return Err("unknown post_install selection".into());
-            }
-        }
-    }
     // Only the runtime closure above is offered for publication. Stage verified
     // core build tools first so a shared dependency is prepared exactly once.
     let roots = packages.iter().filter(|p| matches!(p.source, PackageSource::Formula(_)))
@@ -321,6 +265,89 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     }
     let tools: std::collections::BTreeSet<_> = ordered.iter().map(|p| p.formula.name.clone()).collect();
     let private: std::collections::BTreeSet<_> = tools.difference(&published).cloned().collect();
+    if crate::preparation_sandbox::active() || commands.review_downloads || commands.review_inputs {
+        use futures::StreamExt;
+        use crate::tap::review::Input;
+        let mut primary = Vec::new();
+        for package in packages.iter().rev().filter(|p| !retained.contains_key(&p.formula.name)) {
+            let archive = package.archive()?;
+            let url = if package.metadata["git_revision"].is_string() {
+                crate::tap::git::discovery_url(&archive.url)?
+            } else { reqwest::Url::parse(&archive.url)? };
+            let name = package.formula.name.clone();
+            let inputs = commands.known.entry(name.clone()).or_default();
+            inputs.push(Input::new(&url, &archive.sha256));
+            if let Some(resources) = package.metadata["python_resources"].as_array() {
+                for res in resources {
+                    inputs.push(Input::new(&reqwest::Url::parse(res["url"].as_str().ok_or("missing resource URL")?)?,
+                        res["sha256"].as_str().ok_or("missing resource digest")?));
+                }
+            }
+            primary.push((name, archive.sha256, url, package.metadata["git_revision"].is_string()));
+        }
+        let mut probes = futures::stream::iter(primary.into_iter().map(|(name,pin,url,git)| async move {
+            let (chain, size) = crate::tap::homebrew::probe(url).await?;
+            Some((name,pin,chain,if git { None } else { size }))
+        })).buffer_unordered(6);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while let Some(result) = probes.next().await {
+                if let Some((name,pin,chain,size)) = result {
+                    if let Some(bytes) = size { commands.reviewed_sizes.insert((name.clone(),pin.clone()),bytes); }
+                    if let Some(origin) = chain.first() {
+                        for url in chain.iter().skip(1) {
+                            commands.known.entry(name.clone()).or_default().push(Input { url:url.clone(), pin:pin.clone(), origin:Some(origin.clone()) });
+                        }
+                    }
+                }
+            }
+        }).await;
+        let selection = packages.iter().map(|package| {
+            if let Some(id) = retained.get(&package.formula.name) {
+                return Ok(serde_json::json!({
+                    "retained":true, "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
+                    "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
+                    "version_scheme":id.version_scheme, "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
+                    "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
+                    "service":id.service, "notices":id.preparation_notices, "tap_conflicts":id.tap_conflicts, "tap_metadata":id.tap_metadata, "cask_binaries":id.cask_binaries,
+                    "postgresql_links":id.postgresql_links
+                }));
+            }
+            let bottle = package.archive()?;
+            let (binaries, notices) = declarations(package)?;
+            Ok(serde_json::json!({
+                "retained": false, "download_bytes": commands.reviewed_sizes.get(&(package.formula.name.clone(), bottle.sha256.clone())),
+                "name": package.formula.name, "version": package.formula.effective_version(),
+                "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
+                "version_scheme": package.metadata.get("version_scheme"), "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
+                "planned_inputs":commands.known.get(&package.formula.name), "git_revision":package.metadata.get("git_revision"),
+                "formula_source":commands.source(&package.formula.name),
+                "build_inputs":if matches!(package.source, PackageSource::Formula(_)) && !crate::tap::build_dependencies::roots(package)?.is_empty() {
+                    ordered.iter().filter(|t| private.contains(&t.formula.name)).map(|t| {
+                        let bottle = t.archive()?; Ok(Input::new(&reqwest::Url::parse(&bottle.url)?, &bottle.sha256))
+                    }).collect::<Result<Vec<_>>>()?
+                } else { Vec::new() },
+                "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
+                "dependencies": package.formula.runtime_dependencies(),
+                "keg_only": package.formula.is_keg_only(),
+                "service":service::definition(package), "notices": notices, "tap_conflicts": tap_conflicts(package)?, "tap_metadata": tap_metadata(package), "cask_binaries": binaries,
+                "postgresql_links":hooks::postgresql_links(&package.formula.name, &package.metadata).then_some(true)
+            }))
+        }).collect::<Result<Vec<_>>>()?;
+        let bytes = serde_json::to_vec(&selection)?;
+        if bytes.len() > 8 * 1024 * 1024 { return Err("resolved plan exceeds size limit".into()); }
+        let temporary = output.with_file_name("resolved.tmp");
+        fs::write(&temporary, bytes)?;
+        fs::rename(temporary, output.with_file_name("resolved.json"))?;
+    }
+    if crate::preparation_sandbox::active() {
+        // Only the privileged parent holds the other end; no worker-writable approval file.
+        commands.selected_hooks = await_approval(std::io::stdin())?;
+        for name in &commands.selected_hooks {
+            if !packages.iter().any(|p| p.formula.name == *name && p.metadata["post_install"].is_string()) {
+                return Err("unknown post_install selection".into());
+            }
+        }
+    }
     ordered.extend(packages.into_iter().filter(|p| !tools.contains(&p.formula.name)));
     let packages = ordered;
     let mut current = None;
@@ -501,6 +528,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 let tool = &identities[name];
                 review.record_tool(&tool.bottle_url, &tool.bottle_digest)?;
             }
+            if review.git_revision.is_some() { identity.bottle_digest = review.downloads[0].sha256.clone(); }
             identity.formula_review = Some(review);
         } else {
             let downloader = if identity.cask_binaries.is_some() {

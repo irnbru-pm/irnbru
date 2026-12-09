@@ -1,6 +1,6 @@
 // Materialize a private file:// module proxy from the checksummed source's go.sum.
 // Go rechecks h1 hashes when consuming the proxy in the networkless build.
-use super::homebrew::{DownloadReview, artifact_response};
+use super::homebrew::{DownloadReview, reviewed_response};
 use crate::{Result, preparation::hash};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::{StreamExt, TryStreamExt};
@@ -74,7 +74,7 @@ pub(super) fn module_root<'a>(tree: &Path, cwd: &'a Path) -> Option<&'a Path> {
     cwd.ancestors().take_while(|p| p.starts_with(tree)).find(|p| p.join("go.mod").is_file())
 }
 
-pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadReview>) -> Result<()> {
+pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadReview>, gate: Option<&super::review::Gate>) -> Result<()> {
     if source.join("vendor/modules.txt").is_file() || !source.join("go.sum").exists() {
         return Ok(());
     }
@@ -124,6 +124,11 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
     if reviews.len() + inputs.len() > 8192 {
         return Err("Go dependency review exceeds download limit".into());
     }
+    if let Some(gate) = gate {
+        gate.approve(inputs.iter().map(|(key, (_, hash))| Ok(super::review::Input::new(
+            &reqwest::Url::parse(&format!("https://proxy.golang.org/{key}"))?, &format!("h1:{hash}"))))
+            .collect::<Result<Vec<_>>>()?)?;
+    }
     let mirror = job.join("go-proxy");
     fs::create_dir_all(&mirror)?;
     let result = std::thread::scope(|scope| {
@@ -141,7 +146,7 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
                         |(key, (version, expected))| async move {
                             let url =
                                 reqwest::Url::parse(&format!("https://proxy.golang.org/{key}"))?;
-                            let (mut response, urls) = artifact_response(url).await?;
+                            let (mut response, urls) = reviewed_response(url, &format!("h1:{expected}"), gate).await?;
                             let mut bytes = Vec::new();
                             while let Some(chunk) = response.chunk().await? {
                                 if bytes.len() + chunk.len() > 512 << 20 {

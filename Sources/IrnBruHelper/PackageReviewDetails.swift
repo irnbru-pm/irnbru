@@ -42,7 +42,7 @@ import IrnBruUI
             let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
             var measurements: [String] = []
             var high = false
-            if let size = review?.downloadSize, size.package == package.name {
+            if let size = review?.downloadSize, size.inputs == nil, size.package == package.name {
                 high = size.limit > 512 << 20
                 measurements.append("Download up to " + amount(size.limit))
             } else if let bytes = package.downloadBytes {
@@ -59,7 +59,7 @@ import IrnBruUI
         }
         let summary: String?
         let summaryHigh: Bool
-        if let offer = review?.downloadSize {
+        if let offer = review?.downloadSize, offer.inputs == nil {
             summary = "Download up to " + amount(offer.limit)
             summaryHigh = offer.limit > 512 << 20
         } else if review?.resolved == true || !managed.isEmpty {
@@ -82,18 +82,21 @@ import IrnBruUI
         let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
         sourceLinks = Set(formulae.map { $0.value.source_url })
+        let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in
+            [name] + source.components(separatedBy: "\n")
+        }
         sections = [packageRows, paths + (review?.resolved == true ? ["Bottle paths are determined during preparation after approval; publication remains confined to /opt/bru."] : []),
             verification + ordered.flatMap { package in
                 let name = package.goPackagePath ?? review?.cargoCrateName ?? package.name
-                return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : "Bottle SHA-256"): \(package.bottleDigest)",
+                return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
                  "\(name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
-            }] + (formulae.isEmpty ? [] : [formulae.flatMap { name, evidence in
+            }] + (formulae.isEmpty ? (preview.isEmpty ? [] : [preview]) : [formulae.flatMap { name, evidence in
                 [name, evidence.source_url] + evidence.source.components(separatedBy: "\n")
             }, (review?.formulaFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { name, files in
                 [name] + files
             }])
-        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? [] : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
+        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? (preview.isEmpty ? [] : ["Formula source"]) : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
         let downloads = formulae.flatMap { name, evidence in
             evidence.downloads.map { download in
                 name + "\n" + download.urls.joined(separator: " → ") + "\nSHA-256 " + download.sha256

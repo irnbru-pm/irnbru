@@ -129,6 +129,7 @@ public struct FormulaPublication: Codable, Sendable {
     public let source_url: String
     public let source: String
     public let downloads: [Download]
+    public var git_revision: String? = nil
     public var ran_post_install: Bool? = nil
     public var uses_keg_alias: Bool? = nil
 
@@ -142,7 +143,7 @@ public struct FormulaPublication: Codable, Sendable {
         if origin.query != nil { origin.query = "REDACTED" }
         guard downloads.first?.urls.first == origin.string else { return false }
         return downloads.allSatisfy { download in
-            Catalog.validDigest(download.sha256) && (1...6).contains(download.urls.count) && download.urls.allSatisfy { raw in
+            Catalog.validDigest(download.sha256) && (1...(git_revision == nil ? 6 : 8)).contains(download.urls.count) && download.urls.allSatisfy { raw in
                 guard raw.utf8.count <= 8192, let url = URLComponents(string: raw) else { return false }
                 return url.scheme == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil &&
                     url.port == nil && url.fragment == nil && (url.query == nil || url.query == "REDACTED")

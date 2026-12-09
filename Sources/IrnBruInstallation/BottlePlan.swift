@@ -22,6 +22,7 @@ public struct BottleReview: Codable, Sendable {
     public var downloadSize: DownloadSizeRequest? = nil
     public var running: [String]? = nil
     public var postInstallHooks: [String: String]? = nil
+    public var formulaSources: [String: String]? = nil
     public var formulaFiles: [String: [String]]? = nil
     public var formulaReviews: [String: FormulaPublication]? = nil
     public var removalPlanDigest: String? = nil

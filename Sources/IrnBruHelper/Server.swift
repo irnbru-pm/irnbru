@@ -666,7 +666,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
                             throw InstallError.message("Unexpected download approval.")
                         }
-                        caller.begin("Approve larger download")
+                        caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
                         try await operation.review(download, publishing: true, willPresent: packageApprovalNotice)
                         try await approvals.authenticate()
                         guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {

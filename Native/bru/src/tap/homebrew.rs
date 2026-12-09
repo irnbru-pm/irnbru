@@ -1,5 +1,6 @@
 //! File-only vendor formulae. The network worker never evaluates Ruby and the
 //! two Ruby processes have no network, approval descriptor or live prefix.
+use super::review::{Gate, Input};
 use super::{
     completion::{self, Runner, SHELLS},
     runtime::Runtime,
@@ -260,7 +261,7 @@ pub struct Job {
     source: String,
     approved_hook: Option<String>,
     uses_keg_alias: bool,
-    git_source: Option<(File, DownloadReview)>,
+    gate: Option<Gate>,
     source_url: String,
     source_path: String,
     name: String,
@@ -273,7 +274,9 @@ pub struct Job {
 pub struct Jobs {
     pub replay_revision: Option<String>,
     pub review_downloads: bool,
-    download_review_index: usize,
+    download_review_index: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    pub review_inputs: bool,
+    pub(crate) known: BTreeMap<String, Vec<Input>>,
     pub(crate) reviewed_sizes: BTreeMap<(String, String), u64>,
     pub selected_hooks: std::collections::BTreeSet<String>,
     pub replay_pins: BTreeMap<String, String>,
@@ -282,6 +285,8 @@ pub struct Jobs {
     runtime: Option<Runtime>,
 }
 impl Jobs {
+    pub(crate) fn source(&self, name: &str) -> Option<&str> { self.jobs.get(name).map(|job| job.source.as_str()) }
+
     pub fn start(&mut self, output: &Path, store: &str) -> Result<()> {
         if self.jobs.contains_key(store) {
             return Ok(());
@@ -361,7 +366,7 @@ impl Jobs {
             source: String::new(),
             approved_hook: None,
             uses_keg_alias: false,
-            git_source: None,
+            gate: None,
             source_url: String::new(),
             source_path: String::new(),
         })
@@ -426,10 +431,11 @@ impl Jobs {
             }
             super::build_dependencies::resolve_names(&mut package, catalog).await?;
             if let Some(pin) = package.metadata["git_revision"].as_str() {
-                let (file, review) = super::git::snapshot(&package.archive()?.url, pin, job.root.path(), None).await?;
+                if pin.len() != 40 || !pin.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
+                    return Err("expected full Git commit pin".into());
+                }
                 let PackageSource::Formula(ref mut archive) = package.source else { return Err("expected Git formula".into()); };
-                archive.sha256 = review.sha256.clone();
-                job.git_source = Some((file, review));
+                archive.sha256 = pin.to_owned();
             }
             for dep in package.formula.runtime_dependencies() {
                 if let Some(full) = qualified(&dep) {
@@ -460,29 +466,24 @@ impl Jobs {
         let path = job.root.path();
         let mut download = tempfile::tempfile_in(path)?;
         let url = reqwest::Url::parse(&archive.url)?;
-        let mut downloads = if let Some((file, review)) = job.git_source.take() {
+        if crate::preparation_sandbox::active() || self.review_inputs {
+            job.gate = Some(Gate::new(stage.parent().ok_or("missing workspace")?, &package.formula.name, &archive.sha256,
+                self.download_review_index.clone(), self.known.remove(&package.formula.name).unwrap_or_default()));
+        }
+        let gate = job.gate.as_ref();
+        let mut downloads = if let Some(pin) = package.metadata["git_revision"].as_str() {
+            let (file, review) = super::git::snapshot(&archive.url, pin, path, None, gate).await?;
             download = file;
             vec![review]
         } else {
-            let (response, urls) = artifact_response(url).await?;
+            let (response, urls) = reviewed_response(url, &archive.sha256, gate).await?;
             let request = |limit| {
                 if !(self.review_downloads || crate::preparation_sandbox::active()) {
                     return Err(format!("download-size approval required for {}: {} bytes, SHA-256 {}", package.formula.name, limit, archive.sha256).into());
                 }
                 let output = stage.parent().ok_or("missing preparation workspace")?;
                 let offer = json!({"package": package.formula.name, "sha256": archive.sha256, "limit": limit});
-                let path = output.join(format!("download-review-{}.json", self.download_review_index));
-                let tmp = output.join("download-review.tmp");
-                fs::write(&tmp, serde_json::to_vec(&offer)?)?;
-                fs::rename(tmp, &path)?;
-                let mut reply = String::new();
-                use std::io::BufRead;
-                std::io::stdin().lock().take(4097).read_line(&mut reply)?;
-                if reply.len() > 4096 || !reply.ends_with('\n') || serde_json::from_str::<Value>(&reply)? != offer {
-                    return Err("download-size approval does not match request".into());
-                }
-                self.download_review_index += 1;
-                Ok(())
+                super::review::confirm(output, &self.download_review_index, &offer)
             };
             let allowed = self.reviewed_sizes.get(&(package.formula.name.clone(), archive.sha256.clone()))
                 .copied().unwrap_or(MAX_DOWNLOAD_BYTES);
@@ -491,11 +492,11 @@ impl Jobs {
         };
         if package.metadata["xcode_build"] == true {
             let mirrors = if package.metadata["git_revision"].is_string() {
-                super::git::swift_mirrors(&mut download, path, &mut downloads).await?
+                super::git::swift_mirrors(&mut download, path, &mut downloads, gate).await?
             } else { Vec::new() };
             fs::write(path.join("git-inputs/xcode.json"), serde_json::to_vec(&mirrors)?)?;
         }
-        if let Some(review) = super::npm::check_source(&downloads[0], &mut download).await? {
+        if let Some(review) = super::npm::check_source(&downloads[0], &mut download, gate).await? {
             downloads.push(review);
         }
         if let Some(resources) = package.metadata["python_resources"].as_array() {
@@ -507,7 +508,7 @@ impl Jobs {
                         reqwest::Url::parse(resource["url"].as_str().unwrap())?,
                         resource["sha256"].as_str().unwrap(),
                         &mut file,
-                        2 << 30,
+                        2 << 30, gate,
                     )
                     .await?,
                 );
@@ -515,6 +516,7 @@ impl Jobs {
         }
         job.install_archive(download, stage, package, &mut downloads, node)?;
         Ok(FormulaReview {
+            git_revision: package.metadata["git_revision"].as_str().map(str::to_owned),
             ran_post_install: job.approved_hook.is_some(),
             uses_keg_alias: job.uses_keg_alias,
             source_url: job.source_url.clone(),
@@ -526,6 +528,8 @@ impl Jobs {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct FormulaReview {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_revision: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ran_post_install: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -546,7 +550,7 @@ impl FormulaReview {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DownloadReview {
     pub(super) urls: Vec<String>,
-    pub(super) sha256: String,
+    pub(crate) sha256: String,
 }
 
 fn validate_url(url: &reqwest::Url) -> Result<()> {
@@ -564,7 +568,7 @@ fn validate_url(url: &reqwest::Url) -> Result<()> {
 }
 
 // CDN query parameters may be bearer credentials. Keep the host and exact path for review.
-fn review_url(url: &reqwest::Url) -> String {
+pub(super) fn review_url(url: &reqwest::Url) -> String {
     let mut shown = url.clone();
     if shown.query().is_some() {
         shown.set_query(Some("REDACTED"));
@@ -572,20 +576,28 @@ fn review_url(url: &reqwest::Url) -> String {
     shown.into()
 }
 
-pub(super) async fn artifact_response(url: reqwest::Url) -> Result<(reqwest::Response, Vec<String>)> {
-    artifact_response_using(url, reqwest::Method::GET).await
+pub(super) async fn reviewed_response(url: reqwest::Url, pin: &str, gate: Option<&Gate>) -> Result<(reqwest::Response, Vec<String>)> {
+    artifact_response_using(url, reqwest::Method::GET, pin, gate).await
 }
 
-pub(crate) async fn artifact_length(url: &str) -> Option<u64> {
-    let url = reqwest::Url::parse(url).ok()?;
-    let (response, _) = artifact_response_using(url, reqwest::Method::HEAD).await.ok()?;
-    response.headers().get(reqwest::header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+pub(crate) async fn probe(url: reqwest::Url) -> Option<(Vec<String>, Option<u64>)> {
+    let (response, urls) = artifact_response_using(url, reqwest::Method::HEAD, "", None).await.ok()?;
+    let bytes = response.headers().get(reqwest::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok());
+    Some((urls, bytes))
 }
 
-async fn artifact_response_using(mut url: reqwest::Url, method: reqwest::Method) -> Result<(reqwest::Response, Vec<String>)> {
+async fn artifact_response_using(mut url: reqwest::Url, method: reqwest::Method, pin: &str, gate: Option<&Gate>) -> Result<(reqwest::Response, Vec<String>)> {
     let mut urls = Vec::new();
+    let origin = review_url(&url);
+    let mut previous = None;
     let response = loop {
         validate_url(&url)?;
+        if let Some(gate) = gate && previous.as_ref() != Some(&url.origin()) {
+            let mut item = Input::new(&url, pin);
+            if previous.is_some() { item.origin = Some(origin.clone()); }
+            gate.approve(vec![item])?;
+        }
+        previous = Some(url.origin());
         let response = artifact_request_using(&url, method.clone()).await?;
         urls.push(review_url(&url));
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
@@ -612,9 +624,9 @@ async fn download_verified(
     url: reqwest::Url,
     sha: &str,
     download: &mut File,
-    limit: u64,
+    limit: u64, gate: Option<&Gate>,
 ) -> Result<DownloadReview> {
-    let (response, urls) = artifact_response(url).await?;
+    let (response, urls) = reviewed_response(url, sha, gate).await?;
     write_verified_download(response, sha, download, limit).await?;
     Ok(DownloadReview { urls, sha256: sha.into() })
 }
@@ -822,6 +834,7 @@ pub(super) async fn artifact_client(url: &reqwest::Url) -> Result<reqwest::Clien
     }
     let client = reqwest::Client::builder()
         .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
+        .user_agent("IrnBru")
         .https_only(true)
         .no_proxy()
         .resolve_to_addrs(domain, &addrs)
@@ -1078,7 +1091,7 @@ impl Job {
         }
         let python = package.metadata["python_resources"].as_array();
         if package.metadata["git_revision"].is_string() {
-            extract_tar(download, &unpack, None, false)?;
+            extract_tar(download, &unpack, None, true)?;
             strip_archive_wrapper(&unpack)?;
         } else if python.is_some() {
             unpack_sdist(download, &unpack)?;
@@ -1182,7 +1195,7 @@ impl Job {
                             // Use the immutable archive snapshot, even if Ruby rewrote its worktree.
                             let cwd = vendor.join(&request.cwd);
                             if let Some(module) = super::gomod::module_root(&vendor, &cwd) {
-                                super::gomod::prefetch(module, path, downloads)?;
+                                super::gomod::prefetch(module, path, downloads, self.gate.as_ref())?;
                                 prepared_go_module = true;
                             }
                         }
@@ -1207,9 +1220,10 @@ impl Job {
                         if !package.formula.runtime_dependencies().iter().any(|d| d == "node") {
                             return Err("npm install requires a declared core node dependency".into());
                         }
+                        if let Some(gate) = &self.gate { super::npm::review_lock(&vendor, gate)?; }
                         let mut registry = super::npm::Registry::new();
                         self.npm.take().ok_or("npm builder already consumed")?
-                            .run(serde_json::to_value(resolve_node(&["node".into()])?)?, || registry.poll(path, downloads))?;
+                            .run(serde_json::to_value(resolve_node(&["node".into()])?)?, || registry.poll(path, downloads, self.gate.as_ref()))?;
                         // Ruby moves its own result. The broker never writes through a Ruby-controlled directory.
                         fs::rename(path.join("npm-work/prefix"), path.join("npm-result"))?;
                         File::create_new(path.join("answers/npm"))?;
@@ -1751,8 +1765,16 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
     }
     if !links.is_empty() {
         let root = unpack.canonicalize()?;
-        for (link, _, parent_alias) in links {
-            let resolved = link.canonicalize()?;
+        for (link, target, parent_alias) in links {
+            let resolved = match link.canonicalize() {
+                Ok(path) => path,
+                // A missing sibling in a mutable source tree is confined by its real
+                // parent. No archived payload or manifest is ever written through it.
+                Err(e) if source_links && e.kind() == std::io::ErrorKind::NotFound &&
+                    target.file_name().is_some_and(|name| target.as_os_str() == name) &&
+                    fs::symlink_metadata(link.with_file_name(&target)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => continue,
+                Err(error) => return Err(error.into()),
+            };
             let ancestor = root.join(link.strip_prefix(unpack)?).starts_with(&resolved);
             if !resolved.starts_with(&root) || resolved == root || (ancestor && !parent_alias) {
                 return Err(format!("invalid archive symlink {}", link.strip_prefix(unpack)?.display()).into());

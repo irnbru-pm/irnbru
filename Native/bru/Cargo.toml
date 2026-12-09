@@ -31,6 +31,7 @@ sha1-checked = "0.10"
 sha2.workspace = true
 zb_core = { path = "../zb_core" }
 zb_io = { path = "../zb_io" }
+git2 = { version = "0.20", default-features = false }
 
 [dev-dependencies]
 wiremock.workspace = true

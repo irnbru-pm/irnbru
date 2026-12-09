@@ -145,10 +145,10 @@ import IrnBruAuthorization
         }
         if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
         if let size = review?.downloadSize {
-            window.title = "Approve larger download"
+            window.title = size.inputs == nil ? "Approve larger download" : "Review additional downloads"
             title.stringValue = window.title
             confirmButton.title = "Allow Download"
-            status.stringValue = "Allow up to " + size.formattedLimit + " for this artifact?"
+            status.stringValue = size.inputs.map { "Review the " + String($0.count) + " additional download destinations before continuing." } ?? ("Allow up to " + size.formattedLimit + " for this artifact?")
         }
         if let running = review?.running, !running.isEmpty {
             window.title = "Upgrade Running Packages"

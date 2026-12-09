@@ -169,7 +169,7 @@ public final class BottleWorker {
         if fstatat(work, "resolved.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             if errno == ENOENT { return nil }; throw InstallationStore.failure()
         }
-        return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 1024 * 1024))
+        return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 8 * 1024 * 1024))
     }
     private var downloadReviewIndex = 0
     public func downloadRequest() throws -> DownloadSizeRequest? {
@@ -185,7 +185,7 @@ public final class BottleWorker {
             if errno == ENOENT { return nil }
             throw InstallationStore.failure()
         }
-        let bytes = try store.treeRead(file, parent: dir, size: nil, mode: nil, limit: 4096)
+        let bytes = try store.treeRead(file, parent: dir, size: nil, mode: nil, limit: 4 << 20)
         return try JSONDecoder().decode(DownloadSizeRequest.self, from: bytes)
     }
 
@@ -207,7 +207,7 @@ public final class BottleWorker {
     }
     private func sendApproval(_ message: Data) throws {
         guard approval >= 0 else { throw BottlePlan.invalid() }
-        guard message.count <= 4097 else { throw BottlePlan.invalid() }
+        guard message.count <= (4 << 20) + 1 else { throw BottlePlan.invalid() }
         try message.withUnsafeBytes { bytes in
             var sent = 0
             while sent < bytes.count {

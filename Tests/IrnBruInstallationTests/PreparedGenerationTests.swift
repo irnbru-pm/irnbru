@@ -177,6 +177,10 @@ func sealsRustPreparedBottleArtifacts() throws {
             return bytes
         }
         let plan = try BottlePlan(requested: requested, manifests: receipts)
+        if let path = ProcessInfo.processInfo.environment["IRNBRU_RESOLVED_TEST_PLAN"] {
+            let resolution = try ResolvedBottlePlan(data: Data(contentsOf: URL(fileURLWithPath: path)))
+            try resolution.validate(plan)
+        }
         #expect(!(try plan.review(job: UUID(), state: "fixture")).destinations.isEmpty)
         for path in manifests {
             let data = try Data(contentsOf: path)

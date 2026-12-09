@@ -1,6 +1,7 @@
+pub(crate) mod review;
 pub mod redirect;
 mod archive;
-mod git;
+pub(crate) mod git;
 pub mod npm;
 pub mod python;
 pub mod build;
