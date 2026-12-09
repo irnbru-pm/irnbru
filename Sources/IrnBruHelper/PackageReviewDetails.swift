@@ -13,6 +13,7 @@ import IrnBruUI
     let installedNames: Set<String>
     private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 600, height: 100))
     private let sourceLinks: Set<String>
+    private let highlightedRows: Set<Int>
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
@@ -20,16 +21,63 @@ import IrnBruUI
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let installed = installing && review?.rustChannel == nil && review?.npmPackageName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version }.map(\.name)) : []
+        let installed = installing && review?.rustChannel == nil && review?.npmPackageName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version && $0.retained != false }.map(\.name)) : []
         installedNames = installed
         let batch = installing && managed.count + bottles.count > 1
         let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
         let visible = ordered.filter { !installed.contains($0.name) }
         packageNames = managed.map(\.packageName) + visible.map(\.name)
-        let packageRows = managed.map { "\($0.name)    \($0.candidate!.version)    ·    \($0.source)" } + visible.map { package in
-            let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
-            return "\(review?.npmPackageName ?? package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(role)"
+        var highRows = Set<Int>()
+        func amount(_ bytes: UInt64) -> String {
+            guard let value = Int64(exactly: bytes) else { return "\(bytes) bytes" }
+            return ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
         }
+        let managedRows = managed.enumerated().map { index, package in
+            let candidate = package.candidate!
+            let size = UInt64(candidate.size)
+            if size > 512 << 20 { highRows.insert(index) }
+            return "\(package.name)    \(candidate.version)    ·    \(package.source)    ·    Download " + amount(size)
+        }
+        let packageRows = managedRows + visible.enumerated().map { index, package in
+            let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
+            var measurements: [String] = []
+            var high = false
+            if let size = review?.downloadSize, size.package == package.name {
+                high = size.limit > 512 << 20
+                measurements.append("Download up to " + amount(size.limit))
+            } else if let bytes = package.downloadBytes {
+                high = bytes > 512 << 20
+                measurements.append("Download " + amount(bytes))
+            }
+            if let bytes = package.stagedBytes, let count = package.entryCount {
+                high = high || bytes > 1 << 30 || count > 32_000
+                measurements.append(amount(bytes) + " staged, " + count.formatted() + " entries")
+            }
+            if high { highRows.insert(managed.count + index) }
+            let usage = measurements.isEmpty ? "" : "    ·    " + (high ? "Large · " : "") + measurements.joined(separator: " · ")
+            return "\(review?.npmPackageName ?? package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(usage)\(role)"
+        }
+        let summary: String?
+        let summaryHigh: Bool
+        if let offer = review?.downloadSize {
+            summary = "Download up to " + amount(offer.limit)
+            summaryHigh = offer.limit > 512 << 20
+        } else if review?.resolved == true || !managed.isEmpty {
+            let sizes = managed.compactMap { $0.candidate.map { UInt64($0.size) } } + visible.compactMap(\.downloadBytes)
+            let unknown = packageRows.count - sizes.count
+            // An untrusted Content-Length can be any UInt64.
+            let total = sizes.reduce(UInt64(0)) { sum, bytes in
+                let (value, overflow) = sum.addingReportingOverflow(bytes)
+                return overflow ? .max : value
+            }
+            summary = sizes.isEmpty ? nil : "Primary downloads: " + amount(total) +
+                (unknown == 0 ? "" : " known · \(unknown) unreported")
+            summaryHigh = total > 512 << 20
+        } else {
+            summary = nil
+            summaryHigh = false
+        }
+        highlightedRows = highRows
         let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { "Remove link: \($0)" }
         let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
@@ -96,10 +144,18 @@ import IrnBruUI
         if review?.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
         tabs.selectedSegment = 0
         tabs.target = self; tabs.action = #selector(changeSection)
-        tabs.frame = NSRect(x: 0, y: 328, width: 600, height: 28)
+        if let summary {
+            let label = NSTextField(labelWithString: (summaryHigh ? "Large · " : "") + summary)
+            label.textColor = summaryHigh ? .systemRed : .labelColor
+            label.font = .boldSystemFont(ofSize: 13)
+            label.frame = NSRect(x: 4, y: 334, width: 592, height: 22)
+            addSubview(label)
+        }
+        let tabsY: CGFloat = summary == nil ? 328 : 300
+        tabs.frame = NSRect(x: 0, y: tabsY, width: 600, height: 28)
         addSubview(tabs)
         let column = NSTableColumn(identifier: .init("detail"))
-        column.width = 600
+        column.width = max(600, CGFloat(packageRows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 25
@@ -113,7 +169,7 @@ import IrnBruUI
         let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
         copy.target = self
         table.menu = menu
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 100, width: 600, height: 218))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 100, width: 600, height: tabsY - 110))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.documentView = table
@@ -133,7 +189,7 @@ import IrnBruUI
         label.lineBreakMode = .byClipping
         label.stringValue = rows[row]
         let isLink = tabs.selectedSegment == 3 && sourceLinks.contains(rows[row])
-        label.textColor = isLink ? .linkColor : .labelColor
+        label.textColor = tabs.selectedSegment == 0 && highlightedRows.contains(row) ? .systemRed : (isLink ? .linkColor : .labelColor)
         label.toolTip = isLink ? "Double-click to open the pinned formula on GitHub" : rows[row]
         return label
     }

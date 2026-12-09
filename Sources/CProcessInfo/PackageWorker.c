@@ -44,14 +44,12 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
         free(args);
         return child;
     }
-    struct rlimit file = {IRNBRU_MAX_BOTTLE_FILE_BYTES, IRNBRU_MAX_BOTTLE_FILE_BYTES};
-    struct rlimit children = {32, 32};
-    struct rlimit cpu = {300, 300}, descriptors = {256, 256}, core = {0, 0};
+    struct rlimit children = {512, 512};
+    struct rlimit cpu = {21600, 21600}, descriptors = {4096, 4096}, core = {0, 0};
     REQUIRE(setsid() >= 0, "create worker session");
     REQUIRE(setgroups(0, NULL) == 0, "clear worker groups");
     REQUIRE(setgid(gid) == 0 && setuid(uid) == 0, "drop worker identity");
     REQUIRE(getuid() == uid && geteuid() == uid && getgid() == gid && getegid() == gid, "verify worker identity");
-    REQUIRE(setrlimit(RLIMIT_FSIZE, &file) == 0, "limit worker file size");
     REQUIRE(setrlimit(RLIMIT_CPU, &cpu) == 0, "limit worker CPU");
     REQUIRE(setrlimit(RLIMIT_NPROC, &children) == 0, "limit worker processes");
     REQUIRE(setrlimit(RLIMIT_NOFILE, &descriptors) == 0, "limit worker descriptors");

@@ -239,10 +239,25 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         }
     }
     if crate::preparation_sandbox::active() || commands.review_downloads {
+        use futures::StreamExt;
+        // A slow mirror must not hold up review. Keep partial results when the shared deadline expires.
+        let mut probes = futures::stream::iter(packages.iter().rev().filter(|p| {
+            !retained.contains_key(&p.formula.name) && p.metadata["git_revision"].is_null()
+        }).map(|package| async move {
+            let bottle = package.archive().ok()?;
+            let bytes = crate::tap::homebrew::artifact_length(&bottle.url).await?;
+            Some(((package.formula.name.clone(), bottle.sha256), bytes))
+        })).buffer_unordered(6);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while let Some(result) = probes.next().await {
+                if let Some((key, bytes)) = result { commands.reviewed_sizes.insert(key, bytes); }
+            }
+        }).await;
+        drop(probes);
         let selection = packages.iter().map(|package| {
             if let Some(id) = retained.get(&package.formula.name) {
                 return Ok(serde_json::json!({
-                    "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
+                    "retained":true, "name":id.name, "version":id.version, "bottle_url":id.bottle_url,
                     "bottle_digest":id.bottle_digest, "bottle_tag":id.bottle_tag,
                     "version_scheme":id.version_scheme, "metadata_digest":id.metadata_digest, "keg_only":id.keg_only,
                     "dependencies":id.dependencies.iter().map(|d| &d.name).collect::<Vec<_>>(),
@@ -253,6 +268,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             let bottle = package.archive()?;
             let (binaries, notices) = declarations(package)?;
             Ok(serde_json::json!({
+                "retained": false, "download_bytes": commands.reviewed_sizes.get(&(package.formula.name.clone(), bottle.sha256.clone())),
                 "name": package.formula.name, "version": package.formula.effective_version(),
                 "bottle_url": bottle.url, "bottle_digest": bottle.sha256, "bottle_tag": bottle.tag,
                 "version_scheme": package.metadata.get("version_scheme"), "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
@@ -337,7 +353,7 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
     // that tree against its receipt before publishing the dependent.
     let path = store.join(name).join(&version).join(".irnbru-receipt.json");
     let file = fs::File::open(path)?;
-    if file.metadata()?.len() > 8 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
+    if file.metadata()?.len() > 128 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
     #[derive(Deserialize)]
     struct Receipt { identity: String }
     let receipt: Receipt = serde_json::from_reader(std::io::BufReader::new(file))?;
@@ -364,8 +380,8 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
         Err(error) => return Err(error.into()),
     };
     let mut bytes = Vec::new();
-    file.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > 8 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
+    file.take(128 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > 128 * 1024 * 1024 { return Err("installed manifest exceeds size limit".into()); }
     let mut receipt: serde_json::Value = serde_json::from_slice(&bytes)?;
     let encoded = receipt["identity"].as_str().ok_or("missing installed identity")?;
     let mut identity: serde_json::Value = serde_json::from_str(encoded)?;
@@ -717,7 +733,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             }
         }
         let manifest_bytes = serde_json::to_vec(&prepared)?;
-        if manifest_bytes.len() > 8 * 1024 * 1024 {
+        if manifest_bytes.len() > 128 * 1024 * 1024 {
             return Err("prepared manifest exceeds size limit".into());
         }
         fs::write(destination.with_file_name(format!("{version}.json")), manifest_bytes)?;
@@ -813,7 +829,7 @@ pub(crate) fn safe_path(path: &str) -> bool {
 }
 
 pub fn manifest(root: &Path, identity: &str) -> Result<Manifest> {
-    manifest_with_limit(root, identity, 32_000)
+    manifest_with_limit(root, identity, 1_000_000)
 }
 
 fn manifest_with_limit(root: &Path, identity: &str, max_entries: usize) -> Result<Manifest> {

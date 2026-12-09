@@ -97,9 +97,9 @@ extension InstallationStore {
             let parts = link.components(separatedBy: "/")
             guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(fd) }
-            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
             if names.contains(name) { receiptBytes += data.count }
-            guard receiptBytes <= 32 * 1024 * 1024 else { throw BottlePlan.invalid() }
+            guard receiptBytes <= BottlePlan.maximumManifestBytes else { throw BottlePlan.invalid() }
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard identity.name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
             if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
@@ -171,7 +171,7 @@ extension InstallationStore {
             record.pixbufCache = try pixbufCache(installing: [], removing: Set(fresh.items.map(\.name)))
             record.glibIndexes = try sharedIndexes(installing: [], removing: Set(fresh.items.map(\.name)), changes: Set(fresh.links.keys))
             let data = try JSONEncoder().encode(record)
-            guard data.count <= 64 * 1024 * 1024, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
+            guard data.count <= BottlePlan.maximumJournalBytes, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
             let temporary = ".uninstall-" + UUID().uuidString
             try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
             guard renameat(root, temporary, root, ".uninstall.json") == 0, fsync(root) == 0 else { throw Self.failure() }
@@ -208,7 +208,7 @@ extension InstallationStore {
         if fstatat(root, ".uninstall.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return
         }
-        let data = try treeRead(".uninstall.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
+        let data = try treeRead(".uninstall.json", parent: root, size: nil, mode: 0o400, limit: BottlePlan.maximumJournalBytes)
         let plan = try JSONDecoder().decode(RemovalPlan.self, from: data)
         try verifyRemoval(plan)
         var explicit = try explicitPackages()
@@ -254,7 +254,7 @@ extension InstallationStore {
             guard errno == ENOENT else { throw Self.failure() }
             return
         }
-        let data = try treeRead(journal, parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
+        let data = try treeRead(journal, parent: root, size: nil, mode: 0o400, limit: BottlePlan.maximumJournalBytes)
         let plan = try JSONDecoder().decode(RemovalPlan.self, from: data)
         let names = Set(plan.items.map(\.storageName))
         guard plan.format == 3, !names.isEmpty, Set(plan.items.map(\.name)).isSubset(of: plan.names),

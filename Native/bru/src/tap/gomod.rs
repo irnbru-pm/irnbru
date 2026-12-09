@@ -25,7 +25,7 @@ fn escape(value: &str) -> String {
 
 fn hash_zip(bytes: &[u8], expanded: &mut u64) -> Result<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
-    if zip.len() > 32_000 {
+    if zip.len() > super::homebrew::MAX_ARCHIVE_MEMBERS {
         return Err("Go module member budget exceeded".into());
     }
     let mut entries = BTreeMap::new();
@@ -35,7 +35,7 @@ fn hash_zip(bytes: &[u8], expanded: &mut u64) -> Result<String> {
         if !crate::preparation::safe_path(name.trim_end_matches('/')) {
             return Err("invalid Go module path".into());
         }
-        let remaining = (1u64 << 30)
+        let remaining = (64u64 << 30)
             .checked_sub(*expanded)
             .ok_or("expanded module budget exceeded")?;
         if member.size() > remaining {
@@ -121,7 +121,7 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
             return Err("duplicate Go module checksum".into());
         }
     }
-    if reviews.len() + inputs.len() > 256 {
+    if reviews.len() + inputs.len() > 8192 {
         return Err("Go dependency review exceeds download limit".into());
     }
     let mirror = job.join("go-proxy");
@@ -144,7 +144,7 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
                             let (mut response, urls) = artifact_response(url).await?;
                             let mut bytes = Vec::new();
                             while let Some(chunk) = response.chunk().await? {
-                                if bytes.len() + chunk.len() > 128 << 20 {
+                                if bytes.len() + chunk.len() > 512 << 20 {
                                     return Err("oversized Go module download".into());
                                 }
                                 bytes.extend_from_slice(&chunk);
@@ -159,7 +159,7 @@ pub(super) fn prefetch(source: &Path, job: &Path, reviews: &mut Vec<DownloadRevi
                         stream.try_next().await?
                     {
                         compressed += bytes.len();
-                        if compressed > 512 << 20 {
+                        if compressed > 16usize << 30 {
                             return Err("Go proxy download budget exceeded".into());
                         }
                         let actual = if key.ends_with(".mod") {
@@ -222,6 +222,6 @@ mod tests {
         let mut expanded = 0;
         assert_eq!(hash_zip(&zip, &mut expanded).unwrap(), "TsYesvBapjDkSoTvnFa0TPt4fY9rmfRcg0hrXri8WEA=");
         assert_eq!(expanded, 10);
-        assert!(hash_zip(&zip, &mut (1 << 30)).is_err());
+        assert!(hash_zip(&zip, &mut (64 << 30)).is_err());
     }
 }

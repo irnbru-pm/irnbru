@@ -83,7 +83,7 @@ actor Installer {
         let worker = try BottleWorker(executable: workerURL, formula: name, inventory: store!.bottleInventory())
         var retained = false
         defer { if !retained { worker.stop() } }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
         var resolution: ResolvedBottlePlan?
         while resolution == nil {
             guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Resolution canceled or timed out.") }
@@ -99,25 +99,6 @@ actor Installer {
         let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
         let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
-        if review.postInstallHooks == nil && plan.packageNames.contains(where: { $0.hasPrefix("formula.") }) {
-            connection.progress("Staging tap formulae for publication review…")
-            let prepared: BottlePlan, finalReview: BottleReview
-            do {
-                (prepared, finalReview) = try await stage(value, selectedHooks: [], connection: connection, store: store!)
-            } catch let request as DownloadSizeRequest {
-                let review = try pause(value, for: request, selectedHooks: [], connection: connection)
-                retained = true
-                return try JSONEncoder().encode(review)
-            }
-            if !finalReview.current {
-                let inventory = try store!.bottleInventory()
-                guard TreeManifest.hash(inventory) == review.state else { throw InstallError.message("Installed packages changed during preparation.") }
-                preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: worker, plan: prepared,
-                    inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
-                retained = true
-            }
-            return try JSONEncoder().encode(finalReview)
-        }
         pending[connection.id] = value
         retained = true
         return try JSONEncoder().encode(review)
@@ -195,7 +176,7 @@ actor Installer {
             return .reviewDownload(review)
         }
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -218,7 +199,7 @@ actor Installer {
     private func stage(_ value: Pending, selectedHooks: Set<String>, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
         if let request = value.review.downloadSize { try value.worker.approveDownload(request) }
         else { try value.worker.beginPreparation(selectedHooks: selectedHooks) }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(12 * 3600))
         var previousProgress: String?
         while try !value.worker.completed() {
             if let request = try value.worker.downloadRequest() { throw request }

@@ -136,7 +136,7 @@ public struct FormulaPublication: Codable, Sendable {
               let link = URLComponents(string: source_url), link.scheme == "https", link.host == "github.com",
               link.port == nil, link.user == nil, link.password == nil, link.query == nil, link.fragment == nil,
               link.path.contains("/blob/" + identity.bottle_tag.dropFirst(7) + "/"), link.path.hasSuffix(".rb"),
-              (1...256).contains(downloads.count), downloads.first?.sha256 == identity.bottle_digest,
+              (1...8192).contains(downloads.count), downloads.first?.sha256 == identity.bottle_digest,
               var origin = URLComponents(string: identity.bottle_url) else { return false }
         if origin.query != nil { origin.query = "REDACTED" }
         guard downloads.first?.urls.first == origin.string else { return false }

@@ -9,6 +9,7 @@ public final class BottleWorker {
     public let source: URL
     private let workspace: URL
     private let account: uid_t
+    private var nextResourceCheck = ContinuousClock.now
     private var process: pid_t = 0
     private var log: Int32 = -1
     private var lock: Int32 = -1
@@ -109,16 +110,20 @@ public final class BottleWorker {
     // Poll only; never block the cooperative executor on waitpid or pipe reads.
     public func completed() throws -> Bool {
         guard process > 0 else { throw InstallError.message("Preparation worker is no longer running.") }
-        var logInfo = stat()
-        guard fstat(log, &logInfo) == 0, logInfo.st_size <= 1024 * 1024 else {
-            stop(); throw InstallError.message("Preparation output exceeded its limit.")
-        }
         var exitInfo = siginfo_t()
         guard waitid(P_PID, id_t(process), &exitInfo, WEXITED | WNOHANG | WNOWAIT) == 0 else { throw InstallationStore.failure() }
         if exitInfo.si_pid == 0 {
+            let now = ContinuousClock.now
+            guard now >= nextResourceCheck else { return false }
+            nextResourceCheck = now.advanced(by: .seconds(2))
+            var logInfo = stat()
+            guard fstat(log, &logInfo) == 0 else { throw InstallationStore.failure() }
+            guard logInfo.st_size <= 2 << 30 else {
+                stop(); throw InstallError.message("Preparation produced more than 2 GiB of log output.")
+            }
             let footprint = av_package_worker_footprint(process)
-            guard footprint >= 0, footprint <= 1024 * 1024 * 1024 else {
-                stop(); throw InstallError.message("Preparation memory exceeded its budget or cannot be inspected.")
+            guard footprint >= 0, footprint <= 16 << 30 else {
+                stop(); throw InstallError.message("Preparation memory exceeded 16 GiB or could not be inspected.")
             }
             return false
         }
@@ -130,7 +135,7 @@ public final class BottleWorker {
         process = 0
         guard chmod(workspace.path, 0o700) == 0 else { throw InstallationStore.failure() }
         guard status == 0 else {
-            _ = lseek(log, max(0, logInfo.st_size - 16384), SEEK_SET)
+            _ = lseek(log, max(0, lseek(log, 0, SEEK_END) - 16384), SEEK_SET)
             let bytes = try FileHandle(fileDescriptor: log, closeOnDealloc: false).read(upToCount: 16384) ?? Data()
             let text = String(decoding: bytes, as: UTF8.self)
             throw InstallError.message(Self.failureMessage(status: status, output: text))
@@ -228,7 +233,7 @@ public final class BottleWorker {
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
             guard BottlePlan.validName(name), PreparedGeneration.component(generation) else { throw BottlePlan.invalid() }
             let parent = try store.treeParent(["pkg", name, "unused"], root: root, create: false, protected: false); defer { close(parent) }
-            let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: min(remainingBytes, PreparedGeneration.manifestLimit(name)))
+            let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: min(remainingBytes, PreparedGeneration.maximumReceiptBytes))
             remainingBytes -= bytes.count
             let manifest = try PreparedGeneration.decode(bytes)
             guard try manifest.directory == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }

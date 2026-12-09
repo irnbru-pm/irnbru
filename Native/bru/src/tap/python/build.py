@@ -32,7 +32,7 @@ def unpack(source, directory):
     with tarfile.open(source, "r:gz") as archive:
         for index, member in enumerate(archive):
             total += member.size
-            if (index >= 8192 or total > 128 << 20 or len(member.name) > 512
+            if (index >= 1_000_000 or total > 128 << 30 or len(member.name) > 1024
                     or not (member.isfile() or member.isdir())
                     or member.name.startswith("/") or ".." in Path(member.name).parts):
                 raise ValueError("unsupported Python source archive member")

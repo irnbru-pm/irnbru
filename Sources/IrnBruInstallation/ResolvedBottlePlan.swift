@@ -5,6 +5,8 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     struct Package: Codable, Sendable {
         let name: String
         let version: String
+        var retained: Bool? = nil
+        var download_bytes: UInt64? = nil
         let bottle_url: String
         let bottle_digest: String
         let bottle_tag: String
@@ -118,7 +120,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let state = TreeManifest.hash(inventory)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
-            packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", bottleDigest: $0.bottle_digest) },
+            packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", downloadBytes: $0.download_bytes, retained: $0.retained, bottleDigest: $0.bottle_digest) },
             preparationNotices: packages.flatMap { package in package.notices.map { "\(package.name): \($0)" } },
             removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))

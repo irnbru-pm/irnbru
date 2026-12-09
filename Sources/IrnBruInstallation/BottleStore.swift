@@ -32,7 +32,7 @@ extension InstallationStore {
                       PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
                 guard try manifest.directory == parts[3], identity.name == name,
                       ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else {
@@ -69,7 +69,7 @@ extension InstallationStore {
             guard parts.count == 4, parts[0] == "..", parts[1] == "pkg", parts[2] == name,
                   PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
             let parent = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true); defer { close(parent) }
-            let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+            let data = try treeRead(".irnbru-receipt.json", parent: parent, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard try manifest.directory == parts[3], identity.name == name else { throw BottlePlan.invalid() }
             dependencies.formUnion(identity.dependencies.map(\.name))
@@ -204,7 +204,7 @@ extension InstallationStore {
                       PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
                 let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
                 let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
                 guard try manifest.directory == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
@@ -295,7 +295,7 @@ extension InstallationStore {
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
                                     links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
             let data = try JSONEncoder().encode(record)
-            guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
+            guard data.count <= BottlePlan.maximumJournalBytes else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
             guard connected() else { throw InstallError.message("Installation approval was withdrawn before activation.") }
             let temporary = ".bottle-approval-" + UUID().uuidString
@@ -318,7 +318,7 @@ extension InstallationStore {
         guard fstatat(root, ".bottle-activation.json", &info, AT_SYMLINK_NOFOLLOW) == 0 else {
             guard errno == ENOENT else { throw Self.failure() }; return
         }
-        let data = try treeRead(".bottle-activation.json", parent: root, size: nil, mode: 0o400, limit: 64 * 1024 * 1024)
+        let data = try treeRead(".bottle-activation.json", parent: root, size: nil, mode: 0o400, limit: BottlePlan.maximumJournalBytes)
         let journal = try JSONDecoder().decode(Activation.self, from: data)
         let plan = try BottlePlan(requested: journal.requested, manifests: journal.manifests, upgrading: journal.upgrading ?? false)
         guard [1, 2, 3].contains(journal.format), try (journal.links == plan.links || journal.links == BottlePlan.publicLinks(plan.generations)),

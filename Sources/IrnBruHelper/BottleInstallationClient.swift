@@ -33,18 +33,20 @@ import Synchronization
             else if upgrading { peer.prepareBottleUpgrade(name, reply: reply) }
             else { peer.prepareBottle(name, reply: reply) }
         }
-        guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
+        guard data.count <= 128 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleReview.self, from: data)
     }
     func approve(_ review: BottleReview, hooks: [String] = []) async throws -> BottleApprovalResult {
         let data = try await request { peer, reply in
             peer.approveBottleStep(review.job.uuidString, digest: review.digest, hooks: hooks.joined(separator: "\n"), reply: reply)
         }
-        guard data.count <= 2 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
+        guard data.count <= 128 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleApprovalResult.self, from: data)
     }
     private func request(_ send: (InstallationService, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        var timeout: Task<Void, Never>?
+        defer { timeout?.cancel() }
+        return try await withCheckedThrowingContinuation { continuation in
             let completed = Mutex(false)
             let finish: @Sendable (Data?, String?) -> Void = { data, error in
                 guard completed.withLock({ done in if done { return false }; done = true; return true }) else { return }
@@ -56,7 +58,10 @@ import Synchronization
                 finish(nil, "Installer unavailable."); return
             }
             send(peer, finish)
-            Task { try? await Task.sleep(for: .seconds(620)); finish(nil, "Installation request timed out. Refresh Packages before retrying; publication may have completed.") }
+            timeout = Task {
+                do { try await Task.sleep(for: .seconds(13 * 3600)) } catch { return }
+                finish(nil, "Installation request timed out. Refresh Packages to check its status.")
+            }
         }
     }
 }

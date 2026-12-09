@@ -2,6 +2,15 @@
 
 Remaining work as of December 4, 2026.
 
+## Version 1.x — anonymous tap install measurements
+
+Offer opt-in reporting for public tap installs. Record the final download bytes,
+staged bytes, entry count, and build duration with the public formula revision,
+artifact digest, architecture and install method. Aggregate observations by artifact
+and serve a small cacheable summary for the initial approval. Label historical
+estimates and their sample counts. Omit local paths, usernames, URLs, logs and
+persistent device identifiers. Skip missing estimates when the cache is unavailable.
+
 ## Remaining local product work
 
 1. Complete the accessibility and display checks in the [UI validation record](../Archive/Validation/polish-validation-2026-11-11.md).
@@ -172,15 +181,15 @@ first tell the request will exceed it.
   recovery able to finish.
 - [ ] **Timeouts and completion reporting.** Exercise a delayed approval, a
   healthy install making progress beyond ten minutes, and a stalled worker.
-  Reconcile the worker and installer deadlines with the helper’s 620-second
+  Reconcile the worker and installer deadlines with the helper’s 13-hour
   request timeout. Verify what the caller sees if publication commits just as
   the reply times out.
 - [ ] **Reused dependency size.** Install a small package whose existing
   dependencies take the resolved graph over 4 GiB. Distinguish bytes newly
   extracted or staged from installed bytes that only need verification.
 - [ ] **Recovery journal size.** Exercise an upgrade whose new manifests fit
-  the 32 MiB allowance but whose old and new receipts, base64 encoding and link
-  map take the journal over 64 MiB. Review the journal format and when its size
+  the 256 MiB allowance but whose old and new receipts, base64 encoding and link
+  map take the journal over 1 GiB. Review the journal format and when its size
   is checked. Verify that every committed journal can be replayed after a crash.
 - [ ] **Running dependencies.** Start a process from a reused dependency after
   approval and before publication. Check that an unchanged generation can stay

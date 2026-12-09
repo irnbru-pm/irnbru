@@ -16,10 +16,10 @@ pub(crate) struct BottleLimits {
 impl Default for BottleLimits {
     fn default() -> Self {
         Self {
-            compressed: 1024 * 1024 * 1024,
-            expanded: 2 * 1024 * 1024 * 1024 + 64 * 1024 * 1024,
+            compressed: 64 << 30,
+            expanded: 128 << 30,
             file: super::MAX_BOTTLE_FILE_BYTES,
-            entries: 64_000,
+            entries: 1_000_000,
         }
     }
 }

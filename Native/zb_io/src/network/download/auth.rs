@@ -133,6 +133,7 @@ pub(crate) fn registry_scope(url: &str) -> Option<(String, String)> {
 pub async fn ghcr_blob_response(
     client: &reqwest::Client,
     url: &reqwest::Url,
+    method: reqwest::Method,
     response: reqwest::Response,
 ) -> Result<reqwest::Response, Error> {
     if response.status() != StatusCode::UNAUTHORIZED
@@ -148,7 +149,7 @@ pub async fn ghcr_blob_response(
         .await
         .map_err(|e| e.error)?;
     client
-        .get(url.clone())
+        .request(method, url.clone())
         .header(AUTHORIZATION, bearer_header(&token)?)
         .send()
         .await

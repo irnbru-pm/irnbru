@@ -120,7 +120,8 @@ extension InstallationStore {
             try validateDirectory(fd)
             return "directory"
         case S_IFREG:
-            return TreeManifest.hash(try treeRead(name, parent: parent, size: nil, mode: nil, limit: Int(IRNBRU_MAX_BOTTLE_FILE_BYTES)))
+            let (file, length) = try openTreeFile(name, parent: parent, size: nil, mode: nil, limit: Int(IRNBRU_MAX_BOTTLE_FILE_BYTES))
+            return try treeDigest(file, length: length)
         case S_IFLNK:
             var buffer = [UInt8](repeating: 0, count: 4096)
             let count = readlinkat(parent, name, &buffer, buffer.count)
@@ -138,7 +139,7 @@ extension InstallationStore {
             where version != current && PreparedGeneration.component(version) {
             let fd = try treeParent(["pkg", package, version, "unused"], root: root, create: false, protected: true)
             defer { close(fd) }
-            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(package))
+            let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
             guard identity.name == package, try manifest.directory == version else { throw BottlePlan.invalid() }
             let generation = BottlePlan.Generation(data: data, manifest: manifest, identity: identity)
@@ -189,9 +190,13 @@ extension InstallationStore {
             } else {
                 let source = try treeParent(file.source, root: root, create: false, protected: true)
                 defer { close(source) }
-                let bytes = try treeRead(file.source.last!, parent: source, size: file.size, mode: nil)
-                guard TreeManifest.hash(bytes) == file.digest else { throw BottlePlan.invalid() }
-                try treeWrite(temporary, parent: parent, bytes: bytes, mode: file.executable ? 0o755 : 0o644)
+                let (input, length) = try openTreeFile(file.source.last!, parent: source, size: file.size, mode: nil)
+                let fd = openat(parent, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                guard fd >= 0 else { throw Self.failure() }
+                let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                guard try treeDigest(input, length: length, copyingTo: output) == file.digest else { throw BottlePlan.invalid() }
+                guard fchmod(fd, file.executable ? 0o755 : 0o644) == 0 else { throw Self.failure() }
+                try output.synchronize()
             }
             guard renameat(parent, temporary, parent, destination) == 0, fsync(parent) == 0 else { throw Self.failure() }
         }

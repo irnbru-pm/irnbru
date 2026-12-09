@@ -25,9 +25,9 @@ use std::{
 };
 
 const MAX_DOWNLOAD_BYTES: u64 = 512 << 20;
-pub(super) const MAX_EXPANDED_BYTES: u64 = 1 << 30;
-pub(super) const MAX_ARCHIVE_MEMBERS: usize = 32_000;
-pub(super) const MAX_PATH_DEPTH: usize = 32;
+pub(super) const MAX_EXPANDED_BYTES: u64 = 128 << 30;
+pub(super) const MAX_ARCHIVE_MEMBERS: usize = 1_000_000;
+pub(super) const MAX_PATH_DEPTH: usize = 512;
 
 pub fn store_name(qualified: &str) -> Option<String> {
     let parts: Vec<_> = qualified.split('/').collect();
@@ -164,7 +164,7 @@ impl Interpreter {
             .env("HOME", "/var/empty")
             .current_dir("/")
             .stdin(Stdio::piped())
-            .stdout(stdout.try_clone()?)
+            .stdout(if matches!(phase, "resolve" | "build") { Stdio::from(stdout.try_clone()?) } else { Stdio::null() })
             .stderr(stderr.try_clone()?);
         if phase == "npm" {
             let work = job.join("npm-work");
@@ -172,10 +172,10 @@ impl Interpreter {
                 .env("OPENSSL_CONF","/dev/null").env("npm_config_userconfig","/dev/null")
                 .env("npm_config_globalconfig",work.join("empty.npmrc")).env("PATH","/var/empty");
         }
-        let cpu_seconds = if phase == "build" { 180 } else { 20 };
+        let cpu_seconds = if phase == "resolve" { 120 } else { 6 * 3600 };
         unsafe {
             let file_limit = if phase == "resolve" {
-                65536
+                8 << 20
             } else {
                 zb_io::extraction::MAX_BOTTLE_FILE_BYTES
             };
@@ -200,14 +200,14 @@ impl Interpreter {
         }
         Ok(Self {
             child: cmd.spawn()?,
-            timeout: Duration::from_secs(if phase == "build" || phase == "install" { 480 } else if phase == "npm" { 240 } else { 40 }),
+            timeout: Duration::from_secs(if phase == "resolve" { 300 } else { 6 * 3600 }),
             stdout,
             stderr,
         })
     }
 
     fn evaluate(
-        self,
+        mut self,
         store: &str,
         source: &str,
         source_path: &str,
@@ -216,9 +216,14 @@ impl Interpreter {
         self.run(
             json!({"store":store,"source":source, "path":source_path}),
             poll,
-        )
+        )?;
+        self.stdout.rewind()?;
+        let mut bytes = Vec::new();
+        Read::by_ref(&mut self.stdout).take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > 8 * 1024 * 1024 { return Err("formula metadata exceeds 8 MiB".into()); }
+        Ok(bytes)
     }
-    fn run(mut self, input: Value, mut poll: impl FnMut() -> Result<()>) -> Result<Vec<u8>> {
+    fn run(&mut self, input: Value, mut poll: impl FnMut() -> Result<()>) -> Result<()> {
         let mut pipe = self.child.stdin.take().unwrap();
         pipe.write_all(&serde_json::to_vec(&input)?)?;
         drop(pipe);
@@ -243,13 +248,7 @@ impl Interpreter {
                 format!("sandboxed formula failed ({status}): {}", diagnostic.trim()).into(),
             );
         }
-        if self.stdout.metadata()?.len() > 64 * 1024 {
-            return Err("formula output exceeds limit".into());
-        }
-        self.stdout.rewind()?;
-        let mut bytes = Vec::new();
-        self.stdout.read_to_end(&mut bytes)?;
-        Ok(bytes)
+        Ok(())
     }
 }
 
@@ -273,6 +272,7 @@ pub struct Jobs {
     pub replay_revision: Option<String>,
     pub review_downloads: bool,
     download_review_index: usize,
+    pub(crate) reviewed_sizes: BTreeMap<(String, String), u64>,
     pub selected_hooks: std::collections::BTreeSet<String>,
     pub replay_pins: BTreeMap<String, String>,
     spares: Vec<Job>,
@@ -481,7 +481,9 @@ impl Jobs {
                 self.download_review_index += 1;
                 Ok(())
             };
-            stream_verified(response, &archive.sha256, &mut download, MAX_DOWNLOAD_BYTES, request).await?;
+            let allowed = self.reviewed_sizes.get(&(package.formula.name.clone(), archive.sha256.clone()))
+                .copied().unwrap_or(MAX_DOWNLOAD_BYTES);
+            stream_verified(response, &archive.sha256, &mut download, allowed, request).await?;
             vec![DownloadReview { urls, sha256: archive.sha256.clone() }]
         };
         if package.metadata["xcode_build"] == true {
@@ -502,7 +504,7 @@ impl Jobs {
                         reqwest::Url::parse(resource["url"].as_str().unwrap())?,
                         resource["sha256"].as_str().unwrap(),
                         &mut file,
-                        32 << 20,
+                        2 << 30,
                     )
                     .await?,
                 );
@@ -529,7 +531,7 @@ pub struct FormulaReview {
 
 impl FormulaReview {
     pub(crate) fn record_tool(&mut self, url: &str, sha256: &str) -> Result<()> {
-        if self.downloads.len() >= 256 { return Err("build dependency review exceeds limit".into()); }
+        if self.downloads.len() >= 8192 { return Err("build dependency review exceeds limit".into()); }
         self.downloads.push(DownloadReview {urls: vec![url.to_owned()], sha256: sha256.to_owned()});
         Ok(())
     }
@@ -564,11 +566,21 @@ fn review_url(url: &reqwest::Url) -> String {
     shown.into()
 }
 
-pub(super) async fn artifact_response(mut url: reqwest::Url) -> Result<(reqwest::Response, Vec<String>)> {
+pub(super) async fn artifact_response(url: reqwest::Url) -> Result<(reqwest::Response, Vec<String>)> {
+    artifact_response_using(url, reqwest::Method::GET).await
+}
+
+pub(crate) async fn artifact_length(url: &str) -> Option<u64> {
+    let url = reqwest::Url::parse(url).ok()?;
+    let (response, _) = artifact_response_using(url, reqwest::Method::HEAD).await.ok()?;
+    response.headers().get(reqwest::header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+}
+
+async fn artifact_response_using(mut url: reqwest::Url, method: reqwest::Method) -> Result<(reqwest::Response, Vec<String>)> {
     let mut urls = Vec::new();
     let response = loop {
         validate_url(&url)?;
-        let response = artifact_request(&url).await?;
+        let response = artifact_request_using(&url, method.clone()).await?;
         urls.push(review_url(&url));
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             break response;
@@ -644,19 +656,19 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
     let mut bytes = 0;
     while let Some(chunk) = response.chunk().await? {
         bytes += chunk.len();
-        if bytes > 64 << 20 {
+        if bytes > 2 << 30 {
             return Err("tap snapshot exceeds download limit".into());
         }
         compressed.write_all(&chunk)?;
     }
     compressed.rewind()?;
     fs::create_dir(tree)?;
-    let reader = flate2::read::GzDecoder::new(compressed).take(256 << 20);
+    let reader = flate2::read::GzDecoder::new(compressed).take(16 << 30);
     let mut archive = tar::Archive::new(reader);
     let mut prefix = None;
     let revision_suffix = format!("-{rev}");
     for (index, entry) in archive.entries()?.enumerate() {
-        if index >= 65536 {
+        if index >= MAX_ARCHIVE_MEMBERS {
             return Err("too many tap snapshot entries".into());
         }
         let mut entry = entry?;
@@ -672,7 +684,7 @@ async fn fetch_tap_tree(repo: &str, rev: &str, tree: &Path) -> Result<()> {
         fs::create_dir_all(target.parent().ok_or("missing snapshot parent")?)?;
         let mut file = File::create_new(target)?;
         let size = entry.size();
-        if size > 64 << 20 || std::io::copy(&mut entry, &mut file)? != size {
+        if size > 2 << 30 || std::io::copy(&mut entry, &mut file)? != size {
             return Err("invalid tap snapshot file".into());
         }
     }
@@ -810,19 +822,23 @@ pub(super) async fn artifact_client(url: &reqwest::Url) -> Result<reqwest::Clien
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(30))
         .read_timeout(Duration::from_secs(60))
-        .timeout(Duration::from_secs(600))
+        .timeout(Duration::from_secs(6 * 3600))
         .build()?;
     Ok(client)
 }
 
 pub(super) async fn artifact_request(url: &reqwest::Url) -> Result<reqwest::Response> {
+    artifact_request_using(url, reqwest::Method::GET).await
+}
+
+async fn artifact_request_using(url: &reqwest::Url, method: reqwest::Method) -> Result<reqwest::Response> {
     let client = artifact_client(url).await?;
     let response = client
-        .get(url.clone())
+        .request(method.clone(), url.clone())
         .send()
         .await
         .map_err(reqwest::Error::without_url)?;
-    Ok(zb_io::network::download::ghcr_blob_response(&client, url, response).await?)
+    Ok(zb_io::network::download::ghcr_blob_response(&client, url, method, response).await?)
 }
 
 fn resolve_package(
@@ -882,7 +898,7 @@ fn resolve_package(
     )?;
     if let Some(resources) = model.get("python_resources") {
         let resources = resources.as_array().ok_or("invalid Python resources")?;
-        if resources.len() > 16 {
+        if resources.len() > 4096 {
             return Err("unsupported Python source distribution".into());
         }
         for resource in resources {
@@ -1245,7 +1261,7 @@ impl Job {
             .enumerate()
         {
             let e = e?;
-            if index > 32_000 || e.depth() > MAX_PATH_DEPTH {
+            if index > MAX_ARCHIVE_MEMBERS || e.depth() > MAX_PATH_DEPTH {
                 return Err("formula output exceeds the file-only profile".into());
             }
             if e.file_type().is_symlink() && e.path().parent() == Some(keg.join("libexec/bin").as_path()) {
@@ -1423,7 +1439,7 @@ fn unpack_sdist(file: File, dest: &Path) -> Result<()> {
         total = total
             .checked_add(entry.size())
             .ok_or("invalid sdist size")?;
-        if index >= 8192 || total > 128 << 20 {
+        if index >= MAX_ARCHIVE_MEMBERS || total > MAX_EXPANDED_BYTES {
             return Err("oversized sdist".into());
         }
         let out = dest.join(rel);
@@ -1744,7 +1760,7 @@ pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -
     runtime.block_on(super::build_dependencies::resolve_names(&mut package, &crate::catalog::Catalog::new()?))?;
     let mut archive = tempfile::tempfile_in(temp.path())?;
     let file = File::open(zip)?;
-    let limit = MAX_DOWNLOAD_BYTES;
+    let limit = zb_io::extraction::MAX_BOTTLE_FILE_BYTES;
     if file.metadata()?.len() > limit {
         return Err(format!("preview archive exceeds the {limit}-byte limit").into());
     }

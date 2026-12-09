@@ -88,6 +88,18 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
                               "The formula may invoke verified archive executables in a separate offline sandbox."]
         return package
     }
+    var measured = formula("large", dependencies: [])
+    measured["download_bytes"] = 1_670_815_736
+    let initial = try resolvedPlan(measured).review(requested: "formula.vendor.tools.large", upgrading: false,
+                                                    job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
+    let item = try #require(initial.packages.first)
+    let approved = try #require(item.downloadBytes)
+    #expect(approved == 1_670_815_736)
+    #expect(throws: (any Error).self) {
+        try DownloadSizeRequest(package: item.name, sha256: item.bottleDigest, limit: approved).review(for: initial)
+    }
+    #expect(try DownloadSizeRequest(package: item.name, sha256: item.bottleDigest, limit: approved + 1)
+        .review(for: initial).downloadSize?.limit == approved + 1)
     let consumer = formula("consumer", dependencies: ["fixture"])
     let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [resolvedFixture(), consumer]))
     let review = try plan.review(requested: "formula.vendor.tools.consumer", upgrading: false,

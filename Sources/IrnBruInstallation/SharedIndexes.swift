@@ -147,7 +147,7 @@ extension InstallationStore {
               PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
         let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
         defer { close(fd) }
-        let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
+        let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
         let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
         guard identity.name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
         try verifyPreparedGeneration(fd, data: data, manifest: manifest)

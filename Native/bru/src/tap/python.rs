@@ -49,7 +49,7 @@ pub fn child(args: &[String]) -> Result<()> {
     let binary = if framework.is_file() { framework } else { keg.join(format!("bin/python{version}")) }.canonicalize()?;
     if !binary.starts_with(keg)
         || !binary.is_file()
-        || request.count > 16
+        || request.count > 4096
         || super::homebrew::qualified(&request.store).is_none()
     {
         return Err("invalid Python build inputs".into());

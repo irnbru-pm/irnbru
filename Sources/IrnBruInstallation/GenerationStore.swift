@@ -16,7 +16,7 @@ extension InstallationStore {
             if fstatat(rack, generation, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                 let existing = openat(rack, generation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard existing >= 0 else { throw Self.failure() }; defer { close(existing) }
-                let receipt = try treeRead(".irnbru-receipt.json", parent: existing, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(identity.name))
+                let receipt = try treeRead(".irnbru-receipt.json", parent: existing, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
                 guard try PreparedGeneration.reusableReceipt(receipt, for: data) else {
                     throw InstallError.message("\(identity.name) \(identity.version) already has different prepared contents; same-version replacement is unsupported.")
                 }
@@ -70,7 +70,7 @@ extension InstallationStore {
     }
     func verifyPreparedGeneration(_ root: Int32, data: Data, manifest: PreparedGeneration) throws {
         try validateDirectory(root)
-        let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444, limit: PreparedGeneration.manifestLimit(try manifest.descriptor().name))
+        let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
         guard receipt == data else { throw InstallError.message("Installed generation receipt changed.") }
         for entry in manifest.entries {
             let parts = entry.path.components(separatedBy: "/"), name = parts.last!
@@ -103,14 +103,7 @@ extension InstallationStore {
         defer {
             if !verified, output != nil, let destination { _ = unlinkat(destination, name, 0) }
         }
-        var hash = SHA256(), remaining = length
-        while let chunk = try input.read(upToCount: min(1024 * 1024, remaining + 1)), !chunk.isEmpty {
-            guard chunk.count <= remaining else { throw InstallError.message("Generation file grew: " + entry.path) }
-            hash.update(data: chunk)
-            try output?.write(contentsOf: chunk)
-            remaining -= chunk.count
-        }
-        guard remaining == 0, hash.finalize().map({ String(format: "%02x", $0) }).joined() == entry.digest else {
+        guard try treeDigest(input, length: length, copyingTo: output) == entry.digest else {
             throw InstallError.message("Generation file changed: " + entry.path)
         }
         if let output {
@@ -118,6 +111,17 @@ extension InstallationStore {
             try output.synchronize()
         }
         verified = true
+    }
+    func treeDigest(_ input: FileHandle, length: Int, copyingTo output: FileHandle? = nil) throws -> String {
+        var digest = SHA256(), remaining = length
+        while let chunk = try input.read(upToCount: min(1 << 20, remaining + 1)), !chunk.isEmpty {
+            guard chunk.count <= remaining else { throw InstallError.message("File grew during verification.") }
+            digest.update(data: chunk)
+            try output?.write(contentsOf: chunk)
+            remaining -= chunk.count
+        }
+        guard remaining == 0 else { throw InstallError.message("File changed during verification.") }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
     private func generationLink(_ name: String, parent: Int32, protected: Bool) throws -> String {
         var info = stat(), bytes = [UInt8](repeating: 0, count: 1025)

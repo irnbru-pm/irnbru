@@ -12,6 +12,10 @@ public struct BottleReview: Codable, Sendable {
         public let name: String
         public let version: String
         public let generation: String
+        public var downloadBytes: UInt64? = nil
+        public var stagedBytes: UInt64? = nil
+        public var entryCount: Int? = nil
+        public var retained: Bool? = nil
         public let bottleDigest: String
     }
     public var downloadSize: DownloadSizeRequest? = nil
@@ -160,7 +164,8 @@ public struct BottlePlan: Sendable {
     }
     // Match the preparation resolver in bru/src/catalog.rs.
     static let maximumResolvedPackages = 2048
-    static let maximumManifestBytes = 32 * 1024 * 1024
+    static let maximumJournalBytes = 1024 * 1024 * 1024
+    static let maximumManifestBytes = 256 * 1024 * 1024
     // Older Node receipts point npm and npx directly into the keg. Keep the
     // receipt-derived targets recognizable through upgrade and uninstall.
     static func publishedTarget(_ target: String) -> String {
@@ -270,7 +275,9 @@ public struct BottlePlan: Sendable {
     public func review(job: UUID, state: String, running: [String] = [], changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
-            generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest) }
+            generation: $0.manifest.generation,
+            stagedBytes: $0.manifest.entries.reduce(0) { $0 + UInt64($1.size ?? 0) },
+            entryCount: $0.manifest.entries.count, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
         if installsDBus { destinations.append("/opt/bru/" + Self.dbusMachineID) }
         if generations.contains(where: { $0.identity.recipe == "npm-global-v1" && $0.identity.name == "npm.npm" }) {

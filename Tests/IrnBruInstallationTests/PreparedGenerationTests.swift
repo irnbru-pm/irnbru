@@ -23,7 +23,7 @@ private func preparedData(_ change: (inout [[String: Any]]) -> Void = { _ in }) 
 }
 
 @Test func preparedManifestAcceptsLargeExecutablesUpToTheFileLimit() throws {
-    let limit = 1024 * 1024 * 1024
+    let limit = 64 << 30
     _ = try PreparedGeneration.decode(preparedData { $0[1]["size"] = limit })
     let oversized = try preparedData { $0[1]["size"] = limit + 1 }
     #expect(throws: (any Error).self) { try PreparedGeneration.decode(oversized) }

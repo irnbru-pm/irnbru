@@ -12,6 +12,24 @@ extension PackageReviewDetailsTests {
             "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
         ]))
     }
+    @Test func initialReviewHighlightsLargeKnownDownloadsAndLabelsPartialTotals() throws {
+        let encoded = try JSONEncoder().encode(review(names: ["large", "small", "unknown"]))
+        var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var packages = try #require(json["packages"] as? [[String: Any]])
+        packages[0]["downloadBytes"] = 1_670_815_736
+        packages[1]["downloadBytes"] = 1024
+        json["packages"] = packages
+        let manifest = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
+        let view = PackageReviewDetails(review: manifest, installing: true)
+        let summary = try #require(view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("Primary downloads") })
+        #expect(summary.textColor == .systemRed)
+        #expect(summary.stringValue.contains("1 unreported"))
+        let large = try #require(view.tableView(view.table, viewFor: nil, row: 0) as? NSTextField)
+        #expect(large.stringValue.contains("Large"))
+        #expect(large.textColor == .systemRed)
+        let small = try #require(view.tableView(view.table, viewFor: nil, row: 1) as? NSTextField)
+        #expect(small.textColor == .labelColor)
+    }
     @Test func hookSelectionShowsSourceAndStartsOff() throws {
         let name = "formula.example.tap.widget"
         let source = "def post_install\n  (prefix/\"marker\").write(\"selected\")\nend"
@@ -44,7 +62,10 @@ extension PackageReviewDetailsTests {
             let notes = details.subviews.compactMap { (($0 as? NSScrollView)?.documentView as? NSTextView)?.string }.joined()
             #expect(notes.contains(artifact.sha256))
             #expect(notes.contains(String(artifact.limit)))
-            #expect(notes.contains("512 MiB"))
+            if let row = manifest.packages.firstIndex(where: { $0.name == artifact.package }) {
+                let label = details.tableView(details.table, viewFor: nil, row: row) as? NSTextField
+                #expect(label?.textColor == .systemRed)
+            } else { Issue.record("Missing reviewed artifact") }
             Task { @MainActor in operation.approve() }
         }
     }

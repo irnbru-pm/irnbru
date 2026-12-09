@@ -103,7 +103,7 @@ impl Registry {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             result => result?,
         };
-        if !signal.metadata()?.is_file() || signal.metadata()?.len() > 1024 || reviews.len() >= 256
+        if !signal.metadata()?.is_file() || signal.metadata()?.len() > 1024 || reviews.len() >= 8192
         {
             return Err("npm registry request exceeds limit".into());
         }
@@ -123,7 +123,7 @@ impl Registry {
             return Err("npm dependency requires a non-registry download".into());
         }
         // The Ruby handshake is synchronous even when called from a Tokio transaction.
-        let remaining = (256 << 20) - self.bytes;
+        let remaining = (16usize << 30) - self.bytes;
         let body = std::thread::scope(|scope| {
             scope
                 .spawn(|| {
@@ -132,7 +132,7 @@ impl Registry {
                         .build()
                         .map_err(|e| e.to_string())?;
                     runtime
-                        .block_on(fetch(&url, remaining.min(32 << 20)))
+                        .block_on(fetch(&url, remaining.min(if url.path().ends_with(".tgz") { 512 << 20 } else { 64 << 20 })))
                         .map_err(|e| e.to_string())
                 })
                 .join()
@@ -146,21 +146,15 @@ impl Registry {
             if STANDARD.encode(Sha512::digest(&body)) != *expected {
                 return Err("npm registry tarball integrity mismatch".into());
             }
-            // Bound decompression before npm sees the stream, including tar padding.
-            let expanded = std::io::copy(
-                &mut flate2::read::MultiGzDecoder::new(body.as_slice()).take((256 << 20) + 1),
-                &mut std::io::sink(),
-            )?;
-            self.expanded += expanded;
-            if expanded > 256 << 20 || self.expanded > 512 << 20 {
-                return Err("expanded npm dependency budget exceeded".into());
-            }
-            let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(body.as_slice()));
+            // Validate the same decompression stream we meter, including trailing padding.
+            let allowance = (8u64 << 30).min((64u64 << 30) - self.expanded);
+            let decoder = flate2::read::MultiGzDecoder::new(body.as_slice()).take(allowance + 1);
+            let mut tar = tar::Archive::new(decoder);
             for (index, entry) in tar.entries()?.raw(true).enumerate() {
                 let entry = entry?;
                 self.members += 1;
-                if self.members > 32_000
-                    || index >= 8192
+                if self.members > 1_000_000
+                    || index >= 1_000_000
                     || !entry.header().entry_type().is_file()
                         && !entry.header().entry_type().is_dir()
                     || !crate::preparation::safe_path(
@@ -174,6 +168,10 @@ impl Registry {
                     return Err("unsupported npm dependency archive member".into());
                 }
             }
+            let mut decoder = tar.into_inner();
+            std::io::copy(&mut decoder, &mut std::io::sink())?;
+            if decoder.limit() == 0 { return Err("expanded npm dependency budget exceeded".into()); }
+            self.expanded += allowance + 1 - decoder.limit();
         } else {
             let metadata: serde_json::Value = serde_json::from_slice(&body)?;
             let versions = metadata["versions"]
