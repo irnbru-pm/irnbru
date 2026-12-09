@@ -1,0 +1,38 @@
+{
+  "akira-toriyama/tap/jig": {
+    "diagnostic": "No available formula named jig at the pinned tap revision.",
+    "pin": "2ac17d810eb178e530e55033a21216be879fff37",
+    "reason": "Neither formula nor alias exists in the pinned tap tree."
+  },
+  "amogado/tap/ofmd": {
+    "diagnostic": "No repository revision in original draw",
+    "pin": null,
+    "reason": "Public tap unavailable (GitHub 404); no revision in the original draw."
+  },
+  "excelano/tap/xql": {
+    "diagnostic": "No available formula named xql at the pinned tap revision.",
+    "pin": "6d3aedf54c3386248d187f48a0959a927c582044",
+    "reason": "Neither formula nor alias exists in the pinned tap tree."
+  },
+  "harmonybrew/core/netris": {
+    "diagnostic": "No available formula named netris at the pinned tap revision.",
+    "pin": "4f58427efa94d2b195459ddd27bc75d8f46b5c7d",
+    "reason": "Neither formula nor alias exists in the pinned tap tree."
+  },
+  "jiseop121/pocketbase-multiview/pocketbase-multiview": {
+    "diagnostic": "No repository revision in original draw",
+    "pin": null,
+    "reason": "Public tap unavailable (GitHub 404); no revision in the original draw."
+  },
+  "smillerdev/tap/php-autoload-psr@8.3": {
+    "diagnostic": "disabled because it is not supported upstream",
+    "pin": "ca77d50a8eb2835461b79eebb7c2ff8727797e2f",
+    "reason": "Explicitly disabled by the pinned formula."
+  },
+  "thooams/tap/uolt": {
+    "arch": "arm64",
+    "diagnostic": "does not support macOS on Apple Silicon yet",
+    "pin": "827f863e75dbd35501337f0bdf1271f36f3f41a5",
+    "reason": "The pinned formula explicitly requires Intel macOS."
+  }
+}

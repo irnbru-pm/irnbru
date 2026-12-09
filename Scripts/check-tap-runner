@@ -58,8 +58,8 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
             if route.returncode == 0:
                 target, rev = json.loads(route.stdout)
                 store = "formula." + target.replace("/", ".") if rev else target
-                command = [worker, "--replay-tap", rev, dest, *pins, store] if rev else [worker, dest, store]
-                result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+                command = [worker, "--replay-tap", rev, dest, *pins, "--review-downloads", store] if rev else [worker, dest, store]
+                result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=600)
             if result.returncode:
                 log.seek(0)
                 # Include bounded stderr context from the sandbox child, including multiline failures.
