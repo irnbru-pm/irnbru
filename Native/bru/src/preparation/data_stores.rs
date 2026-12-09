@@ -5,6 +5,8 @@ use std::path::Path;
 use zb_core::{PostInstallStep, StepAction};
 
 const KAFKA_SCRIPT: &str = "4e2bfba87ee2a3fe15ad9437ded268d5f4b06b7623baa5c50b0b05a3cc904de6";
+const MARIADB_CONFIG: &str = "9d591ee06541bf6241d129e7912d205296595b1a8ae6638cb0f9a39ab65a9e9c";
+const MARIADB_LOCALHOST: &str = "08fd4be62454eb2cace261cbbbdce67bdec13995a8d138c03947293ba5afbbdb";
 
 fn notice(message: impl Into<String>) -> PostInstallStep {
     PostInstallStep {
@@ -13,8 +15,20 @@ fn notice(message: impl Into<String>) -> PostInstallStep {
     }
 }
 
-fn mysql_recipe(using: &str) -> Value {
+fn mysql_initialize(using: &str) -> Value {
     json!({"type": "init_data_dir", "path": {"base": "var", "path": "mysql"}, "using": using})
+}
+
+fn mariadb_recipe(name: &str, metadata: &Value) -> bool {
+    mysql_family(name) == Some("mariadb")
+        && metadata["post_install_steps"] == json!([mysql_initialize("mariadb_install_db")])
+}
+
+fn mysql_family(name: &str) -> Option<&str> {
+    let Some((family, version)) = name.split_once('@') else { return Some(name); };
+    let (major, minor) = version.split_once('.')?;
+    [major, minor].iter().all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        .then_some(family)
 }
 
 fn kafka_recipe() -> Value {
@@ -51,39 +65,58 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
         ))]);
     }
 
-    let family = if let Some((family, version)) = name.split_once('@') {
-        let (major, minor) = version.split_once('.')?;
-        if [major, minor].iter().any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit())) {
-            return None;
-        }
-        family
-    } else {
-        name
-    };
     let mut notices = Vec::new();
-    let using = match family {
-        "mysql" if steps == &json!([mysql_recipe("mysql_initialize")]) => "mysqld",
+    let (command, args) = match mysql_family(name)? {
+        "mysql" if steps == &json!([mysql_initialize("mysql_initialize")]) => ("mysqld", " --initialize"),
         "percona-server" if steps == &json!([
             {"type": "warn", "message": "A system my.cnf may interfere with a Homebrew-built server starting correctly.",
              "guards": [{"path": "/etc/{my.cnf,mysql/my.cnf}", "condition": "if_exists", "id": "1"}]},
-            mysql_recipe("mysql_initialize")
+            mysql_initialize("mysql_initialize")
         ]) => {
             notices.push(notice("A system /etc/my.cnf or /etc/mysql/my.cnf may interfere with Percona Server startup. Use an explicit --defaults-file when starting the server."));
-            "mysqld"
+            ("mysqld", " --initialize")
         }
-        "mariadb" if steps == &json!([mysql_recipe("mariadb_install_db")]) => "mariadb-install-db",
+        "mariadb" if mariadb_recipe(name, metadata) => ("mariadb-install-db", ""),
         _ => return None,
     };
-    let args = if using == "mysqld" {
-        "--initialize".into()
-    } else {
-        format!("--basedir=/opt/bru/opt/{name}")
-    };
     notices.push(notice(format!(
-        "For a new database, run /opt/bru/opt/{name}/bin/{using} --defaults-file=/opt/bru/etc/my.cnf \
-         {args} --datadir=\"$HOME/{name}-data\" as the database owner. Use the same data directory when starting the server."
+        "For a new database, run /opt/bru/opt/{name}/bin/{command} --no-defaults{args} \
+         --basedir=/opt/bru/opt/{name} --datadir=\"$HOME/{name}-data\" as the database owner. \
+         Use the same data directory and settings compatible with {name} when starting the server. \
+         If /opt/bru/etc/my.cnf is for a different server, point --defaults-file at a config you prepared for {name}."
     )));
     Some(notices)
+}
+
+fn reviewed_file(path: &Path, digest: &str) -> Result<Vec<u8>> {
+    if fs::symlink_metadata(path)?.is_file() && path.canonicalize()? == path {
+        let bytes = fs::read(path)?;
+        if hash(&bytes) == digest {
+            return Ok(bytes);
+        }
+    }
+    Err("reviewed bottle file has changed".into())
+}
+
+pub(super) fn stage_defaults(name: &str, metadata: &Value, root: &Path) -> Result<()> {
+    if !mariadb_recipe(name, metadata) {
+        return Ok(());
+    }
+    let config = root.join("etc/my.cnf");
+    let sample = root.join("etc/my.cnf.default");
+    if let Err(error) = fs::symlink_metadata(&sample) {
+        return if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error.into()) };
+    }
+    // The publisher uses .default for its upgrade copy. Fold the bottle's
+    // localhost setting into my.cnf before its user-managed includes.
+    let read = |path, digest| reviewed_file(path, digest)
+        .map_err(|error| format!("{name}: MariaDB defaults require review: {error}"));
+    let mut merged = read(&sample, MARIADB_LOCALHOST)?;
+    merged.push(b'\n');
+    merged.extend(read(&config, MARIADB_CONFIG)?);
+    fs::write(&config, merged)?;
+    fs::remove_file(&sample)?;
+    Ok(())
 }
 
 pub(super) fn verify(name: &str, metadata: &Value, root: &Path) -> Result<()> {
@@ -91,12 +124,8 @@ pub(super) fn verify(name: &str, metadata: &Value, root: &Path) -> Result<()> {
         return Ok(());
     }
     let script = root.join("libexec/post-install");
-    if !fs::symlink_metadata(&script).is_ok_and(|info| info.is_file())
-        || script.canonicalize()? != script
-        || hash(&fs::read(&script)?) != KAFKA_SCRIPT
-    {
-        return Err("kafka: post-install script changed; review required".into());
-    }
+    reviewed_file(&script, KAFKA_SCRIPT)
+        .map_err(|error| format!("kafka: post-install script requires review: {error}"))?;
     Ok(())
 }
 
@@ -106,7 +135,7 @@ mod tests {
 
     #[test]
     fn data_store_substitutions_require_the_reviewed_recipe_and_formula() {
-        let steps = json!({"post_install_steps": [mysql_recipe("mysql_initialize")]});
+        let steps = json!({"post_install_steps": [mysql_initialize("mysql_initialize")]});
         assert!(reviewed("mysql@8.4", &steps).is_some());
         assert!(reviewed("mysql@8.4.1", &steps).is_none());
         assert!(reviewed("mariadb", &steps).is_none());
@@ -122,5 +151,25 @@ mod tests {
         assert!(verify("kafka", &kafka, &path).is_err());
         kafka["post_install_steps"][1]["args"] = json!(["--extra"]);
         assert!(reviewed("kafka", &kafka).is_none());
+    }
+
+    #[test]
+    fn mariadb_config_preserves_localhost_and_reserves_default_suffix_for_publication() {
+        let metadata = json!({"post_install_steps": [mysql_initialize("mariadb_install_db")]});
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().canonicalize().unwrap();
+        fs::create_dir(path.join("etc")).unwrap();
+        let config = path.join("etc/my.cnf");
+        let sample = path.join("etc/my.cnf.default");
+        let mariadb = "#\n# This group is read both by the client and the server\n# use it for options that affect everything\n#\n[client-server]\n\n#\n# include *.cnf from the config directory\n#\n!includedir @@HOMEBREW_PREFIX@@/etc/my.cnf.d\n\n";
+        let localhost = "# Default Homebrew MySQL server config\n[mysqld]\n# Only allow connections from localhost\nbind-address = 127.0.0.1\n";
+        fs::write(&config, mariadb).unwrap();
+        fs::write(&sample, "different sample").unwrap();
+        assert!(stage_defaults("mariadb", &metadata, &path).is_err());
+        assert_eq!(fs::read_to_string(&config).unwrap(), mariadb);
+        fs::write(&sample, localhost).unwrap();
+        stage_defaults("mariadb", &metadata, &path).unwrap();
+        assert_eq!(fs::read_to_string(&config).unwrap(), format!("{localhost}\n{mariadb}"));
+        assert!(!sample.exists());
     }
 }

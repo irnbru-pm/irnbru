@@ -308,6 +308,42 @@ func publishesGenericTarReleasesAndRunsTheirPublicCommands() throws {
     }
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_MYSQL_FAMILY_TEST_ROOT"] != nil))
+func mariadbPublicationPreservesExistingMySQLConfigurationAndData() throws {
+    let input = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_MYSQL_FAMILY_TEST_ROOT"]))
+    try generationFixture { root, store, _, _ in
+        func publish(_ name: String) throws {
+            let source = input.appendingPathComponent(name).resolvingSymlinksInPath()
+            let metadata = try JSONSerialization.jsonObject(with: Data(contentsOf: source.appendingPathComponent("plan.json")))
+            let directories = try #require((metadata as? [String: Any])?["generations"] as? [String: String])
+            let receipts = try directories.map { try Data(contentsOf: source.appendingPathComponent("pkg/\($0.key)/\($0.value).json")) }
+            let plan = try BottlePlan(requested: name, manifests: receipts)
+            let review = try store.bottleReview(plan, job: UUID())
+            _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        }
+        let prefix = root.appendingPathComponent("store")
+        let active = prefix.appendingPathComponent("etc/my.cnf")
+        let data = prefix.appendingPathComponent("var/mysql")
+        try publish("mysql")
+        #expect(!FileManager.default.fileExists(atPath: data.path))
+        let custom = try Data(contentsOf: active) + Data("\nmax_connections = 25\n".utf8)
+        try custom.write(to: active)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let marker = data.appendingPathComponent("existing-data")
+        let sentinel = Data("untouched".utf8)
+        try sentinel.write(to: marker)
+        _ = try store.uninstall(store.removalPlan(["mysql"])) { true }
+        try publish("mariadb")
+        #expect(try Data(contentsOf: active) == custom)
+        #expect(try Data(contentsOf: marker) == sentinel)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: data.path) == ["existing-data"])
+        let defaults = try String(contentsOf: active.appendingPathExtension("default"), encoding: .utf8)
+        #expect(defaults.contains("bind-address = 127.0.0.1"))
+        #expect(defaults.contains("!includedir /opt/bru/etc/my.cnf.d"))
+        #expect(!defaults.contains("mysqlx-bind-address"))
+    }
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"] != nil))
 func publishedOpencodeInventoryIncludesEvaluatedMetadata() throws {
     let directory = try #require(ProcessInfo.processInfo.environment["IRNBRU_OPENCODE_OUTPUT"])
