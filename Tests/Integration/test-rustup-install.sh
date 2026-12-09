@@ -12,6 +12,14 @@ cd "$project"
 export HOME="$project/home"
 mkdir -p "$HOME"
 unset RUSTUP_TOOLCHAIN
+expected_status=0
+RUSTUP_HOME="$HOME/.local/share/irnbru/rustup" \
+    "$prefix/opt/rustup/libexec/bin/rustup" >rustup-upstream.out 2>rustup-upstream.err || expected_status=$?
+actual_status=0
+"$prefix/bin/rustup" >rustup.out 2>rustup.err || actual_status=$?
+diff -u rustup-upstream.err rustup.err
+diff -u rustup-upstream.out rustup.out
+[[ $actual_status == "$expected_status" ]]
 "$prefix/bin/rustup" toolchain install "$version" --profile minimal
 [[ $("$prefix/bin/rustup" default) == "$version-"* ]]
 root=$("$prefix/bin/rustc" --print sysroot)

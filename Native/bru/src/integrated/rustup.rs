@@ -302,7 +302,8 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
             installed_tree(&rustup::channel(value)?)?;
             Err(manager()?.args(argv).exec().into())
         }
-        ["default"]
+        []
+        | ["default"]
         | ["override", "list" | "unset"]
         | ["show"]
         | ["show", "active-toolchain"]
