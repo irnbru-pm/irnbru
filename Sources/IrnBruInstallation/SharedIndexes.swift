@@ -280,7 +280,12 @@ extension InstallationStore {
                 continue
             }
             let compiler = try resolve(tool.package)
-            guard compiler.manifest.entries.contains(where: { $0.path == tool.path && $0.kind == "file" && $0.executable == true }) else {
+            if manifests[tool.package] == nil {
+                manifests[tool.package] = Dictionary(uniqueKeysWithValues: compiler.manifest.entries.map { ($0.path, $0) })
+            }
+            let entries = manifests[tool.package]!
+            let executable = try compiler.manifest.resolve(tool.path, paths: entries, name: tool.package)
+            guard entries[executable]?.kind == "file", entries[executable]?.executable == true else {
                 throw BottlePlan.invalid()
             }
             var closure = Set<String>()
@@ -290,7 +295,7 @@ extension InstallationStore {
             }
             let directories = try closure.sorted().map { try keg(resolve($0)) }
             let readable = try providers.subtracting(closure).sorted().map { try keg(resolve($0)) }
-            result[index] = try generateSharedIndex(index, tool: keg(compiler) + "/" + tool.path,
+            result[index] = try generateSharedIndex(index, tool: keg(compiler) + "/" + executable,
                                                     directories: directories, readable: readable, inputs: inputs)
         }
         return result.isEmpty ? nil : result
