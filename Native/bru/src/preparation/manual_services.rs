@@ -1,6 +1,6 @@
 use super::{Result, fs, hash};
 use serde_json::{Value, json};
-use std::{os::unix::fs::symlink, path::Path};
+use std::{io::Write, os::unix::fs::symlink, path::Path};
 
 fn recipe(name: &str) -> Option<(Value, &'static str)> {
     Some(match name {
@@ -82,7 +82,10 @@ pub(super) fn prepare(name: &str, metadata: &Value, root: &Path) -> Result<()> {
             }
             let script = fs::read_to_string(&launcher)?;
             if script.matches(fixed).count() != 1 { return Err("Planetiler cache path changed; review required".into()); }
-            fs::write(launcher, script.replacen(fixed, "", 1))?;
+            let mut updated = tempfile::NamedTempFile::new_in(root.join("bin"))?;
+            updated.write_all(script.replacen(fixed, "", 1).as_bytes())?;
+            updated.as_file().set_permissions(fs::symlink_metadata(&launcher)?.permissions())?;
+            updated.persist(launcher)?;
         }
         _ => {}
     }
