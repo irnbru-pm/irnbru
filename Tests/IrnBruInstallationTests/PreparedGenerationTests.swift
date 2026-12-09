@@ -253,7 +253,16 @@ func sealsRustPreparedBottleArtifacts() throws {
     let alias = entry("bin/alias", executable: true)
     #expect(formula.valid(entries: [alias, entry("etc/bash_completion.d/alias")]))
     #expect(!formula.valid(entries: [alias, completion]))
-    #expect(!formula.valid(entries: [binary, entry("bin/widget-helper")]))
+    let binData = entry("bin/widget-helper")
+    #expect(formula.valid(entries: [binary, binData]))
+    #expect(formula.commandPaths(in: [binary, binData]) == ["bin/widget"])
+    for directory in ["etc/bash_completion.d", "share/bash-completion/completions"] {
+        let path = directory + "/widget.bash"
+        #expect(formula.valid(entries: [binary, entry(path)]))
+        #expect(!formula.valid(entries: [binary, entry(path, executable: true)]))
+        #expect(!formula.valid(entries: [binary, entry(path, "symlink")]))
+        #expect(!formula.valid(entries: [binary, binData, entry(directory + "/widget-helper.bash")]))
+    }
     #expect(formula.valid(entries: [binary] + (0..<20).map { entry("bin/tool-\($0)", executable: true) }))
     #expect(formula.valid(entries: [entry("share/man/man5/widget.5"), entry("share/doc/widget/guide.html")]))
     #expect(formula.valid(entries: [entry("include/widget.h"), entry("lib/libwidget.dylib")]))

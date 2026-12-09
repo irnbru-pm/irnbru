@@ -108,8 +108,9 @@ struct SandboxedFormula {
 
     private func completionPaths(_ commands: [String]) -> Set<String> {
         Set(commands.flatMap { command -> [String] in
-            ["etc/bash_completion.d/" + command, "etc/bash_completion.d/" + command + "-completion.bash",
-             "share/bash-completion/completions/" + command, "share/zsh/site-functions/_" + command, "share/zsh/site-functions/" + command + "-completion.zsh",
+            ["etc/bash_completion.d/" + command, "etc/bash_completion.d/" + command + ".bash", "etc/bash_completion.d/" + command + "-completion.bash",
+             "share/bash-completion/completions/" + command, "share/bash-completion/completions/" + command + ".bash",
+             "share/zsh/site-functions/_" + command, "share/zsh/site-functions/" + command + "-completion.zsh",
              "share/fish/vendor_completions.d/" + command + ".fish"]
         })
     }
