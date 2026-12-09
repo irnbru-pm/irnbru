@@ -1,16 +1,15 @@
-#!/bin/bash
+#!/opt/bru/bin/bru run -- /bin/bash
 # --- irnbru
 # policies:
 #   gh: write
 #   git-ssh: read-only
 # ---
-if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
-  exec bru run "$0" "$@"
-fi
+# shellcheck shell=bash disable=SC1008,SC2096
 set -euo pipefail
 
 usage() {
   echo 'Usage: Scripts/publish.sh [--rehearsal] [--version X.Y.Z | --finish-version X.Y.Z]'
+  echo 'Run bru bless Scripts/publish.sh before first use and after script changes.'
   echo 'GitHub Actions builds and attests a draft. Review and publish it locally.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
@@ -57,8 +56,10 @@ case "$#:${1:-}" in
 esac
 if [[ $rehearsal == true && -z $version ]]; then fail 'a rehearsal requires an explicit version'; fi
 
-script=${AV_SCRIPT_PATH:-$0}
-cd "$(dirname "$script")/.."
+[[ ${BRU_RUN:-} == 1 && -n ${AV_SCRIPT_PATH:-} ]] || fail 'run this script through bru'
+export PATH="/opt/bru/bin:$PATH"
+[[ -x /opt/bru/bin/gh ]] || fail 'install the IrnBru GitHub CLI first'
+cd "$(dirname "$AV_SCRIPT_PATH")/.."
 repo=irnbru-pm/irnbru
 root=$PWD
 case "$(git remote get-url origin)" in
@@ -78,8 +79,8 @@ previous=$(jq -r '[.[] | select(.isDraft == false and .isPrerelease == false)][0
 previous_commit=
 if [[ -n $previous ]]; then
   git check-ref-format "refs/tags/$previous"
-  git fetch origin "refs/tags/$previous:refs/tags/$previous"
-  previous_commit=$(git rev-parse "refs/tags/$previous^{commit}")
+  git fetch --quiet origin "refs/tags/$previous"
+  previous_commit=$(git rev-parse 'FETCH_HEAD^{commit}')
 fi
 if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tmp/releases" >/dev/null; then
   if ! jq -e --arg v "$version" 'any(.[]; .tagName == $v and .isDraft)' "$tmp/releases" >/dev/null; then
