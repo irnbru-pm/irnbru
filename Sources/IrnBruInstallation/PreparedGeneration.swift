@@ -267,6 +267,11 @@ public struct PreparedGeneration: Codable, Sendable {
                           identity.dependencies.contains(where: { $0.name == reference.name }) else { throw Self.invalid() }
                     return "/opt/bru/opt/" + reference.name + "/" + reference.path
                 }
+                if name == "opensearch", pending.isEmpty, path == entry.path,
+                   ["plugins", "extensions"].contains(where: { path == "libexec/" + $0 && target == "/var/opensearch/" + $0 }),
+                   try descriptor().recipe == "full-bottle-v7" {
+                    return target
+                }
                 if pending.isEmpty, path.hasPrefix("libexec/"), let command = entry.dependencyCommand {
                     let identity = try descriptor()
                     if identity.recipe == "full-bottle-v7" {
