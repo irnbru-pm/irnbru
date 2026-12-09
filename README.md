@@ -9,15 +9,13 @@ It’s time for a new kind of Package Manager.
 ## The Three Laws of IrnBru
 
 - **Agents MUST NOT modify your stack**
-  - Root owned installs gated by your fingerprint.
+  - Packages install as root gated by your fingerprint.
 - **Agents MUST NOT read your credentials**
-  - IrnBru hardens `aws`, `az`, `cf`, `doctl`, `firebase`, `flyctl`, `gcloud`,
-    `gh`, `keyring`, `railway`, `supabase`, and `vercel` to keep secrets out of
-    plaintext storage and route protected credential operations through IrnBru.
+  - IrnBru hardens tools like `gh`, `vercel` and `aws` to
+    stop them storing their secrets in plaintext.
 - **Agents MUST obtain human approval**
-  - Securing secrets is not enough. *It matters what the secret does*.
-  - All sensitive tool usage requires Human Approval gated by your fingerprint.
-  - Fully configurable per severity level and app or CLI.
+  - Your fingerprint sits between agents and their use of tools with remote side-effects.
+  - Configure automatic approvals for each tool based on severity and caller.
 
 &nbsp;
 
@@ -30,16 +28,6 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 
 > [!NOTE]
 > Requires Apple Silicon and macOS 27+.
-
-
-Choose **Check for Updates…** from the IrnBru app menu or its menu-bar icon.
-IrnBru verifies the update before installing it.
-
-To update manually, read the release notes on the releases page and download the
-new DMG. Quit IrnBru from its menu-bar icon, replace `IrnBru.app` in
-`/Applications`, then reopen it. It refreshes the enabled installer and bundled
-`bru` command as needed. **Upgrade All** applies to packages and managed tools.
-[IrnBru releases](https://github.com/irnbru-pm/irnbru/releases/latest)
 
 &nbsp;
 
@@ -63,7 +51,7 @@ usage.
 >
 > `gh` stores its bearer token securely in the keychain… right?
 > 
-> Bzzzzz! Incorrect. Anything on your computer can get your token with this:
+> Bzzzzz! Sadly no. Anything on your computer can get your token by running this:
 >
 > ```sh
 > /usr/bin/security find-generic-password -s 'gh:github.com' -w
@@ -181,7 +169,9 @@ and [positioning][positioning].
 
 ### How is IrnBru like Homebrew?
 
-We use Homebrew’s formula names, prebuilt packages (bottles), and dependency
+(Mostly) what you already know is how it already works.
+
+We use Homebrew’s formula, prebuilt packages (bottles), and dependency
 graph. If you use `brew install jq`, the equivalent is `bru install jq`.
 Dependencies come with it, `bru list` shows what’s installed, and
 `bru upgrade jq` updates it. Packages live in versioned directories (kegs),
@@ -194,17 +184,13 @@ with an `opt` link that points to the active version.
 - **Who owns the install?** You run `bru` as your normal user. A dedicated
   account prepares packages in a sandbox, and a privileged macOS helper
   publishes the approved files under `/opt/bru`. The files belong to root,
-  so an agent running as you can’t overwrite an installed tool.
+  so an agent (or supply chain attach) running as you can’t overwrite an
+  installed tool.
 - **What runs during installation?** We install Homebrew Core formulae from bottles
-  and translate their install hooks into deterministic file operations. Formula
-  scripts require an individually reviewed exception.
-- **How do I run a specific version?** Packages can publish versioned commands
-  side by side, such as `python3.14`, `initdb-19`, and `psql-19`. For PostgreSQL
-  17–19, Homebrew creates the suffixed links in its post-install hook. Bru
-  publishes them as package-owned links under `/opt/bru/bin` and removes them
-  with the package. Run `initdb-19 -D /var/postgresql@19` as the database owner
-  once that directory is writable, or choose a writable path in your home
-  directory.
+  and translate their install hooks into deterministic, sandboxed file operations.
+- **Versioned formula conveniences** Homebrew’s versioned formula tend to be
+  keg-only where we try to help you out. Installing multiple pythons gives you
+  a `python` that is the latest, and `python3.XX`s for each version.
 - **What can an agent do?** You choose which apps and agents can install
   packages through `bru`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read
@@ -236,10 +222,7 @@ with an `opt` link that points to the active version.
 
 ### Can I install Homebrew casks?
 
-Generally, no, casks are not supported.
-
-**This is a security choice.**
-
+Casks are mostly unsupported. **This is a security choice.**
 We support well defined casks that only install to our prefix, eg
 `bru install codex`.
 
@@ -253,7 +236,8 @@ We support well defined casks that only install to our prefix, eg
 
 ## How about Linux & Windows?
 
-Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows.
+Yes. If IrnBru gets sufficient usage I will port it to Linux and Windows (yes,
+you read that right).
 
 [Sponsorship REALLY Helps 🙌](https://github.com/sponsors/mxcl).
 
