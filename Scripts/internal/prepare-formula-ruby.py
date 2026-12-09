@@ -2,6 +2,7 @@
 """Package the pinned arm64 interpreter and standard library for the formula sandbox."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import shutil
@@ -104,6 +105,8 @@ def build(bundle, identity):
     import runpy
     runpy.run_path(str(ROOT/"Scripts/internal/prepare-formula-python.py"))["package"](resources)
     extension = bundle/"Contents/Frameworks/fiddle.bundle"
+    if os.environ.get("IRNBRU_STRIP_RELEASE_BINARIES") == "1":
+        subprocess.run(["/usr/bin/xcrun", "strip", "-S", "-x", binary, extension], check=True)
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", extension], check=True)
     binary.chmod(0o755)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(dict(

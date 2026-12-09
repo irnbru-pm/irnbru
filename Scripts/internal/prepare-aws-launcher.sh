@@ -7,6 +7,9 @@ mkdir -p Build/catalog
 candidate=$(mktemp -d Build/aws-launcher.XXXXXX)
 trap 'rm -rf "$candidate"' EXIT
 cp "$bin/IrnBruAWS" "$candidate/IrnBruAWS"
+if [[ ${IRNBRU_STRIP_RELEASE_BINARIES:-0} == 1 ]]; then
+    xcrun strip -S -x "$candidate/IrnBruAWS"
+fi
 codesign --force --sign "${IRNBRU_SIGNING_IDENTITY:-${AV5_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}}" --options runtime --timestamp --identifier dev.mxcl.irnbru.aws-launcher "$candidate/IrnBruAWS"
 new_identity=$(bash Scripts/internal/signed-code-identity.sh "$candidate/IrnBruAWS")
 old_identity=$(bash Scripts/internal/signed-code-identity.sh Build/catalog/IrnBruAWS) || old_identity=
