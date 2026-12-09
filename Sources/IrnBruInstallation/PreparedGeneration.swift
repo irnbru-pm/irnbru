@@ -195,7 +195,14 @@ public struct PreparedGeneration: Codable, Sendable {
                 let target = try value.resolve(entry.path, paths: paths, name: identity.name)
                 if identity.recipe == "rust-toolchain-v1", target.hasPrefix("/") { throw invalid() }
                 if live != nil && !SandboxedFormula.pythonInterpreter(entry) {
-                    guard let member = paths[target], member.kind == "file" else { throw invalid() }
+                    guard let member = paths[target] else { throw invalid() }
+                    if member.kind == "directory" {
+                        // Private framework aliases can resolve through other links in the receipt.
+                        // Keep directory aliases out of public paths and reject ancestor loops.
+                        let root = entry.path.components(separatedBy: "/")[0].lowercased()
+                        guard (!BottlePlan.publicRoots.contains(root) || root == "libexec"),
+                              !entry.path.hasPrefix(target + "/") else { throw invalid() }
+                    } else if member.kind != "file" { throw invalid() }
                     if ["bin", "sbin"].contains(entry.path.components(separatedBy: "/")[0].lowercased()),
                        member.executable != true { throw invalid() }
                 }

@@ -57,7 +57,7 @@ struct SandboxedFormula {
     }
 
     func commandPaths(in entries: [PreparedGeneration.Entry]) -> [String] {
-        entries.filter { ($0.kind == "file" || $0.kind == "symlink") && ($0.path.hasPrefix("bin/") || $0.path.hasPrefix("sbin/")) }.map(\.path).sorted()
+        entries.filter { ($0.executable == true || $0.kind == "symlink") && ($0.path.hasPrefix("bin/") || $0.path.hasPrefix("sbin/")) }.map(\.path).sorted()
     }
 
     static func pythonInterpreter(_ entry: PreparedGeneration.Entry) -> Bool {
@@ -95,7 +95,7 @@ struct SandboxedFormula {
             if ["bin", "sbin"].contains(root) {
                 if parts.count == 1 { return entry.kind == "directory" }
                 return parts.count == 2 && BottlePlan.validName(parts[1].lowercased()) &&
-                    (entry.kind == "symlink" || (entry.kind == "file" && entry.executable == true))
+                    (entry.kind == "symlink" || entry.kind == "file")
             }
             let path = entry.path.lowercased()
             if root == "etc" || root == "etc.example" || shellRoots.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {

@@ -26,7 +26,7 @@ use std::{
 
 const MAX_DOWNLOAD_BYTES: u64 = 512 << 20;
 pub(super) const MAX_EXPANDED_BYTES: u64 = 1 << 30;
-pub(super) const MAX_ARCHIVE_MEMBERS: usize = 8192;
+pub(super) const MAX_ARCHIVE_MEMBERS: usize = 32_000;
 pub(super) const MAX_PATH_DEPTH: usize = 32;
 
 pub fn store_name(qualified: &str) -> Option<String> {
@@ -953,7 +953,15 @@ impl Job {
             // Tap racks are qualified in our store. Core dependency racks keep their short names.
             let mut mappings = Vec::new();
             for prefix in ["/opt/homebrew/Cellar", "@@HOMEBREW_CELLAR@@", "/opt/bru/pkg"] {
-                mappings.push((format!("{prefix}/{root}"), format!("/opt/bru/pkg/{store}/{version}")));
+                let original = format!("{prefix}/{root}");
+                let installed = format!("/opt/bru/pkg/{store}/{version}");
+                // The qualified rack may not fit a compiled-in path. Formula-owned data
+                // under share/<name> is also published at this shorter, reviewed path.
+                let data = format!("share/{}", self.name);
+                if installed.len() > original.len() && keg.join(&data).symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                    mappings.push((format!("{original}/{data}"), format!("/opt/bru/{data}")));
+                }
+                mappings.push((original, installed));
             }
             for prefix in ["/opt/homebrew/opt", "@@HOMEBREW_PREFIX@@/opt", "/opt/bru/opt"] {
                 mappings.push((format!("{prefix}/{}", self.name), format!("/opt/bru/opt/{store}")));
@@ -1007,12 +1015,12 @@ impl Job {
             component(name)?;
             std::io::copy(&mut download, &mut File::create_new(unpack.join(name))?)?;
         } else if is_tar && [".tar.gz", ".tgz", ".crate"].iter().any(|s| filename.ends_with(s)) {
-            extract_tar(download, &unpack, None, !super::build_dependencies::roots(package)?.is_empty())?;
+            extract_tar(download, &unpack, None, true)?;
             strip_archive_wrapper(&unpack)?;
         } else if magic == *b"PK\x03\x04" {
             unpack_zip(download, &unpack)?;
         } else {
-            super::archive::extract(download, &unpack, &package.archive()?.url, !super::build_dependencies::roots(package)?.is_empty())?;
+            super::archive::extract(download, &unpack, &package.archive()?.url, true)?;
             strip_archive_wrapper(&unpack)?;
         }
         let keg = path.join("keg");
@@ -1547,6 +1555,7 @@ fn extract_tar(download: File, unpack: &Path, bottle_root: Option<&str>, source_
 
 pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: Option<&str>, source_links: bool) -> Result<()> {
     let mut links = Vec::new();
+    let mut long_name = None;
     let mut tar = tar::Archive::new(reader);
     let mut total = 0u64;
     for (index, member) in tar.entries()?.raw(true).enumerate() {
@@ -1554,8 +1563,19 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
             return Err("too many vendor tar members".into());
         }
         let mut member = member?;
+        if member.header().entry_type().is_gnu_longname() {
+            if long_name.is_some() || !(2..=1025).contains(&member.size()) {
+                return Err("invalid GNU tar long name".into());
+            }
+            let mut data = Vec::new();
+            member.read_to_end(&mut data)?;
+            let name = std::ffi::CStr::from_bytes_with_nul(&data)?.to_str()?;
+            long_name = Some(name.to_owned());
+            continue;
+        }
         let global_pax = member.header().entry_type().is_pax_global_extensions();
         if global_pax || member.header().entry_type().is_pax_local_extensions() {
+            if long_name.is_some() { return Err("ambiguous tar metadata".into()); }
             if member.size() > 65536 {
                 return Err("oversized bottle metadata".into());
             }
@@ -1566,7 +1586,8 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
         }
         let header = member.header();
         let raw = header.path_bytes();
-        let path = std::str::from_utf8(&raw)?;
+        let name = long_name.take();
+        let path = match name.as_deref() { Some(name) => name, None => std::str::from_utf8(&raw)? };
         if header.entry_type().is_dir() && matches!(path, "." | "./") && member.size() == 0 {
             continue;
         }
@@ -1613,7 +1634,7 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
         }
         fs::create_dir_all(unpack.join(relative).parent().unwrap())?;
         let size = member.size();
-        if source_links && header.entry_type().is_symlink() && size == 0 {
+        if (bottle_root.is_some() || source_links) && header.entry_type().is_symlink() && size == 0 {
             let target = header.link_name()?.ok_or("missing archive link target")?.into_owned();
             // Only leading parents are allowed. Never ascend past the enclosing
             // archive directory, which Homebrew may strip after extraction.
@@ -1622,7 +1643,7 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
             for part in target.components() {
                 match part {
                     std::path::Component::Normal(_) => descending = true,
-                    std::path::Component::ParentDir if !descending && depth > 1 => depth -= 1,
+                    std::path::Component::ParentDir if !descending && depth > usize::from(bottle_root.is_none()) => depth -= 1,
                     _ => return Err("unconfined source archive link".into()),
                 }
             }
@@ -1648,11 +1669,19 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
         }
         file.set_permissions(fs::Permissions::from_mode(permissions))?;
     }
-    for (link, _) in &links {
-        fs::create_dir_all(link.parent().unwrap())?;
-    }
-    for (link, target) in links {
+    if long_name.is_some() { return Err("orphan GNU tar long name".into()); }
+    // Every parent is already a real directory. Create links only after all payload writes.
+    for (link, target) in &links {
         std::os::unix::fs::symlink(target, link)?;
+    }
+    if !links.is_empty() {
+        let root = unpack.canonicalize()?;
+        for (link, _) in links {
+            let resolved = link.canonicalize()?;
+            if !resolved.starts_with(&root) || root.join(link.strip_prefix(unpack)?).starts_with(&resolved) {
+                return Err(format!("invalid archive symlink {}", link.strip_prefix(unpack)?.display()).into());
+            }
+        }
     }
     // Consume bounded zero padding and verify the gzip trailer.
     let mut padding = Vec::new();
@@ -2110,6 +2139,53 @@ mod tests {
             for path in expected {
                 assert_eq!(fs::read(dir.path().join(path)).unwrap(), b"test");
             }
+        }
+    }
+
+    #[test]
+    fn tar_links_resolve_after_payload_extraction() {
+        for (target, valid) in [
+            ("Versions/Current/tool", true),
+            ("../missing", false),
+            ("../../../outside", false),
+            ("tool", false),
+        ] {
+            let mut tar = tar::Builder::new(Vec::new());
+            for (path, destination) in [("bundle/tool", target), ("bundle/Versions/Current", "A")] {
+                let mut header = tar::Header::new_ustar();
+                header.set_entry_type(tar::EntryType::Symlink);
+                header.set_size(0);
+                tar.append_link(&mut header, path, destination).unwrap();
+            }
+            let mut file = tar::Header::new_ustar();
+            file.set_size(1);
+            file.set_mode(0o644);
+            tar.append_data(&mut file, "bundle/Versions/A/tool", &b"x"[..]).unwrap();
+            let bytes = tar.into_inner().unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let result = extract_tar_stream(bytes.as_slice(), root.path(), None, true);
+            assert_eq!(result.is_ok(), valid, "{target}: {result:?}");
+            if valid { assert_eq!(fs::read(root.path().join("bundle/tool")).unwrap(), b"x"); }
+        }
+    }
+
+    #[test]
+    fn gnu_long_names_use_the_same_path_checks_as_regular_members() {
+        let suffix = "x".repeat(140);
+        for (name, valid) in [(format!("wrapped/{suffix}"), true), (format!("wrapped/../{suffix}"), false)] {
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut long = tar::Header::new_gnu();
+            long.set_entry_type(tar::EntryType::GNULongName);
+            long.set_size(name.len() as u64 + 1);
+            tar.append_data(&mut long, "././@LongLink", format!("{name}\0").as_bytes()).unwrap();
+            let mut file = tar::Header::new_ustar();
+            file.set_size(1);
+            file.set_mode(0o644);
+            tar.append_data(&mut file, "truncated", &b"x"[..]).unwrap();
+            let bytes = tar.into_inner().unwrap();
+            let root = tempfile::tempdir().unwrap();
+            assert_eq!(extract_tar_stream(bytes.as_slice(), root.path(), None, true).is_ok(), valid);
+            if valid { assert_eq!(fs::read(root.path().join(name)).unwrap(), b"x"); }
         }
     }
 

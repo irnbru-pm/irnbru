@@ -135,7 +135,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         preparation_digest: digest, preparation_notices: notices, keg_only: false)
     let job = UUID(), connection = UUID()
     func review(_ commands: [String], directory: String = "bin", links: [String: String] = [:], source: String = "class Widget < Formula; end",
-                destination: String = "https://cdn.example.com/widget") throws -> BottleReview {
+                destination: String = "https://cdn.example.com/widget", extra: [PreparedGeneration.Entry] = []) throws -> BottleReview {
         var candidate = identity
         candidate.formula_review = FormulaPublication(source_url: "https://github.com/vendor/homebrew-tools/blob/" + tag.dropFirst(7) + "/widget.rb",
             source: source, downloads: [.init(urls: [url, destination], sha256: digest)])
@@ -147,7 +147,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
             }
             return PreparedGeneration.Entry(path: directory + "/" + command, kind: "file", digest: digest, size: 8, executable: true, target: nil)
         }
-        let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files)
+        let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files + extra)
         let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
         let paths = commands.map { "/opt/bru/" + directory + "/" + $0 }.joined(separator: ", ")
         #expect(plan.commandPublicationNotices == (commands == ["widget"] && directory == "bin" ? [] : ["Publish vendor/tools/widget commands at " + paths]))
@@ -160,6 +160,16 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(single.digest != (try review(["widget"], source: "# rewritten formula")).digest)
     #expect(single.digest != (try review(["widget"], destination: "https://other.example.com/widget")).digest)
     #expect(throws: (any Error).self) { try review(["widget"], destination: "http://cdn.example.com/widget") }
+    let readme = PreparedGeneration.Entry(path: "bin/README.md", kind: "file", digest: digest, size: 8, executable: false, target: nil)
+    let privateDirs = ["Frameworks", "Frameworks/A"].map {
+        PreparedGeneration.Entry(path: $0, kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
+    }
+    let aliasDir = PreparedGeneration.Entry(path: "Frameworks/Current", kind: "symlink", digest: nil, size: nil, executable: nil, target: "A")
+    let withPrivateFiles = try review(["widget"], extra: [readme, aliasDir] + privateDirs)
+    #expect(!withPrivateFiles.destinations.contains("/opt/bru/bin/README.md"))
+    #expect(throws: (any Error).self) {
+        try review(["widget", "alias"], links: ["alias": "../Frameworks/Current"], extra: [aliasDir] + privateDirs)
+    }
     let linked = try review(["widget", "widgetx"], links: ["widgetx": "widget"])
     #expect(linked.destinations.contains("/opt/bru/bin/widgetx"))
     for target in ["../widget", "/bin/widget", "/opt/bru/etc/widget", "../../../etc/widget", "widgetx", "missing"] {
