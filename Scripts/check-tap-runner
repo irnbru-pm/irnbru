@@ -41,7 +41,7 @@ def worker_stamp(worker):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
-def stage(directory, worker, stamp, name, rev, pins, verify_publication):
+def stage(directory, worker, stamp, name, rev, pins, verify_publication, download_approvals):
     checkpoint = directory / (name.replace("/", "--") + ".json")
     if checkpoint.is_file():
         return json.loads(checkpoint.read_text())
@@ -59,7 +59,9 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
                 target, rev = json.loads(route.stdout)
                 store = "formula." + target.replace("/", ".") if rev else target
                 command = [worker, "--replay-tap", rev, dest, *pins, "--review-downloads", store] if rev else [worker, dest, store]
-                result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+                # The worker compares each reply to the actual package, digest and byte limit.
+                replies = "".join(json.dumps(approval) + "\n" for approval in download_approvals)
+                result = subprocess.run(command, input=replies.encode(), stdout=log, stderr=subprocess.STDOUT, timeout=1800)
             if result.returncode:
                 log.seek(0)
                 # Include bounded stderr context from the sandbox child, including multiline failures.
@@ -82,7 +84,7 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
                     check = subprocess.run(
                         ["swift", "test", "--skip-build", "--filter", "sealsRustPreparedBottleArtifacts"],
                         cwd=ROOT, env={**os.environ, "IRNBRU_PREPARED_TEST_ROOT": str(dest)},
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
                     if check.returncode or "sealsRustPreparedBottleArtifacts() passed" not in check.stdout:
                         record.update(status="publication-failed", error=check.stdout[-3000:])
                     else:
@@ -95,9 +97,9 @@ def stage(directory, worker, stamp, name, rev, pins, verify_publication):
     return record
 
 
-def check_formula(directory, worker, stamp, name, rev, pins, verify_publication):
+def check_formula(directory, worker, stamp, name, rev, pins, verify_publication, download_approvals=()):
     try:
-        return stage(directory, worker, stamp, name, rev, pins, verify_publication)
+        return stage(directory, worker, stamp, name, rev, pins, verify_publication, download_approvals)
     except (subprocess.TimeoutExpired, OSError, ValueError) as error:
         # Leave infrastructure failures without a checkpoint so a replay retries them.
         return {"status": "infrastructure-failed", "error": str(error)}

@@ -1,6 +1,15 @@
 {
   "analytics": "https://formulae.brew.sh/api/analytics/install-on-request/365d.json",
   "analyticsSHA256": "f7b5bd86a3d34d341141428aa1fab44ea92898c22c12ec36c37bec0829429ad5",
+  "downloadApprovals": {
+    "paulgessinger/hep/geomodel": [
+      {
+        "package": "formula.paulgessinger.hep.geant4",
+        "sha256": "ef61dead143cf2d17adca1fc9f056b343114105e92b9b0bcbb11cb101f6d6a5d",
+        "limit": 1670815736
+      }
+    ]
+  },
   "period": [
     "2025-12-08",
     "2026-12-08"

@@ -25,10 +25,12 @@ parser.add_argument("--state", type=Path, required=True)
 args = parser.parse_args()
 if args.count < 1:
     parser.error("--count must be positive")
+download_approvals = {}
 if args.pinned_sample:
     fixture = json.loads(args.pinned_sample.read_bytes())
+    download_approvals = fixture.get("downloadApprovals", {})
     cohorts = {"sample": [row["name"] for row in fixture["sample"]]}
-    draw = {"seed": fixture["seed"], "snapshot_sha256": fixture["analyticsSHA256"], "pinned": fixture["tapPins"]}
+    draw = {"seed": fixture["seed"], "snapshot_sha256": fixture["analyticsSHA256"], "pinned": fixture["tapPins"], "download_approvals": download_approvals}
 else:
     if args.seed is None:
         parser.error("--seed is required when drawing a new sample")
@@ -97,7 +99,7 @@ def stage(name):
     if tap in errors:
         return {"status": "unresolved-tap", "error": errors[tap]}
     flags = [arg for dep, rev in sorted(pins.items()) if dep != tap for arg in ("--pin", dep + "=" + rev)] if args.pinned_sample else []
-    return checker["check_formula"](directory, worker, stamp, name, pins[tap], flags, True)
+    return checker["check_formula"](directory, worker, stamp, name, pins[tap], flags, True, download_approvals.get(name, []))
 
 
 # A different tap may be discovered only after the pinned Ruby formula evaluates.
@@ -123,7 +125,7 @@ for name in names:
                 break
         (directory / (name.replace("/", "--") + ".json")).unlink(missing_ok=True)
         flags = [arg for dep in sorted(requested) for arg in ("--pin", dep + "=" + pins[dep])]
-        results[name] = checker["check_formula"](directory, worker, stamp, name, pins[tap], flags, True)
+        results[name] = checker["check_formula"](directory, worker, stamp, name, pins[tap], flags, True, download_approvals.get(name, []))
 save(directory / "report.json", results)
 # Exclusions describe evidence at a particular revision. A new revision, a
 # different failure, or a successful publication puts the row back in scope.
