@@ -1,0 +1,149 @@
+name: Release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: App release version
+        required: true
+        type: string
+      commit:
+        description: Exact main commit to build
+        required: true
+        type: string
+      notes:
+        description: Proposed release notes
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      RELEASE_NOTES: ${{ inputs.notes }}
+      DMG_NAME: IrnBru-${{ inputs.version }}.dmg
+      SBOM_NAME: IrnBru-${{ inputs.version }}.spdx.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$COMMIT" ]]
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && -n "$RELEASE_NOTES" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          releases=$(gh release list --limit 100 --json tagName)
+          jq -e --arg version "$VERSION" 'all(.[]; .tagName != $version)' <<<"$releases"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$VERSION" <<<"$refs"; then
+            echo "Tag $VERSION already exists." >&2
+            exit 1
+          fi
+
+      - name: Install release toolchain
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup override set 1.96.0
+
+      - name: Import Developer ID signing material
+        env:
+          MACOS_DEVELOPER_ID_P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+          MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          MACOS_PROVISIONING_PROFILE_BASE64: ${{ vars.MACOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${MACOS_DEVELOPER_ID_P12_BASE64:?Missing release environment secret}"
+          : "${MACOS_DEVELOPER_ID_P12_PASSWORD:?Missing release environment secret}"
+          : "${MACOS_PROVISIONING_PROFILE_BASE64:?Missing IrnBru helper provisioning profile}"
+          umask 077
+          certificate="$RUNNER_TEMP/developer-id.p12"
+          keychain="$RUNNER_TEMP/release-signing.keychain-db"
+          profile="$RUNNER_TEMP/IrnBru_Helper_Developer_ID.provisionprofile"
+          password=$(openssl rand -hex 32)
+          printf '%s' "$MACOS_DEVELOPER_ID_P12_BASE64" | /usr/bin/base64 -D > "$certificate"
+          printf '%s' "$MACOS_PROVISIONING_PROFILE_BASE64" | /usr/bin/base64 -D > "$profile"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$MACOS_DEVELOPER_ID_P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          echo "IRNBRU_HELPER_PROFILE=$profile" >> "$GITHUB_ENV"
+          rm -f "$certificate"
+
+      - name: Build the signed app and release inventory
+        run: |
+          set -euo pipefail
+          IRNBRU_APP_VERSION="$VERSION" Scripts/build-app.sh --stage --release > "$RUNNER_TEMP/build-log" ||
+            { cat "$RUNNER_TEMP/build-log"; exit 1; }
+          app=$(tail -1 "$RUNNER_TEMP/build-log")
+          assets="$RUNNER_TEMP/assets"
+          mkdir -p "$assets" "$RUNNER_TEMP/image"
+          ditto "$app" "$RUNNER_TEMP/image/IrnBru.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/image/IrnBru.app"
+          hdiutil create -srcfolder "$RUNNER_TEMP/image" -volname IrnBru -format UDZO "$assets/$DMG_NAME"
+          python3 Scripts/internal/release-sbom.py "$RUNNER_TEMP/image/IrnBru.app" "$VERSION" > "$assets/$SBOM_NAME"
+
+      - name: Notarize and staple the DMG
+        env:
+          APPLE_USERNAME: ${{ vars.APPLE_USERNAME }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          : "${APPLE_USERNAME:?Missing release environment variable}"
+          : "${APPLE_PASSWORD:?Missing release environment secret}"
+          : "${APPLE_TEAM_ID:?Missing release environment variable}"
+          dmg="$RUNNER_TEMP/assets/$DMG_NAME"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_USERNAME" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_PASSWORD" --wait --output-format json > "$RUNNER_TEMP/notary.json"
+          jq -e '.status == "Accepted"' "$RUNNER_TEMP/notary.json"
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          cd "$RUNNER_TEMP/assets"
+          shasum -a 256 "$DMG_NAME" "$SBOM_NAME" > SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@f7c74d28b9d84cb8768d0b8ca14a4bac6ef463e6 # v4
+        with:
+          subject-path: ${{ runner.temp }}/assets/${{ env.DMG_NAME }}
+
+      - name: Attest the SBOM
+        uses: actions/attest@f7c74d28b9d84cb8768d0b8ca14a4bac6ef463e6 # v4
+        with:
+          subject-path: ${{ runner.temp }}/assets/${{ env.DMG_NAME }}
+          sbom-path: ${{ runner.temp }}/assets/${{ env.SBOM_NAME }}
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+          cd "$RUNNER_TEMP/assets"
+          gh release create "$VERSION" "$DMG_NAME" "$SBOM_NAME" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" --draft
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/release-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/IrnBru_Helper_Developer_ID.provisionprofile"

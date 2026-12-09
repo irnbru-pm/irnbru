@@ -88,15 +88,17 @@ PY
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.installer "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
 cp "$profile" "$helper/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --timestamp --entitlements "$entitlements" "$helper"
-# Reuse matching signed executables despite signing timestamp differences.
-for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru \
-                  'Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper'; do
-    candidate="$app/Contents/$executable"
-    installed="/Applications/IrnBru.app/Contents/$executable"
-    candidate_identity=$(bash Scripts/internal/signed-code-identity.sh "$candidate")
-    installed_identity=$(bash Scripts/internal/signed-code-identity.sh "$installed") || installed_identity=
-    if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
-done
+# Reuse matching local builds despite signing timestamp differences.
+if [[ $rust_profile == local ]]; then
+    for executable in Library/PrivilegedHelperTools/IrnBruInstaller Library/PrivilegedHelperTools/bru-prepare MacOS/bru \
+                      'Library/LoginItems/IrnBru Helper.app/Contents/MacOS/IrnBruHelper'; do
+        candidate="$app/Contents/$executable"
+        installed="/Applications/IrnBru.app/Contents/$executable"
+        candidate_identity=$(bash Scripts/internal/signed-code-identity.sh "$candidate")
+        installed_identity=$(bash Scripts/internal/signed-code-identity.sh "$installed") || installed_identity=
+        if [[ "$candidate_identity" == "$installed_identity" ]]; then cp "$installed" "$candidate"; fi
+    done
+fi
 # launchd retains this value until registration is replaced, even if the app moves.
 generation=$(python3 Scripts/internal/installer-unchanged.py "$app")
 plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
