@@ -144,7 +144,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
             message: "Bru publishes launchers for rustup and the Rust toolchain commands.".into(),
         }}]);
     }
-    if matches!(name, "gdk-pixbuf" | "librsvg") && metadata["post_install_steps"] == serde_json::json!([{
+    if matches!(name, "gdk-pixbuf" | "librsvg" | "webp-pixbuf-loader") && metadata["post_install_steps"] == serde_json::json!([{
         "type": "gdk_pixbuf_query_loaders"
     }]) {
         return Ok(vec![PostInstallStep {
@@ -531,7 +531,7 @@ mod tests {
     #[test]
     fn only_exact_pixbuf_recipes_are_deferred_to_the_installer() {
         let recipe = serde_json::json!({"post_install_steps":[{"type":"gdk_pixbuf_query_loaders"}]});
-        for name in ["gdk-pixbuf", "librsvg"] {
+        for name in ["gdk-pixbuf", "librsvg", "webp-pixbuf-loader"] {
             assert_eq!(notices(&validate(name, &recipe).unwrap()).unwrap().len(), 1);
         }
         assert!(validate("other", &recipe).is_err());

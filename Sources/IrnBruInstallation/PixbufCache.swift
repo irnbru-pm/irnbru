@@ -5,7 +5,7 @@ import Foundation
 enum PixbufCache {
     static let path = "lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
     static let loaders = "lib/gdk-pixbuf-2.0/2.10.0/loaders/"
-    static let providers: Set<String> = ["gdk-pixbuf", "librsvg"]
+    static let providers: Set<String> = ["gdk-pixbuf", "librsvg", "webp-pixbuf-loader"]
     static let limit = 256 * 1024
 
     // GdkPixbuf starts a new module at each blank line. Reconstruct the records,
@@ -73,7 +73,7 @@ extension InstallationStore {
             return value
         }
         guard let gdk = try resolve("gdk-pixbuf") else { return Data() }
-        _ = try resolve("librsvg")
+        for name in PixbufCache.providers.sorted() where name != "gdk-pixbuf" { _ = try resolve(name) }
         func directory(_ item: BottlePlan.Generation) throws -> String {
             base.path + "/pkg/" + item.identity.name + "/" + (try item.manifest.directory)
         }
