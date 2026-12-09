@@ -251,7 +251,8 @@ private final class GPGPeer: @unchecked Sendable {
                         let candidates = approvals.resolvedLaunchers(evidence).filter { launcher in
                             evidence.launchers.contains(launcher) || evidence.settings.launchers[launcher.requirement]?.detached == true
                         }
-                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings, defaultSlot: configuration.keySlots.first ?? 1)
+                        return GPGSigningSelection(requestedSlot: requestedSlot, launchers: candidates,
+                                                   evidence: evidence, defaultSlot: configuration.keySlots.first ?? 1)
                     }
                     let selected = selection()
                     let slot = selected.slot
@@ -268,7 +269,10 @@ private final class GPGPeer: @unchecked Sendable {
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
                                 sshContext: "Signing key: \(configuration.displayName(for: slot))\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: configuration.displayName(for: slot),
-                                automaticSigner: selected.automaticSigner, serviceGeneration: generation,
+                                automaticSigner: selected.automaticSigner,
+                                signingReviewReason: selected.requiresLauncherReview
+                                    ? "A launcher is assigned to this key, but an intermediary in the launch chain requires approval." : nil,
+                                serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })

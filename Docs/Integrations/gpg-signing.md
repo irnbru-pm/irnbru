@@ -57,11 +57,14 @@ A verified running Blessed Script with `gpg-signing: local-write` can sign with 
 selected key without a launcher assignment. The grant covers an explicitly
 requested fingerprint as well as the assigned or default key.
 
-For ordinary invocations, when Git supplies its usual committer identity, IrnBru signs with the assigned
-key for the nearest matching verified launcher. Without an assignment it asks
-before using the default key. When Git requests a fingerprint, IrnBru uses that
-key. If it differs from the assignment, or the launcher has no assignment,
-IrnBru requires approval for the requested key. A matching two-minute window can supply that approval.
+For ordinary invocations, when Git supplies its usual committer identity, IrnBru
+uses the verified launcher’s assigned key. If an intermediary blocks automatic
+signing but IrnBru can still verify a launcher further up the chain, it offers
+that launcher’s assigned key for one-time approval. Without an assignment it
+asks before using the default key. When Git requests a fingerprint, IrnBru uses
+that key and requires approval if it differs from the assignment. Where the
+launch chain permits repeat approvals, a matching two-minute window can supply
+that approval.
 
 The approval binds the exact payload, its size and SHA-256 digest, the selected
 key revision and the calling process.

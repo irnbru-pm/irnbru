@@ -140,12 +140,23 @@ public struct GPGConfiguration: Codable, Sendable {
 public struct GPGSigningSelection: Equatable, Sendable {
     public let slot: Int
     public let automaticSigner: String?
+    public let requiresLauncherReview: Bool
 
-    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings, defaultSlot: Int = 1) {
+    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings, defaultSlot: Int = 1,
+                reviewLauncherIDs: [String] = []) {
         let launcher = launcherIDs.first { settings.launchers[$0]?.automaticSigningSlot != nil }
         let assigned = launcher.flatMap { settings.launchers[$0]?.automaticSigningSlot }
-        slot = requestedSlot ?? assigned ?? defaultSlot
+        let reviewSlot = reviewLauncherIDs.lazy.compactMap { settings.launchers[$0]?.automaticSigningSlot }.first
+        slot = requestedSlot ?? assigned ?? reviewSlot ?? defaultSlot
         automaticSigner = assigned == slot ? launcher : nil
+        requiresLauncherReview = assigned == nil && reviewSlot == slot
+    }
+
+    package init(requestedSlot: Int?, launchers: [VerifiedLauncher], evidence: ExecutionEvidence, defaultSlot: Int) {
+        let automatic = launchers.prefix(while: { $0.execution == launchers.first?.execution })
+        let review = launchers.dropFirst(automatic.count).map(\.requirement)
+        self.init(requestedSlot: requestedSlot, launcherIDs: automatic.map(\.requirement), settings: evidence.settings,
+                  defaultSlot: defaultSlot, reviewLauncherIDs: review + [evidence.gpgReviewLauncher?.requirement].compactMap { $0 })
     }
 }
 public struct GPGSnapshot: Codable, Sendable {
