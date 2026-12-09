@@ -14,6 +14,12 @@ usage() {
   echo 'GitHub Actions builds and attests a draft. Review and publish it locally.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
+require_immutable_releases() {
+  local settings
+  settings=$(gh api "repos/$repo/immutable-releases") ||
+    fail 'GitHub could not confirm immutable releases. Enable the setting and use a credential with repository Administration read access.'
+  jq -e '.enabled == true' <<<"$settings" >/dev/null || fail 'immutable releases are disabled'
+}
 check_release_version() {
   python3 - "$1" "$2" <<'PY'
 import re, sys
@@ -71,6 +77,7 @@ if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tm
 else
   $finish && fail "no release for $version"
   [[ $head == "$remote_head" ]] || fail 'main must match GitHub'
+  require_immutable_releases
   if [[ -z $previous && -z $version ]]; then version=1.0.0; fi
   range=$head
   if [[ -n $previous_commit ]]; then range="$previous_commit..$head"; fi
@@ -145,9 +152,12 @@ jq -r .url "$tmp/draft"
 if read -r -p 'Publish this draft [y/N]? ' reply && [[ $reply == [yY] ]]; then
   gh release view "$version" --repo "$repo" --json isDraft,targetCommitish,url,assets > "$tmp/confirmed-draft"
   cmp -s "$tmp/draft" "$tmp/confirmed-draft" || fail 'draft changed since verification'
+  require_immutable_releases
   gh release edit "$version" --repo "$repo" --draft=false --latest
-  gh release view "$version" --repo "$repo" --json isDraft,targetCommitish > "$tmp/published"
-  jq -e --arg head "$draft_head" '.isDraft == false and .targetCommitish == $head' "$tmp/published" >/dev/null
+  gh release view "$version" --repo "$repo" --json isDraft,isImmutable,targetCommitish > "$tmp/published"
+  jq -e --arg head "$draft_head" '.isDraft == false and .isImmutable == true and .targetCommitish == $head' "$tmp/published" >/dev/null ||
+    fail 'published release is mutable or targets the wrong commit'
+  gh release verify "$version" --repo "$repo"
 else
   echo "Draft retained. Resume with --finish-version $version."
 fi

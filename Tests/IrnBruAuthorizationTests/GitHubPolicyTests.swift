@@ -32,6 +32,8 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "repos/o/r/actions/runners/registration-token", "-XPOST"]) == .secretDump)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-f", "title=demo"]) == .mutating)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-XGET"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "repos/o/r/immutable-releases", "-XGET"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "repos/o/r/immutable-releases", "-XPUT"]) == .unknown)
     #expect(ghRequestClassification(["api", "graphql", "-f", "query=mutation { deleteIssue(input:{id:\"x\"}) { clientMutationId } }"]) == .mutating)
 }
 

@@ -270,6 +270,7 @@ private let githubREST = CloudCommandPolicy(read: """
     GET repos <id> <id> pulls, GET repos <id> <id> pulls <number>, GET repos <id> <id> pulls <number> files
     GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
     GET repos <id> <id> actions runs, GET repos <id> <id> actions workflows
+    GET repos <id> <id> immutable-releases
     """, write: """
     POST repos <id> <id> dispatches, POST repos <id> <id> issues, PATCH repos <id> <id> issues <number>, POST repos <id> <id> issues <number> comments
     POST repos <id> <id> pulls, PATCH repos <id> <id> pulls <number>, PUT repos <id> <id> pulls <number> merge
