@@ -102,6 +102,9 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if let Some(steps) = super::data_stores::reviewed(name, metadata) {
+        return Ok(steps);
+    }
     if super::documentation::reviewed(name, metadata).is_some() {
         if name == "texinfo" { return Ok(vec![]); }
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {

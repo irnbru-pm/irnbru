@@ -15,6 +15,7 @@ use std::{
 };
 
 pub const RECIPE: &str = "full-bottle-v2";
+mod data_stores;
 mod documentation;
 mod hooks;
 mod qt;
@@ -513,6 +514,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 fs::rename(source, &staged)?;
                 let _ = manifest(&staged, "{}")?;
                 documentation::verify(&identity.name, &package.metadata, &staged)?;
+                data_stores::verify(&identity.name, &package.metadata, &staged)?;
                 let clang_link = llvm::detach_clang_config_link(&staged, &package.formula.post_install_steps)?;
                 stage_defaults(&staged)?;
                 if let Some(version) = legacy_python::reviewed(&identity.name, &package.metadata) {
