@@ -15,15 +15,19 @@ ROOT = Path(__file__).resolve().parents[2]
 NOASSERTION = "NOASSERTION"
 
 
-def checksum(path, algorithm):
+def checksums(path):
+    digests = (hashlib.sha1(), hashlib.sha256())
     with path.open("rb") as stream:
-        return {"algorithm": algorithm.upper(), "checksumValue": hashlib.file_digest(stream, algorithm).hexdigest()}
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            for digest in digests:
+                digest.update(chunk)
+    return [{"algorithm": digest.name.upper(), "checksumValue": digest.hexdigest()} for digest in digests]
 
 
 def bundle_files(app):
     return [
         {"SPDXID": f"SPDXRef-File-{index}", "fileName": f"./{app.name}/{path.relative_to(app).as_posix()}",
-         "checksums": [checksum(path, "sha1"), checksum(path, "sha256")],
+         "checksums": checksums(path),
          "licenseConcluded": NOASSERTION, "copyrightText": NOASSERTION}
         for index, path in enumerate(sorted(app.rglob("*")))
         if not path.is_symlink() and path.is_file()
