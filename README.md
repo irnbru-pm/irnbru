@@ -1,10 +1,10 @@
 # IrnBru
 
-## Homebrew Rebuilt for an Agentic World
+## Homebrew Rebuilt for Agents
 
 When I created Homebrew you were the only intelligence using it.
 
-Things have changed. We need a new kind of Package Manager.
+It’s time for a new kind of Package Manager.
 
 ## The Three Laws of IrnBru
 
