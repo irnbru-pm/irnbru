@@ -50,9 +50,14 @@ def dependencies():
     yield "Homebrew portable Ruby", ruby["version"], "https://github.com/Homebrew/homebrew-portable-ruby"
     yield "Homebrew formula library", (tap / "brew-revision.txt").read_text().strip(), "https://github.com/Homebrew/brew"
 
+    for wheel, pin in json.loads((tap / "python/tools.json").read_text()).items():
+        name, version, _ = wheel.split("-", 2)
+        yield name, version, pin["url"]
+
 
 def document(app, version, files):
     versions = sorted(set(dependencies()))
+    components = json.loads((app / "Contents/Resources/component-versions.json").read_text())
     code = "".join(sorted(file["checksums"][0]["checksumValue"] for file in files)).encode()
     verification = hashlib.sha1(code).hexdigest()
     name = f"IrnBru-{version}"
@@ -68,6 +73,12 @@ def document(app, version, files):
              "filesAnalyzed": True, "packageVerificationCode": {"packageVerificationCodeValue": verification},
              "licenseConcluded": NOASSERTION, "licenseDeclared": "Apache-2.0", "copyrightText": NOASSERTION},
             *[
+                {"SPDXID": f"SPDXRef-Component-{index}", "name": component, "versionInfo": str(version),
+                 "downloadLocation": NOASSERTION, "filesAnalyzed": False, "licenseConcluded": NOASSERTION,
+                 "licenseDeclared": NOASSERTION, "copyrightText": NOASSERTION}
+                for index, (component, version) in enumerate(sorted(components.items()))
+            ],
+            *[
                 {"SPDXID": f"SPDXRef-Dependency-{index}", "name": name, "versionInfo": resolved,
                  "downloadLocation": location, "filesAnalyzed": False, "licenseConcluded": NOASSERTION,
                  "licenseDeclared": NOASSERTION, "copyrightText": NOASSERTION}
@@ -80,6 +91,10 @@ def document(app, version, files):
             *[
                 {"spdxElementId": "SPDXRef-App", "relationshipType": "CONTAINS", "relatedSpdxElement": file["SPDXID"]}
                 for file in files
+            ],
+            *[
+                {"spdxElementId": "SPDXRef-App", "relationshipType": "CONTAINS", "relatedSpdxElement": f"SPDXRef-Component-{index}"}
+                for index in range(len(components))
             ],
             *[
                 {"spdxElementId": "SPDXRef-App", "relationshipType": "DEPENDS_ON", "relatedSpdxElement": f"SPDXRef-Dependency-{index}"}

@@ -15,8 +15,10 @@ AUTHORIZATION = ("Sources/IrnBruAuthorization/",)
 INSTALLATION = ("Sources/IrnBruInstallation/",)
 CORE = ("Sources/IrnBruCore/",)
 AWS_BUILD = ("Scripts/internal/prepare-aws-launcher.sh", "Sources/IrnBruAWS/")
-RUBY = ("Native/bru/src/tap/ruby-pin.json", "Native/bru/src/tap/brew-revision.txt",
-        "Scripts/internal/prepare-formula-ruby.py")
+RUBY = ("Native/bru/src/tap/ruby-pin.json", "Native/bru/src/tap/ruby-requirement.txt",
+        "Native/bru/src/tap/brew-revision.txt", "Native/bru/src/tap/python/tools.json",
+        "Native/bru/src/tap/python/build.py", "Scripts/internal/prepare-formula-ruby.py",
+        "Scripts/internal/prepare-formula-python.py")
 SHARED_BUILD = ("Scripts/build-app.sh", ".github/workflows/release.yml",
                 "Scripts/internal/signed-code-identity.sh")
 COMPONENTS = {
@@ -25,7 +27,7 @@ COMPONENTS = {
     "IrnBruGPGKey": RUST + ("Native/GPGKey/",),
     "IrnBruHelper": SWIFT + AUTHORIZATION + INSTALLATION + CORE + AWS_BUILD + (
         "Sources/IrnBruHelper/", "Sources/IrnBruUI/", "Sources/IrnBruScriptRunner/",
-        "Isotopes/", "Resources/ApprovalChime.m4a", "Scripts/prepare-menu-icon.swift",
+        "Isotopes/", "Resources/", "Scripts/prepare-menu-icon.swift", "Scripts/prepare-app-icon.swift",
         "Scripts/internal/prepare-helper-signing.py",
     ),
     "IrnBruInstaller": SWIFT + INSTALLATION + CORE + AWS_BUILD + AUTHORIZATION + (
