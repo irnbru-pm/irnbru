@@ -1239,7 +1239,6 @@ impl Job {
             }
         }
         let paths: Vec<_> = paths.iter().map(|(old, new)| (old.as_str(), new.as_str())).collect();
-        let mut output_bytes = 0;
         for (index, e) in walkdir::WalkDir::new(&keg)
             .follow_root_links(false)
             .into_iter()
@@ -1312,8 +1311,7 @@ impl Job {
             }
             if e.file_type().is_file() {
                 let size = e.metadata()?.len();
-                output_bytes += size;
-                if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES || output_bytes > MAX_EXPANDED_BYTES {
+                if size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
                     return Err("oversized formula output".into());
                 }
                 zb_io::extraction::patch::rewrite_text_file(e.path(), &paths)?;
