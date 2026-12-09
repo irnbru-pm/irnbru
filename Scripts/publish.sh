@@ -123,6 +123,7 @@ gh release download "$version" --repo "$repo" --pattern "$dmg" --pattern "$sbom"
     jq -e --arg name "$asset" --arg digest "$digest" 'any(.assets[]; .name == $name and .digest == $digest)' "$tmp/draft" >/dev/null ||
       fail "GitHub digest differs for $asset"
   done
+  codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$dmg"
   xcrun stapler validate "$dmg"
   verifier=(--repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml"
             --source-ref refs/heads/main --source-digest "$draft_head" --deny-self-hosted-runners)

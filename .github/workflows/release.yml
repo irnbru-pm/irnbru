@@ -34,6 +34,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       COMMIT: ${{ inputs.commit }}
       RELEASE_NOTES: ${{ inputs.notes }}
+      IRNBRU_SIGNING_IDENTITY: 'Developer ID Application: Max Howell (ZU76A67LGU)'
       DMG_NAME: IrnBru-${{ inputs.version }}.dmg
       SBOM_NAME: IrnBru-${{ inputs.version }}.spdx.json
     steps:
@@ -108,6 +109,8 @@ jobs:
           ditto "$app" "$RUNNER_TEMP/image/IrnBru.app"
           codesign --verify --deep --strict "$RUNNER_TEMP/image/IrnBru.app"
           hdiutil create -srcfolder "$RUNNER_TEMP/image" -volname IrnBru -format UDZO "$assets/$DMG_NAME"
+          codesign --sign "$IRNBRU_SIGNING_IDENTITY" --timestamp "$assets/$DMG_NAME"
+          codesign --verify --strict "$assets/$DMG_NAME"
           python3 Scripts/internal/release-sbom.py "$RUNNER_TEMP/image/IrnBru.app" "$VERSION" > "$assets/$SBOM_NAME"
 
       - name: Notarize and staple the DMG
