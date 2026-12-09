@@ -140,7 +140,11 @@ user sees when a project hook calls managed `gh` with and without endorsement.
 - [ ] Rehearse the [manual DMG update](../../README.md#getting-started) with two
   signed builds and confirm the updated app and helper work together. The
   GitHub release page carries the release notes. **Upgrade All** handles
-  package and managed-tool updates.
+  package and managed-tool updates. On December 9, two locally signed app builds
+  (1.0.0 and 1.0.1) passed replacement in a macOS 27.2 Tart clone with an enabled
+  installer. Both builds brought up the menu helper, passed the installer probe,
+  and ran `bru list`. The re-signed CLI kept its installed inode. Repeat with
+  the notarized DMGs from GitHub.
 - [ ] Review the public README, onboarding copy, compatibility guide, and
   [1.0 architecture decisions](../adr/README.md) against the release build.
   Check the repository and release contents for stray temporary files and
