@@ -51,7 +51,8 @@ extension BottlePlan {
                 guard entry.path.hasPrefix(prefix) else { continue }
                 let path = "etc/" + entry.path.dropFirst(prefix.count)
                 let canonical = path.precomposedStringWithCanonicalMapping.lowercased()
-                guard canonical != dbusMachineID && !canonical.hasPrefix(dbusMachineID + "/") else {
+                let reserved = [dbusMachineID, SharedIndex.docbook.path]
+                guard !reserved.contains(where: { canonical == $0 || canonical.hasPrefix($0 + "/") }) else {
                     throw InstallError.message("Reserved configuration path /opt/bru/\(path).")
                 }
                 if let prior = spellings.updateValue(path, forKey: canonical), prior != path { throw invalid() }

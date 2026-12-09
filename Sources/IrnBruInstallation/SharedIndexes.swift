@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 
 enum SharedIndex: String, Codable, CaseIterable {
-    case schemas, modules, gtkIcons, mime, desktop
+    case schemas, modules, gtkIcons, mime, desktop, docbook, info
 
     var directory: String {
         switch self {
@@ -12,6 +12,8 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .gtkIcons: "share/icons/hicolor"
         case .mime: "share/mime"
         case .desktop: "share/applications"
+        case .docbook: "etc/xml"
+        case .info: "share/info"
         }
     }
     var filename: String {
@@ -21,6 +23,8 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .gtkIcons: "icon-theme.cache"
         case .mime: "mime.cache"
         case .desktop: "mimeinfo.cache"
+        case .docbook: "catalog"
+        case .info: "dir"
         }
     }
     var path: String { directory + "/" + filename }
@@ -29,6 +33,8 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .gtkIcons: ".irnbru-gtk-icons"
         case .mime: MIMEIndex.archive
         case .desktop: ".irnbru-desktop-index"
+        case .docbook: ".irnbru-xml-catalog"
+        case .info: ".irnbru-info-dir"
         case .schemas, .modules: ".irnbru-glib-" + rawValue
         }
     }
@@ -43,6 +49,8 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .gtkIcons: [("gtk4", "bin/gtk4-update-icon-cache"), ("gtk+3", "bin/gtk3-update-icon-cache")]
         case .mime: [("shared-mime-info", "bin/update-mime-database")]
         case .desktop: [("desktop-file-utils", "bin/update-desktop-database")]
+        case .docbook: []
+        case .info: [("texinfo", "bin/install-info")]
         }
     }
     var acceptsSubdirectories: Bool { self == .gtkIcons || self == .mime || self == .desktop }
@@ -66,7 +74,8 @@ enum SharedIndex: String, Codable, CaseIterable {
         switch self {
         case .schemas: return [".gschema.xml", ".gschema.override", ".enums.xml"].contains { name.hasSuffix($0) }
         case .modules: return name.hasPrefix("lib") && name.hasSuffix(".so")
-        case .gtkIcons, .mime, .desktop: return false
+        case .info: return name.hasSuffix(".info") || name.hasSuffix(".info.gz")
+        case .docbook, .gtkIcons, .mime, .desktop: return false
         }
     }
 
@@ -108,6 +117,10 @@ enum SharedIndex: String, Codable, CaseIterable {
             }
         case .mime:
             _ = try MIMEIndex.decode(data)
+        case .info:
+            guard data.range(of: Data("* Menu:".utf8)) != nil, !data.contains(0) else { throw BottlePlan.invalid() }
+        case .docbook:
+            guard data.range(of: Data("urn:oasis:names:tc:entity:xmlns:xml:catalog".utf8)) != nil else { throw BottlePlan.invalid() }
         }
     }
 }
@@ -138,7 +151,8 @@ extension InstallationStore {
     // The publication lock fixes the selected future opt targets throughout the query.
     func sharedIndexes(installing: [BottlePlan.Generation], removing: Set<String>, changes: Set<String>) throws -> [SharedIndex: Data]? {
         let indexes = SharedIndex.allCases.filter { index in
-            index.tools.contains(where: { changes.contains("opt/" + $0.package) }) || changes.contains { path in
+            if index == .docbook { return DocumentationIndex.providers.contains { changes.contains("opt/" + $0) } }
+            return index.tools.contains(where: { changes.contains("opt/" + $0.package) }) || changes.contains { path in
                 path.hasPrefix(index.directory + "/") && index.accepts(String(path.dropFirst(index.directory.count + 1)))
             }
         }
@@ -160,6 +174,16 @@ extension InstallationStore {
         for index in indexes {
             let existing = try publicLink(index.path)
             guard existing == nil || existing == index.target else { throw BottlePlan.invalid() }
+            if index == .docbook {
+                let providers = try DocumentationIndex.providers.compactMap { name -> BottlePlan.Generation? in
+                    if removing.contains(name) { return nil }
+                    if let generation = selected[name] { return generation }
+                    return try activeGeneration(name)
+                }
+                let catalog = try DocumentationIndex.catalog(providers: providers, base: base)
+                if !catalog.isEmpty || existing != nil { result[index] = catalog }
+                continue
+            }
             var inputs: [String: String] = [:]
             var providers = Set<String>()
             func include(_ generation: BottlePlan.Generation, _ relative: String, _ leaf: String) throws {
@@ -208,7 +232,7 @@ extension InstallationStore {
                 return try selected[tool.package] != nil || publicLink("opt/" + tool.package) != nil
             }
             guard let tool else {
-                if !index.acceptsSubdirectories { throw BottlePlan.invalid() }
+                if !index.acceptsSubdirectories && index != .info { throw BottlePlan.invalid() }
                 if existing != nil {
                     if index == .mime { _ = try mimePublicationLinks(next: []) }
                     result[index] = Data()
@@ -220,7 +244,7 @@ extension InstallationStore {
                 throw BottlePlan.invalid()
             }
             var closure = Set<String>()
-            var pending = index.acceptsSubdirectories ? [tool.package] : Array(providers.union([tool.package]))
+            var pending = index == .modules || index == .schemas ? Array(providers.union([tool.package])) : [tool.package]
             while let name = pending.popLast() {
                 if closure.insert(name).inserted { pending += try resolve(name).identity.dependencies.map(\.name) }
             }
@@ -275,6 +299,19 @@ extension InstallationStore {
             guard symlinkat(target, parent, parts.last!) == 0 else { throw Self.failure() }
         }
         guard fchown(fd, owner, gid) == 0, fchmod(fd, 0o770) == 0 else { throw Self.failure() }
+        let outputPath: String
+        let outputFD: Int32
+        if index == .info {
+            outputPath = scratch + "/index-output"
+            outputFD = try directory("index-output", at: fd)
+        } else {
+            outputPath = scratch
+            outputFD = fd
+        }
+        defer { if outputFD != fd { close(outputFD) } }
+        if index == .info {
+            guard fchown(outputFD, owner, gid) == 0, fchmod(outputFD, 0o770) == 0 else { throw Self.failure() }
+        }
         // Recent desktop-file-utils also emits an intent cache in its output directory.
         let scratchOutputs = index == .desktop ? [index.filename, "intent.cache"] : [index.filename]
         let writableOutputs = scratchOutputs.map { filename in
@@ -283,30 +320,46 @@ extension InstallationStore {
             (regex #"^\(NSRegularExpression.escapedPattern(for: scratch + "/" + filename))[.][A-Za-z0-9]+$")
             """
         }.joined(separator: "\n")
-        let outputPolicy = index == .mime
-            ? "(allow file-write* (subpath \"\(scratch)\"))(deny file-write* (subpath \"\(scratch)/packages\"))"
-            : "(allow file-write* \(writableOutputs))"
+        let outputPolicy: String
+        switch index {
+        case .mime: outputPolicy = "(allow file-write* (subpath \"\(scratch)\"))(deny file-write* (subpath \"\(scratch)/packages\"))"
+        case .info: outputPolicy = "(allow file-write* (subpath \"\(outputPath)\"))"
+        default: outputPolicy = "(allow file-write* \(writableOutputs))"
+        }
+        let compressedInfo = index == .info && inputs.keys.contains { $0.hasSuffix(".gz") }
+        let gzip = compressedInfo ? "(literal \"/usr/bin/gzip\")" : ""
+        let emptyInput = index == .info ? "(literal \"/dev/null\")" : ""
         let profile = """
         (version 1)(deny default)(allow sysctl-read)(allow file-read-metadata)
         (allow file-read* file-map-executable (literal "/") (subpath "/System") (subpath "/usr/lib")
-            (literal "/usr/bin/env") (subpath "/private/var/db/dyld")
+            (literal "/usr/bin/env") \(gzip) (subpath "/private/var/db/dyld")
             \(directories.map { "(subpath \"\($0)\")" }.joined(separator: " ")))
-        (allow file-read* (subpath "\(scratch)") \(readable.map { "(subpath \"\($0)\")" }.joined(separator: " ")))
+        (allow file-read* (subpath "\(scratch)") \(emptyInput) \(readable.map { "(subpath \"\($0)\")" }.joined(separator: " ")))
         \(outputPolicy)
-        (allow process-exec (literal "/usr/bin/env") (literal "\(tool)"))
+        (allow process-exec (literal "/usr/bin/env") (literal "\(tool)") \(gzip))
         """
         let search = "DYLD_LIBRARY_PATH=" + directories.map { $0 + "/lib" }.joined(separator: ":")
-        let arguments: String
+        let invocations: [String]
         switch index {
-        case .schemas: arguments = "--strict\n" + scratch
-        case .modules, .mime, .desktop: arguments = scratch
-        case .gtkIcons: arguments = "--force\n--index-only\n" + scratch
+        case .schemas: invocations = ["--strict\n" + scratch]
+        case .modules, .mime, .desktop: invocations = [scratch]
+        case .gtkIcons: invocations = ["--force\n--index-only\n" + scratch]
+        case .info:
+            invocations = try infoIndexInvocations(in: scratch, parent: fd, output: outputPath + "/dir",
+                                                   inputs: inputs, profile: profile, uid: uid, gid: gid)
+        case .docbook: throw BottlePlan.invalid()
         }
         var output = [CChar](repeating: 0, count: 4096)
-        let count = av_run_index_tool(tool, profile, search, arguments, uid, gid, &output, Int32(output.count))
-        guard count >= 0 else { throw InstallError.message("Sandboxed \(index.filename) generation failed (status \(count)).") }
+        for arguments in invocations {
+            let count = av_run_index_tool(tool, profile, search, arguments, uid, gid, &output, Int32(output.count))
+            guard count >= 0 else { throw InstallError.message("Sandboxed \(index.filename) generation failed (status \(count)).") }
+        }
         if index == .mime { return try collectMIMEIndex(in: scratch, fd: fd) }
-        let bytes = try treeRead(index.filename, parent: fd, size: nil, mode: nil, limit: SharedIndex.limit)
+        if index == .info {
+            var info = stat()
+            if fstatat(outputFD, index.filename, &info, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT { return Data() }
+        }
+        let bytes = try treeRead(index.filename, parent: outputFD, size: nil, mode: nil, limit: SharedIndex.limit)
         try index.validate(bytes, inputs: Set(inputs.keys))
         return bytes
     }

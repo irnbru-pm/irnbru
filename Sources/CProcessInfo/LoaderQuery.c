@@ -15,7 +15,7 @@
 // Only the pipe survives exec. The loaded modules have the same profile as the query.
 int av_run_index_tool(const char *query, const char *profile, const char *libraries,
                       const char *arguments, uid_t uid, gid_t gid, char *output, int capacity) {
-    if (!uid || !gid || capacity <= 0 || capacity > 262144) return -1;
+    if (!uid || !gid || capacity <= 0 || capacity > IRNBRU_MAX_INDEX_OUTPUT_BYTES) return -1;
     char *names = strdup(arguments);
     if (!names) return -1;
     char *args[137] = {"sandbox-exec", "-p", (char *)profile, "/usr/bin/env",

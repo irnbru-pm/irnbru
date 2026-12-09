@@ -15,6 +15,7 @@ use std::{
 };
 
 pub const RECIPE: &str = "full-bottle-v2";
+mod documentation;
 mod hooks;
 mod qt;
 mod legacy_python;
@@ -511,6 +512,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 progress(&output, &format!("Preparing {} ({position})…", package.formula.name));
                 fs::rename(source, &staged)?;
                 let _ = manifest(&staged, "{}")?;
+                documentation::verify(&identity.name, &package.metadata, &staged)?;
                 let clang_link = llvm::detach_clang_config_link(&staged, &package.formula.post_install_steps)?;
                 stage_defaults(&staged)?;
                 if let Some(version) = legacy_python::reviewed(&identity.name, &package.metadata) {
@@ -666,6 +668,14 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     mappings.push((
                         format!("{cellar}/hunspell/{version}/share/hunspell"),
                         "/opt/bru/share/hunspell".into(),
+                    ));
+                }
+            }
+            if name == "texinfo" {
+                for cellar in [format!("{}/Cellar", bottle.build_prefix()), "@@HOMEBREW_CELLAR@@".into()] {
+                    mappings.push((
+                        format!("{cellar}/texinfo/{version}/share/info"),
+                        "/opt/bru/share/info".into(),
                     ));
                 }
             }

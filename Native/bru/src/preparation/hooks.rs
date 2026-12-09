@@ -102,6 +102,12 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if super::documentation::reviewed(name, metadata).is_some() {
+        if name == "texinfo" { return Ok(vec![]); }
+        return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
+            message: "For XML tools that need the shared DocBook catalog, set XML_CATALOG_FILES=/opt/bru/etc/xml/catalog.".into(),
+        }}]);
+    }
     if let Some(version) = super::legacy_python::reviewed(name, metadata) {
         return Ok(vec![
             serde_json::from_value(serde_json::json!({
