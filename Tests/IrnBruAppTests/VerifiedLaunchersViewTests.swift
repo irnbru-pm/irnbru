@@ -146,6 +146,36 @@ import Testing
     #expect(preset.allowLibraryValidationDisabled != true)
 }
 
+@Test @MainActor func intermediaryTogglesSaveIndependently() throws {
+    _ = NSApplication.shared
+    let page = VerifiedLaunchersView { nil }
+    var settings = LauncherSettings()
+    var chatGPT = LauncherPreferences(name: "ChatGPT", path: "")
+    chatGPT.parentSigner = HelperSigner(identifier: "com.openai.chat", team: "2DC432GLL2")
+    settings.launchers["chatgpt"] = chatGPT
+    settings.launchers["other"] = LauncherPreferences(name: "Other", path: "")
+    page.present(LauncherSettingsSnapshot(settings: settings, known: [:], legacyDetached: []))
+
+    func buttons(_ view: NSView) -> [NSButton] {
+        view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
+    }
+    let shells = try #require(buttons(page.view).first { $0.title == "Allow shell-like intermediaries" })
+    let python = buttons(page.view).filter { $0.title == "Allow /usr/bin/python3 as an intermediary" && !$0.isHidden }
+    let chatGPTPython = try #require(python.first)
+    #expect(python.count == 1)
+    #expect(shells.state == .off && chatGPTPython.state == .off)
+
+    shells.performClick(nil)
+    #expect(page.pendingSettings?.allowShellIntermediaries == true)
+    #expect(page.pendingSettings?.launchers["chatgpt"]?.allowApplePythonIntermediary == nil)
+    chatGPTPython.performClick(nil)
+    let saved = try #require(page.pendingSettings)
+    #expect(saved.launchers["chatgpt"]?.allowApplePythonIntermediary == true)
+    #expect(saved.launchers["other"]?.allowApplePythonIntermediary == nil)
+    page.present(LauncherSettingsSnapshot(settings: saved, known: [:], legacyDetached: []))
+    #expect(page.pendingSettings == nil)
+}
+
 @Test @MainActor func claudePresetIncludesExternalCodeUntilUnchecked() throws {
     _ = NSApplication.shared
     var scan = LauncherPreferences(name: "Claude", path: "/Applications/Claude.app")

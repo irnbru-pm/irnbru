@@ -62,6 +62,14 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
 
     public func orderedLaunchers(_ candidates: [VerifiedLauncher]) -> [VerifiedLauncher] {
+        if let execution = candidates.first?.applePythonIntermediary,
+           let index = candidates.firstIndex(where: {
+               $0.execution == execution && (launchers[$0.requirement] != nil || legacyRule(for: $0) != nil)
+           }) {
+            var ordered = candidates
+            ordered.insert(ordered.remove(at: index), at: 0)
+            return ordered
+        }
         // An endorsed parent identity and the helper's own identity describe
         // the same live execution. Only an explicit helper row overrides it.
         guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
@@ -122,7 +130,9 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
         }
         if let failure = request.evidence.launcherVerificationFailure { return (.approvalRequired, failure) }
         if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
-        guard let launcher else { return (.approvalRequired, "IrnBru could not verify a launcher for this request.") }
+        guard let launcher else {
+            return (.approvalRequired, request.evidence.launcherInheritanceBlocked ?? "IrnBru could not verify a launcher for this request.")
+        }
 
         var reasons: [String] = []
         if let reason = request.evidence.launcherAdmissionFailure(launcher, legacyRule: rule) {
@@ -219,7 +229,7 @@ extension ExecutionEvidence {
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         if let launcherVerificationFailure { return launcherVerificationFailure }
-        guard launchers.contains(launcher) || (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
+        guard launchers.contains(launcher) || (launcher.applePythonIntermediary == nil && kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
         }
         if let key = launcher.endorsedHelperRequirement {

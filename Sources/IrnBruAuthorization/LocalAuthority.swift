@@ -8,7 +8,7 @@ public struct RetainedProvenance {
     public mutating func remember(_ evidence: ExecutionEvidence, launchers: [VerifiedLauncher], isLive: (ProcessExecution) -> Bool = { (try? $0.validate()) != nil }) {
         if revision != evidence.settings.revision { records.removeAll(); revision = evidence.settings.revision }
         records = records.filter { isLive($0.key) }
-        guard let origin = launchers.first else { return }
+        guard evidence.launcherVerificationFailure == nil, let origin = launchers.first, origin.applePythonIntermediary == nil else { return }
         for execution in [evidence.target] + evidence.ancestors {
             if isLive(execution) { records[execution] = launchers }
             if execution == origin.execution { break }
@@ -18,6 +18,7 @@ public struct RetainedProvenance {
         if revision != evidence.settings.revision { records.removeAll(); revision = evidence.settings.revision }
         records = records.filter { isLive($0.key) }
         var result = evidence.launchers
+        guard evidence.launcherInheritanceBlocked == nil else { return result }
         for execution in [evidence.target] + evidence.ancestors {
             guard let retained = records[execution] else { continue }
             for launcher in retained where !result.contains(where: { $0.requirement == launcher.requirement }) { result.append(launcher) }

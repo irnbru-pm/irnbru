@@ -10,6 +10,7 @@ import IrnBruUI
     private let choose = NSMenuToolbarItem(itemIdentifier: .init("AddVerifiedLauncher"))
     private let reload = NSToolbarItem(itemIdentifier: .init("RefreshVerifiedLaunchers"))
     private let save = NSToolbarItem(itemIdentifier: .init("SaveVerifiedLaunchers"))
+    private let allowShells = NSButton(checkboxWithTitle: "Allow shell-like intermediaries", target: nil, action: nil)
     var toolbarItems: [NSToolbarItem] { [reload, choose, save] }
     private let status = SetupStatusField(wrappingLabelWithString: "")
     private let peer: () -> EngineService?
@@ -50,6 +51,13 @@ import IrnBruUI
         view.addArrangedSubview(introduction)
         introduction.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         overview.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
+        allowShells.target = self; allowShells.action = #selector(shellsChanged)
+        let shellHelp = NSTextField(wrappingLabelWithString: "Lets requests inherit a verified launcher’s permissions through Apple or IrnBru versions of sh, bash, zsh, and dash only. Scripts and hooks run by those shells can use the same permissions.")
+        shellHelp.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        shellHelp.textColor = .secondaryLabelColor
+        view.addArrangedSubview(allowShells)
+        view.addArrangedSubview(shellHelp)
+        shellHelp.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         view.addArrangedSubview(list); view.addArrangedSubview(status)
         list.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         invalidate()
@@ -60,6 +68,7 @@ import IrnBruUI
         generation = UUID(); scan?.cancel(); rescanRequested = false; loading = false; saving = false; snapshot = nil
         for row in rows.values { row.removeFromSuperview() }
         rows.removeAll(); save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false
+        allowShells.state = .off; allowShells.isEnabled = false
         message("Connect to the menu helper to manage launchers.")
     }
 
@@ -86,6 +95,10 @@ import IrnBruUI
 
     func present(_ next: LauncherSettingsSnapshot) {
         let previous = snapshot
+        if previous == nil || previous?.settings.allowShellIntermediaries != next.settings.allowShellIntermediaries {
+            allowShells.state = next.settings.allowShellIntermediaries == true ? .on : .off
+        }
+        allowShells.isEnabled = true
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
         let ids = Set(next.launcherNames.keys.filter { !next.references(for: $0).isEmpty })
@@ -251,7 +264,7 @@ import IrnBruUI
         let result = try await LauncherScan.inspect(url)
         switch preset {
         case "ChatGPT":
-            guard ["com.openai.chat", "com.openai.codex"].contains(result.preferences.parentSigner?.identifier ?? ""), result.preferences.parentSigner?.team == "2DC432GLL2" else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
+            guard result.preferences.isChatGPT else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
         case "Claude":
             guard isClaudeDesktop(result.preferences) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
         case "Claude Code":
@@ -343,10 +356,16 @@ import IrnBruUI
 
     var pendingSettings: LauncherSettings? {
         let edits = rows.filter { $0.value.hasEdits }
-        guard var next = snapshot?.settings, !edits.isEmpty, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
+        guard var next = snapshot?.settings, edits.values.allSatisfy({ !$0.missingSigner }) else { return nil }
+        let shellsEnabled = allowShells.state == .on
+        let shellsChanged = shellsEnabled != (next.allowShellIntermediaries == true)
+        guard shellsChanged || !edits.isEmpty else { return nil }
+        if shellsChanged { next.allowShellIntermediaries = shellsEnabled }
         for (id, row) in edits { next.launchers[id] = row.storageDraft }
         return next
     }
+
+    @objc private func shellsChanged() { updateSaveButton() }
 
     private func updateSaveButton() {
         save.isEnabled = !saving && pendingSettings != nil
@@ -362,6 +381,7 @@ import IrnBruUI
         saving = true; loading = false; generation = UUID()
         let token = generation
         save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
+        allowShells.isEnabled = false
         for row in rows.values { row.isEditable = false }
         message("Saving…")
         peer.setLauncherSettings(data) { [weak self] error in
@@ -369,6 +389,7 @@ import IrnBruUI
                 guard let self, token == self.generation else { return }
                 if error == nil { Self.remember(ids) }
                 self.saving = false
+                self.allowShells.isEnabled = true
                 self.message(error ?? "")
                 self.refresh()
             }
@@ -394,6 +415,8 @@ import IrnBruUI
     private let helperList = NSStackView()
     private let disclosure = NSButton()
     private let includeClaudeCode = NSButton(checkboxWithTitle: "Include Claude Code", target: nil, action: nil)
+    private let allowApplePython = NSButton(checkboxWithTitle: "Allow /usr/bin/python3 as an intermediary", target: nil, action: nil)
+    private let applePythonHelp = NSTextField(wrappingLabelWithString: "Apple-signed Python and any code it runs can use ChatGPT’s permissions.")
     private let detached = NSButton(checkboxWithTitle: "Allow detached processes", target: nil, action: nil)
     var inspect: ((URL?) -> Void)?
     var didEdit: (() -> Void)?
@@ -403,7 +426,7 @@ import IrnBruUI
     var isEditable = true {
         didSet {
             guard oldValue != isEditable else { return }
-            for control in [disclosure, detached, add, initialGate, includeClaudeCode] { control.isEnabled = isEditable }
+            for control in [disclosure, detached, add, initialGate, includeClaudeCode, allowApplePython] { control.isEnabled = isEditable }
             renderHelpers()
         }
     }
@@ -441,6 +464,10 @@ import IrnBruUI
         includeClaudeCode.target = self
         includeClaudeCode.action = #selector(toggleClaudeCode)
         includeClaudeCode.toolTip = "Apply Claude’s policies to the signed Claude Code download, including when launched from Terminal. " + LauncherRuntimeProtection.hardenedWithLibraryValidationDisabled.exposureDescription
+        allowApplePython.target = self
+        allowApplePython.action = #selector(toggleApplePython)
+        applePythonHelp.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        applePythonHelp.textColor = .secondaryLabelColor
         detached.target = self; detached.action = #selector(editDetached)
         let header = NSStackView(views: [title, NSView(), detached])
         header.alignment = .firstBaseline
@@ -457,7 +484,7 @@ import IrnBruUI
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
         usage.isHidden = references.isEmpty
-        for item in [header, identity, usage, gateRow, includeClaudeCode, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, gateRow, includeClaudeCode, allowApplePython, applePythonHelp, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -468,7 +495,8 @@ import IrnBruUI
             details.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 16), details.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             details.topAnchor.constraint(equalTo: icon.topAnchor), details.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
             header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(equalTo: details.widthAnchor),
-            helperList.widthAnchor.constraint(equalTo: details.widthAnchor)
+            helperList.widthAnchor.constraint(equalTo: details.widthAnchor),
+            applePythonHelp.widthAnchor.constraint(equalTo: details.widthAnchor)
         ])
         renderHelpers(); updateControls()
     }
@@ -646,6 +674,9 @@ import IrnBruUI
     }
 
     private func updateControls() {
+        allowApplePython.isHidden = !draft.isChatGPT
+        applePythonHelp.isHidden = allowApplePython.isHidden
+        allowApplePython.state = draft.allowApplePythonIntermediary == true ? .on : .off
         includeClaudeCode.isHidden = !VerifiedLaunchersView.isClaudeDesktop(draft)
         includeClaudeCode.state = draft.selectedHelpers?[ClaudeCodeHelper.key]?.allowOutsideBundle == true ? .on : .off
         disclosure.title = "Nested helpers (\(draft.helpers.count + (draft.selectedHelpers?.count ?? 0)))"
@@ -665,6 +696,11 @@ import IrnBruUI
         draft.helperSigners = draft.helperSigners?.filter { draft.helpers[$0.key] != nil }
         draft.selectedHelpers?[key] = includeClaudeCode.state == .on ? ClaudeCodeHelper.selection : nil
         renderHelpers(); updateControls()
+    }
+
+    @objc private func toggleApplePython() {
+        draft.allowApplePythonIntermediary = allowApplePython.state == .on
+        updateControls()
     }
 
     @objc private func editDetached() {

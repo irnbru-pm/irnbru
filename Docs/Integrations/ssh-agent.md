@@ -79,15 +79,16 @@ between the two handles need approval. The key’s **Default Policy** applies to
 verified launchers without a row.
 A verified running script’s matching `git-ssh` grant covers use of the selected
 key for that Git operation. An explicit Git denial on the selected key takes precedence. Prompts show the
-destination, repository and remote service. If IrnBru verifies Apple Git and its
+destination, repository and remote service. If IrnBru recognizes Apple or IrnBru Git and its
 SSH transport but has neither a matching script grant nor a verified launching app, each operation requires
 one-time approval. This can happen when an app update moves a running helper. Ordinary SSH authentication
 also requires one-time approval when the launcher cannot be verified. A Git request
 whose transport cannot be verified requires one-time SSH approval and still respects
 an applicable explicit denial.
 
-The helper verifies Apple Git and its direct system SSH child. The transport
-opens a fresh connection and requires a known host key. Use the server’s hostname.
+The helper recognizes Apple and IrnBru versions of Git and OpenSSH. Git must
+launch SSH directly with the managed transport options. The transport opens a
+fresh connection and requires a known host key. Use the server’s hostname.
 Git’s usual configuration precedence applies. A custom local SSH command or
 environment override can supersede the global default. The helper grants Git
 permissions only to the verified transport. General SSH grants and credentials

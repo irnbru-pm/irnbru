@@ -32,22 +32,29 @@ public struct GitSSHOperation: Equatable, Sendable {
         return Self(service: String(match.1), destination: host + port, repository: String(match.2))
     }
 
-    /// Other tools retain the ordinary SSH gate. Apple Git requests must pass
+    /// Other tools retain the ordinary SSH gate. Git requests must pass
     /// the restricted invocation checks to receive Git-specific permissions.
     public static func capture(_ evidence: ExecutionEvidence) throws -> Self? {
-        guard evidence.kind == .sshClient, let parent = evidence.ancestors.first,
-              try liveProcessSigningInformation(pid: parent.pid, requirement: requirement("anchor apple and identifier com.apple.git"))?.matchesRequirement == true
+        guard evidence.kind == .sshClient, let parent = evidence.ancestors.first, try parent.isGitSSHParent()
         else {
             if evidence.arguments.starts(with: transport) {
-                throw AuthorizationFailure("The managed Git transport requires a verified Apple Git parent.")
+                throw AuthorizationFailure("The managed Git transport requires Apple or IrnBru Git.")
             }
             return nil
         }
         try parent.validate()
-        guard evidence.target.path == "/usr/bin/ssh",
-              try liveProcessSigningInformation(pid: evidence.target.pid, requirement: requirement("anchor apple and identifier com.apple.ssh"))?.matchesRequirement == true
-        else { throw AuthorizationFailure("Apple Git requires the system SSH client.") }
+        let ssh = evidence.target
+        let appleSSH = try ssh.path == "/usr/bin/ssh" && ssh.matchesAppleTool("com.apple.ssh")
+        guard appleSSH || ProtectedLauncher.isInstalledTool(ssh.path, formula: "openssh", executable: "ssh")
+        else { throw AuthorizationFailure("The managed Git transport requires Apple or IrnBru SSH.") }
         try evidence.target.validate()
         return try parse(evidence.arguments)
+    }
+}
+
+extension ProcessExecution {
+    func isGitSSHParent() throws -> Bool {
+        guard URL(fileURLWithPath: path).lastPathComponent == "git" else { return false }
+        return try matchesAppleTool("com.apple.git") || ProtectedLauncher.isInstalledTool(path, formula: "git", executable: "git")
     }
 }

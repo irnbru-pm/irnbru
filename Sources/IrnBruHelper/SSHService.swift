@@ -174,12 +174,12 @@ import IrnBruAuthorization
         guard let parent = ancestorPaths.first else { return nil }
         let git = URL(fileURLWithPath: parent)
         guard git.lastPathComponent == "git" else { return nil }
-        var explanation = "Git requested ordinary SSH authentication. The SSH key’s policy applies. Git + SSH permissions require Apple Git (/usr/bin/git) with the IrnBru transport."
+        var explanation = "Git requested ordinary SSH authentication. The SSH key’s policy applies. Git + SSH permissions require Apple or IrnBru Git with the IrnBru transport."
         if let bundle = git.pathComponents.lastIndex(where: { $0.hasSuffix(".app") }) {
             let appPath = NSString.path(withComponents: Array(git.pathComponents[...bundle]))
             if ancestorPaths.dropFirst().contains(where: { $0.hasPrefix(appPath + "/") }) {
                 let app = URL(fileURLWithPath: appPath).deletingPathExtension().lastPathComponent
-                explanation = "\(app) is using its bundled Git. The SSH key’s policy applies. Select Apple Git (/usr/bin/git) in \(app)’s Git settings to use its git + ssh permissions."
+                explanation = "\(app) is using its bundled Git. The SSH key’s policy applies. Select Apple Git (/usr/bin/git) or IrnBru Git in \(app)’s Git settings to use its git + ssh permissions."
             }
         }
         return explanation

@@ -2,6 +2,14 @@ import Darwin
 import Foundation
 
 enum ProtectedLauncher {
+    static func isInstalledTool(_ path: String, formula: String, executable: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let parts = url.pathComponents
+        let package = parts.count == 8 && parts[1...4].elementsEqual(["opt", "bru", "pkg", formula])
+            && parts[6] == "bin" && parts[7] == executable
+        return (package || path == "/opt/bru/bin/" + executable) && accepts(url)
+    }
+
     static func key(for path: String) -> String {
         "bru-path:" + path
     }

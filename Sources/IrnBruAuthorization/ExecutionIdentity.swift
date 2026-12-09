@@ -41,6 +41,7 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public internal(set) var legacyRequirement: String? = nil
     public internal(set) var endorsedHelperRequirement: String? = nil
     public internal(set) var bundlePath: String? = nil
+    var applePythonIntermediary: ProcessExecution? = nil
     // Preserve gate restrictions saved for this individual executable before tool enrollment.
     var individualToolKey: String? = nil
 }
@@ -87,6 +88,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
+    var launcherInheritanceBlocked: String?
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
         try target.validate()
@@ -110,25 +112,76 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
         let settings = try LauncherSettings.load()
         var failure: String?
+        var inheritanceBlocked: String?
         func record(_ reason: String) { if failure == nil { failure = reason } }
-        let (ancestors, launchers) = try ancestry(of: target, settings: settings, onFailure: record)
+        let (ancestors, launchers) = try ancestry(of: target, kind: kind, settings: settings, onFailure: record) {
+            inheritanceBlocked = $0
+        }
         let arguments = try processArguments(pid)
         let cwd = try workingDirectory(of: pid)
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings, onFailure: record) + launchers : launchers, arguments: arguments,
                           workingDirectory: cwd)
         result.launcherVerificationFailure = failure
+        result.launcherInheritanceBlocked = inheritanceBlocked
         result.authenticatedPeer = authenticated
         result.settings = settings
         try target.validate()
         return result
     }
 
-    static func ancestry(of target: ProcessExecution, settings: LauncherSettings, onFailure: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher]) {
+    static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
+                         onFailure: (String) -> Void = { _ in },
+                         onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher]) {
         var launchers: [VerifiedLauncher] = []
+        var blocked = false
+        var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
+        var immediateParent = true
         let ancestors = try originalAncestors(of: target) { execution in
-            launchers += try verifiedLaunchers(execution, settings: settings, onFailure: onFailure)
+            guard !blocked else { return }
+            defer { immediateParent = false }
+            if (immediateParent && kind == .sshClient) || (launchers.isEmpty && python == nil && kind == .gpg) {
+                if try execution.isGitSSHParent() { return }
+            }
+            let executable = URL(fileURLWithPath: execution.path).lastPathComponent
+            if ["sh", "bash", "zsh", "dash"].contains(executable) {
+                let apple = try execution.path == "/bin/" + executable && execution.matchesAppleTool("com.apple." + executable)
+                let installed = ProtectedLauncher.isInstalledTool(execution.path, formula: executable, executable: executable)
+                if settings.allowShellIntermediaries == true && (apple || installed) { return }
+                onBlock(apple || installed
+                    ? "Shell intermediaries are disabled in Verified Launchers."
+                    : "This shell is outside the allowed Apple and IrnBru installations.")
+                blocked = true
+                return
+            }
+            if try execution.isTrustedLauncherRelay() { return }
+            let candidates = try verifiedLaunchers(execution, settings: settings, onFailure: onFailure)
+            if let pending = python {
+                if candidates.first?.hasApplePythonPermission(in: settings) == true {
+                    launchers = candidates.map { candidate in
+                        var viaPython = candidate
+                        viaPython.applePythonIntermediary = pending.execution
+                        return viaPython
+                    } + pending.launchers
+                } else if pending.launchers.isEmpty {
+                    onBlock("Apple Python may only inherit permissions from a verified ChatGPT launcher with the exception enabled.")
+                    blocked = true
+                } else {
+                    launchers = pending.launchers + candidates
+                }
+                python = nil
+            } else if launchers.isEmpty,
+                      settings.launchers.values.contains(where: { $0.isChatGPT && $0.allowApplePythonIntermediary == true }),
+                      try execution.isApplePythonIntermediary() {
+                python = (execution, candidates)
+            } else if !candidates.isEmpty {
+                launchers += candidates
+            } else {
+                onBlock("IrnBru could not verify an intermediary in this request’s launch chain.")
+                blocked = true
+            }
         }
+        if let python { launchers += python.launchers }
         return (ancestors, launchers)
     }
 
@@ -220,6 +273,33 @@ public struct ExecutionEvidence: Equatable, Sendable {
     public func validate() throws {
         let current = try Self.capture(process: target, requiredTarget: target.path, kind: kind, authenticated: authenticatedPeer)
         guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
+    }
+}
+
+extension ProcessExecution {
+    func matchesAppleTool(_ identifier: String) throws -> Bool {
+        let expected = try requirement("anchor apple and identifier \"" + identifier + "\"")
+        guard liveProcessSigningInformation(pid: pid, requirement: expected)?.matchesRequirement == true else { return false }
+        try validate()
+        return true
+    }
+
+    fileprivate func isTrustedLauncherRelay() throws -> Bool {
+        if path == "/opt/bru/bin/bru" {
+            return ProtectedLauncher.accepts(URL(fileURLWithPath: path))
+        }
+        if path == "/usr/bin/login" { return try matchesAppleTool("com.apple.login") }
+        guard URL(fileURLWithPath: path).lastPathComponent == "IrnBruAWS" else { return false }
+        let expected = try requirement(ManagedTarget.awsLauncher.requirement)
+        return liveProcessSigningInformation(pid: pid, requirement: expected)?.matchesRequirement == true
+    }
+
+    func isApplePythonIntermediary() throws -> Bool {
+        // The shim and a direct developer-tools invocation converge on the same live executable.
+        guard path == "/usr/bin/python3" || path.firstMatch(
+            of: /\/(?:Contents\/Developer|CommandLineTools)\/Library\/Frameworks\/Python3\.framework\/Versions\/[0-9]+\.[0-9]+\/(?:bin\/python3(?:\.[0-9]+)?|Resources\/Python\.app\/Contents\/MacOS\/Python)$/
+        ) != nil else { return false }
+        return try matchesAppleTool("com.apple.python3")
     }
 }
 

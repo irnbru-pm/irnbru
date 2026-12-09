@@ -146,6 +146,11 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var toolReferences: Set<String> { listedTools ?? ["gh"] }
     public var automaticSigningSlot: Int?
     public var detached: Bool?
+    public var allowApplePythonIntermediary: Bool?
+    public var isChatGPT: Bool {
+        guard let signer = parentSigner else { return false }
+        return ["com.openai.chat", "com.openai.codex"].contains(signer.identifier) && signer.team == "2DC432GLL2"
+    }
     // Absent in settings that could grant library validation to the whole bundle.
     var usesIndividualHelperExceptions: Bool? = true
     public var allowLibraryValidationDisabled: Bool?
@@ -183,6 +188,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
 
 public struct LauncherSettings: Codable, Equatable, Sendable {
     public var revision: UUID?
+    public var allowShellIntermediaries: Bool?
     public var launchers: [String: LauncherPreferences] = [:]
     public static let store = VaultStore(service: "dev.mxcl.irnbru.verified-launchers")
 
@@ -336,6 +342,16 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         try execution.validate()
         return VerifiedLauncher(execution: execution, identifier: identifier, requirement: parentID, runtime: runtime,
                                 name: url.deletingPathExtension().lastPathComponent, legacyRequirement: designated, endorsedHelperRequirement: helper, bundlePath: url.path)
+    }
+}
+
+extension VerifiedLauncher {
+    func hasApplePythonPermission(in settings: LauncherSettings) -> Bool {
+        guard let preferences = settings.launchers[requirement], preferences.isChatGPT,
+              preferences.allowApplePythonIntermediary == true, let bundlePath,
+              let signed = LauncherScan.identity(at: URL(fileURLWithPath: bundlePath), fast: true) else { return false }
+        return signed.requirement == requirement && signed.identifier == preferences.parentSigner?.identifier
+            && signed.team == "2DC432GLL2"
     }
 }
 
