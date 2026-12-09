@@ -1175,6 +1175,41 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     #expect(throws: InstallError.self) { try index.validate(outside) }
 }
 
+@Test func MIMEIndexPublicationReplacesTheSnapshotAndPreservesInputs() throws {
+    try fixture { _, store, _, _ in
+        let mime = store.base.appendingPathComponent("share/mime")
+        let input = mime.appendingPathComponent("packages/provider.xml")
+        try FileManager.default.createDirectory(at: input.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("provider".utf8).write(to: input)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let cache = Data([0, 1, 0, 2] + Array(repeating: 0, count: 40))
+        let first = try encoder.encode(["mime.cache": cache, "text/x-example.xml": Data("old".utf8), "aliases": Data()])
+        let next = try encoder.encode(["mime.cache": cache, "application/x-example.xml": Data("new".utf8), "aliases": Data()])
+        try store.publishMIMEIndex(first)
+        #expect(try Data(contentsOf: mime.appendingPathComponent("text/x-example.xml")) == Data("old".utf8))
+        for _ in 0..<2 { try store.publishMIMEIndex(next) }
+        #expect(!FileManager.default.fileExists(atPath: mime.appendingPathComponent("text").path))
+        #expect(try Data(contentsOf: mime.appendingPathComponent("application/x-example.xml")) == Data("new".utf8))
+        for _ in 0..<2 { try store.publishMIMEIndex(Data()) }
+        #expect(!FileManager.default.fileExists(atPath: mime.appendingPathComponent("mime.cache").path))
+        #expect(try Data(contentsOf: input) == Data("provider".utf8))
+        try Data("foreign".utf8).write(to: mime.appendingPathComponent("aliases"))
+        #expect(throws: InstallError.self) { try store.publishMIMEIndex(next) }
+        #expect(try Data(contentsOf: mime.appendingPathComponent("aliases")) == Data("foreign".utf8))
+    }
+}
+
+@Test func desktopMIMEIndexOnlyReferencesReviewedDesktopFiles() throws {
+    let index = SharedIndex.desktop
+    let cache = Data("[MIME Cache]\napplication/zip=vendor-example.desktop;\n".utf8)
+    try index.validate(cache, inputs: ["vendor/example.desktop"])
+    #expect(throws: InstallError.self) { try index.validate(cache, inputs: ["foreign.desktop"]) }
+    #expect(throws: InstallError.self) {
+        try index.validate(Data("[MIME Cache]\napplication/zip=../../foreign.desktop;\n".utf8))
+    }
+}
+
 private func stageVariant(_ name: String, commands: [String], source: URL) throws -> Data {
     let bytes = Data(name.utf8)
     let data = try versionedBottle(name, content: bytes, kegOnly: name.hasSuffix("-full"), command: commands[0])

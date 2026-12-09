@@ -287,8 +287,10 @@ extension InstallationStore {
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
-            let indexes = try sharedIndexes(installing: installed.generations, removing: [],
-                                          changes: Set(installed.links.keys).union(transition.oldLinks.keys))
+            let changedLinks = Set(installed.links.keys).union(transition.oldLinks.keys).filter {
+                installed.links[$0] != transition.oldLinks[$0]
+            }
+            let indexes = try sharedIndexes(installing: installed.generations, removing: [], changes: changedLinks)
             try installConfiguration(installed, previous: transition.previous, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
                                     links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
