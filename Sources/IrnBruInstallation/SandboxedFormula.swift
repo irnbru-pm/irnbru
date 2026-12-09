@@ -130,6 +130,7 @@ public struct FormulaPublication: Codable, Sendable {
     public let source: String
     public let downloads: [Download]
     public var ran_post_install: Bool? = nil
+    public var uses_keg_alias: Bool? = nil
 
     func valid(for identity: PreparedGeneration.Identity) -> Bool {
         guard !source.isEmpty, source.utf8.count <= 256 * 1024,

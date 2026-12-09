@@ -9,6 +9,7 @@ use crate::{
     catalog::{Package, PackageSource, component},
     preparation::hash,
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -258,6 +259,7 @@ pub struct Job {
     install: Option<Interpreter>,
     source: String,
     approved_hook: Option<String>,
+    uses_keg_alias: bool,
     git_source: Option<(File, DownloadReview)>,
     source_url: String,
     source_path: String,
@@ -358,6 +360,7 @@ impl Jobs {
             install: Some(install),
             source: String::new(),
             approved_hook: None,
+            uses_keg_alias: false,
             git_source: None,
             source_url: String::new(),
             source_path: String::new(),
@@ -513,6 +516,7 @@ impl Jobs {
         job.install_archive(download, stage, package, &mut downloads, node)?;
         Ok(FormulaReview {
             ran_post_install: job.approved_hook.is_some(),
+            uses_keg_alias: job.uses_keg_alias,
             source_url: job.source_url.clone(),
             source: job.source.clone(),
             downloads,
@@ -524,6 +528,8 @@ impl Jobs {
 pub struct FormulaReview {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ran_post_install: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uses_keg_alias: bool,
     pub source_url: String,
     pub source: String,
     pub downloads: Vec<DownloadReview>,
@@ -1001,24 +1007,45 @@ impl Job {
             unpack_tar(download, &keg, Some(&root))?;
             // Tap racks are qualified in our store. Core dependency racks keep their short names.
             let mut mappings = Vec::new();
+            let installed = format!("/opt/bru/pkg/{store}/{version}");
+            // Same immutable alias as BottlePlan.relocationAlias. Try the full path
+            // first, then this shorter spelling for fixed-width binary strings.
+            let token = URL_SAFE_NO_PAD.encode(&Sha256::digest(installed.as_bytes())[..8]);
+            let alias = format!("/opt/bru/pkg/.{token}");
             for prefix in ["/opt/homebrew/Cellar", "@@HOMEBREW_CELLAR@@", "/opt/bru/pkg"] {
                 let original = format!("{prefix}/{root}");
-                let installed = format!("/opt/bru/pkg/{store}/{version}");
                 // The qualified rack may not fit a compiled-in path. Formula-owned data
                 // under share/<name> is also published at this shorter, reviewed path.
                 let data = format!("share/{}", self.name);
                 if installed.len() > original.len() && keg.join(&data).symlink_metadata().is_ok_and(|m| m.is_dir()) {
                     mappings.push((format!("{original}/{data}"), format!("/opt/bru/{data}")));
                 }
-                mappings.push((original, installed));
+                mappings.push((original.clone(), installed.clone()));
+                if installed.len() > original.len() && alias.len() <= original.len() {
+                    mappings.push((original, alias.clone()));
+                }
             }
-            for prefix in ["/opt/homebrew/opt", "@@HOMEBREW_PREFIX@@/opt", "/opt/bru/opt"] {
-                mappings.push((format!("{prefix}/{}", self.name), format!("/opt/bru/opt/{store}")));
+            // Homebrew's opt paths use unqualified names even for tapped dependencies.
+            let mut opt_names = BTreeMap::from([(self.name.clone(), store.clone())]);
+            for dep in &package.formula.dependencies {
+                let short = qualified(dep).map(|name| name.rsplit('/').next().unwrap().to_owned())
+                    .unwrap_or_else(|| dep.clone());
+                if opt_names.insert(short, dep.clone()).is_some_and(|other| other != *dep) {
+                    return Err("ambiguous bottle dependency opt path".into());
+                }
+            }
+            for (short, owner) in opt_names {
+                if short == owner { continue; }
+                for prefix in ["/opt/homebrew/opt", "@@HOMEBREW_PREFIX@@/opt", "/opt/bru/opt"] {
+                    mappings.push((format!("{prefix}/{short}"), format!("/opt/bru/opt/{owner}")));
+                }
             }
             zb_io::extraction::patch::macos::relocate_prepared_keg(
                 &keg, store, &version, "/opt/homebrew", mappings.clone()
             )?;
-            crate::preparation::reject_build_paths(&keg, &mappings, "/opt/homebrew")?;
+            self.uses_keg_alias = crate::preparation::check_relocated_paths(
+                &keg, &mappings, "/opt/homebrew", Some(&alias)
+            )?;
             if let Some(body) = &self.approved_hook {
                 fs::create_dir(path.join("archive"))?;
                 self.install.take().ok_or("formula job already consumed")?.run(

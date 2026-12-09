@@ -919,6 +919,16 @@ pub(crate) fn reject_build_paths(
     mappings: &[(String, String)],
     build_prefix: &str,
 ) -> Result<()> {
+    check_relocated_paths(root, mappings, build_prefix, None).map(|_| ())
+}
+
+pub(crate) fn check_relocated_paths(
+    root: &Path,
+    mappings: &[(String, String)],
+    build_prefix: &str,
+    keg_alias: Option<&str>,
+) -> Result<bool> {
+    let mut alias_used = false;
     let forbidden: Vec<&str> = mappings
         .iter()
         .map(|(old, _)| old.as_str())
@@ -929,8 +939,7 @@ pub(crate) fn reject_build_paths(
         ])
         .collect();
     let patterns = regex::bytes::RegexSet::new(
-        forbidden
-            .iter()
+        forbidden.iter().copied().chain(keg_alias)
             .map(|path| format!("{}(?:/|\\x00|$)", regex::escape(path))),
     )?;
     // Autoconf build flags record provenance rather than runtime search paths.
@@ -966,6 +975,10 @@ pub(crate) fn reject_build_paths(
             }
         }
         if let Some(index) = patterns.matches(&normalized).iter().next() {
+            if index == forbidden.len() {
+                alias_used = true;
+                continue;
+            }
             return Err(format!(
                 "{}: unresolved runtime path {}",
                 entry.path().display(),
@@ -974,7 +987,7 @@ pub(crate) fn reject_build_paths(
             .into());
         }
     }
-    Ok(())
+    Ok(alias_used)
 }
 
 #[cfg(test)]

@@ -220,6 +220,11 @@ func sealsRustPreparedBottleArtifacts() throws {
             process.waitUntilExit()
             #expect(process.terminationStatus == 0)
         }
+        for (path, target) in plan.aliases {
+            let alias = root.appendingPathComponent("store/" + path)
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == target)
+            #expect(FileManager.default.fileExists(atPath: alias.path))
+        }
         var expectedLinks = plan.links
         let installed = Set(plan.generations.map(\.identity.name))
         for family in CommandFamily.allCases {

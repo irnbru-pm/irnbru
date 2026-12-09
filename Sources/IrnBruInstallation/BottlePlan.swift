@@ -144,6 +144,12 @@ public struct BottlePlan: Sendable {
         self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)
         var aliases: [String: String] = [:]
         for item in ordered {
+            if item.identity.formula_review?.uses_keg_alias == true {
+                let target = item.identity.name + "/" + item.identity.version
+                let path = Self.relocationAlias("/opt/bru/pkg/" + target)
+                guard aliases[path] == nil || aliases[path] == target else { throw Self.invalid() }
+                aliases[path] = target
+            }
             var allowed: Set<String> = [item.identity.name]
             var pending = item.identity.dependencies.map(\.name)
             while let name = pending.popLast() {
