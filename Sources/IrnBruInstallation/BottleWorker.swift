@@ -166,10 +166,42 @@ public final class BottleWorker {
         }
         return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 1024 * 1024))
     }
+    private var downloadReviewIndex = 0
+    public func downloadRequest() throws -> DownloadSizeRequest? {
+        let dir = open(source.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dir >= 0 else {
+            if errno == ENOENT { return nil }
+            throw InstallationStore.failure()
+        }
+        defer { close(dir) }
+        var info = stat()
+        let file = "download-review-\(downloadReviewIndex).json"
+        if fstatat(dir, file, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            if errno == ENOENT { return nil }
+            throw InstallationStore.failure()
+        }
+        let bytes = try store.treeRead(file, parent: dir, size: nil, mode: nil, limit: 4096)
+        return try JSONDecoder().decode(DownloadSizeRequest.self, from: bytes)
+    }
+
+    public func approveDownload(_ request: DownloadSizeRequest) throws {
+        var message = try JSONEncoder().encode(request)
+        message.append(10)
+        try sendApproval(message)
+        downloadReviewIndex += 1
+    }
+
     public func beginPreparation(selectedHooks: Set<String>) throws {
         guard approval >= 0 else { throw BottlePlan.invalid() }
         var message = Data([selectedHooks.isEmpty ? 1 : 2])
-        if !selectedHooks.isEmpty { message.append(try JSONEncoder().encode(selectedHooks.sorted())) }
+        if !selectedHooks.isEmpty {
+            message.append(try JSONEncoder().encode(selectedHooks.sorted()))
+            message.append(10)
+        }
+        try sendApproval(message)
+    }
+    private func sendApproval(_ message: Data) throws {
+        guard approval >= 0 else { throw BottlePlan.invalid() }
         guard message.count <= 4097 else { throw BottlePlan.invalid() }
         try message.withUnsafeBytes { bytes in
             var sent = 0
@@ -180,7 +212,6 @@ public final class BottleWorker {
                 sent += n
             }
         }
-        close(approval); approval = -1
     }
     public func plan(requested: String, upgrading: Bool = false) throws -> BottlePlan {
         guard process == 0 else { throw BottlePlan.invalid() }

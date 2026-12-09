@@ -80,6 +80,8 @@ fn run() -> bru::Result<()> {
             return Err("invalid dependency pin".into());
         }
     }
+    let review_downloads = replay_revision.is_some() && !resolve_only && args.peek().is_some_and(|x| x == "--review-downloads");
+    if review_downloads { args.next(); }
     let names = args.collect::<Vec<_>>();
     let output_path = std::path::PathBuf::from(&output);
     let stage_root = if isolated {
@@ -101,6 +103,7 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&target)?);
         return Ok(());
     }
+    commands.review_downloads = review_downloads;
     commands.replay_revision = replay_revision;
     commands.replay_pins = pins;
     for name in &names {

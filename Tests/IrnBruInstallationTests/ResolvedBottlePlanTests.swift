@@ -93,6 +93,18 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     let review = try plan.review(requested: "formula.vendor.tools.consumer", upgrading: false,
                                  job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
     #expect(review.packages.map(\.name) == ["fixture", "formula.vendor.tools.consumer"])
+    let artifact = try #require(review.packages.last)
+    let request = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: 1 << 30)
+    let large = try request.review(for: review)
+    #expect(large.downloadSize == request)
+    let increased = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: request.limit + 1)
+    #expect(try increased.review(for: review).digest != large.digest)
+    #expect(throws: (any Error).self) {
+        try DownloadSizeRequest(package: artifact.name, sha256: String(repeating: "e", count: 64), limit: request.limit).review(for: review)
+    }
+    for limit: UInt64 in [512 << 20, (4 << 30) + 1] {
+        #expect(throws: (any Error).self) { try DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: limit).review(for: review) }
+    }
     #expect(throws: (any Error).self) { try resolvedPlan(consumer) }
     let other = formula("other", dependencies: [])
     _ = try resolvedPlan(other)
@@ -204,4 +216,18 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     changed["arguments"] = ["../fixture"]
     package["service"] = changed
     #expect(throws: (any Error).self) { try resolvedPlan(package) }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_DOWNLOAD_REVIEW_FIXTURE"] != nil))
+func reviewsPinnedDownloadSizeRequest() throws {
+    let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_DOWNLOAD_REVIEW_FIXTURE"]))
+    let plan = try ResolvedBottlePlan(data: Data(contentsOf: root.appendingPathComponent("resolved.json")))
+    let base = try plan.review(requested: try #require(ProcessInfo.processInfo.environment["IRNBRU_DOWNLOAD_REVIEW_ROOT"]),
+                               upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
+    let request = try JSONDecoder().decode(DownloadSizeRequest.self, from: Data(contentsOf: root.appendingPathComponent("out/download-review-0.json")))
+    let review = try request.review(for: base)
+    let connection = UUID()
+    var approval = BottleApproval(review: review, connection: connection)
+    try approval.consume(job: base.job.uuidString, digest: review.digest, connection: connection, connected: true)
+    try JSONEncoder().encode(review).write(to: root.appendingPathComponent("verified-review.json"))
 }

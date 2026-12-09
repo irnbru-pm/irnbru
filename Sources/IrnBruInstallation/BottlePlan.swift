@@ -3,6 +3,7 @@ import CryptoKit
 
 public enum BottleApprovalResult: Codable, Sendable {
     case completed(String)
+    case reviewDownload(BottleReview)
     case reviewCommands(BottleReview)
 }
 
@@ -13,6 +14,7 @@ public struct BottleReview: Codable, Sendable {
         public let generation: String
         public let bottleDigest: String
     }
+    public var downloadSize: DownloadSizeRequest? = nil
     public var running: [String]? = nil
     public var postInstallHooks: [String: String]? = nil
     public var formulaFiles: [String: [String]]? = nil

@@ -271,6 +271,8 @@ pub struct Job {
 #[derive(Default)]
 pub struct Jobs {
     pub replay_revision: Option<String>,
+    pub review_downloads: bool,
+    download_review_index: usize,
     pub selected_hooks: std::collections::BTreeSet<String>,
     pub replay_pins: BTreeMap<String, String>,
     spares: Vec<Job>,
@@ -459,7 +461,28 @@ impl Jobs {
             download = file;
             vec![review]
         } else {
-            vec![download_verified(url, &archive.sha256, &mut download, MAX_DOWNLOAD_BYTES).await?]
+            let (response, urls) = artifact_response(url).await?;
+            let request = |limit| {
+                if !(self.review_downloads || crate::preparation_sandbox::active()) {
+                    return Err(format!("download-size approval required for {}: {} bytes, SHA-256 {}", package.formula.name, limit, archive.sha256).into());
+                }
+                let output = stage.parent().ok_or("missing preparation workspace")?;
+                let offer = json!({"package": package.formula.name, "sha256": archive.sha256, "limit": limit});
+                let path = output.join(format!("download-review-{}.json", self.download_review_index));
+                let tmp = output.join("download-review.tmp");
+                fs::write(&tmp, serde_json::to_vec(&offer)?)?;
+                fs::rename(tmp, &path)?;
+                let mut reply = String::new();
+                use std::io::BufRead;
+                std::io::stdin().lock().take(4097).read_line(&mut reply)?;
+                if reply.len() > 4096 || !reply.ends_with('\n') || serde_json::from_str::<Value>(&reply)? != offer {
+                    return Err("download-size approval does not match request".into());
+                }
+                self.download_review_index += 1;
+                Ok(())
+            };
+            stream_verified(response, &archive.sha256, &mut download, MAX_DOWNLOAD_BYTES, request).await?;
+            vec![DownloadReview { urls, sha256: archive.sha256.clone() }]
         };
         if package.metadata["xcode_build"] == true {
             let mirrors = if package.metadata["git_revision"].is_string() {
@@ -578,9 +601,19 @@ async fn download_verified(
     Ok(DownloadReview { urls, sha256: sha.into() })
 }
 
-async fn write_verified_download(mut response: reqwest::Response, sha: &str, download: &mut File, limit: u64) -> Result<()> {
+async fn write_verified_download(response: reqwest::Response, sha: &str, download: &mut File, limit: u64) -> Result<()> {
+    stream_verified(response, sha, download, limit, |bytes| {
+        Err(format!("tap download of {bytes} bytes exceeds the {limit}-byte limit").into())
+    }).await
+}
+
+async fn stream_verified(mut response: reqwest::Response, sha: &str, download: &mut File,
+                         mut limit: u64, mut approve: impl FnMut(u64) -> Result<()>) -> Result<()> {
+    const HARD_LIMIT: u64 = 4 << 30;
     if let Some(length) = response.content_length().filter(|&length| length > limit) {
-        return Err(format!("tap download declares {length} bytes, exceeding the {limit}-byte limit").into());
+        if length > HARD_LIMIT { return Err("tap download exceeds 4 GiB preparation budget".into()); }
+        approve(length)?;
+        limit = length;
     }
     let mut bytes = 0;
     let mut digest = Sha256::new();
@@ -591,7 +624,10 @@ async fn write_verified_download(mut response: reqwest::Response, sha: &str, dow
     {
         bytes += chunk.len() as u64;
         if bytes > limit {
-            return Err(format!("tap download exceeds the {limit}-byte limit").into());
+            if bytes > HARD_LIMIT { return Err("tap download exceeds 4 GiB preparation budget".into()); }
+            let ceiling = bytes.max(limit.saturating_mul(2)).min(HARD_LIMIT);
+            approve(ceiling)?;
+            limit = ceiling;
         }
         digest.update(&chunk);
         download.write_all(&chunk)?;
@@ -1783,7 +1819,7 @@ mod tests {
         // The server closes without sending the advertised body. Reading it would yield a transport error.
         let oversized = response("Content-Length: 6", b"").await;
         let error = write_verified_download(oversized, "", &mut output, 5).await.unwrap_err();
-        assert!(error.to_string().contains("declares 6 bytes"));
+        assert!(error.to_string().contains("6 bytes exceeds"));
         assert_eq!(output.metadata().unwrap().len(), 0);
 
         let streamed = response("Transfer-Encoding: chunked", b"6\r\nabcdef\r\n0\r\n\r\n").await;
@@ -1791,6 +1827,23 @@ mod tests {
         assert!(error.to_string().contains("exceeds the 5-byte limit"));
         let exact = response("Content-Length: 5", b"abcde").await;
         write_verified_download(exact, &hash(b"abcde"), &mut output, 5).await.unwrap();
+
+        for (headers, body, expected_limit) in [
+            ("Content-Length: 6", b"abcdef".as_slice(), 6),
+            ("Transfer-Encoding: chunked", b"6\r\nabcdef\r\n0\r\n\r\n".as_slice(), 10),
+        ] {
+            let mut output = tempfile::tempfile().unwrap();
+            let mut requests = Vec::new();
+            stream_verified(response(headers, body).await, &hash(b"abcdef"), &mut output, 5, |limit| {
+                requests.push(limit);
+                Ok(())
+            }).await.unwrap();
+            assert_eq!(requests, [expected_limit]);
+            assert_eq!(output.metadata().unwrap().len(), 6);
+        }
+        let mismatch = response("Content-Length: 6", b"abcdef").await;
+        assert!(stream_verified(mismatch, &hash(b"abcdeg"), &mut output, 5, |_| Ok(())).await
+            .unwrap_err().to_string().contains("checksum mismatch"));
     }
 
     #[test]

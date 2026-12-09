@@ -657,7 +657,22 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try caller.accept()
                 if let pending {
                     if pending.resolved == true { packagePreparationNotice() }
-                    switch try await client.approve(pending, hooks: operation.selectedHooks) {
+                    var next = try await client.approve(pending, hooks: operation.selectedHooks)
+                    while case .reviewDownload(let download) = next {
+                        guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
+                            throw InstallError.message("Unexpected download approval.")
+                        }
+                        caller.begin("Approve larger download")
+                        try await operation.review(download, publishing: true, willPresent: packageApprovalNotice)
+                        try await approvals.authenticate()
+                        guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                            throw InstallError.message("Approval settings changed or requester disconnected.")
+                        }
+                        try caller.accept()
+                        next = try await client.approve(download)
+                    }
+                    switch next {
+                    case .reviewDownload: throw InstallError.message("Unexpected download approval.")
                     case .completed(let result): results.append(result)
                     case .reviewCommands(let prepared):
                         guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,

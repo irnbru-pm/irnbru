@@ -28,6 +28,26 @@ extension PackageReviewDetailsTests {
         #expect(view.selectedHooks == [name])
         #expect(PackageReviewDetails(review: manifest).selectedHooks.isEmpty)
     }
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_DOWNLOAD_REVIEW_FIXTURE"] != nil))
+    func showsDownloadExceptionForPinnedArtifact() async throws {
+        _ = NSApplication.shared
+        let dir = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_DOWNLOAD_REVIEW_FIXTURE"]))
+        let manifest = try JSONDecoder().decode(BottleReview.self, from: Data(contentsOf: dir.appendingPathComponent("verified-review.json")))
+        let artifact = try #require(manifest.downloadSize)
+        let operation = try PackageOperationWindow(name: manifest.requested, action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        try await operation.review(manifest) {
+            #expect(operation.window.isVisible)
+            #expect(operation.window.title == "Approve larger download")
+            #expect(operation.confirmButton.title == "Allow Download")
+            let details = PackageReviewDetails(review: manifest)
+            let notes = details.subviews.compactMap { (($0 as? NSScrollView)?.documentView as? NSTextView)?.string }.joined()
+            #expect(notes.contains(artifact.sha256))
+            #expect(notes.contains(String(artifact.limit)))
+            #expect(notes.contains("512 MiB"))
+            Task { @MainActor in operation.approve() }
+        }
+    }
     @Test func cliShowsOnlyApproval() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})

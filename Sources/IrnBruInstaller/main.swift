@@ -20,6 +20,7 @@ actor Installer {
         let plan: ResolvedBottlePlan
         let review: BottleReview
         var approval: BottleApproval
+        var selectedHooks: Set<String> = []
     }
     private var pending: [UUID: Pending] = [:]
     private struct PreparedJob {
@@ -100,7 +101,14 @@ actor Installer {
             approval: BottleApproval(review: review, connection: connection.id))
         if review.postInstallHooks == nil && plan.packageNames.contains(where: { $0.hasPrefix("formula.") }) {
             connection.progress("Staging tap formulae for publication review…")
-            let (prepared, finalReview) = try await stage(value, selectedHooks: [], connection: connection, store: store!)
+            let prepared: BottlePlan, finalReview: BottleReview
+            do {
+                (prepared, finalReview) = try await stage(value, selectedHooks: [], connection: connection, store: store!)
+            } catch let request as DownloadSizeRequest {
+                let review = try pause(value, for: request, selectedHooks: [], connection: connection)
+                retained = true
+                return try JSONEncoder().encode(review)
+            }
             if !finalReview.current {
                 let inventory = try store!.bottleInventory()
                 guard TreeManifest.hash(inventory) == review.state else { throw InstallError.message("Installed packages changed during preparation.") }
@@ -171,14 +179,23 @@ actor Installer {
         }
         try value.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
         guard let store else { throw InstallError.message("Installer unavailable.") }
-        preparing = true; defer { preparing = false; value.worker.stop() }
+        var paused = false
+        preparing = true; defer { preparing = false; if !paused { value.worker.stop() } }
         guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
         connection.progress("Rechecking installation state…")
         try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
-        let (prepared, finalReview) = try await stage(value, selectedHooks: selected, connection: connection, store: store)
+        let hooks = value.review.downloadSize == nil ? selected : value.selectedHooks
+        let prepared: BottlePlan, finalReview: BottleReview
+        do {
+            (prepared, finalReview) = try await stage(value, selectedHooks: hooks, connection: connection, store: store)
+        } catch let request as DownloadSizeRequest {
+            let review = try pause(value, for: request, selectedHooks: hooks, connection: connection)
+            paused = true
+            return .reviewDownload(review)
+        }
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory()
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -190,11 +207,21 @@ actor Installer {
         return try finish(result, keeping: value.alreadyInstalled, store: store)
     }
 
+    private func pause(_ value: Pending, for request: DownloadSizeRequest, selectedHooks: Set<String>, connection: InstallerConnection) throws -> BottleReview {
+        guard connection.connected else { throw InstallError.message("Requester disconnected before download approval.") }
+        let review = try request.review(for: value.review)
+        pending[connection.id] = Pending(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: value.plan,
+            review: review, approval: BottleApproval(review: review, connection: connection.id), selectedHooks: selectedHooks)
+        return review
+    }
+
     private func stage(_ value: Pending, selectedHooks: Set<String>, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
-        try value.worker.beginPreparation(selectedHooks: selectedHooks)
+        if let request = value.review.downloadSize { try value.worker.approveDownload(request) }
+        else { try value.worker.beginPreparation(selectedHooks: selectedHooks) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(600))
         var previousProgress: String?
         while try !value.worker.completed() {
+            if let request = try value.worker.downloadRequest() { throw request }
             if let status = try? value.worker.progress(), status != previousProgress {
                 previousProgress = status; connection.progress(status)
             }

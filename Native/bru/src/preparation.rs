@@ -114,7 +114,7 @@ fn await_approval(mut input: impl std::io::Read) -> Result<std::collections::BTr
         [1] => Ok(Default::default()),
         [2] => {
             let mut bytes = Vec::new();
-            input.take(4097).read_to_end(&mut bytes)?;
+            std::io::BufRead::read_until(&mut std::io::BufReader::new(input.take(4097)), b'\n', &mut bytes)?;
             if bytes.len() > 4096 { return Err("oversized hook selection".into()); }
             Ok(serde_json::from_slice(&bytes)?)
         }
@@ -238,7 +238,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             }
         }
     }
-    if crate::preparation_sandbox::active() {
+    if crate::preparation_sandbox::active() || commands.review_downloads {
         let selection = packages.iter().map(|package| {
             if let Some(id) = retained.get(&package.formula.name) {
                 return Ok(serde_json::json!({
@@ -268,6 +268,8 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
         let temporary = output.with_file_name("resolved.tmp");
         fs::write(&temporary, bytes)?;
         fs::rename(temporary, output.with_file_name("resolved.json"))?;
+    }
+    if crate::preparation_sandbox::active() {
         // Only the privileged parent holds the other end; no worker-writable approval file.
         commands.selected_hooks = await_approval(std::io::stdin())?;
         for name in &commands.selected_hooks {

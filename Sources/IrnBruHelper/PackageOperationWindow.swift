@@ -135,6 +135,12 @@ import IrnBruAuthorization
             status.stringValue = "Review the downloads, pinned formula source and staged paths before publishing under /opt/bru."
         }
         if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
+        if let size = review?.downloadSize {
+            window.title = "Approve larger download"
+            title.stringValue = window.title
+            confirmButton.title = "Allow Download"
+            status.stringValue = "Allow up to " + ByteCountFormatter.string(fromByteCount: Int64(size.limit), countStyle: .binary) + " for this artifact?"
+        }
         if let running = review?.running, !running.isEmpty {
             window.title = "Upgrade Running Packages"
             title.stringValue = window.title
