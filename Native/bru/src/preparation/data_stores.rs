@@ -91,7 +91,14 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
             notices.push(notice("A system /etc/my.cnf or /etc/mysql/my.cnf may interfere with Percona Server startup. Use an explicit --defaults-file when starting the server."));
             ("mysqld", " --initialize")
         }
-        "mariadb" if mariadb_recipe(name, metadata) => ("mariadb-install-db", ""),
+        "mariadb" if mariadb_recipe(name, metadata) => {
+            let command = if name == "mariadb@10.6" {
+                "mysql_install_db"
+            } else {
+                "mariadb-install-db"
+            };
+            (command, "")
+        }
         _ => return None,
     };
     notices.push(notice(format!(
