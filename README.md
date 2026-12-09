@@ -255,11 +255,15 @@ the command line for the first time.
 ## Global installs with ecosystem package managers
 
 We make small changes to a few tools through launcher stubs. Use familiar
-commands like `npm install --global`, `go install package@version`, or
-`cargo install crate`. For supported global installs, the stub sends the request
-to IrnBru for preparation and approval. Once you approve, IrnBru publishes an
-immutable, root-owned installation under `/opt/bru` that you can manage alongside
-your other packages. The stubs forward ordinary commands to the original tool.
+commands like `npm install --global typescript`, `go install package@version`,
+`cargo install crate`, or `cargo binstall crate`. Install `cargo-binstall`
+separately with `bru install cargo-binstall`. Bru also supports toolchain installs
+such as `rustup toolchain install stable`.
+
+For supported global installs, the stub sends the request to IrnBru for
+preparation and approval. Once you approve, IrnBru publishes an immutable,
+root-owned installation under `/opt/bru` that you can manage alongside your
+other packages. The stubs forward ordinary commands to the original tool.
 
 Nobody can be a jack of all trades. Ecosystem package managers generally know
 their own packages, versions, and build conventions better than Homebrew can.
