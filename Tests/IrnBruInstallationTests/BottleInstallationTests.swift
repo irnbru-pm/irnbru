@@ -1143,7 +1143,7 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
 
 @Test func glibModuleIndexPublicationChecksItsRecordsAndCanBeReplayed() throws {
     try fixture { _, store, _, _ in
-        let index = GLibIndex.modules
+        let index = SharedIndex.modules
         let path = store.base.appendingPathComponent(index.path)
         let cache = Data("libgiognutls.so: gio-tls-backend\n".utf8)
         try index.validate(cache, inputs: ["libgiognutls.so"])
@@ -1151,15 +1151,28 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         #expect(throws: InstallError.self) { try index.validate(cache + cache) }
         #expect(throws: InstallError.self) { try index.validate(Data("../libescape.so: gio-tls-backend\n".utf8)) }
         for _ in 0..<2 {
-            try store.publishGLibIndexes([index: cache])
+            try store.publishSharedIndexes([index: cache])
             #expect(try Data(contentsOf: path) == cache)
         }
-        for _ in 0..<2 { try store.publishGLibIndexes([index: Data()]) }
+        for _ in 0..<2 { try store.publishSharedIndexes([index: Data()]) }
         #expect(!FileManager.default.fileExists(atPath: path.path))
         try FileManager.default.createSymbolicLink(atPath: path.path, withDestinationPath: "/foreign")
-        #expect(throws: InstallError.self) { try store.publishGLibIndexes([index: cache]) }
+        #expect(throws: InstallError.self) { try store.publishSharedIndexes([index: cache]) }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: path.path) == "/foreign")
     }
+}
+
+@Test func gtkIndexAcceptsNestedIconsAndRejectsInvalidCacheOffsets() throws {
+    let index = SharedIndex.gtkIcons
+    #expect(index.accepts("index.theme"))
+    #expect(index.accepts("scalable/apps/org.gnome.baobab.svg"))
+    #expect(!index.accepts("scalable/../org.gnome.baobab.svg"))
+    #expect(!index.accepts(index.filename))
+    let header = Data([0, 1, 0, 0, 0, 0, 0, 12, 0, 0, 0, 16] + Array(repeating: 0, count: 8))
+    try index.validate(header)
+    var outside = header
+    outside[11] = 20
+    #expect(throws: InstallError.self) { try index.validate(outside) }
 }
 
 private func stageVariant(_ name: String, commands: [String], source: URL) throws -> Data {

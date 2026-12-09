@@ -174,7 +174,13 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         })) || entry == &serde_json::json!({
             "type": "gio_querymodules",
             "path": {"base": "homebrew_prefix", "path": "lib/gio/modules"}
-        }) {
+        }) || entry == &serde_json::json!({
+            "type": "gtk_update_icon_cache",
+            "path": {"base": "homebrew_prefix", "path": "share/icons/hicolor"}
+        }) || (name == "gtk+3" && entry == &serde_json::json!({
+            "type": "run", "command": {"base": "bin", "path": "gtk3-update-icon-cache"},
+            "args": ["-f", "-t", "{{HOMEBREW_PREFIX}}/share/icons/hicolor"]
+        })) {
             continue;
         }
         if (publishes_postgresql_links && is_public_link(entry)) || (name == "ruby" && entry == &ruby_dylib_step()) {

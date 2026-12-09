@@ -78,11 +78,10 @@ extension InstallationStore {
             base.path + "/pkg/" + item.identity.name + "/" + (try item.manifest.directory)
         }
         let queryPath = "bin/gdk-pixbuf-query-loaders"
-        guard gdk.manifest.entries.contains(where: { $0.path == queryPath && $0.kind == "file" && $0.executable == true }),
-              let user = getpwnam("_irnbru_prepare"), (1..<500).contains(user.pointee.pw_uid),
-              user.pointee.pw_gid == user.pointee.pw_uid, String(cString: user.pointee.pw_dir) == "/var/empty",
-              String(cString: user.pointee.pw_shell) == "/usr/bin/false" else { throw BottlePlan.invalid() }
-        let uid = user.pointee.pw_uid, gid = user.pointee.pw_gid
+        guard gdk.manifest.entries.contains(where: { $0.path == queryPath && $0.kind == "file" && $0.executable == true }) else {
+            throw BottlePlan.invalid()
+        }
+        let (uid, gid) = try indexWorkerIdentity()
         let query = try directory(gdk) + "/" + queryPath
         let directories = try resolved.values.map(directory).sorted()
         var modules: [String] = []

@@ -126,7 +126,7 @@ extension InstallationStore {
         var selections: [CommandSelection]? = nil
         var previous: [Data]? = nil
         var pixbufCache: Data? = nil
-        var glibIndexes: [GLibIndex: Data]? = nil
+        var glibIndexes: [SharedIndex: Data]? = nil // Journal key predates the GTK index.
         var upgrading: Bool? = nil
         var sharedEtc: Bool? = nil
         var pythonAlias: Bool? = nil
@@ -287,7 +287,7 @@ extension InstallationStore {
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
-            let indexes = try glibIndexes(installing: installed.generations, removing: [],
+            let indexes = try sharedIndexes(installing: installed.generations, removing: [],
                                           changes: Set(installed.links.keys).union(transition.oldLinks.keys))
             try installConfiguration(installed, previous: transition.previous, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
@@ -363,7 +363,7 @@ extension InstallationStore {
         }
         try publishCommands(selections)
         try publishPixbufCache(journal.pixbufCache)
-        try publishGLibIndexes(journal.glibIndexes)
+        try publishSharedIndexes(journal.glibIndexes)
         if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }

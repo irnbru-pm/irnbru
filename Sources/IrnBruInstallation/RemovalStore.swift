@@ -25,7 +25,7 @@ public struct RemovalPlan: Codable, Sendable {
     var commandChanges: [CommandSelection] { get throws { try CommandSelection.restoring(selections, legacy: magick) } }
     var removePythonAlias: Bool? = nil
     var pixbufCache: Data? = nil
-    var glibIndexes: [GLibIndex: Data]? = nil
+    var glibIndexes: [SharedIndex: Data]? = nil // Journal key predates the GTK index.
     let state: String
     var links: [String: String] {
         get throws {
@@ -169,7 +169,7 @@ extension InstallationStore {
             _ = try explicitPackages()
             var record = fresh
             record.pixbufCache = try pixbufCache(installing: [], removing: Set(fresh.items.map(\.name)))
-            record.glibIndexes = try glibIndexes(installing: [], removing: Set(fresh.items.map(\.name)), changes: Set(fresh.links.keys))
+            record.glibIndexes = try sharedIndexes(installing: [], removing: Set(fresh.items.map(\.name)), changes: Set(fresh.links.keys))
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024, connected() else { throw InstallError.message("Uninstall canceled before commit.") }
             let temporary = ".uninstall-" + UUID().uuidString
@@ -232,7 +232,7 @@ extension InstallationStore {
             try afterUnlink()
         }
         try publishPixbufCache(plan.pixbufCache)
-        try publishGLibIndexes(plan.glibIndexes)
+        try publishSharedIndexes(plan.glibIndexes)
         explicit.subtract(plan.names)
         try saveExplicitPackages(explicit)
         if plan.format == 3 {

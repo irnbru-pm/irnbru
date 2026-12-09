@@ -216,7 +216,7 @@ public struct BottlePlan: Sendable {
                     guard family.paths.contains(destination), family.variants.contains(item.identity.name) else { throw Self.invalid() }
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
-                      !GLibIndex.allCases.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") || path.hasPrefix($0.path + "/") }),
+                      !SharedIndex.allCases.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") || path.hasPrefix($0.path + "/") }),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(command && ["bru", "bru-gpg", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
                       (!command || parts[1].lowercased() != "cf" || item.identity.name == "cf"),

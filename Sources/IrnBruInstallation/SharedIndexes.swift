@@ -2,31 +2,62 @@ import CProcessInfo
 import Darwin
 import Foundation
 
-enum GLibIndex: String, Codable, CaseIterable {
-    case schemas, modules
+enum SharedIndex: String, Codable, CaseIterable {
+    case schemas, modules, gtkIcons
 
-    var directory: String { self == .schemas ? "share/glib-2.0/schemas" : "lib/gio/modules" }
-    var filename: String { self == .schemas ? "gschemas.compiled" : "giomodule.cache" }
+    var directory: String {
+        switch self {
+        case .schemas: "share/glib-2.0/schemas"
+        case .modules: "lib/gio/modules"
+        case .gtkIcons: "share/icons/hicolor"
+        }
+    }
+    var filename: String {
+        switch self {
+        case .schemas: "gschemas.compiled"
+        case .modules: "giomodule.cache"
+        case .gtkIcons: "icon-theme.cache"
+        }
+    }
     var path: String { directory + "/" + filename }
-    var stored: String { ".irnbru-glib-" + rawValue }
+    var stored: String { self == .gtkIcons ? ".irnbru-gtk-icons" : ".irnbru-glib-" + rawValue }
     var target: String { "../../../" + stored }
-    var tool: String { self == .schemas ? "bin/glib-compile-schemas" : "bin/gio-querymodules" }
+    var tools: [(package: String, path: String)] {
+        switch self {
+        case .schemas: [("glib", "bin/glib-compile-schemas")]
+        case .modules: [("glib", "bin/gio-querymodules")]
+        case .gtkIcons: [("gtk4", "bin/gtk4-update-icon-cache"), ("gtk+3", "bin/gtk3-update-icon-cache")]
+        }
+    }
     static let limit = 8 * 1024 * 1024
 
     func accepts(_ name: String) -> Bool {
+        if self == .gtkIcons {
+            let parts = name.components(separatedBy: "/")
+            return name == "index.theme" || (parts.count > 1 && parts.allSatisfy(PreparedGeneration.component) &&
+                [".png", ".svg", ".xpm", ".icon"].contains { name.hasSuffix($0) })
+        }
         guard PreparedGeneration.component(name) else { return false }
         switch self {
         case .schemas: return [".gschema.xml", ".gschema.override", ".enums.xml"].contains { name.hasSuffix($0) }
         case .modules: return name.hasPrefix("lib") && name.hasSuffix(".so")
+        case .gtkIcons: return false
         }
     }
 
     func validate(_ data: Data, inputs: Set<String>? = nil) throws {
         guard data.count <= Self.limit else { throw BottlePlan.invalid() }
         if data.isEmpty { return }
-        if self == .schemas {
+        switch self {
+        case .schemas:
             guard data.count >= 24 && data.starts(with: Data("GVariant".utf8)) else { throw BottlePlan.invalid() }
-        } else {
+        case .gtkIcons:
+            guard data.count >= 16, data.prefix(4).elementsEqual([0, 1, 0, 0]) else { throw BottlePlan.invalid() }
+            for word in [data.dropFirst(4).prefix(4), data.dropFirst(8).prefix(4)] {
+                let offset = word.reduce(0) { ($0 << 8) | Int($1) }
+                guard offset >= 12, offset % 4 == 0, offset <= data.count - 4 else { throw BottlePlan.invalid() }
+            }
+        case .modules:
             guard let text = String(data: data, encoding: .ascii) else { throw BottlePlan.invalid() }
             var seen = Set<String>()
             for line in text.split(separator: "\n") {
@@ -40,6 +71,14 @@ enum GLibIndex: String, Codable, CaseIterable {
 }
 
 extension InstallationStore {
+    func indexWorkerIdentity() throws -> (uid: uid_t, gid: gid_t) {
+        if owner != 0 { return (owner, getgid()) }
+        guard let user = getpwnam(PreparationAccount.name), (1..<500).contains(user.pointee.pw_uid),
+              user.pointee.pw_gid == user.pointee.pw_uid, String(cString: user.pointee.pw_dir) == "/var/empty",
+              String(cString: user.pointee.pw_shell) == "/usr/bin/false" else { throw BottlePlan.invalid() }
+        return (user.pointee.pw_uid, user.pointee.pw_gid)
+    }
+
     func activeGeneration(_ name: String) throws -> BottlePlan.Generation? {
         guard BottlePlan.validName(name), let link = try publicLink("opt/" + name) else { return nil }
         let parts = link.components(separatedBy: "/")
@@ -55,9 +94,9 @@ extension InstallationStore {
     }
 
     // The publication lock fixes the selected future opt targets throughout the query.
-    func glibIndexes(installing: [BottlePlan.Generation], removing: Set<String>, changes: Set<String>) throws -> [GLibIndex: Data]? {
-        let indexes = GLibIndex.allCases.filter { index in
-            changes.contains("opt/glib") || changes.contains { path in
+    func sharedIndexes(installing: [BottlePlan.Generation], removing: Set<String>, changes: Set<String>) throws -> [SharedIndex: Data]? {
+        let indexes = SharedIndex.allCases.filter { index in
+            index.tools.contains(where: { changes.contains("opt/" + $0.package) }) || changes.contains { path in
                 path.hasPrefix(index.directory + "/") && index.accepts(String(path.dropFirst(index.directory.count + 1)))
             }
         }
@@ -74,7 +113,7 @@ extension InstallationStore {
         func keg(_ generation: BottlePlan.Generation) throws -> String {
             try base.path + "/pkg/" + generation.identity.name + "/" + generation.manifest.directory
         }
-        var result: [GLibIndex: Data] = [:]
+        var result: [SharedIndex: Data] = [:]
         var manifests: [String: [String: PreparedGeneration.Entry]] = [:]
         for index in indexes {
             let existing = try publicLink(index.path)
@@ -92,21 +131,20 @@ extension InstallationStore {
                 inputs[leaf] = try keg(generation) + "/" + target
                 providers.insert(generation.identity.name)
             }
-            let leaves: [String]
-            do { leaves = try FileManager.default.contentsOfDirectory(atPath: base.path + "/" + index.directory) }
-            catch let error as CocoaError where error.code == .fileReadNoSuchFile { leaves = [] }
-            for leaf in leaves where index.accepts(leaf) {
+            for leaf in try sharedIndexInputs(index) {
                 let path = index.directory + "/" + leaf
                 guard let link = try publicLink(path) else { throw BottlePlan.invalid() }
                 let fields = link.components(separatedBy: "/")
-                guard fields.count == 6 + path.components(separatedBy: "/").count,
-                      fields.prefix(4).elementsEqual(["..", "..", "..", "pkg"]),
-                      BottlePlan.validName(fields[4]), PreparedGeneration.component(fields[5]),
-                      fields.dropFirst(6).joined(separator: "/") == path else { throw BottlePlan.invalid() }
-                let name = fields[4]
+                let parts = path.components(separatedBy: "/")
+                let package = parts.count
+                guard fields.count == package + 2 + parts.count,
+                      fields.prefix(package - 1).allSatisfy({ $0 == ".." }), fields[package - 1] == "pkg",
+                      BottlePlan.validName(fields[package]), PreparedGeneration.component(fields[package + 1]),
+                      fields.suffix(parts.count).elementsEqual(parts) else { throw BottlePlan.invalid() }
+                let name = fields[package]
                 if selected[name] != nil || removing.contains(name) { continue }
                 let generation = try resolve(name)
-                guard try generation.manifest.directory == fields[5] else { throw BottlePlan.invalid() }
+                guard try generation.manifest.directory == fields[package + 1] else { throw BottlePlan.invalid() }
                 try include(generation, path, leaf)
             }
             for generation in installing {
@@ -116,41 +154,64 @@ extension InstallationStore {
                     if index.accepts(leaf) { try include(generation, entry.path, leaf) }
                 }
             }
-            if inputs.isEmpty {
+            if inputs.isEmpty || (index == .gtkIcons && inputs["index.theme"] == nil) {
                 if existing != nil { result[index] = Data() }
                 continue
             }
-            let glib = try resolve("glib")
-            guard glib.manifest.entries.contains(where: { $0.path == index.tool && $0.kind == "file" && $0.executable == true }) else {
+            let tool = try index.tools.first { tool in
+                guard !removing.contains(tool.package) else { return false }
+                return try selected[tool.package] != nil || publicLink("opt/" + tool.package) != nil
+            }
+            guard let tool else {
+                if index != .gtkIcons { throw BottlePlan.invalid() }
+                if existing != nil { result[index] = Data() }
+                continue
+            }
+            let compiler = try resolve(tool.package)
+            guard compiler.manifest.entries.contains(where: { $0.path == tool.path && $0.kind == "file" && $0.executable == true }) else {
                 throw BottlePlan.invalid()
             }
             var closure = Set<String>()
-            var pending = Array(providers.union(["glib"]))
+            var pending = index == .gtkIcons ? [tool.package] : Array(providers.union([tool.package]))
             while let name = pending.popLast() {
                 if closure.insert(name).inserted { pending += try resolve(name).identity.dependencies.map(\.name) }
             }
             let directories = try closure.sorted().map { try keg(resolve($0)) }
-            result[index] = try generateGLibIndex(index, tool: keg(glib) + "/" + index.tool, directories: directories, inputs: inputs)
+            let readable = try providers.subtracting(closure).sorted().map { try keg(resolve($0)) }
+            result[index] = try generateSharedIndex(index, tool: keg(compiler) + "/" + tool.path,
+                                                    directories: directories, readable: readable, inputs: inputs)
         }
         return result.isEmpty ? nil : result
     }
 
-    private func generateGLibIndex(_ index: GLibIndex, tool: String, directories: [String], inputs: [String: String]) throws -> Data {
-        guard inputs.count <= 4096,
-              ([base.path, tool] + directories).allSatisfy({ !$0.contains(where: { "\"\\:\r\n".contains($0) }) }) else {
+    private func sharedIndexInputs(_ index: SharedIndex) throws -> [String] {
+        var paths: [String] = []
+        func collect(_ relative: String) throws {
+            let directory = index.directory + relative
+            let leaves: [String]
+            do { leaves = try FileManager.default.contentsOfDirectory(atPath: base.path + "/" + directory) }
+            catch let error as CocoaError where relative.isEmpty && error.code == .fileReadNoSuchFile { return }
+            let fd = try treeParent(directory.components(separatedBy: "/") + ["unused"], root: root, create: false, protected: true)
+            defer { close(fd) }
+            for name in leaves where PreparedGeneration.component(name) {
+                var info = stat()
+                guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw Self.failure() }
+                let leaf = relative.isEmpty ? name : String(relative.dropFirst()) + "/" + name
+                if index == .gtkIcons && info.st_mode & S_IFMT == S_IFDIR { try collect("/" + leaf) }
+                else if index.accepts(leaf) { paths.append(leaf) }
+            }
+        }
+        try collect("")
+        return paths
+    }
+
+    private func generateSharedIndex(_ index: SharedIndex, tool: String, directories: [String],
+                                     readable: [String], inputs: [String: String]) throws -> Data {
+        guard inputs.count <= (index == .gtkIcons ? 16384 : 4096),
+              ([base.path, tool] + directories + readable).allSatisfy({ !$0.contains(where: { "\"\\:\r\n".contains($0) }) }) else {
             throw BottlePlan.invalid()
         }
-        let uid: uid_t, gid: gid_t
-        if owner == 0 {
-            guard let user = getpwnam(PreparationAccount.name), (1..<500).contains(user.pointee.pw_uid),
-                  user.pointee.pw_gid == user.pointee.pw_uid, String(cString: user.pointee.pw_dir) == "/var/empty",
-                  String(cString: user.pointee.pw_shell) == "/usr/bin/false" else { throw BottlePlan.invalid() }
-            uid = user.pointee.pw_uid
-            gid = user.pointee.pw_gid
-        } else {
-            uid = owner
-            gid = getgid()
-        }
+        let (uid, gid) = try indexWorkerIdentity()
         let name = ".bru-glib-" + UUID().uuidString
         let scratch = base.path + "/" + name
         guard mkdirat(root, name, 0o700) == 0 else { throw Self.failure() }
@@ -159,7 +220,10 @@ extension InstallationStore {
         guard fd >= 0 else { throw Self.failure() }
         defer { close(fd) }
         for (leaf, target) in inputs {
-            guard symlinkat(target, fd, leaf) == 0 else { throw Self.failure() }
+            let parts = leaf.components(separatedBy: "/")
+            let parent = try treeParent(parts, root: fd, create: true, protected: true)
+            defer { close(parent) }
+            guard symlinkat(target, parent, parts.last!) == 0 else { throw Self.failure() }
         }
         guard fchown(fd, owner, gid) == 0, fchmod(fd, 0o770) == 0 else { throw Self.failure() }
         let profile = """
@@ -167,22 +231,27 @@ extension InstallationStore {
         (allow file-read* file-map-executable (literal "/") (subpath "/System") (subpath "/usr/lib")
             (literal "/usr/bin/env") (subpath "/private/var/db/dyld")
             \(directories.map { "(subpath \"\($0)\")" }.joined(separator: " ")))
-        (allow file-read* (subpath "\(scratch)"))
-        (allow file-write* (literal "\(scratch)/\(index.filename)")
+        (allow file-read* (subpath "\(scratch)") \(readable.map { "(subpath \"\($0)\")" }.joined(separator: " ")))
+        (allow file-write* (literal "\(scratch)/\(index.filename)" "\(scratch)/.\(index.filename)")
             (regex #"^\(NSRegularExpression.escapedPattern(for: scratch + "/" + index.filename))[.][A-Za-z0-9]+$"))
         (allow process-exec (literal "/usr/bin/env") (literal "\(tool)"))
         """
         let search = "DYLD_LIBRARY_PATH=" + directories.map { $0 + "/lib" }.joined(separator: ":")
-        let arguments = index == .schemas ? "--strict\n" + scratch : scratch
+        let arguments: String
+        switch index {
+        case .schemas: arguments = "--strict\n" + scratch
+        case .modules: arguments = scratch
+        case .gtkIcons: arguments = "--force\n--index-only\n" + scratch
+        }
         var output = [CChar](repeating: 0, count: 4096)
         let count = av_run_index_tool(tool, profile, search, arguments, uid, gid, &output, Int32(output.count))
-        guard count >= 0 else { throw InstallError.message("Sandboxed GLib \(index.rawValue) index failed (status \(count)).") }
-        let bytes = try treeRead(index.filename, parent: fd, size: nil, mode: nil, limit: GLibIndex.limit)
+        guard count >= 0 else { throw InstallError.message("Sandboxed \(index.filename) generation failed (status \(count)).") }
+        let bytes = try treeRead(index.filename, parent: fd, size: nil, mode: nil, limit: SharedIndex.limit)
         try index.validate(bytes, inputs: Set(inputs.keys))
         return bytes
     }
 
-    func publishGLibIndexes(_ indexes: [GLibIndex: Data]?) throws {
+    func publishSharedIndexes(_ indexes: [SharedIndex: Data]?) throws {
         for (index, bytes) in indexes ?? [:] {
             try index.validate(bytes)
             let existing = try publicLink(index.path)
@@ -191,11 +260,12 @@ extension InstallationStore {
                 if existing != nil { try replacePublicLink(index.path, target: nil) }
                 guard unlinkat(root, index.stored, 0) == 0 || errno == ENOENT else { throw Self.failure() }
             } else {
+                // GTK rejects a cache older than its theme directory.
+                if existing == nil { try replacePublicLink(index.path, target: index.target) }
                 let temporary = ".bru-cache-" + UUID().uuidString
                 defer { _ = unlinkat(root, temporary, 0) }
                 try treeWrite(temporary, parent: root, bytes: bytes, mode: 0o444)
                 guard renameat(root, temporary, root, index.stored) == 0 else { throw Self.failure() }
-                if existing == nil { try replacePublicLink(index.path, target: index.target) }
             }
             guard fsync(root) == 0 else { throw Self.failure() }
         }
