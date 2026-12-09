@@ -689,10 +689,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     dependency.name == "openjdk" || dependency.name.starts_with("openjdk@")
                 })
             {
-                mappings.push((
-                    "@@HOMEBREW_JAVA@@".into(),
-                    format!("/opt/bru/opt/{}/libexec/openjdk.jdk/Contents/Home", jdk.name),
-                ));
+                let home = format!("/opt/bru/opt/{}/libexec/openjdk.jdk/Contents/Home", jdk.name);
+                // Java launchers use the placeholder inside ${JAVA_HOME:-...}.
+                mappings.extend([
+                    ("@@HOMEBREW_JAVA@@}".into(), format!("{home}}}")),
+                    ("@@HOMEBREW_JAVA@@".into(), home),
+                ]);
             }
             progress(&output, &format!("Relocating and verifying {name} ({position})…"));
             zb_io::extraction::patch::macos::relocate_prepared_keg(
