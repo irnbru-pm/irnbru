@@ -256,7 +256,7 @@ struct GateHistory {
         return PreparedGitHubRequest(script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, signingReviewReason: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         let launchers = resolvedLaunchers(evidence)
         var operationTitle = "Credential " + operation.rawValue
@@ -318,14 +318,13 @@ struct GateHistory {
             var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
                 cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
-            if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, signingReviewReason == nil,
-               scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
+            if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
                 finish(.success(result), false); return
             }
-            if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil, signingReviewReason == nil,
+            if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil,
                let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
                 var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
@@ -357,7 +356,6 @@ struct GateHistory {
                     ? "Blessed Scripts require approval for unknown operations."
                     : "This operation falls outside the permissions verified for this script execution."
             }
-            if let signingReviewReason { entry.approvalReason = signingReviewReason }
             if let failure = evidence.launcherVerificationFailure { entry.approvalReason = failure }
             enqueue(entry, notify: notify)
         } catch {

@@ -93,38 +93,6 @@ import Testing
     #expect(select(nil, ["agent"]).automaticSigner == nil)
 }
 
-@Test func gpgReviewsAssignedKeyAcrossBlockedIntermediary() throws {
-    let process = try ProcessExecution.capture(getpid())
-    let launcher = VerifiedLauncher(execution: process, identifier: "chatgpt", requirement: "chatgpt",
-                                    runtime: .hardened, name: "ChatGPT")
-    var settings = LauncherSettings()
-    var prefs = LauncherPreferences(name: launcher.name, path: "")
-    prefs.automaticSigningSlot = 2
-    settings.launchers[launcher.requirement] = prefs
-    var evidence = ExecutionEvidence(kind: .gpg, target: process, targetCodeHash: Data(),
-                                     ancestors: [process], launchers: [], arguments: [], workingDirectory: "/")
-    evidence.settings = settings
-    evidence.gpgReviewLauncher = launcher
-
-    let selected = GPGSigningSelection(requestedSlot: nil, launchers: [], evidence: evidence, defaultSlot: 1)
-    #expect(selected.slot == 2)
-    #expect(selected.automaticSigner == nil)
-    #expect(selected.requiresLauncherReview)
-    let explicit = GPGSigningSelection(requestedSlot: 1, launchers: [], evidence: evidence, defaultSlot: 1)
-    #expect(explicit.slot == 1)
-    #expect(explicit.automaticSigner == nil)
-
-    let intermediary = VerifiedLauncher(execution: try ProcessExecution.capture(getppid()), identifier: "python", requirement: "python",
-                                        runtime: .protectedInstallation, name: "Python")
-    evidence.gpgReviewLauncher = nil
-    let throughPython = GPGSigningSelection(requestedSlot: nil, launchers: [intermediary, launcher], evidence: evidence, defaultSlot: 1)
-    #expect(throughPython == selected)
-    let direct = GPGSigningSelection(requestedSlot: nil, launchers: [launcher], evidence: evidence, defaultSlot: 1)
-    #expect(direct.slot == 2)
-    #expect(direct.automaticSigner == launcher.requirement)
-    #expect(!direct.requiresLauncherReview)
-}
-
 @Test func gpgMigrationOnlyCarriesForwardExplicitAutomaticSigning() {
     var config = GPGConfiguration()
     config.keyCount = 2

@@ -89,7 +89,6 @@ public struct ExecutionEvidence: Equatable, Sendable {
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
     var launcherInheritanceBlocked: String?
-    var gpgReviewLauncher: VerifiedLauncher?
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
         try target.validate()
@@ -114,10 +113,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
         let settings = try LauncherSettings.load()
         var failure: String?
         var inheritanceBlocked: String?
-        var gpgReviewLauncher: VerifiedLauncher?
         func record(_ reason: String) { if failure == nil { failure = reason } }
-        let (ancestors, launchers) = try ancestry(of: target, kind: kind, settings: settings,
-                                                  onFailure: record, onGPGReviewLauncher: { gpgReviewLauncher = $0 }) {
+        let (ancestors, launchers) = try ancestry(of: target, kind: kind, settings: settings, onFailure: record) {
             inheritanceBlocked = $0
         }
         let arguments = try processArguments(pid)
@@ -127,7 +124,6 @@ public struct ExecutionEvidence: Equatable, Sendable {
                           workingDirectory: cwd)
         result.launcherVerificationFailure = failure
         result.launcherInheritanceBlocked = inheritanceBlocked
-        result.gpgReviewLauncher = gpgReviewLauncher
         result.authenticatedPeer = authenticated
         result.settings = settings
         try target.validate()
@@ -136,23 +132,13 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
                          onFailure: (String) -> Void = { _ in },
-                         onGPGReviewLauncher: (VerifiedLauncher) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher]) {
         var launchers: [VerifiedLauncher] = []
         var blocked = false
-        var seekGPGReviewLauncher = kind == .gpg && settings.launchers.values.contains { $0.automaticSigningSlot != nil }
         var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
         var immediateParent = true
         let ancestors = try originalAncestors(of: target) { execution in
-            if blocked {
-                if seekGPGReviewLauncher,
-                   let candidates = try? verifiedLaunchers(execution, settings: settings),
-                   let launcher = candidates.first(where: { settings.launchers[$0.requirement]?.automaticSigningSlot != nil }) {
-                    onGPGReviewLauncher(launcher)
-                    seekGPGReviewLauncher = false
-                }
-                return
-            }
+            guard !blocked else { return }
             defer { immediateParent = false }
             if (immediateParent && kind == .sshClient) || (launchers.isEmpty && python == nil && kind == .gpg) {
                 if try execution.isGitSSHParent() { return }
