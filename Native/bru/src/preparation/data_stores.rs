@@ -60,18 +60,20 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
              "args": ["init", "--config={{etc}}/cayley.yml"]}
         ]);
         return (steps == &recipe).then(|| vec![notice(concat!(
-            "For a new Cayley store, copy /opt/bru/etc/cayley.yml to a file you own. Set store.address to an ",
-            "unused absolute path in a directory you own. Run /opt/bru/opt/cayley/bin/cayley init --config=PATH ",
-            "with your copied config and use that file to start Cayley."
+            "$ cp -n /opt/bru/etc/cayley.yml \"$HOME/cayley.yml\"\n",
+            "# Set store.address in the copy to an unused absolute path in a directory you own.\n",
+            "$ /opt/bru/opt/cayley/bin/cayley init --config=\"$HOME/cayley.yml\"\n",
+            "# Use the same config when starting Cayley."
         ))]);
     }
     if name == "kafka" {
         return (steps == &kafka_recipe()).then(|| vec![notice(concat!(
-            "For a new standalone Kafka cluster, copy /opt/bru/etc/kafka/server.properties to a file you own. ",
-            "Set log.dirs and any metadata.log.dir to new directories you can write. Set LOG_DIR to a directory ",
-            "you can write for application logs. Run /opt/bru/opt/kafka/bin/kafka-storage random-uuid, then run ",
-            "/opt/bru/opt/kafka/bin/kafka-storage format --standalone -t ID -c PATH with the ID and your copied config. ",
-            "Use that config when starting Kafka."
+            "$ cp -n /opt/bru/etc/kafka/server.properties \"$HOME/kafka-server.properties\"\n",
+            "# Set log.dirs and any metadata.log.dir in the copy to new, writable directories.\n",
+            "$ export LOG_DIR=\"$HOME/kafka-logs\"\n",
+            "$ id=$(/opt/bru/opt/kafka/bin/kafka-storage random-uuid)\n",
+            "$ /opt/bru/opt/kafka/bin/kafka-storage format --standalone -t \"$id\" -c \"$HOME/kafka-server.properties\"\n",
+            "# Use the same config when starting Kafka."
         ))]);
     }
 
@@ -88,7 +90,7 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
                     mysql_initialize("mysql_initialize")
                 ]) =>
         {
-            notices.push(notice("A system /etc/my.cnf or /etc/mysql/my.cnf may interfere with Percona Server startup. Use an explicit --defaults-file when starting the server."));
+            notices.push(notice("# If /etc/my.cnf or /etc/mysql/my.cnf is present, use an explicit --defaults-file to start Percona Server."));
             ("mysqld", " --initialize")
         }
         "mariadb" if mariadb_recipe(name, metadata) => {
@@ -102,10 +104,9 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
         _ => return None,
     };
     notices.push(notice(format!(
-        "For a new database, run /opt/bru/opt/{name}/bin/{command} --no-defaults{args} \
-         --basedir=/opt/bru/opt/{name} --datadir=\"$HOME/{name}-data\" as the database owner. \
-         Use the same data directory and settings compatible with {name} when starting the server. \
-         If /opt/bru/etc/my.cnf is for a different server, point --defaults-file at a config you prepared for {name}."
+        "$ /opt/bru/opt/{name}/bin/{command} --no-defaults{args} --basedir=/opt/bru/opt/{name} --datadir=\"$HOME/{name}-data\"\n\
+         # Run as the database owner and use the same data directory when starting the server.\n\
+         # If /opt/bru/etc/my.cnf is for another server, point --defaults-file at your {name} config."
     )));
     Some(notices)
 }

@@ -189,6 +189,13 @@ with an `opt` link that points to the active version.
 - **What runs during installation?** We install Homebrew Core formulae from bottles
   and translate their install hooks into deterministic file operations. Formula
   scripts require an individually reviewed exception.
+- **How do I run a specific version?** Packages can publish versioned commands
+  side by side, such as `python3.14`, `initdb-19`, and `psql-19`. For PostgreSQL
+  17–19, Homebrew creates the suffixed links in its post-install hook. Bru
+  publishes them as package-owned links under `/opt/bru/bin` and removes them
+  with the package. Run `initdb-19 -D /var/postgresql@19` as the database owner
+  once that directory is writable, or choose a writable path in your home
+  directory.
 - **What can an agent do?** You choose which apps and agents can install
   packages through `bru`. Installing a tool grants no
   authority to use its credentials. For example, you can let an agent read

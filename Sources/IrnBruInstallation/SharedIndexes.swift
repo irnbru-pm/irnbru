@@ -196,9 +196,9 @@ extension InstallationStore {
                     continue
                 }
                 let provider = try resolve("gtk+3")
-                guard provider.identity.preparation_notices?.contains(
+                guard provider.identity.hasPreparationNotice(
                     "The installer will generate the GTK 3 input method cache from its sealed modules."
-                ) == true else { throw BottlePlan.invalid() }
+                ) else { throw BottlePlan.invalid() }
                 let path = index.tools[0].path
                 guard provider.manifest.entries.contains(where: { $0.path == path && $0.kind == "file" && $0.executable == true }) else {
                     throw BottlePlan.invalid()

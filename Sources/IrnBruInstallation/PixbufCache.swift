@@ -87,7 +87,7 @@ extension InstallationStore {
         var modules: [String] = []
         for name in PixbufCache.providers.sorted() {
             guard let item = resolved[name] else { continue }
-            guard item.identity.preparation_notices?.contains("The installer will regenerate the shared GdkPixbuf loader cache in a read-only, offline sandbox.") == true else {
+            guard item.identity.hasPreparationNotice("The installer will regenerate the shared GdkPixbuf loader cache in a read-only, offline sandbox.") else {
                 throw InstallError.message("Missing reviewed GdkPixbuf loader-cache operation for " + name)
             }
             let inputs = item.manifest.entries.filter { $0.path.hasPrefix(PixbufCache.loaders) && $0.path.hasSuffix(".so") }

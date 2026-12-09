@@ -5,38 +5,39 @@ use std::{io::Write, os::unix::fs::symlink, path::Path};
 fn recipe(name: &str) -> Option<(Value, &'static str)> {
     Some(match name {
         "boring" => (json!([{"type": "terminate_process", "name": "boring"}]), concat!(
-            "Boring tunnels are managed by your user. If you have tunnels running during an upgrade, ",
-            "stop them with your existing Boring process when ready, then start them again using the upgraded Boring."
+            "# After upgrading, stop any running tunnels from your existing Boring process.\n",
+            "# Restart them using the upgraded Boring."
         )),
         "opensearch" => (json!([{
             "type": "run", "command": {"base": "bin", "path": "opensearch-keystore"}, "args": ["create"],
             "guards": [{"path": "{{etc}}/opensearch/opensearch.keystore", "condition": "unless_exists", "id": "1"}]
         }]), concat!(
-            "OpenSearch keystore and service setup are manual. As the service account, use a writable copy of ",
-            "/opt/bru/etc/opensearch, set OPENSEARCH_PATH_CONF to that directory, and run ",
-            "/opt/bru/opt/opensearch/bin/opensearch-keystore create if the keystore is absent. Retain any existing keystore. ",
-            "Before starting the server, configure credentials and create /var/lib/opensearch, /var/log/opensearch, ",
-            "/var/opensearch/plugins, and /var/opensearch/extensions with the appropriate service account permissions."
+            "# As the service account, make a writable copy of the config if you need one.\n",
+            "$ mkdir -p \"$HOME/.config/opensearch\"\n",
+            "$ cp -Rn /opt/bru/etc/opensearch/. \"$HOME/.config/opensearch\"\n",
+            "$ export OPENSEARCH_PATH_CONF=\"$HOME/.config/opensearch\"\n",
+            "$ test -e \"$OPENSEARCH_PATH_CONF/opensearch.keystore\" || /opt/bru/opt/opensearch/bin/opensearch-keystore create\n",
+            "# Before starting, configure credentials and give the service account write access to\n",
+            "# /var/lib/opensearch, /var/log/opensearch, /var/opensearch/plugins and /var/opensearch/extensions."
         )),
         "openssh" => (serde_json::from_str(include_str!("../../preparation/openssh.json")).expect("reviewed OpenSSH recipe"), concat!(
-            "OpenSSH host keys are managed by the administrator. Keep your existing keys. For a new server, ",
-            "run sudo /opt/bru/opt/openssh/bin/ssh-keygen -A to generate missing host keys. ",
-            "Check your configuration with sudo /opt/bru/opt/openssh/sbin/sshd -t before starting or restarting sshd."
+            "$ sudo /opt/bru/opt/openssh/bin/ssh-keygen -A  # generate missing host keys\n",
+            "$ sudo /opt/bru/opt/openssh/sbin/sshd -t  # check the configuration before starting or restarting sshd"
         )),
         "orientdb" => (json!([
             {"type": "touch", "path": {"path": "{{var}}/log/orientdb/orientdb.err"}},
             {"type": "touch", "path": {"path": "{{var}}/log/orientdb/orientdb.log"}},
             {"type": "run", "command": {"base": "libexec", "path": "post-install"}}
         ]), concat!(
-            "For a new OrientDB server, create /var/db/orientdb, /var/log/orientdb, and /var/run/orientdb ",
-            "with write access for the service account. Copy /opt/bru/opt/orientdb/libexec/config/orientdb-server-config.xml ",
-            "to a writable location and set CONFIG_FILE to the copy. Supply your own ORIENTDB_ROOT_PASSWORD in the service ",
-            "environment for first startup. ",
-            "As the service account, run /opt/bru/opt/orientdb/bin/orientdb start when ready."
+            "# Give the service account write access to /var/db/orientdb, /var/log/orientdb and /var/run/orientdb.\n",
+            "$ cp -n /opt/bru/opt/orientdb/libexec/config/orientdb-server-config.xml \"$HOME/orientdb-server-config.xml\"\n",
+            "$ export CONFIG_FILE=\"$HOME/orientdb-server-config.xml\"\n",
+            "# Set ORIENTDB_ROOT_PASSWORD in the service environment for first startup.\n",
+            "$ /opt/bru/opt/orientdb/bin/orientdb start  # run as the service account"
         )),
         "planetiler" => (json!([{
             "type": "run", "command": {"base": "bin", "path": "planetiler"}, "args": ["setup"]
-        }]), "Planetiler runs with a cold cache. To speed up later launches, optionally run planetiler setup as your own user."),
+        }]), "$ planetiler setup  # optional, warm your cache for later launches"),
         _ => return None,
     })
 }

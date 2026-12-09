@@ -65,7 +65,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                   BottlePlan.validName(package.bottle_tag),
                   Set(package.dependencies).count == package.dependencies.count,
                   package.dependencies.allSatisfy({ seen.contains($0) }), seen.insert(package.name).inserted,
-                  package.notices.count <= 32, package.notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }) else { throw BottlePlan.invalid() }
+                  package.notices.count <= 32, package.notices.allSatisfy(PreparedGeneration.validNotice) else { throw BottlePlan.invalid() }
         }
     }
     public func review(requested: String, upgrading: Bool, job: UUID, inventory: Data) throws -> BottleReview {

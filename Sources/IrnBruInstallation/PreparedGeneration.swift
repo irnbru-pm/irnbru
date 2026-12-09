@@ -36,6 +36,11 @@ public struct PreparedGeneration: Codable, Sendable {
         var cask_binaries: [String: String]? = nil
         var postgresql_links: Bool? = nil
         var keg_only: Bool? = nil
+
+        func hasPreparationNotice(_ notice: String) -> Bool {
+            let notices = preparation_notices ?? []
+            return notices.contains(notice) || notices.contains("# " + notice)
+        }
     }
     public struct Entry: Codable, Sendable {
         let path: String
@@ -121,7 +126,7 @@ public struct PreparedGeneration: Codable, Sendable {
                   Self.postgresqlMajor(identity.name, version: identity.version) != nil else { throw invalid() }
         }
         let notices = identity.preparation_notices ?? []
-        guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
+        guard notices.count <= 32, notices.allSatisfy(Self.validNotice),
               notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
         if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
@@ -315,6 +320,14 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         return resolved.joined(separator: "/")
     }
+    static func validNotice(_ notice: String) -> Bool {
+        guard !notice.isEmpty, notice.utf8.count <= 2048,
+              notice.unicodeScalars.allSatisfy({ $0.value == 10 || ($0.value >= 32 && $0.value != 127) }) else { return false }
+        return !notice.contains("\n") || notice.components(separatedBy: "\n").allSatisfy {
+            $0.isEmpty || $0.hasPrefix("$ ") || $0.hasPrefix("# ")
+        }
+    }
+
     static func validCask(_ commands: [String: String], name: String, url: String) -> Bool {
         guard !BottlePlan.managesVariantCommands(name), !PixbufCache.providers.contains(name),
               let archive = URLComponents(string: url), archive.scheme == "https",

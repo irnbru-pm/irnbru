@@ -138,7 +138,35 @@ import IrnBruUI
             text.isEditable = false
             text.font = .systemFont(ofSize: 13)
             text.textContainerInset = NSSize(width: 8, height: 8)
-            text.string = notices.joined(separator: "\n\n")
+            let content = NSMutableAttributedString()
+            let prose: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor
+            ]
+            let shellFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+            for notice in notices {
+                if content.length > 0 { content.append(NSAttributedString(string: "\n\n", attributes: prose)) }
+                let parts = notice.split(separator: ":", maxSplits: 1)
+                let snippet = parts.count == 2 ? parts[1].dropFirst() : Substring()
+                guard snippet.hasPrefix("$ ") || snippet.hasPrefix("# ") else {
+                    content.append(NSAttributedString(string: notice, attributes: prose))
+                    continue
+                }
+                content.append(NSAttributedString(string: parts[0] + "\n", attributes: prose))
+                for (index, line) in snippet.components(separatedBy: "\n").enumerated() {
+                    if index > 0 { content.append(NSAttributedString(string: "\n", attributes: prose)) }
+                    let start = content.length
+                    content.append(NSAttributedString(string: line, attributes: [
+                        .font: shellFont, .foregroundColor: NSColor.labelColor
+                    ]))
+                    let comment = line.hasPrefix("# ") ? line.startIndex : line.range(of: "  # ")?.lowerBound
+                    if let comment {
+                        let range = NSRange(comment..<line.endIndex, in: line)
+                        content.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+                                             range: NSRange(location: start + range.location, length: range.length))
+                    }
+                }
+            }
+            text.textStorage?.setAttributedString(content)
             text.setAccessibilityLabel("Installation notes")
             addSubview(noticeScroll)
         }

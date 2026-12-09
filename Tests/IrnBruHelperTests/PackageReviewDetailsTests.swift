@@ -69,6 +69,7 @@ import Testing
         let json: [String: Any] = [
             "current": false, "upgrading": false, "previous": [], "job": UUID().uuidString,
             "requested": name, "packages": [["name": name, "version": "1", "generation": digest, "bottleDigest": digest]],
+            "preparationNotices": ["postgresql@19: $ initdb-19 -D /var/postgresql@19\n\n# Run as the database owner."],
             "removedDestinations": [], "destinations": ["/opt/bru/bin/widget"], "state": "state", "digest": digest,
             "formulaFiles": [name: ["bin/widget"]],
             "formulaReviews": [name: ["source": "def install\n  bin.install 'widget'\nend",
@@ -79,6 +80,16 @@ import Testing
         let view = PackageReviewDetails(review: review)
         let notes = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
         #expect(notes?.string.contains(download) == true)
+        let content = try #require(notes?.attributedString())
+        let command = (content.string as NSString).range(of: "$ initdb-19")
+        let comment = (content.string as NSString).range(of: "# Run as the database owner.")
+        #expect(content.string.contains("postgresql@19\n$ initdb-19 -D /var/postgresql@19\n\n# Run as the database owner."))
+        if command.location != NSNotFound, comment.location != NSNotFound {
+            let font = content.attribute(.font, at: command.location, effectiveRange: nil) as? NSFont
+            #expect(font == .monospacedSystemFont(ofSize: 13, weight: .regular))
+            let color = content.attribute(.foregroundColor, at: comment.location, effectiveRange: nil) as? NSColor
+            #expect(color == .secondaryLabelColor)
+        }
         for (tab, expected) in [(3, "  bin.install 'widget'"), (4, "bin/widget")] {
             view.tabs.selectedSegment = tab
             _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)

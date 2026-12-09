@@ -111,7 +111,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
     if super::documentation::reviewed(name, metadata).is_some() {
         if name == "texinfo" { return Ok(vec![]); }
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
-            message: "For XML tools that need the shared DocBook catalog, set XML_CATALOG_FILES=/opt/bru/etc/xml/catalog.".into(),
+            message: "$ export XML_CATALOG_FILES=/opt/bru/etc/xml/catalog  # for XML tools that need DocBook".into(),
         }}]);
     }
     if let Some(version) = super::legacy_python::reviewed(name, metadata) {
@@ -121,13 +121,13 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
                 "paths": [{"base": "frameworks", "path": format!("Python.framework/Versions/{version}/lib/python{version}/venv/scripts/**/*")}]
             }))?,
             PostInstallStep { guards: vec![], action: StepAction::Warn {
-                message: format!("Python {version} includes the bottled pip, setuptools and wheel. Use a virtual environment for project dependencies."),
+                message: format!("$ /opt/bru/opt/{name}/bin/python{version} -m venv .venv\n$ source .venv/bin/activate\n# pip, setuptools and wheel are included."),
             }},
         ]);
     }
     if super::php::reviewed(name, metadata) {
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
-            message: "To install PEAR or PECL packages or refresh channels, configure writable locations in your own PEAR configuration first.".into(),
+            message: format!("$ /opt/bru/opt/{name}/bin/pear config-show\n# Set writable paths in your PEAR config before installing packages or refreshing channels."),
         }}]);
     }
     if name == "dbus" && metadata["post_install_steps"] == serde_json::json!([{
@@ -136,10 +136,9 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
     }]) {
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
             message: concat!(
-                "Bru maintains /opt/bru/etc/dbus-1/machine-id. To start the session bus, run ",
-                "launchctl bootstrap gui/$(id -u) /opt/bru/opt/dbus/org.freedesktop.dbus-session.plist. ",
-                "For a system bus, create /var/run/dbus, install the supplied org.freedesktop.dbus-system.plist ",
-                "in /Library/LaunchDaemons, and bootstrap it in the system domain as root."
+                "$ launchctl bootstrap gui/$(id -u) /opt/bru/opt/dbus/org.freedesktop.dbus-session.plist\n",
+                "\n# For a system bus, prepare /var/run/dbus and install the supplied daemon plist first.\n",
+                "$ sudo launchctl bootstrap system /Library/LaunchDaemons/org.freedesktop.dbus-system.plist"
             ).into(),
         }}]);
     }
@@ -147,7 +146,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         let recipe: serde_json::Value = serde_json::from_str(include_str!("../../preparation/rustup.json"))?;
         if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup publication recipe".into()); }
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
-            message: "Bru publishes launchers for rustup and the Rust toolchain commands.".into(),
+            message: "# Bru publishes launchers for rustup and the Rust toolchain commands.".into(),
         }}]);
     }
     if matches!(name, "gdk-pixbuf" | "librsvg" | "webp-pixbuf-loader") && metadata["post_install_steps"] == serde_json::json!([{
@@ -156,7 +155,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         return Ok(vec![PostInstallStep {
             guards: vec![],
             action: StepAction::Warn {
-                message: "The installer will regenerate the shared GdkPixbuf loader cache in a read-only, offline sandbox.".into(),
+                message: "# The installer will regenerate the shared GdkPixbuf loader cache in a read-only, offline sandbox.".into(),
             },
         }]);
     }
@@ -169,7 +168,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         return Ok(vec![PostInstallStep {
             guards: vec![],
             action: StepAction::Warn {
-                message: "Font cache creation is deferred until first use. To use the supplied configuration, set FONTCONFIG_PATH=/opt/bru/etc/fonts.".into(),
+                message: "$ export FONTCONFIG_PATH=/opt/bru/etc/fonts  # use the supplied config\n# Fontconfig builds your cache on first use.".into(),
             },
         }]);
     }
@@ -206,7 +205,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
             "stdout_path": {"path": "{{HOMEBREW_PREFIX}}/lib/gtk-3.0/3.0.0/immodules.cache"}
         }) {
             steps.push(PostInstallStep { guards: vec![], action: StepAction::Warn {
-                message: "The installer will generate the GTK 3 input method cache from its sealed modules.".into(),
+                message: "# The installer will generate the GTK 3 input method cache from its sealed modules.".into(),
             }});
             continue;
         }
@@ -217,14 +216,27 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         // tell the installing user how to complete setup under their own identity.
         let notice = if entry == &serde_json::json!({"type":"terminate_process","name":"gpg-agent"})
             && name == "gnupg" {
-            Some("Existing GnuPG agents continue running. To restart your own agent after upgrading, run gpgconf --kill gpg-agent.".to_owned())
+            Some("$ gpgconf --kill gpg-agent  # the next GnuPG command starts a fresh agent".to_owned())
         } else if (name == "postgresql" || name.strip_prefix("postgresql@").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())))
             && [name, "{{formula_name}}"].into_iter().any(|path| {
                 entry == &serde_json::json!({"type":"init_data_dir","using":"postgresql_initdb","path":{"base":"var","path":path}})
             }) {
-            Some(format!("Database initialization is deferred. For a new cluster, run /opt/bru/opt/{name}/bin/initdb --locale=en_US.UTF-8 -E UTF-8 -D \"$HOME/{name}-data\" as the database owner."))
+            let command = if publishes_postgresql_links {
+                format!("initdb-{}", name.trim_start_matches("postgresql@"))
+            } else if metadata["keg_only"] == false && name == "postgresql" {
+                "initdb".into()
+            } else {
+                format!("/opt/bru/opt/{name}/bin/initdb")
+            };
+            Some(format!(concat!(
+                "$ {command} -D /var/{name}  # new cluster, run as its owner in a writable directory\n",
+                "\n# You may prefer to set the locale and encoding explicitly.\n",
+                "$ {command} --locale=en_US.UTF-8 -E UTF-8 -D /var/{name}\n",
+                "\n# If you don't have a writable directory in /var, use your home directory.\n",
+                "$ {command} -D \"$HOME/{name}-data\""
+            ), command = command, name = name))
         } else if name == "ruby" && entry == &ruby_cleanup_step() {
-            Some("If an older Bundler shadows the bundled version, check gem list bundler --local and gem env home. Use gem uninstall bundler -v VERSION --install-dir GEM_HOME for the obsolete non-default copy in a gem home you manage.".into())
+            Some("$ gem list bundler --local\n$ gem env home\n# If an older Bundler shadows the bundled version, remove it from a gem home you manage.\n$ gem uninstall bundler -v VERSION --install-dir GEM_HOME".into())
         } else {
             None
         };
@@ -257,16 +269,17 @@ pub(super) fn notices(steps: &[PostInstallStep]) -> Result<Vec<String>> {
     let notices: Vec<_> = steps
         .iter()
         .filter_map(|s| match &s.action {
-            StepAction::Warn { message } => {
-                Some(message.split_whitespace().collect::<Vec<_>>().join(" "))
-            }
+            StepAction::Warn { message } => Some(message.trim().to_owned()),
             _ => None,
         })
         .collect();
     if notices.len() > 32
         || notices
             .iter()
-            .any(|n| n.is_empty() || n.len() > 2048 || n.chars().any(|c| c.is_control()))
+            .any(|n| n.is_empty() || n.len() > 2048 || n.chars().any(|c| c.is_control() && c != '\n')
+                || (n.contains('\n') && !n.split('\n').all(|line| {
+                    line.is_empty() || line.starts_with("$ ") || line.starts_with("# ")
+                })))
     {
         return Err("preparation notices exceed review limits".into());
     }
@@ -480,7 +493,10 @@ mod tests {
         let steps = validate(name, &metadata).unwrap();
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[0].action.kind(), "mkdir_p");
-        assert!(notices(&steps).unwrap()[0].contains("$HOME/postgresql@17-data"));
+        let notices = notices(&steps).unwrap();
+        assert!(notices[0].starts_with("$ initdb-17 -D /var/postgresql@17 "));
+        assert!(notices[0].contains("\n\n# You may prefer"));
+        assert!(notices[0].contains("$HOME/postgresql@17-data"));
         metadata["post_install_steps"][4]["suffix"] = "-other".into();
         assert!(!postgresql_links(name, &metadata));
         assert!(validate(name, &metadata).is_err());

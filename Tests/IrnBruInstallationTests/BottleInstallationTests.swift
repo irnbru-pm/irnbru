@@ -136,7 +136,7 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
 @Test func publishesUpgradesAndRemovesVersionedPostgreSQLLinks() throws {
     try fixture { root, store, source, _ in
         let hash = String(repeating: "a", count: 64)
-        let files = ["bin/psql", "include/postgresql/server/postgres.h", "lib/postgresql/plpgsql.dylib", "share/postgresql/extension/plpgsql.control"]
+        let files = ["bin/initdb", "bin/psql", "include/postgresql/server/postgres.h", "lib/postgresql/plpgsql.dylib", "share/postgresql/extension/plpgsql.control"]
         let directories = ["bin", "include", "include/postgresql", "include/postgresql/server", "lib", "lib/postgresql", "share", "share/postgresql", "share/postgresql/extension"]
         func prepared(_ name: String, _ version: String, links: Bool = true) throws -> Data {
             let content = Data(version.utf8)
@@ -165,7 +165,7 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
         #expect(review.destinations.contains("/opt/bru/bin/psql-17"))
         _ = try store.publishBottle(first, source: source, expectedState: review.state) { true }
         let storeRoot = root.appendingPathComponent("store")
-        let links17 = ["bin/psql-17", "include/postgresql@17/server/postgres.h",
+        let links17 = ["bin/initdb-17", "bin/psql-17", "include/postgresql@17/server/postgres.h",
                        "lib/postgresql@17/plpgsql.dylib", "share/postgresql@17/extension/plpgsql.control"]
         for path in links17 {
             #expect(try Data(contentsOf: storeRoot.appendingPathComponent(path)) == Data("17.11".utf8))
@@ -696,9 +696,11 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
     let plan = try BottlePlan(requested: "example", manifests: [candidate("Stop the service first.")])
     let job = UUID(), review = try plan.review(job: job, state: "state")
     #expect(review.preparationNotices == ["example: Stop the service first."])
-    let changed = try BottlePlan(requested: "example", manifests: [candidate("Different lifecycle step.")])
+    let snippet = "$ initdb-19 -D /var/postgresql@19\n\n# Alternate location\n$ initdb-19 -D postgresql-data"
+    let changed = try BottlePlan(requested: "example", manifests: [candidate(snippet)])
+    #expect(try changed.review(job: job, state: "state").preparationNotices == ["example: " + snippet])
     #expect(review.digest != (try changed.review(job: job, state: "state")).digest)
-    for data in [try candidate("Hidden\u{1B}notice"), try candidate(String(repeating: "a", count: 2049)), try candidate("Notice", recipe: "full-bottle-v2")] {
+    for data in [try candidate("Hidden\u{1B}notice"), try candidate("$ safe\nUnexpected line"), try candidate(String(repeating: "a", count: 2049)), try candidate("Notice", recipe: "full-bottle-v2")] {
         #expect(throws: (any Error).self) { try BottlePlan(requested: "example", manifests: [data]) }
     }
 }
