@@ -419,6 +419,83 @@
       }
     }
   },
+  "dbus": {
+    "name": "dbus",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/d/dbus.rb",
+    "ruby_source_checksum": {
+      "sha256": "215cc3675ec32799f698af26f430e3163a0261e0eb8baae8d36dca320c6319eb"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.16.6",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [],
+    "build_dependencies": [
+      "docbook",
+      "docbook-xsl",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "xmlto"
+    ],
+    "uses_from_macos": [
+      {
+        "libxslt": "build"
+      },
+      {
+        "python": "build"
+      },
+      "expat"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "caveats": null
+      },
+      "arm64_linux": {
+        "caveats": null
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "command": {
+          "base": "bin",
+          "path": "dbus-uuidgen"
+        },
+        "type": "run",
+        "args": [
+          "--ensure={{var}}/lib/dbus/machine-id"
+        ]
+      }
+    ],
+    "service": {
+      "name": {
+        "macos": "org.freedesktop.dbus-session"
+      }
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/dbus/blobs/sha256:43921b9f5eb2d6d402dd8555cea1a1a0eb07367691c04ba4a7c35e622c681a81",
+            "sha256": "43921b9f5eb2d6d402dd8555cea1a1a0eb07367691c04ba4a7c35e622c681a81"
+          }
+        }
+      }
+    }
+  },
   "docbook": {
     "name": "docbook",
     "tap": "homebrew/core",
@@ -808,6 +885,452 @@
       }
     }
   },
+  "gcc@11": {
+    "name": "gcc@11",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gcc@11.rb",
+    "ruby_source_checksum": {
+      "sha256": "2bd983234da62fed36b7818db8009af3af19d2583db1ba2ec59de7d73d91bca7"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "11.5.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gmp",
+      "isl",
+      "libmpc",
+      "mpfr",
+      "zstd"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [
+      {
+        "name": "maximum_macos",
+        "cask": null,
+        "download": null,
+        "version": "13",
+        "contexts": [
+          "build"
+        ],
+        "specs": [
+          "stable"
+        ]
+      }
+    ],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ],
+        "requirements": []
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ],
+        "requirements": []
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_gcc_runtime"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_sonoma": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/11/blobs/sha256:55ec3e36278e110b74b148fefe5ccacf82223d0fb2fceb3c8230a03bfbc2857f",
+            "sha256": "55ec3e36278e110b74b148fefe5ccacf82223d0fb2fceb3c8230a03bfbc2857f"
+          }
+        }
+      }
+    }
+  },
+  "gcc@12": {
+    "name": "gcc@12",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gcc@12.rb",
+    "ruby_source_checksum": {
+      "sha256": "c98159caf72819803aa6a16aae2f24d101a55455c63fd0b21acdd28775b1b57c"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "12.5.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gmp",
+      "isl",
+      "libmpc",
+      "mpfr",
+      "zstd"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/gcc/gcc-12.4.0.diff"
+          }
+        ],
+        "local_patch_checksums": {
+          "Patches/gcc/gcc-12.4.0.diff": "6178f6473bd2c225ed80745834d584e1c3beff9597f5afa982f249efb39ca084"
+        },
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/gcc/gcc-12.4.0.diff"
+          }
+        ],
+        "local_patch_checksums": {
+          "Patches/gcc/gcc-12.4.0.diff": "6178f6473bd2c225ed80745834d584e1c3beff9597f5afa982f249efb39ca084"
+        },
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_gcc_runtime"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/12/blobs/sha256:d8adb7354a111d55e61c661379749d99cb6d0cbaac40b2552e471071cb38c1a6",
+            "sha256": "d8adb7354a111d55e61c661379749d99cb6d0cbaac40b2552e471071cb38c1a6"
+          }
+        }
+      }
+    }
+  },
+  "gcc@13": {
+    "name": "gcc@13",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gcc@13.rb",
+    "ruby_source_checksum": {
+      "sha256": "1e1b4a99ecb24e527cb8123a47fcd10631bd75f07be02831afd4ad54597b630f"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "13.4.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gmp",
+      "isl",
+      "libmpc",
+      "mpfr",
+      "zstd"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/gcc/gcc-13.4.0.diff"
+          }
+        ],
+        "local_patch_checksums": {
+          "Patches/gcc/gcc-13.4.0.diff": "60b22ae7f5f78b41e12c51d8c6e99ba933a7e124454fe8cdbff7200505167949"
+        },
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/gcc/gcc-13.4.0.diff"
+          }
+        ],
+        "local_patch_checksums": {
+          "Patches/gcc/gcc-13.4.0.diff": "60b22ae7f5f78b41e12c51d8c6e99ba933a7e124454fe8cdbff7200505167949"
+        },
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_gcc_runtime"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/13/blobs/sha256:402152114119703760e346441b301650f318be096587ed007f05bad1cd97e6f7",
+            "sha256": "402152114119703760e346441b301650f318be096587ed007f05bad1cd97e6f7"
+          }
+        }
+      }
+    }
+  },
+  "gcc@14": {
+    "name": "gcc@14",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gcc@14.rb",
+    "ruby_source_checksum": {
+      "sha256": "a0a433146af25f63fadc1189e4eea5d77f6f052f9920642e75d1b4c48c021a2e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "14.4.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gmp",
+      "isl",
+      "libmpc",
+      "mpfr",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "make"
+    ],
+    "uses_from_macos": [
+      {
+        "flex": "build"
+      },
+      {
+        "m4": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [],
+        "local_patch_checksums": {},
+        "build_dependencies": [],
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [],
+        "local_patch_checksums": {},
+        "build_dependencies": [],
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_gcc_runtime"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/14/blobs/sha256:32dbe52ac8b804ab1a908c22c0c53afa3f5fbbb8144afe5c9738690bf7434e40",
+            "sha256": "32dbe52ac8b804ab1a908c22c0c53afa3f5fbbb8144afe5c9738690bf7434e40"
+          }
+        }
+      }
+    }
+  },
+  "gcc@15": {
+    "name": "gcc@15",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gcc@15.rb",
+    "ruby_source_checksum": {
+      "sha256": "8adea69510aadf8f807be2f940ea09bd718ba1f959bfde41091e96427f3f4a65"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "15.3.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gmp",
+      "isl",
+      "libmpc",
+      "mpfr",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "make"
+    ],
+    "uses_from_macos": [
+      {
+        "flex": "build"
+      },
+      {
+        "m4": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [],
+        "local_patch_checksums": {},
+        "build_dependencies": [],
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [],
+        "local_patch_checksums": {},
+        "build_dependencies": [],
+        "dependencies": [
+          "gmp",
+          "isl",
+          "libmpc",
+          "mpfr",
+          "zstd",
+          "binutils",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_gcc_runtime"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/15/blobs/sha256:9d1a7c3069a0c1359c6b5453ad8030b3d7744696bb6c5c46a2bd54b46a3caabc",
+            "sha256": "9d1a7c3069a0c1359c6b5453ad8030b3d7744696bb6c5c46a2bd54b46a3caabc"
+          }
+        }
+      }
+    }
+  },
   "gdk-pixbuf": {
     "name": "gdk-pixbuf",
     "tap": "homebrew/core",
@@ -1111,6 +1634,175 @@
             "cellar": ":any_skip_relocation",
             "url": "https://ghcr.io/v2/homebrew/core/gsettings-desktop-schemas/blobs/sha256:d70b0494de9d764c4f893a22f75a736aa97b8de37b9de51da36a0789f134f1a9",
             "sha256": "d70b0494de9d764c4f893a22f75a736aa97b8de37b9de51da36a0789f134f1a9"
+          }
+        }
+      }
+    }
+  },
+  "gtk+3": {
+    "name": "gtk+3",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/g/gtk+3.rb",
+    "ruby_source_checksum": {
+      "sha256": "003d0f0d4a238b19ca0df7a142a5eb9b207cb7196912a4a6d485638c458b0764"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.24.52",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 1,
+    "dependencies": [
+      "at-spi2-core",
+      "cairo",
+      "fribidi",
+      "gdk-pixbuf",
+      "glib",
+      "gsettings-desktop-schemas",
+      "harfbuzz",
+      "hicolor-icon-theme",
+      "libepoxy",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "docbook",
+      "docbook-xsl",
+      "gettext",
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "libxslt": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "docbook",
+          "docbook-xsl",
+          "gettext",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "cmake"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "gsettings-desktop-schemas",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "libepoxy",
+          "pango",
+          "fontconfig",
+          "iso-codes",
+          "libx11",
+          "libxdamage",
+          "libxext",
+          "libxfixes",
+          "libxi",
+          "libxinerama",
+          "libxkbcommon",
+          "libxrandr",
+          "wayland",
+          "wayland-protocols",
+          "xorgproto"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "docbook",
+          "docbook-xsl",
+          "gettext",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "cmake"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "gsettings-desktop-schemas",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "libepoxy",
+          "pango",
+          "fontconfig",
+          "iso-codes",
+          "libx11",
+          "libxdamage",
+          "libxext",
+          "libxfixes",
+          "libxi",
+          "libxinerama",
+          "libxkbcommon",
+          "libxrandr",
+          "wayland",
+          "wayland-protocols",
+          "xorgproto"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "command": {
+          "base": "bin",
+          "path": "gtk3-update-icon-cache"
+        },
+        "type": "run",
+        "args": [
+          "-f",
+          "-t",
+          "{{HOMEBREW_PREFIX}}/share/icons/hicolor"
+        ]
+      },
+      {
+        "command": {
+          "base": "bin",
+          "path": "gtk-query-immodules-3.0"
+        },
+        "stdout_path": {
+          "path": "{{HOMEBREW_PREFIX}}/lib/gtk-3.0/3.0.0/immodules.cache"
+        },
+        "type": "run"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gtkx3/blobs/sha256:cfb433ae2b1ac08ef423491c7236861c7b25c31743bd1de899b103e7f9cb1a05",
+            "sha256": "cfb433ae2b1ac08ef423491c7236861c7b25c31743bd1de899b103e7f9cb1a05"
           }
         }
       }
@@ -1486,6 +2178,116 @@
       }
     }
   },
+  "mariadb@10.11": {
+    "name": "mariadb@10.11",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb@10.11.rb",
+    "ruby_source_checksum": {
+      "sha256": "ee7d18ffe53c5a446962235759ab072dc52d5edd2a0c7b195d4187bbad90cfa6"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "10.11.20",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "fmt",
+      "openjdk",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb@10.11/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.11/blobs/sha256:d709d5a77ca2c94a0e753d47bc48ae9b817f6ab25829d1f5a91c5c615118e5a8",
+            "sha256": "d709d5a77ca2c94a0e753d47bc48ae9b817f6ab25829d1f5a91c5c615118e5a8"
+          }
+        }
+      }
+    }
+  },
   "mariadb@10.6": {
     "name": "mariadb@10.6",
     "tap": "homebrew/core",
@@ -1591,6 +2393,372 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.6/blobs/sha256:c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3",
             "sha256": "c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3"
+          }
+        }
+      }
+    }
+  },
+  "mariadb@11.4": {
+    "name": "mariadb@11.4",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb@11.4.rb",
+    "ruby_source_checksum": {
+      "sha256": "438f964a0753000207c1f2636b08bb1c1a9db56dadc8111ce7d7fb606da8d32d"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "11.4.14",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "fmt",
+      "pkgconf",
+      "openjdk"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb@11.4/bin/mariadbd-safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.4/blobs/sha256:25f19ea7fb77cc7c56c485f82f8063832752da3d1be3d05c96161735226d8e56",
+            "sha256": "25f19ea7fb77cc7c56c485f82f8063832752da3d1be3d05c96161735226d8e56"
+          }
+        }
+      }
+    }
+  },
+  "mariadb@11.8": {
+    "name": "mariadb@11.8",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb@11.8.rb",
+    "ruby_source_checksum": {
+      "sha256": "98e9c8e79c57ed700f2eed3f69808cb66e4fa062f067c765999363e3f6e9df18"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "11.8.10",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "fmt",
+      "pkgconf",
+      "openjdk"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb@11.8/bin/mariadbd-safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.8/blobs/sha256:0ee3fc3acb23cd1960f10fb89a8c404a271842a649a5e14f7e9ae6ab9068575c",
+            "sha256": "0ee3fc3acb23cd1960f10fb89a8c404a271842a649a5e14f7e9ae6ab9068575c"
+          }
+        }
+      }
+    }
+  },
+  "mariadb@12.3": {
+    "name": "mariadb@12.3",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mariadb@12.3.rb",
+    "ruby_source_checksum": {
+      "sha256": "69edfcbdcb10566290e00cab75590dbb52a308fe436a1877e96213f16477cf35"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "12.3.4",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "groonga",
+      "lz4",
+      "lzo",
+      "openssl@4",
+      "pcre2",
+      "xz",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "fmt",
+      "pkgconf",
+      "openjdk"
+    ],
+    "uses_from_macos": [
+      "bzip2",
+      "krb5",
+      "libedit",
+      "libxcrypt",
+      "libxml2",
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "fmt",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "groonga",
+          "lz4",
+          "lzo",
+          "openssl@4",
+          "pcre2",
+          "xz",
+          "zstd",
+          "linux-pam",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mariadb_install_db",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mariadb@12.3/bin/mariadbd-safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/12.3/blobs/sha256:a1fc048b64176166cda6e8d3537434e2896de286a9f41ca93f2f9af92ef125eb",
+            "sha256": "a1fc048b64176166cda6e8d3537434e2896de286a9f41ca93f2f9af92ef125eb"
           }
         }
       }
@@ -2768,6 +3936,125 @@
       "bin/planetiler": "15bd9c3b646652972db4859251b6227eb6a86ae4fa277d5432992c853ff90cc5"
     }
   },
+  "postgresql@15": {
+    "name": "postgresql@15",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/postgresql@15.rb",
+    "ruby_source_checksum": {
+      "sha256": "25ec0d7230e151850ef57108cea43caeb3a8ad4714c6ecaf23eaebf346aa5cef"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "15.20",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "icu4c@79",
+      "krb5",
+      "lz4",
+      "openssl@4",
+      "readline",
+      "zstd",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "libxml2",
+      "libxslt",
+      "openldap",
+      "perl"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "log"
+        },
+        "type": "mkdir_p"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "postgresql@15"
+        },
+        "using": "postgresql_initdb",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/postgresql@15/bin/postgres",
+        "-D",
+        "$HOMEBREW_PREFIX/var/postgresql@15"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "environment_variables": {
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "working_dir": "$HOMEBREW_PREFIX",
+      "log_path": "$HOMEBREW_PREFIX/var/log/postgresql@15.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/postgresql@15.log",
+      "stop_timeout": 120
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/15/blobs/sha256:f7178d45418e85ecc8eca0f39597bc59541e7c5977afaa5b226a344098ee48eb",
+            "sha256": "f7178d45418e85ecc8eca0f39597bc59541e7c5977afaa5b226a344098ee48eb"
+          }
+        }
+      }
+    }
+  },
   "postgresql@16": {
     "name": "postgresql@16",
     "tap": "homebrew/core",
@@ -2882,6 +4169,527 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/postgresql/16/blobs/sha256:1469c2766827955cb66e3a47d6fb9f6972ce9c27eb424703add4c2bb1fbd17c0",
             "sha256": "1469c2766827955cb66e3a47d6fb9f6972ce9c27eb424703add4c2bb1fbd17c0"
+          }
+        }
+      }
+    }
+  },
+  "postgresql@17": {
+    "name": "postgresql@17",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/postgresql@17.rb",
+    "ruby_source_checksum": {
+      "sha256": "c90ba9de8acb9e637bac9cac7bb9b8946c4acf9b15529742b114d70773d9743b"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "17.12",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "icu4c@79",
+      "krb5",
+      "lz4",
+      "openssl@4",
+      "readline",
+      "zstd",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "docbook",
+      "docbook-xsl",
+      "gettext",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "bison": "build"
+      },
+      {
+        "flex": "build"
+      },
+      "libxml2",
+      "libxslt",
+      "openldap",
+      "perl"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "log"
+        },
+        "type": "mkdir_p"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "include/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "include/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "lib/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "lib/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "share/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "share/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "bin"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "bin"
+        },
+        "suffix": "-{{version.major}}",
+        "type": "link_children"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "{{formula_name}}"
+        },
+        "using": "postgresql_initdb",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/postgresql@17/bin/postgres",
+        "-D",
+        "$HOMEBREW_PREFIX/var/postgresql@17"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "environment_variables": {
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "working_dir": "$HOMEBREW_PREFIX",
+      "log_path": "$HOMEBREW_PREFIX/var/log/postgresql@17.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/postgresql@17.log",
+      "stop_timeout": 120
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/17/blobs/sha256:3397650718a1162408707c4687228f3305f785e9af8c53e9872b155e8ee6a23c",
+            "sha256": "3397650718a1162408707c4687228f3305f785e9af8c53e9872b155e8ee6a23c"
+          }
+        }
+      }
+    }
+  },
+  "postgresql@18": {
+    "name": "postgresql@18",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/postgresql@18.rb",
+    "ruby_source_checksum": {
+      "sha256": "0811f09de9d7e0da6bfc66ba7f228c63ecc6e148384dae8d670cf4228426bb91"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "18.7",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "icu4c@79",
+      "krb5",
+      "lz4",
+      "openssl@4",
+      "readline",
+      "zstd",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "docbook",
+      "docbook-xsl",
+      "gettext",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "bison": "build"
+      },
+      {
+        "flex": "build"
+      },
+      "curl",
+      "libxml2",
+      "libxslt",
+      "openldap",
+      "perl"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "log"
+        },
+        "type": "mkdir_p"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "include/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "include/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "lib/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "lib/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "share/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "share/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "bin"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "bin"
+        },
+        "suffix": "-{{version.major}}",
+        "type": "link_children"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "{{formula_name}}"
+        },
+        "using": "postgresql_initdb",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/postgresql@18/bin/postgres",
+        "-D",
+        "$HOMEBREW_PREFIX/var/postgresql@18"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "crashed": true
+      },
+      "environment_variables": {
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "working_dir": "$HOMEBREW_PREFIX",
+      "log_path": "$HOMEBREW_PREFIX/var/log/postgresql@18.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/postgresql@18.log",
+      "stop_timeout": 120
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/18/blobs/sha256:72bb84ae1958f25cfdec65e4add6688429b910bb6553aed7449403bf1b5aca87",
+            "sha256": "72bb84ae1958f25cfdec65e4add6688429b910bb6553aed7449403bf1b5aca87"
+          }
+        }
+      }
+    }
+  },
+  "postgresql@19": {
+    "name": "postgresql@19",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/postgresql@19.rb",
+    "ruby_source_checksum": {
+      "sha256": "fb02b188ee3894f302aa4f2708c57dabcca7c14f852642af932c020483133d9d"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "19.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "icu4c@79",
+      "krb5",
+      "lz4",
+      "openssl@4",
+      "readline",
+      "zstd",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "docbook",
+      "docbook-xsl",
+      "gettext",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "bison": "build"
+      },
+      {
+        "flex": "build"
+      },
+      "curl",
+      "libxml2",
+      "libxslt",
+      "openldap",
+      "perl"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "icu4c@79",
+          "krb5",
+          "lz4",
+          "openssl@4",
+          "readline",
+          "zstd",
+          "linux-pam",
+          "util-linux",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [
+      "postgres",
+      "postgresql"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "log"
+        },
+        "type": "mkdir_p"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "include/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "include/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "lib/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "lib/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "share/postgresql"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "share/{{formula_name}}"
+        },
+        "type": "link_dir"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "bin"
+        },
+        "target": {
+          "base": "homebrew_prefix",
+          "path": "bin"
+        },
+        "suffix": "-{{version.major}}",
+        "type": "link_children"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "{{formula_name}}"
+        },
+        "using": "postgresql_initdb",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/postgresql@19/bin/postgres",
+        "-D",
+        "$HOMEBREW_PREFIX/var/postgresql@19"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "crashed": true
+      },
+      "environment_variables": {
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "working_dir": "$HOMEBREW_PREFIX",
+      "log_path": "$HOMEBREW_PREFIX/var/log/postgresql@19.log",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/postgresql@19.log",
+      "stop_timeout": 120
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/19/blobs/sha256:1267181e73359f83dcc8954281e8bf12a54ebbb20df785487fc9b6b78b28607f",
+            "sha256": "1267181e73359f83dcc8954281e8bf12a54ebbb20df785487fc9b6b78b28607f"
           }
         }
       }
