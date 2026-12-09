@@ -266,36 +266,8 @@ the command line for the first time.
 &nbsp;
 
 
-## Global installs with ecosystem package managers
-
-We make small changes to a few tools through launcher stubs. Use familiar
-commands like `npm install --global typescript`, `go install package@version`,
-`cargo install crate`, or `cargo binstall crate`. Install `cargo-binstall`
-separately with `bru install cargo-binstall`. Bru also supports toolchain installs
-such as `rustup toolchain install stable`.
-
-For supported global installs, the stub sends the request to IrnBru for
-preparation and approval. Once you approve, IrnBru publishes an immutable,
-root-owned installation under `/opt/bru` that you can manage alongside your
-other packages. The stubs forward ordinary commands to the original tool.
-
-Nobody can be a jack of all trades. Ecosystem package managers generally know
-their own packages, versions, and build conventions better than Homebrew can.
-We want you to use those package managers directly. They resolve and prepare
-the install, and IrnBru handles review, publication, and inventory.
-
 ## Tool integrations
 
-- [Rust toolchains](Docs/Integrations/rust.md) \
-  Install rustup with Bru, then review Rust toolchains, components and targets before publishing them for all users.
-- [Node & npm](Docs/Integrations/node.md) \
-  Use `bru upgrade node` for the runtime and `npm install -g npm@latest` for npm and npx.
-  Bru prepares global installs in a sandbox with lifecycle scripts disabled. A compromised
-  dependency’s install hook cannot run. Approve the result to publish its commands under `/opt/bru`.
-- **Go tools** \
-  After installing or upgrading Go with Bru, run `go install golang.org/x/tools/gopls@latest` and approve publication under `/opt/bru/bin`.
-  Managed installs use the public Go module proxy and build with cgo disabled. Project-local installs and installs with `GOBIN` configured use Go directly.
-  See installed tools with `bru list` and remove one with `bru uninstall go/golang.org/x/tools/gopls`.
 - [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \
@@ -322,6 +294,27 @@ the install, and IrnBru handles review, publication, and inventory.
   `~/.ssh`.
 
 > [docs/isotopes.md](./Docs/Isotopes/README.md)
+
+## Global installs with ecosystem package managers
+
+Keep using the commands you know. Small launcher stubs send supported global
+installs to IrnBru for approval. Once you approve, IrnBru publishes an immutable,
+root-owned installation under `/opt/bru` that you can manage with your other packages.
+
+Nobody can be a jack of all trades. npm, Go, Cargo, and rustup know their own
+ecosystems better than Homebrew can, so we let them resolve and prepare the
+install. IrnBru handles approval, publication, and inventory.
+
+- [Rust toolchains](Docs/Integrations/rust.md) \
+  Use `rustup toolchain install stable` and `rustup update`. Update rustup itself with `bru upgrade rustup`.
+- [Cargo tools](Docs/Integrations/rust.md#cargo-tools) \
+  Install or update with `cargo install crate` or `cargo binstall crate`. Set up Binstall separately with `bru install cargo-binstall`.
+- [Node & npm](Docs/Integrations/node.md) \
+  Install or update globals with `npm install -g package@latest`. Update Node with `bru upgrade node`.
+- **Go tools** \
+  Install or update with `go install golang.org/x/tools/gopls@latest`. Update Go itself with `bru upgrade go`.
+
+See installed versions in IrnBru or with `bru list`.
 
 ## License
 
