@@ -16,6 +16,10 @@ on:
         description: Proposed release notes
         required: true
         type: string
+      rehearsal:
+        description: Build an attested prerelease for update testing before enabling immutability
+        default: false
+        type: boolean
 
 concurrency:
   group: release
@@ -35,6 +39,7 @@ jobs:
       COMMIT: ${{ inputs.commit }}
       RELEASE_NOTES: ${{ inputs.notes }}
       IMMUTABLE_RELEASES_ENABLED: ${{ vars.IMMUTABLE_RELEASES_ENABLED }}
+      REHEARSAL: ${{ inputs.rehearsal }}
       IRNBRU_SIGNING_IDENTITY: 'Developer ID Application: Max Howell (ZU76A67LGU)'
       DMG_NAME: IrnBru-${{ inputs.version }}.dmg
       SBOM_NAME: IrnBru-${{ inputs.version }}.spdx.json
@@ -52,7 +57,12 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$COMMIT" ]]
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && -n "$RELEASE_NOTES" ]]
           [[ -z "$(git status --porcelain)" ]]
-          if [[ "$IMMUTABLE_RELEASES_ENABLED" != true ]]; then
+          if [[ "$REHEARSAL" == true ]]; then
+            if [[ "$IMMUTABLE_RELEASES_ENABLED" == true ]]; then
+              echo "Rehearsal releases require a repository with mutable releases." >&2
+              exit 1
+            fi
+          elif [[ "$IMMUTABLE_RELEASES_ENABLED" != true ]]; then
             echo "Enable immutable releases in the repository settings, then set IMMUTABLE_RELEASES_ENABLED=true in the release environment." >&2
             exit 1
           fi
@@ -106,7 +116,8 @@ jobs:
       - name: Build the signed app and release inventory
         run: |
           set -euo pipefail
-          IRNBRU_APP_VERSION="$VERSION" Scripts/build-app.sh --stage --release > "$RUNNER_TEMP/build-log" ||
+          IRNBRU_APP_VERSION="$VERSION" IRNBRU_UPDATE_REHEARSAL="$REHEARSAL" \
+            Scripts/build-app.sh --stage --release > "$RUNNER_TEMP/build-log" ||
             { cat "$RUNNER_TEMP/build-log"; exit 1; }
           app=$(tail -1 "$RUNNER_TEMP/build-log")
           assets="$RUNNER_TEMP/assets"
@@ -155,9 +166,11 @@ jobs:
           set -euo pipefail
           printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
           cd "$RUNNER_TEMP/assets"
+          release_flags=(--draft)
+          if [[ "$REHEARSAL" == true ]]; then release_flags+=(--prerelease); fi
           gh release create "$VERSION" "$DMG_NAME" "$SBOM_NAME" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "$VERSION" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" --draft
+            --notes-file "$RUNNER_TEMP/release-notes.md" "${release_flags[@]}"
 
       - name: Remove signing material
         if: always()

@@ -10,15 +10,25 @@ fi
 set -euo pipefail
 
 usage() {
-  echo 'Usage: Scripts/publish.sh [--version X.Y.Z | --finish-version X.Y.Z]'
+  echo 'Usage: Scripts/publish.sh [--rehearsal] [--version X.Y.Z | --finish-version X.Y.Z]'
   echo 'GitHub Actions builds and attests a draft. Review and publish it locally.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
-require_immutable_releases() {
+require_release_mode() {
   local settings
-  settings=$(gh api "repos/$repo/immutable-releases") ||
-    fail 'GitHub could not confirm immutable releases. Enable the setting and use a credential with repository Administration read access.'
-  jq -e '.enabled == true' <<<"$settings" >/dev/null || fail 'immutable releases are disabled'
+  if [[ $rehearsal == true ]]; then
+    [[ $(gh repo view "$repo" --json viewerPermission --jq .viewerPermission) == ADMIN ]] ||
+      fail 'rehearsal requires repository admin access to check release immutability'
+    if settings=$(gh api --include "repos/$repo/immutable-releases" 2>&1); then
+      fail 'immutable releases are enabled. A rehearsal release must be removable.'
+    fi
+    grep -Eq '^HTTP/[^ ]+ 404([[:space:]]|$)' <<<"$settings" ||
+      fail "GitHub could not verify that release immutability is disabled: $settings"
+  else
+    settings=$(gh api "repos/$repo/immutable-releases") ||
+      fail 'GitHub could not confirm immutable releases. Enable the setting and use a credential with repository Administration read access.'
+    jq -e '.enabled == true' <<<"$settings" >/dev/null || fail 'immutable releases are disabled'
+  fi
 }
 check_release_version() {
   python3 - "$1" "$2" <<'PY'
@@ -32,6 +42,8 @@ if sys.argv[2] and candidate <= semver(sys.argv[2]):
     sys.exit('version must increase')
 PY
 }
+rehearsal=false
+if [[ ${1:-} == --rehearsal ]]; then rehearsal=true; shift; fi
 version=
 finish=false
 case "$#:${1:-}" in
@@ -43,6 +55,7 @@ case "$#:${1:-}" in
     if [[ $1 == --finish-version ]]; then finish=true; fi ;;
   *) usage >&2; exit 64 ;;
 esac
+if [[ $rehearsal == true && -z $version ]]; then fail 'a rehearsal requires an explicit version'; fi
 
 script=${AV_SCRIPT_PATH:-$0}
 cd "$(dirname "$script")/.."
@@ -77,7 +90,7 @@ if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tm
 else
   $finish && fail "no release for $version"
   [[ $head == "$remote_head" ]] || fail 'main must match GitHub'
-  require_immutable_releases
+  require_release_mode
   if [[ -z $previous && -z $version ]]; then version=1.0.0; fi
   range=$head
   if [[ -n $previous_commit ]]; then range="$previous_commit..$head"; fi
@@ -97,7 +110,7 @@ JSON
   [[ -z $tags ]] || fail "tag $version already exists"
   python3 Scripts/internal/check-component-versions.py "$head" --previous "$previous_commit"
   run_url=$(gh workflow run release.yml --repo "$repo" --ref main \
-    -f version="$version" -f commit="$head" -f notes="$(cat "$tmp/notes")")
+    -f version="$version" -f commit="$head" -f rehearsal="$rehearsal" -f notes="$(cat "$tmp/notes")")
   run_url="${run_url##*$'\n'}"
   [[ $run_url =~ /actions/runs/([0-9]+)$ ]] || fail "cannot identify dispatched release workflow: $run_url"
   run_id=${BASH_REMATCH[1]}
@@ -108,8 +121,10 @@ fi
 check_release_version "$version" "$previous"
 dmg="IrnBru-$version.dmg"
 sbom="IrnBru-$version.spdx.json"
-gh release view "$version" --repo "$repo" --json isDraft,targetCommitish,url,assets > "$tmp/draft"
-draft_head=$(jq -er 'select(.isDraft) | .targetCommitish | select(test("^[0-9a-f]{40}$"))' "$tmp/draft")
+gh release view "$version" --repo "$repo" --json isDraft,isPrerelease,targetCommitish,url,assets > "$tmp/draft"
+draft_head=$(jq -er --argjson rehearsal "$rehearsal" '
+  select(.isDraft and .isPrerelease == $rehearsal) | .targetCommitish | select(test("^[0-9a-f]{40}$"))
+' "$tmp/draft") || fail 'the draft does not match the requested release mode'
 git merge-base --is-ancestor "$draft_head" "$remote_head" || fail 'draft must target a commit on main'
 if [[ -n $previous_commit ]]; then
   git merge-base --is-ancestor "$previous_commit" "$draft_head" || fail 'draft predates the previous release'
@@ -150,14 +165,22 @@ gh release download "$version" --repo "$repo" --pattern "$dmg" --pattern "$sbom"
 )
 jq -r .url "$tmp/draft"
 if read -r -p 'Publish this draft [y/N]? ' reply && [[ $reply == [yY] ]]; then
-  gh release view "$version" --repo "$repo" --json isDraft,targetCommitish,url,assets > "$tmp/confirmed-draft"
+  gh release view "$version" --repo "$repo" --json isDraft,isPrerelease,targetCommitish,url,assets > "$tmp/confirmed-draft"
   cmp -s "$tmp/draft" "$tmp/confirmed-draft" || fail 'draft changed since verification'
-  require_immutable_releases
-  gh release edit "$version" --repo "$repo" --draft=false --latest
-  gh release view "$version" --repo "$repo" --json isDraft,isImmutable,targetCommitish > "$tmp/published"
-  jq -e --arg head "$draft_head" '.isDraft == false and .isImmutable == true and .targetCommitish == $head' "$tmp/published" >/dev/null ||
-    fail 'published release is mutable or targets the wrong commit'
-  gh release verify "$version" --repo "$repo"
+  require_release_mode
+  latest=true
+  if [[ $rehearsal == true ]]; then latest=false; fi
+  gh release edit "$version" --repo "$repo" --draft=false --latest="$latest"
+  gh release view "$version" --repo "$repo" --json isDraft,isImmutable,isPrerelease,targetCommitish > "$tmp/published"
+  jq -e --arg head "$draft_head" --argjson rehearsal "$rehearsal" '
+    .isDraft == false and .isImmutable == ($rehearsal | not)
+    and .isPrerelease == $rehearsal and .targetCommitish == $head
+  ' "$tmp/published" >/dev/null || fail 'published release has the wrong mode or commit'
+  if [[ $rehearsal == false ]]; then gh release verify "$version" --repo "$repo"; fi
 else
-  echo "Draft retained. Resume with --finish-version $version."
+  if [[ $rehearsal == true ]]; then
+    echo "Draft retained. Resume with --rehearsal --finish-version $version."
+  else
+    echo "Draft retained. Resume with --finish-version $version."
+  fi
 fi
