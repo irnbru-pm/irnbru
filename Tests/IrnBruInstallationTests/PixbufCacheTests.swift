@@ -56,3 +56,19 @@ import Testing
     let records = try PixbufCache.query(query, directories: [dir.path], modules: [input], uid: getuid(), gid: getgid())
     #expect(String(decoding: records, as: UTF8.self).contains(input))
 }
+
+@Test func gtkInputCacheAcceptsOnlyRequestedModulesAndGTKContexts() throws {
+    let module = "/opt/bru/pkg/gtk+3/3.24.52/lib/gtk-3.0/3.0.0/immodules/im-cedilla.so"
+    let header = "# GTK+ Input Method Modules file\n#\n"
+    let record = "\"\(module)\" \n\"cedilla\" \"Cédille\" \"gtk30\" \"/opt/bru/share/locale\" \"pt\" \n\n"
+    try GTKInputCache.validate(Data((header + record).utf8), modules: [module])
+    for invalid in [record + record, record.replacingOccurrences(of: module, with: "/tmp/another.so"),
+                    record.replacingOccurrences(of: "\"pt\" ", with: "pt "), record + "#\u{0000}\n"] {
+        #expect(throws: InstallError.self) {
+            try GTKInputCache.validate(Data((header + invalid).utf8), modules: [module])
+        }
+    }
+    #expect(throws: InstallError.self) {
+        try GTKInputCache.validate(Data((header + record).utf8), modules: [module, "/missing.so"])
+    }
+}
