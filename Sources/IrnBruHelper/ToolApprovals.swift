@@ -297,7 +297,10 @@ struct GateHistory {
                 } else if let signer = signers.first {
                     evaluation = (.approvalRequired, evidence.launcherAdmissionFailure(signer))
                 } else {
-                    evaluation = (.approvalRequired, "No verified launcher in this request is assigned to sign automatically with this key.")
+                    let reason = launchers.isEmpty
+                        ? evidence.launcherInheritanceBlocked ?? "IrnBru couldn’t verify a launcher for this signing request."
+                        : "Automatic signing with this key requires a matching launcher assignment."
+                    evaluation = (.approvalRequired, reason)
                 }
             } else {
                 let gitPermission = gitSSH.map { script.decision("git-ssh", $0.classification) } ?? .ordinaryPolicy

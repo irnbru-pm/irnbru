@@ -255,6 +255,8 @@ private final class GPGPeer: @unchecked Sendable {
                     }
                     let selected = selection()
                     let slot = selected.slot
+                    let keyName = configuration.displayName(for: slot)
+                    let keyLabel = requestedSlot == nil && selected.automaticSigner == nil ? keyName + " (default)" : keyName
                     try validate(generation, revision)
                     guard hasSigningKey(slot) else { throw AuthorizationFailure("Unknown GPG key.") }
                     let key = GPGConfiguration.account(slot)
@@ -267,7 +269,7 @@ private final class GPGPeer: @unchecked Sendable {
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
                             try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                                sshContext: "Signing key: \(configuration.displayName(for: slot))\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: configuration.displayName(for: slot),
+                                sshContext: "Signing key: \(keyLabel)\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: keyLabel,
                                 automaticSigner: selected.automaticSigner, serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })

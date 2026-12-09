@@ -88,7 +88,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
-    var launcherInheritanceBlocked: String?
+    package internal(set) var launcherInheritanceBlocked: String?
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
         try target.validate()
@@ -177,7 +177,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
             } else if !candidates.isEmpty {
                 launchers += candidates
             } else {
-                onBlock("IrnBru could not verify an intermediary in this request’s launch chain.")
+                let name = String(reflecting: String(executable.prefix(60)))
+                onBlock("IrnBru couldn’t verify \(name) as an intermediary.")
                 blocked = true
             }
         }
