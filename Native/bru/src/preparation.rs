@@ -684,7 +684,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     ));
                 }
             }
-            if (matches!(name, "bazel" | "kafka" | "planetiler") || name.starts_with("bazel@"))
+            if (matches!(name.as_str(), "bazel" | "kafka" | "planetiler") || name.starts_with("bazel@"))
                 && let Some(jdk) = identity.dependencies.iter().find(|dependency| {
                     dependency.name == "openjdk" || dependency.name.starts_with("openjdk@")
                 })
