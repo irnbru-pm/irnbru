@@ -42,7 +42,7 @@ enum PixbufCache {
         """
         var output = [CChar](repeating: 0, count: PixbufCache.limit)
         let search = "DYLD_LIBRARY_PATH=" + directories.map { $0 + "/lib" }.joined(separator: ":")
-        let count = av_query_loaders(query, profile, search, modules.sorted().joined(separator: "\n"), uid, gid, &output, Int32(PixbufCache.limit))
+        let count = av_run_index_tool(query, profile, search, modules.sorted().joined(separator: "\n"), uid, gid, &output, Int32(PixbufCache.limit))
         guard count >= 0 else { throw InstallError.message("Sandboxed GdkPixbuf loader query failed (status \(count)).") }
         return try records(Data(bytes: output, count: Int(count)), modules: Set(modules))
     }
@@ -63,16 +63,8 @@ extension InstallationStore {
             let value: BottlePlan.Generation
             if let item = selected[name] { value = item }
             else {
-                guard let link = try publicLink("opt/" + name) else { return nil }
-                let parts = link.components(separatedBy: "/")
-                guard parts.count == 4, parts.prefix(3).elementsEqual(["..", "pkg", name]), PreparedGeneration.component(parts[3]) else { throw BottlePlan.invalid() }
-                let fd = try treeParent(["pkg", name, parts[3], "unused"], root: root, create: false, protected: true)
-                defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.manifestLimit(name))
-                let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-                guard identity.name == name, try manifest.directory == parts[3] else { throw BottlePlan.invalid() }
-                try verifyPreparedGeneration(fd, data: data, manifest: manifest)
-                value = .init(data: data, manifest: manifest, identity: identity)
+                guard let active = try activeGeneration(name) else { return nil }
+                value = active
             }
             resolved[name] = value
             for dependency in value.identity.dependencies {

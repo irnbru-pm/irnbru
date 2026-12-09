@@ -7,6 +7,6 @@ pid_t av_spawn_package_worker(const char *executable, const char *job, const cha
 
 int64_t av_package_worker_footprint(pid_t pid);
 
-// Executes a sealed loader query as the preparation account. Returns captured byte count or -1.
-int av_query_loaders(const char *query, const char *profile, const char *libraries,
-                     const char *modules, uid_t uid, gid_t gid, char *output, int capacity);
+// Runs a sealed index tool in the supplied sandbox. Returns the captured byte count or a negative status.
+int av_run_index_tool(const char *query, const char *profile, const char *libraries,
+                      const char *arguments, uid_t uid, gid_t gid, char *output, int capacity);

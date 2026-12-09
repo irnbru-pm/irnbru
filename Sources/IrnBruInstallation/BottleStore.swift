@@ -126,6 +126,7 @@ extension InstallationStore {
         var selections: [CommandSelection]? = nil
         var previous: [Data]? = nil
         var pixbufCache: Data? = nil
+        var glibIndexes: [GLibIndex: Data]? = nil
         var upgrading: Bool? = nil
         var sharedEtc: Bool? = nil
         var pythonAlias: Bool? = nil
@@ -286,9 +287,11 @@ extension InstallationStore {
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
             _ = try explicitPackages()
             let cache = try pixbufCache(installing: installed.generations, removing: [])
+            let indexes = try glibIndexes(installing: installed.generations, removing: [],
+                                          changes: Set(installed.links.keys).union(transition.oldLinks.keys))
             try installConfiguration(installed, previous: transition.previous, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
+                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
             let data = try JSONEncoder().encode(record)
             guard data.count <= 64 * 1024 * 1024 else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -360,6 +363,7 @@ extension InstallationStore {
         }
         try publishCommands(selections)
         try publishPixbufCache(journal.pixbufCache)
+        try publishGLibIndexes(journal.glibIndexes)
         if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }

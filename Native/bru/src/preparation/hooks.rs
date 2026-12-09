@@ -165,6 +165,18 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
     let publishes_postgresql_links = postgresql_links(name, metadata);
     let mut steps = Vec::new();
     for entry in recipe.as_array().ok_or("expected a post-install step array")? {
+        if entry == &serde_json::json!({
+            "type": "compile_gsettings_schemas",
+            "path": {"base": "homebrew_prefix", "path": "share/glib-2.0/schemas"}
+        }) || (name == "glib-networking" && entry == &serde_json::json!({
+            "type": "run", "command": {"path": "{{HOMEBREW_PREFIX}}/opt/glib/bin/gio-querymodules"},
+            "args": ["{{HOMEBREW_PREFIX}}/lib/gio/modules"]
+        })) || entry == &serde_json::json!({
+            "type": "gio_querymodules",
+            "path": {"base": "homebrew_prefix", "path": "lib/gio/modules"}
+        }) {
+            continue;
+        }
         if (publishes_postgresql_links && is_public_link(entry)) || (name == "ruby" && entry == &ruby_dylib_step()) {
             continue;
         }

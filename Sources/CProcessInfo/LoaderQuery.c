@@ -13,10 +13,10 @@
 
 // sandbox-exec applies Seatbelt before env supplies dyld's sealed-library search path.
 // Only the pipe survives exec. The loaded modules have the same profile as the query.
-int av_query_loaders(const char *query, const char *profile, const char *libraries,
-                     const char *modules, uid_t uid, gid_t gid, char *output, int capacity) {
+int av_run_index_tool(const char *query, const char *profile, const char *libraries,
+                      const char *arguments, uid_t uid, gid_t gid, char *output, int capacity) {
     if (!uid || !gid || capacity <= 0 || capacity > 262144) return -1;
-    char *names = strdup(modules);
+    char *names = strdup(arguments);
     if (!names) return -1;
     char *args[137] = {"sandbox-exec", "-p", (char *)profile, "/usr/bin/env",
                        (char *)libraries, (char *)query};
@@ -29,12 +29,13 @@ int av_query_loaders(const char *query, const char *profile, const char *librari
     pid_t pid = fork();
     if (!pid) {
         char *const environment[] = {"LANG=C", "HOME=/var/empty", NULL};
-        struct rlimit cpu = {8, 8}, core = {0, 0};
+        struct rlimit cpu = {8, 8}, core = {0, 0}, file = {8388608, 8388608};
         if (geteuid() == 0 && (setgroups(0, NULL) || setgid(gid) || setuid(uid))) _exit(126);
         if (getuid() != uid || geteuid() != uid || getgid() != gid || getegid() != gid) _exit(120);
         if (setsid() < 0 || chdir("/")) _exit(121);
         if (setrlimit(RLIMIT_CPU, &cpu)) _exit(122);
         if (setrlimit(RLIMIT_CORE, &core)) _exit(123);
+        if (setrlimit(RLIMIT_FSIZE, &file)) _exit(124);
         int null = open("/dev/null", O_RDWR);
         if (null < 0 || dup2(null, 0) < 0 || dup2(channel[1], 1) < 0 || dup2(null, 2) < 0) _exit(126);
         for (int fd = 3; fd < maxfd; ++fd) close(fd);

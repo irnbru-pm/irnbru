@@ -164,10 +164,12 @@ public struct BottlePlan: Sendable {
         let token = Data(SHA256.hash(data: Data(target.utf8)).prefix(8)).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         return "pkg/." + token
     }
+    static let publicRoots: Set<String> = ["bin", "sbin", "lib", "libexec", "include", "share"]
+
     static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
         var links: [String: String] = [:], normalized = Set<String>()
         // Live configuration is published separately from ordinary public links.
-        let roots = ["bin", "sbin", "lib", "libexec", "include", "share"]
+        let roots = Self.publicRoots
         for item in ordered {
             try CommandFamily.allCases.first { $0.variants.contains(item.identity.name) }?.validate(item.manifest)
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
@@ -198,6 +200,8 @@ public struct BottlePlan: Sendable {
             } else {
                 exports = item.manifest.entries.compactMap { entry in
                     let parts = entry.path.components(separatedBy: "/")
+                    if item.identity.recipe == "homebrew-formula-v1", ["bin", "sbin"].contains(parts[0]),
+                       entry.kind == "file", entry.executable == false { return nil }
                     guard roots.contains(parts[0]), !(["full-bottle-v7", "homebrew-formula-v1"].contains(item.identity.recipe) && parts[0] == "libexec"),
                           !(item.identity.name == "qt" && item.identity.recipe == "full-bottle-v7" && entry.qtDependency != nil),
                           parts.count > 1, entry.kind != "directory" else { return nil }
@@ -212,6 +216,7 @@ public struct BottlePlan: Sendable {
                     guard family.paths.contains(destination), family.variants.contains(item.identity.name) else { throw Self.invalid() }
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
+                      !GLibIndex.allCases.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") || path.hasPrefix($0.path + "/") }),
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(command && ["bru", "bru-gpg", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
                       (!command || parts[1].lowercased() != "cf" || item.identity.name == "cf"),

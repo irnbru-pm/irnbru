@@ -1141,6 +1141,27 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
+@Test func glibModuleIndexPublicationChecksItsRecordsAndCanBeReplayed() throws {
+    try fixture { _, store, _, _ in
+        let index = GLibIndex.modules
+        let path = store.base.appendingPathComponent(index.path)
+        let cache = Data("libgiognutls.so: gio-tls-backend\n".utf8)
+        try index.validate(cache, inputs: ["libgiognutls.so"])
+        #expect(throws: InstallError.self) { try index.validate(cache, inputs: ["libother.so"]) }
+        #expect(throws: InstallError.self) { try index.validate(cache + cache) }
+        #expect(throws: InstallError.self) { try index.validate(Data("../libescape.so: gio-tls-backend\n".utf8)) }
+        for _ in 0..<2 {
+            try store.publishGLibIndexes([index: cache])
+            #expect(try Data(contentsOf: path) == cache)
+        }
+        for _ in 0..<2 { try store.publishGLibIndexes([index: Data()]) }
+        #expect(!FileManager.default.fileExists(atPath: path.path))
+        try FileManager.default.createSymbolicLink(atPath: path.path, withDestinationPath: "/foreign")
+        #expect(throws: InstallError.self) { try store.publishGLibIndexes([index: cache]) }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: path.path) == "/foreign")
+    }
+}
+
 private func stageVariant(_ name: String, commands: [String], source: URL) throws -> Data {
     let bytes = Data(name.utf8)
     let data = try versionedBottle(name, content: bytes, kegOnly: name.hasSuffix("-full"), command: commands[0])
