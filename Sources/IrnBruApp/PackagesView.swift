@@ -61,6 +61,7 @@ import SwiftUI
 
             var presentation: (source: String, prefix: String, shortName: String?) {
                 switch source {
+                case "cargo": return ("Cargo", "cargo/", String(name.dropFirst("cargo.".count)))
                 case "go": return ("Go", "go/", goPackagePath)
                 case "npm":
                     let package = try? NpmPackage.fromStoreName(name)

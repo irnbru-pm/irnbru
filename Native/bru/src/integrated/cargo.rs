@@ -1,0 +1,193 @@
+use crate::{
+    Result,
+    cargo_tool::{Request, crate_name, version},
+};
+use std::{
+    env,
+    ffi::OsString,
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
+
+fn install_request(channel: &str, args: &[OsString]) -> Option<Request> {
+    let binstall = match args.first()?.to_str()? {
+        "install" => false,
+        "binstall" => true,
+        _ => return None,
+    };
+    let mut args = args[1..].iter();
+    let mut name = None;
+    let mut requested_version = None;
+    let mut locked = false;
+    let mut signed = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str()? {
+            "--locked" if !binstall => locked = true,
+            "--only-signed" if binstall => signed = true,
+            "-y" | "--no-confirm" if binstall => (),
+            "--version" if requested_version.is_none() => {
+                requested_version = Some(args.next()?.to_str()?)
+            }
+            option if requested_version.is_none() && option.starts_with("--version=") => {
+                requested_version = option.strip_prefix("--version=");
+            }
+            spec if name.is_none() => {
+                let (krate, selector) = spec
+                    .split_once('@')
+                    .map_or((spec, None), |(n, v)| (n, Some(v)));
+                if !crate_name(krate) || (selector.is_some() && requested_version.is_some()) {
+                    return None;
+                }
+                name = Some(krate);
+                requested_version = selector.or(requested_version);
+            }
+            _ => return None,
+        }
+    }
+    if requested_version.is_some_and(|v| !version(v)) {
+        return None;
+    }
+    Some(Request {
+        channel: channel.into(),
+        name: name?.into(),
+        version: requested_version.map(str::to_owned),
+        binstall,
+        locked,
+        signed,
+    })
+}
+
+fn custom_config(base: &Path, binstall: bool) -> bool {
+    // Cargo will read either spelling. If parsing fails, let Cargo report it.
+    for file in ["config", "config.toml"] {
+        let text = match fs::read_to_string(base.join(file)) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return true,
+        };
+        let Ok(config) = text.parse::<toml::Table>() else {
+            return true;
+        };
+        if binstall
+            && config
+                .get("alias")
+                .and_then(|aliases| aliases.get("binstall"))
+                .is_some()
+        {
+            return true;
+        }
+        if config.keys().any(|key| {
+            matches!(
+                key.as_str(),
+                "include"
+                    | "install"
+                    | "registries"
+                    | "registry"
+                    | "source"
+                    | "net"
+                    | "build"
+                    | "target"
+                    | "http"
+            )
+        }) {
+            return true;
+        }
+    }
+    false
+}
+
+fn custom_install_environment(binstall: bool) -> bool {
+    if env::vars_os().any(|(key, _)| {
+        key.to_str().is_some_and(|key| {
+            matches!(
+                key,
+                "CARGO_HOME"
+                    | "CARGO_INSTALL_ROOT"
+                    | "RUSTC"
+                    | "RUSTC_WRAPPER"
+                    | "RUSTC_WORKSPACE_WRAPPER"
+                    | "RUSTFLAGS"
+                    | "CARGO_ENCODED_RUSTFLAGS"
+            ) || [
+                "CARGO_REGISTRY_",
+                "CARGO_REGISTRIES_",
+                "CARGO_SOURCE_",
+                "CARGO_BUILD_",
+                "CARGO_TARGET_",
+                "CARGO_NET_",
+                "CARGO_HTTP_",
+            ]
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+                || (binstall && (key.starts_with("BINSTALL_") || key == "CARGO_ALIAS_BINSTALL"))
+        })
+    }) {
+        return true;
+    }
+    let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
+        return true;
+    };
+    let cargo_home = home.join(".cargo");
+    if custom_config(&cargo_home, binstall)
+        || (binstall && cargo_home.join("binstall.toml").is_file())
+    {
+        return true;
+    }
+    binstall
+        && env::current_dir().is_ok_and(|cwd| {
+            cwd.ancestors()
+                .any(|dir| custom_config(&dir.join(".cargo"), binstall))
+        })
+}
+
+pub(super) fn dispatch(channel: &str, args: &[OsString]) -> Result<bool> {
+    let Some(req) =
+        install_request(channel, args).filter(|req| !custom_install_environment(req.binstall))
+    else {
+        return Ok(false);
+    };
+    let reply = super::request(
+        "bottle-install",
+        &format!("cargo:{}", serde_json::to_string(&req)?),
+    )?;
+    println!(
+        "{}",
+        reply["result"]
+            .as_str()
+            .ok_or("invalid Cargo publication reply")?
+    );
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intercepts_registry_installs_and_preserves_overrides() {
+        let request = |words: &[&str]| {
+            install_request(
+                "stable",
+                &words.iter().map(OsString::from).collect::<Vec<_>>(),
+            )
+        };
+        let source = request(&["install", "--locked", "ripgrep@14.1.1"]).unwrap();
+        assert!(source.locked && !source.binstall);
+        assert_eq!(source.version.as_deref(), Some("14.1.1"));
+        let binary = request(&["binstall", "ripgrep", "--only-signed", "-y"]).unwrap();
+        assert!(binary.signed && binary.binstall);
+        let exact = request(&["install", "--version=14.1.1", "ripgrep"]).unwrap();
+        assert_eq!(exact.version.as_deref(), Some("14.1.1"));
+        for args in [
+            &["install", "--path", "."][..],
+            &["install", "ripgrep", "--root", "/tmp/tools"],
+            &["binstall", "--install-path", "/tmp/tools", "ripgrep"],
+            &["install", "--list"],
+            &["binstall", "--dry-run", "ripgrep"],
+            &["build"],
+        ] {
+            assert!(request(args).is_none(), "{args:?}");
+        }
+    }
+}

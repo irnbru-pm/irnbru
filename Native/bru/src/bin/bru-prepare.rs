@@ -11,6 +11,11 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--cargo-offline" {
+        let job = args.next().ok_or("missing offline Cargo job")?;
+        if args.next().is_some() { return Err("unexpected offline Cargo arguments".into()); }
+        return bru::preparation::compile_cargo_job(std::path::Path::new(&job));
+    }
     if output == "--tap-build" { return bru::tap::build::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-python" { return bru::tap::python::child(&args.collect::<Vec<_>>()); }
     if output == "--tap-npm" { return bru::tap::npm::child(&args.collect::<Vec<_>>()); }
@@ -84,6 +89,7 @@ fn run() -> bru::Result<()> {
     if review_downloads { args.next(); }
     let names = args.collect::<Vec<_>>();
     let output_path = std::path::PathBuf::from(&output);
+    let cargo_job = isolated && output_path.join("cargo-request.json").is_file();
     let stage_root = if isolated {
         output_path.join("output")
     } else {
@@ -115,6 +121,7 @@ fn run() -> bru::Result<()> {
         }
     }
     commands.reserve_dependencies(&stage_root)?;
+    let cargo_compiler = if cargo_job { bru::preparation::start_cargo_compiler(std::path::Path::new(&output))? } else { None };
     if isolated {
         bru::preparation_sandbox::enter(std::path::Path::new(&output))?;
         output = format!("{output}/output");
@@ -141,6 +148,9 @@ fn run() -> bru::Result<()> {
                 }
             }
         });
+    }
+    if cargo_job {
+        return bru::preparation::prepare_cargo_job(stage_root.parent().ok_or("missing Cargo workspace")?, &names, cargo_compiler);
     }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

@@ -482,7 +482,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, showProgressWindow: true, reply: reply)
     }
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        if name.hasPrefix("npm:") || name.hasPrefix("go:") || name.hasPrefix("rustup:") {
+        if name.hasPrefix("npm:") || name.hasPrefix("go:") || name.hasPrefix("cargo:") || name.hasPrefix("rustup:") {
             do {
                 guard let package = try PreparedPackage(wire: name) else { throw InstallError.message("Invalid package request.") }
                 changeBottle(package.storeName, upgrading: false, packageRequest: name, reply: reply)
@@ -630,7 +630,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard !operation.canceled else { throw InstallError.canceled }
                 if review?.current != false && candidates.isEmpty {
                     operation.complete()
-                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(review?.goPackagePath ?? names.joined(separator: ", ")).", nil); return
+                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(review?.goPackagePath ?? review?.cargoCrateName ?? names.joined(separator: ", ")).", nil); return
                 }
                 func checkRunning(_ review: BottleReview?) throws {
                     if cliPackageRequest, !allowRunning, let running = review?.running, !running.isEmpty {
@@ -640,7 +640,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 try checkRunning(review)
                 let pending = review?.current == false ? review : nil
                 var ticket: ToolApprovals.ReviewWindow?
-                if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
+                if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
                     try requester.validate()
                     ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
                         revision: nil, binding: [digest])

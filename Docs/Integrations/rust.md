@@ -34,3 +34,30 @@ Once approved, Cargo builds and build scripts run as your user.
 Use `bru upgrade rustup` to update the manager. The protected installer accepts
 official native-host channels, dates and versions. Custom toolchains and
 distribution mirrors are outside this workflow.
+
+## Cargo tools
+
+When Bru’s Cargo is on PATH, `cargo install` downloads the crate and its
+dependencies, builds offline, and asks for approval before publishing the
+executables under `/opt/bru/bin`.
+
+```sh
+cargo install --locked ripgrep
+bru list
+bru uninstall cargo/ripgrep
+```
+
+For prebuilt releases, install `cargo-binstall` separately with Bru.
+
+```sh
+bru install cargo-binstall
+cargo binstall ripgrep
+```
+
+The review shows the download host. Use `cargo binstall --only-signed ripgrep`
+to require a publisher signature. Managed binary installs require a prebuilt
+release for your architecture.
+
+Managed installs accept one crate at a time, optionally with an exact version.
+Local paths, custom registries and explicit install destinations use Cargo or
+Binstall directly.

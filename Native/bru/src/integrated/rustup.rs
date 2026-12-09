@@ -164,6 +164,7 @@ fn execute(tool: &str, explicit: Option<String>, args: Vec<OsString>) -> Result<
         )
         .into());
     }
+    if tool == "cargo" && super::cargo::dispatch(&channel, &args)? { return Ok(()); }
     let path = env::join_paths(
         std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
     )?;

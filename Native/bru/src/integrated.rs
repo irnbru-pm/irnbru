@@ -1,4 +1,5 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
+mod cargo;
 mod go;
 mod install_names;
 mod inventory;
@@ -135,6 +136,8 @@ pub fn run() -> Result<()> {
             if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
             if !installing && let Some(path) = name.strip_prefix("go/").filter(|p| crate::go::package_path(p)) {
                 *name = crate::go::store_name(path);
+            } else if !installing && let Some(krate) = name.strip_prefix("cargo/").filter(|n| crate::cargo_tool::crate_name(n)) {
+                *name = format!("cargo.{krate}");
             } else if name == "supabase/tap/supabase" {
                 *name = "supabase".to_owned();
             } else if let Some(store) = crate::tap::homebrew::store_name(name) {
@@ -504,7 +507,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
         let catalog = &catalog;
         async move { let head = catalog.tap_head(&repo).await; (repo, head) }
     })).buffer_unordered(UPDATE_CONCURRENCY).collect::<std::collections::BTreeMap<_, _>>().await;
-    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup" && p["source"] != "go").map(|package| {
+    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup" && p["source"] != "go" && p["source"] != "cargo").map(|package| {
         let catalog = &catalog;
         let heads = &heads;
         async move {

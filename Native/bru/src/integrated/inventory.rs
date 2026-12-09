@@ -81,6 +81,10 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
                 .filter(|path| crate::go::package_path(path) && crate::go::store_name(path) == name)
                 .ok_or("invalid Go package receipt")?;
             format!("go/{path}")
+        } else if identity.recipe.as_deref() == Some("cargo-tool-v1") {
+            let krate = name.strip_prefix("cargo.").filter(|n| crate::cargo_tool::crate_name(n))
+                .ok_or("invalid Cargo package receipt")?;
+            format!("cargo/{krate}")
         } else { name };
         rows.push((display_name, identity.version, directory.display().to_string()));
     }

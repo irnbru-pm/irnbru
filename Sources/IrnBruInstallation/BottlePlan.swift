@@ -82,7 +82,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>()
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !ManagedPackage.reservesBottleName(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !ManagedPackage.reservesBottleName(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             values[identity.name] = Generation(data: data, manifest: manifest, identity: identity)
         }

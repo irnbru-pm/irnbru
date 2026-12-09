@@ -25,6 +25,8 @@ mod llvm;
 mod php;
 mod service;
 mod npm;
+mod cargo;
+pub use cargo::{compile_job as compile_cargo_job, prepare_job as prepare_cargo_job, start_compiler as start_cargo_compiler};
 mod go;
 mod rustup;
 pub(crate) mod script_exemptions;

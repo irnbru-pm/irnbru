@@ -1,6 +1,7 @@
 import Foundation
 
 public struct RustToolchain: Codable, Sendable {
+    static let channelPattern = #"^(stable|beta|nightly|[0-9]+\.[0-9]+(\.[0-9]+)?)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z"#
     static let proxies = ["rustup", "cargo", "rustc", "rustdoc", "rustfmt", "cargo-fmt", "clippy-driver", "cargo-clippy", "rust-analyzer", "cargo-miri", "rust-lldb", "rust-gdb", "rust-gdbgui", "rls"]
     public let channel: String
     let action: String
@@ -20,8 +21,7 @@ public struct RustToolchain: Codable, Sendable {
     public init(request: String) throws {
         guard request.utf8.count <= 4096 else { throw BottlePlan.invalid() }
         self = try JSONDecoder().decode(Self.self, from: Data(request.utf8))
-        let pattern = #"^(stable|beta|nightly|[0-9]+\.[0-9]+(\.[0-9]+)?)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$"#
-        guard BottlePlan.validName(storeName), channel.range(of: pattern, options: .regularExpression) != nil,
+        guard BottlePlan.validName(storeName), channel.range(of: Self.channelPattern, options: .regularExpression) != nil,
               ["install", "update", "add", "remove"].contains(action),
               profile == nil || ["minimal", "default", "complete"].contains(profile!),
               components.count + targets.count <= 64,
@@ -34,35 +34,40 @@ public struct RustToolchain: Codable, Sendable {
 public enum PreparedPackage: Sendable {
     case npm(NpmPackage)
     case go(GoTool)
+    case cargo(CargoTool)
     case rust(RustToolchain)
 
     public init?(wire: String) throws {
         if wire.hasPrefix("npm:") { self = .npm(try NpmPackage(String(wire.dropFirst(4)))) }
         else if wire.hasPrefix("go:") { self = .go(try GoTool(String(wire.dropFirst(3)))) }
+        else if wire.hasPrefix("cargo:") { self = .cargo(try CargoTool(request: String(wire.dropFirst(6)))) }
         else if wire.hasPrefix("rustup:") { self = .rust(try RustToolchain(request: String(wire.dropFirst(7)))) }
         else { return nil }
     }
 
     public var storeName: String {
-        switch self { case .npm(let p): p.storeName; case .go(let p): p.storeName; case .rust(let p): p.storeName }
+        switch self { case .npm(let p): p.storeName; case .go(let p): p.storeName; case .cargo(let p): p.storeName; case .rust(let p): p.storeName }
     }
     public var displayName: String {
         if case .go(let tool) = self { return tool.path }
+        if case .cargo(let tool) = self { return tool.name }
         return storeName
     }
     var requestFile: String {
-        switch self { case .npm: "npm-request.json"; case .go: "go-request.json"; case .rust: "rustup-request.json" }
+        switch self { case .npm: "npm-request.json"; case .go: "go-request.json"; case .cargo: "cargo-request.json"; case .rust: "rustup-request.json" }
     }
     func requestData() throws -> Data {
         switch self {
         case .npm(let p): try JSONEncoder().encode(["name": p.name, "spec": p.spec])
         case .go(let p): try JSONEncoder().encode(["spec": p.spec])
+        case .cargo(let p): try JSONEncoder().encode(p)
         case .rust(let p): try JSONEncoder().encode(p)
         }
     }
     public func validate(_ plan: BottlePlan) throws {
         switch self {
         case .npm(let p): try plan.validateNpmRequest(p)
+        case .cargo(let p): try p.validate(plan)
         case .go(let tool):
             guard plan.generations.count == 1, let item = plan.generations.first,
                   item.identity.name == tool.storeName, item.identity.goPackagePath == tool.path else { throw BottlePlan.invalid() }

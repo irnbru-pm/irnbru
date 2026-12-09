@@ -13,6 +13,14 @@ pub(crate) fn active() -> bool {
 }
 
 pub fn enter(job: &Path) -> std::io::Result<()> {
+    enter_with_network(job, true)
+}
+
+pub(crate) fn enter_offline(job: &Path) -> std::io::Result<()> {
+    enter_with_network(job, false)
+}
+
+fn enter_with_network(job: &Path, network: bool) -> std::io::Result<()> {
     let fail = || std::io::Error::other("invalid isolated preparation identity or job");
     let canonical = job.canonicalize()?;
     let metadata = fs::symlink_metadata(job)?;
@@ -50,6 +58,23 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
             || node != Path::new("/opt/bru/pkg/node").join(version).join("bin/node") { return Err(fail()); }
         format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg") (literal "/opt/bru/etc/ca-certificates/cert.pem"))
 (allow process-exec (literal "{}"))"#, node.display())
+    } else if job.join("cargo-request.json").is_file() {
+        let req: crate::cargo_tool::Request = serde_json::from_reader(fs::File::open(job.join("cargo-request.json"))?)?;
+        let root = serde_json::to_string(&req.toolchain().map_err(|error| std::io::Error::other(error.to_string()))?)?;
+        let mut rules = format!(r#"(allow file-read* file-map-executable (subpath {root}) (literal "/opt/bru/etc/ca-certificates/cert.pem"))
+(allow process-exec (subpath {root}))"#);
+        if req.binstall {
+            let binstall = serde_json::to_string(&req.binstall_binary().map_err(|error| std::io::Error::other(error.to_string()))?)?;
+            rules.push_str(&format!(r#"
+(allow file-read* file-map-executable process-exec (literal {binstall}))"#));
+        } else if !network {
+            rules.push_str(&format!(r#"
+(allow file-read* file-map-executable (subpath "/Library/Developer/CommandLineTools"))
+(allow process-exec (subpath "/Library/Developer/CommandLineTools/usr/bin") (subpath "/Library/Developer/CommandLineTools/usr/libexec")
+    (subpath "{path}/cargo-target") (literal "/usr/bin/cc")
+    (literal "/usr/bin/clang") (literal "/usr/bin/xcrun") (literal "/bin/sh"))"#));
+        }
+        rules
     } else if job.join("go-request.json").is_file() {
         let compiler = Path::new(crate::go::COMPILER).canonicalize()?;
         let parts = compiler.strip_prefix("/opt/bru/pkg/go").map_err(|_| fail())?;
@@ -69,6 +94,12 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
         format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg"))
 (allow process-exec (literal "{}"))"#, binary.display())
     } else { String::new() };
+    let network_rules = if network {
+        r#"(allow network-outbound (remote ip "*:443"))
+(allow network-outbound (remote udp "*:53"))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+"#
+    } else { "" };
     let profile = CString::new(format!(
         r#"(version 1)
 (deny default)
@@ -87,9 +118,7 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
 (deny file-write-setugid)
 (allow process-fork)
 (allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool") (literal "/usr/bin/security") {script_executables})
-(allow network-outbound (remote ip "*:443"))
-(allow network-outbound (remote udp "*:53"))
-(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+{network_rules}
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo")
     (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent")
     (global-name "com.apple.SecurityServer") (global-name "com.apple.networkd"))

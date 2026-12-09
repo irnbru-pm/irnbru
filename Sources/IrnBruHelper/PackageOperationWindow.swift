@@ -124,13 +124,14 @@ import IrnBruAuthorization
                 (name == "npm" ? "Activate this prepared version of npm and npx for all users." :
                  "Publish this prepared npm package under /opt/bru for all users.")
         }
-        if let name = review?.goPackagePath {
+        if let name = review?.goPackagePath ?? review?.cargoCrateName {
+            let packageKind = review?.cargoCrateName == nil ? "Go command" : "Cargo package"
             let removing = review?.removing == true
             let version = review?.packages.first?.version ?? ""
             window.title = "\(removing ? "Uninstall" : "Install") \(name)@\(version)"
             title.stringValue = window.title
-            status.stringValue = removing ? "Remove this Go command for all users." :
-                "Publish this prepared Go command under /opt/bru for all users."
+            status.stringValue = removing ? "Remove this \(packageKind) for all users." :
+                "Publish this prepared \(packageKind) under /opt/bru for all users."
         }
         if let channel = review?.rustChannel {
             let removing = review?.removing == true
