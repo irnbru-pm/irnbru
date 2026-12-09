@@ -17,6 +17,22 @@ fn run() -> bru::Result<()> {
     if output == "--tap-invocation" {
         return bru::tap::invocation::child(&args.collect::<Vec<_>>());
     }
+    if output == "--check-core-post-install" {
+        let snapshot = args.next().map(std::path::PathBuf::from);
+        if args.next().is_some() {
+            return Err("usage: bru-prepare --check-core-post-install [CATALOG.json]".into());
+        }
+        let report = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(bru::catalog::Catalog::new()?.check_core_post_install(snapshot.as_deref()))?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return if report.has_changes() {
+            Err("Homebrew core post-install changes require review".into())
+        } else {
+            Ok(())
+        };
+    }
     if output == "--check-migration" {
         let names: Vec<_> = args.collect();
         let failures = tokio::runtime::Builder::new_current_thread()

@@ -33,6 +33,67 @@ app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
 
+## Homebrew core post-install audit
+
+IrnBru checks post-install recipes for core bottles and their runtime dependencies
+during preflight. If a recipe requires an unsupported operation, direct installs
+and upgrades that resolve that formula stop before downloading or publishing a
+keg. An already installed generation stays available.
+
+The December 9, 2026 audit examined the [Homebrew core formula index](https://formulae.brew.sh/api/formula.json)
+at catalog revision [116469397122](https://github.com/Homebrew/homebrew-core/tree/116469397122f5840805627cc091d76c93744dff).
+Run the check to get the current formula list, exact rejected recipes and reason,
+and reverse dependency list for each rejection. The report also records hooks on
+disabled formulae and on formulae without an eligible bottle.
+
+```sh
+cargo build --locked --bin bru-prepare
+Build/Cargo/debug/bru-prepare --check-core-post-install
+```
+
+The optional argument is a saved Homebrew `formula.json` index. The checker uses
+live preflight rules against that index, and fetches a changed bottle when it needs
+to inspect a pinned script. The GitHub workflow runs daily, attaches the JSON
+report, and fails when it finds a new rejected recipe or a change to a reviewed
+pin. It downloads and inspects script bytes without executing them.
+
+### Formulae with unsupported hooks
+
+These recipes require additional review for Apple Silicon macOS. For each one,
+the installer rejects the whole request if it resolves that formula, including
+through a runtime dependency.
+
+| Formula | Rejected operation |
+| --- | --- |
+| `abricate` | Runs `abricate --setupdb`. |
+| `bareos-client` | Runs `bareos-config deploy_config` for `bareos-fd` and `bconsole` when the shared configuration is absent. |
+| `cfengine` | Changes modes on shared `var/cfengine` inputs, keys, plugins, state and modules. |
+| `container` | Runs `ensure-container-stopped.sh -a`, then configures shared plugin and executable paths. Its Mac executables also require preserving their entitlements through signing. |
+| `cracklib` | Copies the dictionary to shared `var/cracklib` and pipes it into `cracklib-packer`. |
+| `dsda-doom`, `emscripten`, `morpheus` | Run bundled `libexec/post-install` scripts that require individual review. |
+| `ghc`, `ghc@9.10`, `ghc@9.12` | Run `ghc-pkg recache`. |
+| `janet` | Runs `janet bootstrap.janet` from the bundled JPM sources with shared Janet paths. |
+| `jnethack`, `nethack` | Make the shared game-data and save directories group-writable. |
+| `macvim` | Runs the bundled signer against `MacVim.app` with bundled entitlements. |
+| `minimal-racket` | Runs `raco setup` and rewrites the shared Racket configuration. |
+| `mono` | Declares a Linux-only `cert-sync` invocation that preflight has yet to review. |
+| `neovide` | Declares a Linux-only desktop database update that preflight has yet to review. |
+| `rpm` | Runs `rpmdb --initdb` when the shared RPM database is absent. |
+| `tzdb` | Runs `zic` against the shared `localtime` configuration. |
+
+### Reviewed release pins
+
+For packages with a committed [review pin](../../Native/bru/preparation/core-post-install/pins.json),
+direct installation, upgrade discovery and dependency resolution use the
+reviewed formula snapshot and bottle digest. The snapshot records Homebrew's
+catalog revision, the formula's source checksum, the exact invocation recipe
+and the Apple Silicon bottle selected during review. The daily check reports
+the old and new source checksum, recipe, bottle or script digest when those
+inputs change. A maintainer reviews the upstream formula and any bundled
+scripts and repeats the relevant staging and runtime checks before advancing
+the pin. Adding a pin requires committing the reviewed metadata and the SHA-256
+of any bundled post-install script the handling depends on.
+
 ## Third-party formulae
 
 Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before publication.

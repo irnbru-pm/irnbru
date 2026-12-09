@@ -55,6 +55,9 @@ const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 mod migration;
 
 mod tap_head;
+mod core_pins;
+#[cfg(feature = "integrated")]
+mod core_post_install;
 
 pub struct Catalog {
     pub(crate) dynamic: BTreeMap<String, Package>,
@@ -98,10 +101,13 @@ impl Catalog {
         })
     }
 
-    // Update discovery is informational: disabled formulae and new hooks must
-    // still be reported, without making them eligible for installation.
+    // Update discovery honors reviewed pins. For other formulae it can report
+    // disabled releases or new hooks without making them eligible for installation.
     pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
         policy::core_name(name)?;
+        if let Some(package) = core_pins::find(name)? {
+            return Ok(package);
+        }
         let metadata = self
             .json(
                 &format!("{}/{name}.json", self.base_url),
@@ -191,13 +197,16 @@ impl Catalog {
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
         }
+        if let Some(package) = core_pins::find(name)? {
+            return Ok(Some(package));
+        }
         let package = self
             .json(
                 &format!("{}/{name}.json", self.base_url),
                 MAX_METADATA_BYTES,
             )
             .await?
-            .map(|metadata| parse(&serde_json::to_vec(&metadata).map_err(|e| e.to_string())?))
+            .map(core_pins::resolve)
             .transpose()?;
         if cfg!(feature = "integrated") && package.as_ref().is_some_and(|p| p.formula.name == "gh")
         {
@@ -383,7 +392,10 @@ fn gh_isotope() -> Result<Package, String> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Package, String> {
-    let metadata: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    parse_metadata(serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
+}
+
+fn parse_metadata(metadata: Value) -> Result<Package, String> {
     if metadata["tap"] != "homebrew/core" {
         return Err("metadata is not from homebrew/core".into());
     }
@@ -393,9 +405,21 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
     if metadata["disabled"] == true {
         return Err("formula is disabled upstream".into());
     }
-    let mut formula: Formula = serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?;
+    let formula = core_formula(&metadata)?;
     policy::core_name(&formula.name)?;
     component(&formula.effective_version())?;
+    for name in formula.runtime_dependencies().iter().chain(&formula.aliases).chain(&formula.oldnames) {
+        policy::core_name(name)?;
+    }
+    Ok(Package {
+        formula,
+        metadata,
+        source: PackageSource::Homebrew,
+    })
+}
+
+fn core_formula(metadata: &Value) -> Result<Formula, String> {
+    let mut formula: Formula = serde::Deserialize::deserialize(metadata).map_err(|e| e.to_string())?;
     if formula.name == "openvino" {
         // The bottled virtualenv uses the same interpreter as the build.
         for python in &formula.build_dependencies {
@@ -408,19 +432,7 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
             }
         }
     }
-    for name in formula
-        .runtime_dependencies()
-        .iter()
-        .chain(formula.aliases.iter())
-        .chain(formula.oldnames.iter())
-    {
-        policy::core_name(name)?;
-    }
-    Ok(Package {
-        formula,
-        metadata,
-        source: PackageSource::Homebrew,
-    })
+    Ok(formula)
 }
 
 pub fn component(value: &str) -> Result<(), String> {

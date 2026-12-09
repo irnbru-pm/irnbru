@@ -1,0 +1,364 @@
+//! Audit live Homebrew data without changing the resolver's reviewed inputs.
+use std::{path::Path, sync::Arc};
+
+use serde::Serialize;
+use serde_json::json;
+use zb_core::SelectedBottle;
+
+use super::*;
+
+const CATALOG_LIMIT: usize = 64 * 1024 * 1024;
+
+#[derive(Serialize)]
+pub struct Report {
+    catalog_revision: String,
+    eligible_formulae: usize,
+    supported_hooks: Vec<String>,
+    out_of_scope_hooks: BTreeMap<String, String>,
+    rejected_hooks: BTreeMap<String, Rejection>,
+    affected_dependents: BTreeMap<String, BTreeSet<String>>,
+    newly_rejected: Vec<String>,
+    pin_drift: BTreeMap<String, BTreeMap<String, Change>>,
+}
+
+#[derive(Serialize, serde::Deserialize, PartialEq)]
+struct Rejection {
+    reason: String,
+    recipe: Value,
+}
+
+#[derive(Serialize)]
+struct Change {
+    reviewed: Value,
+    upstream: Value,
+}
+
+fn has_hook(metadata: &Value) -> bool {
+    metadata["post_install_defined"] == true
+        || !matches!(&metadata["post_install_steps"], Value::Null)
+            && metadata["post_install_steps"] != json!([])
+}
+
+fn compare(
+    changes: &mut BTreeMap<String, Change>,
+    field: &str,
+    reviewed: &Value,
+    upstream: &Value,
+) {
+    if reviewed != upstream {
+        changes.insert(
+            field.into(),
+            Change {
+                reviewed: reviewed.clone(),
+                upstream: upstream.clone(),
+            },
+        );
+    }
+}
+
+fn dependent_roots<'a>(
+    name: &'a str,
+    edges: &BTreeMap<&str, BTreeSet<&'a str>>,
+) -> BTreeSet<&'a str> {
+    let mut visited = BTreeSet::from([name]);
+    let mut pending = vec![name];
+    while let Some(package) = pending.pop() {
+        for dependent in edges.get(package).into_iter().flatten() {
+            if visited.insert(dependent) {
+                pending.push(dependent);
+            }
+        }
+    }
+    visited.remove(name);
+    visited
+}
+
+impl Report {
+    pub fn has_changes(&self) -> bool {
+        !self.newly_rejected.is_empty() || !self.pin_drift.is_empty()
+    }
+}
+
+impl Catalog {
+    pub async fn check_core_post_install(&self, snapshot: Option<&Path>) -> crate::Result<Report> {
+        let index = if let Some(path) = snapshot {
+            serde_json::from_reader(std::fs::File::open(path)?)?
+        } else {
+            self.json(&format!("{}.json", self.base_url), CATALOG_LIMIT)
+                .await?
+                .ok_or("formula index unavailable")?
+        };
+        let entries = index
+            .as_array()
+            .filter(|entries| !entries.is_empty())
+            .ok_or("expected a nonempty Homebrew formula index")?;
+        let reviewed_rejections: BTreeMap<String, Rejection> = serde_json::from_str(include_str!(
+            "../../preparation/core-post-install/rejected.json"
+        ))?;
+        let mut report = Report {
+            catalog_revision: entries[0]["tap_git_head"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+            eligible_formulae: 0,
+            supported_hooks: Vec::new(),
+            out_of_scope_hooks: BTreeMap::new(),
+            rejected_hooks: BTreeMap::new(),
+            affected_dependents: BTreeMap::new(),
+            newly_rejected: Vec::new(),
+            pin_drift: BTreeMap::new(),
+        };
+        let mut upstream = BTreeMap::new();
+        let mut aliases = BTreeMap::new();
+        let mut dependencies = BTreeMap::new();
+        for metadata in entries {
+            let name = metadata["name"].as_str().ok_or("formula missing name")?;
+            if metadata["tap"] != "homebrew/core" || policy::core_name(name).is_err() {
+                continue;
+            }
+            if upstream.insert(name, metadata).is_some() {
+                return Err(format!("duplicate core formula {name}").into());
+            }
+            let has_hook = has_hook(metadata);
+            let eligible = if matches!(name, "bru" | "gh" | "awscli") {
+                Err("managed separately by IrnBru".into())
+            } else if metadata["disabled"] == true {
+                Err("formula is disabled upstream".into())
+            } else if metadata["bottle"]["stable"]["files"].is_null() {
+                Err("no stable bottle".into())
+            } else {
+                let formula = core_formula(metadata).map_err(|e| format!("{name}: {e}"))?;
+                policy::core_bottle(&formula).map(|_| formula)
+            };
+            let formula = match eligible {
+                Ok(formula) => formula,
+                Err(reason) => {
+                    if has_hook {
+                        report.out_of_scope_hooks.insert(name.into(), reason);
+                    }
+                    continue;
+                }
+            };
+            report.eligible_formulae += 1;
+            for alias in formula.aliases.iter().chain(&formula.oldnames) {
+                aliases.entry(alias.clone()).or_insert(name);
+            }
+            dependencies.insert(name, formula.runtime_dependencies());
+            if has_hook {
+                let preflight = parse_metadata(metadata.clone()).and_then(|mut package| {
+                    crate::preparation::validate_package(&mut package).map_err(|e| e.to_string())
+                });
+                match preflight {
+                    Ok(()) => report.supported_hooks.push(name.into()),
+                    Err(reason) => {
+                        let rejection = Rejection {
+                            reason,
+                            recipe: if metadata["post_install_defined"] == true {
+                                json!({"post_install_defined": true})
+                            } else {
+                                metadata["post_install_steps"].clone()
+                            },
+                        };
+                        if reviewed_rejections.get(name) != Some(&rejection)
+                            && !core_pins::entries().contains_key(name)
+                        {
+                            report.newly_rejected.push(name.into());
+                        }
+                        report.rejected_hooks.insert(name.into(), rejection);
+                    }
+                }
+            }
+        }
+        let mut reverse = BTreeMap::<_, BTreeSet<_>>::new();
+        for (name, deps) in &dependencies {
+            for dep in deps {
+                let canonical = aliases.get(dep).copied().unwrap_or(dep);
+                reverse.entry(canonical).or_default().insert(*name);
+            }
+        }
+        for name in report.rejected_hooks.keys() {
+            let dependents = dependent_roots(name, &reverse)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            report.affected_dependents.insert(name.clone(), dependents);
+        }
+
+        let downloader =
+            zb_io::network::download::StreamingDownloader::default().with_bottle_limits();
+        for (name, reviewed) in core_pins::entries() {
+            let mut changes = BTreeMap::new();
+            let Some(current) = upstream.get(name.as_str()) else {
+                changes.insert(
+                    "formula".into(),
+                    Change {
+                        reviewed: json!(name),
+                        upstream: Value::Null,
+                    },
+                );
+                report.pin_drift.insert(name.clone(), changes);
+                continue;
+            };
+            for field in [
+                "ruby_source_path",
+                "ruby_source_checksum",
+                "post_install_defined",
+                "post_install_steps",
+                "disabled",
+                "revision",
+                "versions",
+                "dependencies",
+                "build_dependencies",
+                "variations",
+                "keg_only",
+                "keg_only_reason",
+                "service",
+                "aliases",
+                "oldnames",
+            ] {
+                compare(&mut changes, field, &reviewed[field], &current[field]);
+            }
+            let current = *current;
+            let current_formula = core_formula(current);
+            let current_bottle = current_formula
+                .and_then(|formula| policy::core_bottle(&formula).map(|bottle| (formula, bottle)));
+            let reviewed_bottle = policy::core_bottle(&parse_metadata(reviewed.clone())?.formula)?;
+            match current_bottle {
+                Ok((current_formula, bottle)) if bottle != reviewed_bottle => {
+                    changes.insert(
+                        "bottle".into(),
+                        Change {
+                            reviewed: bottle_value(&reviewed_bottle),
+                            upstream: bottle_value(&bottle),
+                        },
+                    );
+                    if let Some(scripts) = reviewed["irnbru_reviewed_scripts"].as_object() {
+                        let result =
+                            script_digests(&downloader, &current_formula, &bottle, scripts.keys())
+                                .await;
+                        match result {
+                            Ok(values) => {
+                                for (path, expected) in scripts {
+                                    compare(
+                                        &mut changes,
+                                        &format!("bottle script {path}"),
+                                        expected,
+                                        &values[path],
+                                    );
+                                }
+                            }
+                            Err(error) => {
+                                changes.insert(
+                                    "bottle script inspection".into(),
+                                    Change {
+                                        reviewed: Value::Null,
+                                        upstream: json!(error.to_string()),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    changes.insert(
+                        "bottle".into(),
+                        Change {
+                            reviewed: bottle_value(&reviewed_bottle),
+                            upstream: json!(error),
+                        },
+                    );
+                }
+                Ok(_) => {}
+            }
+            if !changes.is_empty() {
+                changes.insert(
+                    "catalog revisions".into(),
+                    Change {
+                        reviewed: reviewed["tap_git_head"].clone(),
+                        upstream: current["tap_git_head"].clone(),
+                    },
+                );
+                report.pin_drift.insert(name.clone(), changes);
+            }
+        }
+        report.supported_hooks.sort();
+        report.newly_rejected.sort();
+        Ok(report)
+    }
+}
+
+fn bottle_value(bottle: &SelectedBottle) -> Value {
+    json!({"tag": bottle.tag, "sha256": bottle.sha256, "url": bottle.url, "cellar": bottle.cellar})
+}
+
+async fn script_digests(
+    downloader: &zb_io::network::download::StreamingDownloader,
+    formula: &Formula,
+    bottle: &SelectedBottle,
+    paths: impl Iterator<Item = &String>,
+) -> crate::Result<BTreeMap<String, Value>> {
+    let directory = tempfile::tempdir()?;
+    let extracted = downloader
+        .extract(
+            &bottle.url,
+            &bottle.sha256,
+            &formula.name,
+            Arc::new(|_| {}),
+            directory.path(),
+        )
+        .await?;
+    let root = extracted
+        .path()
+        .canonicalize()?
+        .join(&formula.name)
+        .join(formula.effective_version());
+    let mut values = BTreeMap::new();
+    for relative in paths {
+        let path = root.join(relative);
+        let digest = if path.canonicalize().is_ok_and(|canonical| canonical == path)
+            && path
+                .metadata()
+                .is_ok_and(|info| info.is_file() && info.len() <= 1024 * 1024)
+        {
+            json!(crate::preparation::hash(&std::fs::read(&path)?))
+        } else {
+            Value::Null
+        };
+        values.insert(relative.clone(), digest);
+    }
+    Ok(values)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn audits_new_hooks_and_transitive_dependency_users_and_reports_pin_recipe_drift() {
+        let mut upstream = core_pins::entries()["ca-certificates"].clone();
+        upstream["post_install_steps"] = json!([]);
+        let mut rejected = upstream.clone();
+        rejected["name"] = "bad-example".into();
+        rejected["post_install_steps"] = json!([{ "type": "new-upstream-operation" }]);
+        let mut parent = upstream.clone();
+        parent["name"] = "parent-example".into();
+        parent["dependencies"] = json!(["bad-example"]);
+        let mut root = upstream.clone();
+        root["name"] = "root-example".into();
+        root["dependencies"] = json!(["parent-example"]);
+        let mut snapshot = tempfile::NamedTempFile::new().unwrap();
+        serde_json::to_writer(&mut snapshot, &json!([upstream, rejected, parent, root])).unwrap();
+        let report = Catalog::new()
+            .unwrap()
+            .check_core_post_install(Some(snapshot.path()))
+            .await
+            .unwrap();
+        assert_eq!(report.newly_rejected, ["bad-example"]);
+        assert_eq!(
+            report.affected_dependents["bad-example"],
+            BTreeSet::from(["parent-example".into(), "root-example".into()])
+        );
+        assert!(report.pin_drift["ca-certificates"].contains_key("post_install_steps"));
+        assert!(report.has_changes());
+    }
+}

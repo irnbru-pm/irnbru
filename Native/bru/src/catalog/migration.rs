@@ -31,8 +31,12 @@ impl Catalog {
                     // Transport errors abort the check. Only package-specific rejections
                     // belong in the list that the user can deselect.
                     let source = installed.get(&name).map(String::as_str);
-                    let formula = if source == Some("homebrew/cask") { None } else {
-                        self.text(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
+                    let formula = if source == Some("homebrew/cask") {
+                        None
+                    } else if let Some(package) = core_pins::find(&name)? {
+                        Some(package.metadata)
+                    } else {
+                        self.json(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
                     };
                     let result = if formula.is_none() && roots.contains(&name) && source != Some("homebrew/core") {
                         match self.cask_metadata(&name).await? {
@@ -40,7 +44,7 @@ impl Catalog {
                                 cask::parse(&name, data, platform)).map(|p| p.formula),
                             None => Err("formula unavailable".into()),
                         }
-                    } else { migration_formula(&name, formula.as_deref()) };
+                    } else { migration_formula(&name, formula) };
                     Ok::<_, String>((name, result))
                 })
                 .buffer_unordered(CONCURRENCY);
@@ -96,11 +100,11 @@ impl Catalog {
     }
 }
 
-fn migration_formula(name: &str, metadata: Option<&str>) -> Result<Formula, String> {
+fn migration_formula(name: &str, metadata: Option<Value>) -> Result<Formula, String> {
     if matches!(name, "bru" | "gh" | "awscli") {
         return Err("managed separately by IrnBru".into());
     }
-    let mut package = parse(metadata.ok_or("formula unavailable")?.as_bytes())?;
+    let mut package = core_pins::resolve(metadata.ok_or("formula unavailable")?)?;
     if package.formula.name != name {
         return Err(format!("formula is published as {}", package.formula.name));
     }

@@ -20,7 +20,7 @@ APP_INPUTS = (
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Cargo.toml', 'Cargo.lock', 'Tools/*/Cargo.toml',
     'Native/bru/src', 'Native/zb_io/src', 'Native/zb_core/src',
-    'Native/bru/preparation/ca-certificates.json', 'Native/bru/preparation/rustup.json',
+    'Native/bru/preparation/core-post-install', 'Native/bru/preparation/ca-certificates.json', 'Native/bru/preparation/rustup.json',
     'Native/bru/preparation/script-exemptions/ca-certificates.sh',
     'Scripts/build.sh', 'Scripts/internal/build-cache.py', 'Scripts/build-app.sh', 'Scripts/internal/installer-unchanged.py',
     'Scripts/internal/prepare-formula-ruby.py', 'Scripts/internal/prepare-formula-python.py', 'Scripts/internal/prepare-helper-signing.py', 'Scripts/internal/isotope-catalog.py',
