@@ -102,8 +102,12 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(throws: (any Error).self) {
         try DownloadSizeRequest(package: artifact.name, sha256: String(repeating: "e", count: 64), limit: request.limit).review(for: review)
     }
-    for limit: UInt64 in [512 << 20, (4 << 30) + 1] {
-        #expect(throws: (any Error).self) { try DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: limit).review(for: review) }
+    #expect(throws: (any Error).self) {
+        try DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: 512 << 20).review(for: review)
+    }
+    for limit: UInt64 in [(4 << 30) + 1, .max] {
+        let offer = DownloadSizeRequest(package: artifact.name, sha256: artifact.bottleDigest, limit: limit)
+        #expect(try offer.review(for: review).downloadSize == offer)
     }
     #expect(throws: (any Error).self) { try resolvedPlan(consumer) }
     let other = formula("other", dependencies: [])

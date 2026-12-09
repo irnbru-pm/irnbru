@@ -139,7 +139,7 @@ import IrnBruAuthorization
             window.title = "Approve larger download"
             title.stringValue = window.title
             confirmButton.title = "Allow Download"
-            status.stringValue = "Allow up to " + ByteCountFormatter.string(fromByteCount: Int64(size.limit), countStyle: .binary) + " for this artifact?"
+            status.stringValue = "Allow up to " + size.formattedLimit + " for this artifact?"
         }
         if let running = review?.running, !running.isEmpty {
             window.title = "Upgrade Running Packages"

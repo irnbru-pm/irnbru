@@ -609,23 +609,20 @@ async fn write_verified_download(response: reqwest::Response, sha: &str, downloa
 
 async fn stream_verified(mut response: reqwest::Response, sha: &str, download: &mut File,
                          mut limit: u64, mut approve: impl FnMut(u64) -> Result<()>) -> Result<()> {
-    const HARD_LIMIT: u64 = 4 << 30;
     if let Some(length) = response.content_length().filter(|&length| length > limit) {
-        if length > HARD_LIMIT { return Err("tap download exceeds 4 GiB preparation budget".into()); }
         approve(length)?;
         limit = length;
     }
-    let mut bytes = 0;
+    let mut bytes = 0u64;
     let mut digest = Sha256::new();
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(reqwest::Error::without_url)?
     {
-        bytes += chunk.len() as u64;
+        bytes = bytes.checked_add(chunk.len() as u64).ok_or("download byte count overflow")?;
         if bytes > limit {
-            if bytes > HARD_LIMIT { return Err("tap download exceeds 4 GiB preparation budget".into()); }
-            let ceiling = bytes.max(limit.saturating_mul(2)).min(HARD_LIMIT);
+            let ceiling = bytes.max(limit.saturating_mul(2));
             approve(ceiling)?;
             limit = ceiling;
         }
@@ -1821,6 +1818,16 @@ mod tests {
         let error = write_verified_download(oversized, "", &mut output, 5).await.unwrap_err();
         assert!(error.to_string().contains("6 bytes exceeds"));
         assert_eq!(output.metadata().unwrap().len(), 0);
+
+        let length = (4u64 << 30) + 1;
+        let large = response(&format!("Content-Length: {length}"), b"").await;
+        let mut offered = None;
+        let result = stream_verified(large, "", &mut output, MAX_DOWNLOAD_BYTES, |limit| {
+            offered = Some(limit);
+            Ok(())
+        }).await;
+        assert_eq!(offered, Some(length));
+        assert!(result.is_err()); // The response body is deliberately truncated.
 
         let streamed = response("Transfer-Encoding: chunked", b"6\r\nabcdef\r\n0\r\n\r\n").await;
         let error = write_verified_download(streamed, "", &mut output, 5).await.unwrap_err();
