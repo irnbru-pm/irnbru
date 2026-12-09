@@ -14,6 +14,25 @@ spec.loader.exec_module(cache)
 
 
 class FastPathTests(unittest.TestCase):
+    def test_path_only_invalidates_when_it_selects_a_different_build_tool(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(cache.subprocess, 'check_output', return_value=b''):
+            tools = Path(temp)
+            before = cache.fingerprint()
+            path = os.environ.get('PATH', os.defpath)
+            with patch.dict(os.environ, {'PATH': os.pathsep.join((temp, path))}):
+                self.assertEqual(before, cache.fingerprint())
+                compiler = tools / 'cc'
+                compiler.write_text('#!/bin/sh\n')
+                compiler.chmod(0o755)
+                self.assertNotEqual(before, cache.fingerprint())
+
+    def test_runtime_logging_does_not_invalidate(self):
+        with patch.object(cache.subprocess, 'check_output', return_value=b''):
+            with patch.dict(os.environ, {'RUST_LOG': 'warn'}):
+                before = cache.fingerprint()
+            with patch.dict(os.environ, {'RUST_LOG': 'debug'}):
+                self.assertEqual(before, cache.fingerprint())
+
     def test_source_content_additions_deletions_and_environment_invalidate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -74,8 +74,8 @@ ordinary build still refuses to overwrite a running or registered installation.
 
 `./Scripts/build.sh --install --run` builds and signs a staged bundle, installs
 `/Applications/IrnBru.app`, and opens that exact app. On launch the app asks its enabled
-privileged helper to refresh `/opt/bru/bin/bru`. Identical source, toolchain, signing profile and build environment
-reuse the last staged bundle after signature verification. An identical installed
+privileged helper to refresh `/opt/bru/bin/bru`. Matching source, build tools, build settings,
+and signing inputs reuse the last staged bundle after signature verification. An identical installed
 app is left running. Use `--force` to bypass the build cache, including after
 editing ignored dependency/build caches. On a changed build, the script quits the previous foreground app and installs
 the replacement without sudo. Omit `--run` to open it later, or omit both flags

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -27,6 +28,14 @@ APP_INPUTS = (
     'Scripts/internal/prepare-aws-launcher.sh', 'Scripts/internal/signed-code-identity.sh',
 )
 
+# Tools selected through PATH by the build scripts and native dependencies.
+BUILD_TOOLS = (
+    'bash', 'python3', 'git', 'cargo', 'rustc', 'swift', 'xcrun', 'xcodebuild',
+    'cc', 'c++', 'clang', 'clang++', 'ar', 'ranlib', 'ld',
+    'cmake', 'make', 'ninja', 'nasm', 'pkg-config',
+    'codesign', 'security', 'ditto',
+)
+
 
 def fingerprint(details=None):
     digest = hashlib.sha256()
@@ -47,8 +56,13 @@ def fingerprint(details=None):
         elif not path.exists():
             add(str(path), b'missing')
     for key, value in sorted(os.environ.items()):
-        if key.startswith(('IRNBRU_', 'AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('PATH', 'DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
+        if key == 'RUST_LOG':
+            continue
+        if key.startswith(('IRNBRU_', 'AV5_', 'RUST', 'CARGO', 'SWIFT', 'MACOSX_')) or key in ('DEVELOPER_DIR', 'SDKROOT', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
             add(key, value.encode())
+    for tool in BUILD_TOOLS:
+        executable = shutil.which(tool)
+        add(f'PATH selects {tool}', os.fsencode(os.path.realpath(executable)) if executable else b'missing')
     profile = Path(os.environ.get('IRNBRU_HELPER_PROFILE', os.environ.get('AV5_HELPER_PROFILE', str(Path.home() / 'Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile'))))
     for path in [profile, Path.home() / '.cargo/config', Path.home() / '.cargo/config.toml', ROOT / 'Package.resolved']:
         add(str(path), path.read_bytes() if path.is_file() else b'missing')
