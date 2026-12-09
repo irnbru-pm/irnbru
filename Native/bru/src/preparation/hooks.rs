@@ -198,6 +198,15 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
         })) {
             continue;
         }
+        if name == "gtk+3" && entry == &serde_json::json!({
+            "type": "run", "command": {"base": "bin", "path": "gtk-query-immodules-3.0"},
+            "stdout_path": {"path": "{{HOMEBREW_PREFIX}}/lib/gtk-3.0/3.0.0/immodules.cache"}
+        }) {
+            steps.push(PostInstallStep { guards: vec![], action: StepAction::Warn {
+                message: "The installer will generate the GTK 3 input method cache from its sealed modules.".into(),
+            }});
+            continue;
+        }
         if (publishes_postgresql_links && is_public_link(entry)) || (name == "ruby" && entry == &ruby_dylib_step()) {
             continue;
         }

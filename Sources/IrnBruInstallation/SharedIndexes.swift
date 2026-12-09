@@ -3,13 +3,14 @@ import Darwin
 import Foundation
 
 enum SharedIndex: String, Codable, CaseIterable {
-    case schemas, modules, gtkIcons, mime, desktop, docbook, info
+    case schemas, modules, gtkIcons, gtkInput, mime, desktop, docbook, info
 
     var directory: String {
         switch self {
         case .schemas: "share/glib-2.0/schemas"
         case .modules: "lib/gio/modules"
         case .gtkIcons: "share/icons/hicolor"
+        case .gtkInput: "lib/gtk-3.0/3.0.0"
         case .mime: "share/mime"
         case .desktop: "share/applications"
         case .docbook: "etc/xml"
@@ -21,6 +22,7 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .schemas: "gschemas.compiled"
         case .modules: "giomodule.cache"
         case .gtkIcons: "icon-theme.cache"
+        case .gtkInput: "immodules.cache"
         case .mime: "mime.cache"
         case .desktop: "mimeinfo.cache"
         case .docbook: "catalog"
@@ -31,6 +33,7 @@ enum SharedIndex: String, Codable, CaseIterable {
     var stored: String {
         switch self {
         case .gtkIcons: ".irnbru-gtk-icons"
+        case .gtkInput: ".irnbru-gtk-input"
         case .mime: MIMEIndex.archive
         case .desktop: ".irnbru-desktop-index"
         case .docbook: ".irnbru-xml-catalog"
@@ -47,6 +50,7 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .schemas: [("glib", "bin/glib-compile-schemas")]
         case .modules: [("glib", "bin/gio-querymodules")]
         case .gtkIcons: [("gtk4", "bin/gtk4-update-icon-cache"), ("gtk+3", "bin/gtk3-update-icon-cache")]
+        case .gtkInput: [("gtk+3", "bin/gtk-query-immodules-3.0")]
         case .mime: [("shared-mime-info", "bin/update-mime-database")]
         case .desktop: [("desktop-file-utils", "bin/update-desktop-database")]
         case .docbook: []
@@ -75,7 +79,7 @@ enum SharedIndex: String, Codable, CaseIterable {
         case .schemas: return [".gschema.xml", ".gschema.override", ".enums.xml"].contains { name.hasSuffix($0) }
         case .modules: return name.hasPrefix("lib") && name.hasSuffix(".so")
         case .info: return name.hasSuffix(".info") || name.hasSuffix(".info.gz")
-        case .docbook, .gtkIcons, .mime, .desktop: return false
+        case .docbook, .gtkIcons, .gtkInput, .mime, .desktop: return false
         }
     }
 
@@ -100,6 +104,8 @@ enum SharedIndex: String, Codable, CaseIterable {
                       inputs?.contains(String(parts[0])) != false,
                       parts[1].utf8.allSatisfy({ (32...126).contains($0) }) else { throw BottlePlan.invalid() }
             }
+        case .gtkInput:
+            try GTKInputCache.validate(data, modules: inputs)
         case .desktop:
             let ids = inputs.map { Set($0.map { $0.replacingOccurrences(of: "/", with: "-") }) }
             guard let text = String(data: data, encoding: .utf8) else { throw BottlePlan.invalid() }
@@ -182,6 +188,40 @@ extension InstallationStore {
                 }
                 let catalog = try DocumentationIndex.catalog(providers: providers, base: base)
                 if !catalog.isEmpty || existing != nil { result[index] = catalog }
+                continue
+            }
+            if index == .gtkInput {
+                if removing.contains("gtk+3") {
+                    if existing != nil { result[index] = Data() }
+                    continue
+                }
+                let provider = try resolve("gtk+3")
+                guard provider.identity.preparation_notices?.contains(
+                    "The installer will generate the GTK 3 input method cache from its sealed modules."
+                ) == true else { throw BottlePlan.invalid() }
+                let path = index.tools[0].path
+                guard provider.manifest.entries.contains(where: { $0.path == path && $0.kind == "file" && $0.executable == true }) else {
+                    throw BottlePlan.invalid()
+                }
+                let directory = try keg(provider)
+                let prefix = index.directory + "/immodules/"
+                var modules = Set<String>()
+                for entry in provider.manifest.entries where entry.path.hasPrefix(prefix) && entry.path.hasSuffix(".so") {
+                    let leaf = String(entry.path.dropFirst(prefix.count))
+                    guard leaf.hasPrefix("im-"), PreparedGeneration.component(leaf), entry.kind == "file" else {
+                        throw BottlePlan.invalid()
+                    }
+                    modules.insert(directory + "/" + entry.path)
+                }
+                var closure: Set<String> = ["gtk+3"]
+                var pending = provider.identity.dependencies.map(\.name)
+                while let name = pending.popLast() {
+                    if closure.insert(name).inserted { pending += try resolve(name).identity.dependencies.map(\.name) }
+                }
+                let directories = try closure.sorted().map { try keg(resolve($0)) }
+                let (uid, gid) = try indexWorkerIdentity()
+                result[index] = try GTKInputCache.generate(query: directory + "/" + path, directories: directories,
+                                                           modules: modules, uid: uid, gid: gid)
                 continue
             }
             var inputs: [String: String] = [:]
@@ -347,7 +387,7 @@ extension InstallationStore {
         case .info:
             invocations = try infoIndexInvocations(in: scratch, parent: fd, output: outputPath + "/dir",
                                                    inputs: inputs, profile: profile, uid: uid, gid: gid)
-        case .docbook: throw BottlePlan.invalid()
+        case .docbook, .gtkInput: throw BottlePlan.invalid()
         }
         var output = [CChar](repeating: 0, count: 4096)
         for arguments in invocations {
