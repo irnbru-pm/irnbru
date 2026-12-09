@@ -252,6 +252,20 @@ the command line for the first time.
 &nbsp;
 
 
+## Global installs with ecosystem package managers
+
+We make small changes to a few tools through launcher stubs. Use familiar
+commands like `npm install --global`, `go install package@version`, or
+`cargo install crate`. For supported global installs, the stub sends the request
+to IrnBru for preparation and approval. Once you approve, IrnBru publishes an
+immutable, root-owned installation under `/opt/bru` that you can manage alongside
+your other packages. The stubs forward ordinary commands to the original tool.
+
+Nobody can be a jack of all trades. Ecosystem package managers generally know
+their own packages, versions, and build conventions better than Homebrew can.
+We want you to use those package managers directly. They resolve and prepare
+the install, and IrnBru handles review, publication, and inventory.
+
 ## Tool integrations
 
 - [Rust toolchains](Docs/Integrations/rust.md) \
