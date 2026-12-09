@@ -32,19 +32,25 @@ impl Catalog {
                     // belong in the list that the user can deselect.
                     let source = installed.get(&name).map(String::as_str);
                     let formula = if source == Some("homebrew/cask") {
-                        None
+                        Ok(None)
                     } else if let Some(package) = core_pins::find(&name)? {
-                        Some(package.metadata)
+                        Ok(Some(package.metadata))
                     } else {
-                        self.json(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
+                        self.text(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
+                            .map(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
+                            .transpose()
                     };
-                    let result = if formula.is_none() && roots.contains(&name) && source != Some("homebrew/core") {
-                        match self.cask_metadata(&name).await? {
-                            Some(data) => cask::host_platform().and_then(|platform|
-                                cask::parse(&name, data, platform)).map(|p| p.formula),
-                            None => Err("formula unavailable".into()),
+                    let result = match formula {
+                        Ok(None) if roots.contains(&name) && source != Some("homebrew/core") => {
+                            match self.cask_metadata(&name).await? {
+                                Some(data) => cask::host_platform().and_then(|platform|
+                                    cask::parse(&name, data, platform)).map(|p| p.formula),
+                                None => Err("formula unavailable".into()),
+                            }
                         }
-                    } else { migration_formula(&name, formula) };
+                        Ok(formula) => migration_formula(&name, formula),
+                        Err(reason) => Err(reason),
+                    };
                     Ok::<_, String>((name, result))
                 })
                 .buffer_unordered(CONCURRENCY);
