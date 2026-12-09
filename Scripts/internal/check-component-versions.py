@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Compare release inputs before dispatch and again before publishing a draft."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+CATALOG = "Scripts/internal/component-versions.json"
+SWIFT = ("Package.swift", "Package.resolved", "Sources/CProcessInfo/")
+RUST = (".cargo/", "Cargo.toml", "Cargo.lock")
+NATIVE = ("Native/bru/", "Native/zb_core/", "Native/zb_io/")
+AUTHORIZATION = ("Sources/IrnBruAuthorization/",)
+INSTALLATION = ("Sources/IrnBruInstallation/",)
+CORE = ("Sources/IrnBruCore/",)
+AWS_BUILD = ("Scripts/internal/prepare-aws-launcher.sh", "Sources/IrnBruAWS/")
+RUBY = ("Native/bru/src/tap/ruby-pin.json", "Native/bru/src/tap/brew-revision.txt",
+        "Scripts/internal/prepare-formula-ruby.py")
+SHARED_BUILD = ("Scripts/build-app.sh", ".github/workflows/release.yml",
+                "Scripts/internal/signed-code-identity.sh")
+COMPONENTS = {
+    "IrnBruAWS": SWIFT + AUTHORIZATION + AWS_BUILD,
+    "IrnBruGPG": SWIFT + AUTHORIZATION + ("Sources/IrnBruGPG/",),
+    "IrnBruGPGKey": RUST + ("Native/GPGKey/",),
+    "IrnBruHelper": SWIFT + AUTHORIZATION + INSTALLATION + CORE + AWS_BUILD + (
+        "Sources/IrnBruHelper/", "Sources/IrnBruUI/", "Sources/IrnBruScriptRunner/",
+        "Isotopes/", "Resources/ApprovalChime.m4a", "Scripts/prepare-menu-icon.swift",
+        "Scripts/internal/prepare-helper-signing.py",
+    ),
+    "IrnBruInstaller": SWIFT + INSTALLATION + CORE + AWS_BUILD + AUTHORIZATION + (
+        "Sources/IrnBruInstaller/", "Isotopes/", "Scripts/internal/installer-unchanged.py",
+    ),
+    "IrnBruSSHKey": RUST + ("Native/SSHKey/",),
+    "bru": RUST + NATIVE + SWIFT + AUTHORIZATION + CORE + ("Sources/IrnBruScriptRunner/",),
+    "bru-prepare": RUST + NATIVE,
+    "FormulaRuby": RUBY,
+}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def catalog(commit):
+    versions = json.loads(git("show", f"{commit}:{CATALOG}"))
+    if not isinstance(versions, dict) or any(type(value) is not int or not 0 < value <= 2**31 - 1
+                                              for value in versions.values()):
+        raise ValueError(f"Invalid component versions at {commit}")
+    return versions
+
+
+def changed_inputs(base, candidate):
+    return [path.decode() for path in git("diff", "--no-renames", "--name-only", "-z", base, candidate).split(b"\0") if path]
+
+
+def matches(path, inputs):
+    return any(path.startswith(item) if item.endswith("/") else path == item for item in inputs)
+
+
+def check(base, candidate):
+    current = catalog(candidate)
+    if current.keys() != COMPONENTS.keys():
+        raise ValueError("Component version catalog does not match the tracked build inputs")
+    if not base:
+        return []
+    previous = catalog(base)
+    paths = changed_inputs(base, candidate)
+    errors = []
+    for component, inputs in COMPONENTS.items():
+        old = previous.get(component, 0)
+        changed = next((path for path in paths if matches(path, inputs + SHARED_BUILD)), None)
+        if current[component] < old:
+            errors.append(f"{component}: version decreased from {old} to {current[component]}")
+        elif current[component] == old and changed:
+            errors.append(f"{component}: increase internal version above {old} ({changed} changed)")
+    return errors
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidate")
+    parser.add_argument("--previous", default="")
+    args = parser.parse_args()
+    errors = check(args.previous, args.candidate)
+    for error in errors:
+        print(error, file=sys.stderr)
+    sys.exit(bool(errors))

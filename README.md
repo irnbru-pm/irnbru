@@ -32,6 +32,13 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > [!NOTE]
 > Requires Apple Silicon and macOS 27+.
 
+
+To update IrnBru, read the release notes on the releases page and download the
+new DMG. Quit IrnBru from its menu-bar icon, replace `IrnBru.app` in
+`/Applications`, then reopen it. It refreshes the enabled installer and bundled
+`bru` command as needed. **Upgrade All** applies to packages and managed tools.
+[IrnBru releases](https://github.com/irnbru-pm/irnbru/releases/latest)
+
 &nbsp;
 
 

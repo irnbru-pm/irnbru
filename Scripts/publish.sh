@@ -14,6 +14,18 @@ usage() {
   echo 'GitHub Actions builds and attests a draft. Review and publish it locally.'
 }
 fail() { echo "error: $*" >&2; exit 1; }
+check_release_version() {
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+def semver(value):
+    if not re.fullmatch(r'(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}', value):
+        sys.exit('expected a MAJOR.MINOR.PATCH release tag')
+    return tuple(map(int, value.split('.')))
+candidate = semver(sys.argv[1])
+if sys.argv[2] and candidate <= semver(sys.argv[2]):
+    sys.exit('version must increase')
+PY
+}
 version=
 finish=false
 case "$#:${1:-}" in
@@ -44,6 +56,12 @@ trap 'rm -rf "$tmp"' EXIT
 # Include drafts so an interrupted publication can continue with the same asset.
 gh release list --repo "$repo" --limit 100 --json tagName,isDraft,isPrerelease > "$tmp/releases"
 previous=$(jq -r '[.[] | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty' "$tmp/releases")
+previous_commit=
+if [[ -n $previous ]]; then
+  git check-ref-format "refs/tags/$previous"
+  git fetch origin "refs/tags/$previous:refs/tags/$previous"
+  previous_commit=$(git rev-parse "refs/tags/$previous^{commit}")
+fi
 if [[ -n $version ]] && jq -e --arg v "$version" 'any(.[]; .tagName == $v)' "$tmp/releases" >/dev/null; then
   if ! jq -e --arg v "$version" 'any(.[]; .tagName == $v and .isDraft)' "$tmp/releases" >/dev/null; then
     $finish || fail "$version already published"
@@ -55,11 +73,7 @@ else
   [[ $head == "$remote_head" ]] || fail 'main must match GitHub'
   if [[ -z $previous && -z $version ]]; then version=1.0.0; fi
   range=$head
-  if [[ -n $previous ]]; then
-    git check-ref-format "refs/tags/$previous"
-    git fetch origin "refs/tags/$previous:refs/tags/$previous"
-    range="refs/tags/$previous..$head"
-  fi
+  if [[ -n $previous_commit ]]; then range="$previous_commit..$head"; fi
   cat > "$tmp/schema" <<'JSON'
 {"type":"object","properties":{"version":{"type":"string"},"notes":{"type":"string"}},"additionalProperties":false,"required":["version","notes"]}
 JSON
@@ -70,19 +84,11 @@ JSON
   selected=$(jq -er .version "$tmp/metadata")
   [[ -z $version || $version == "$selected" ]] || fail 'generated version differs from request'
   version=$selected
-  python3 - "$version" "$previous" <<'PY'
-import re, sys
-def semver(value):
-    if not re.fullmatch(r'(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}', value):
-        sys.exit('expected a MAJOR.MINOR.PATCH release tag')
-    return tuple(map(int, value.split('.')))
-candidate = semver(sys.argv[1])
-if sys.argv[2] and candidate <= semver(sys.argv[2]):
-    sys.exit('version must increase')
-PY
+  check_release_version "$version" "$previous"
   jq -er '.notes | strings | select(test("\\S"))' "$tmp/metadata" > "$tmp/notes"
   tags=$(git ls-remote --tags origin "refs/tags/$version")
   [[ -z $tags ]] || fail "tag $version already exists"
+  python3 Scripts/internal/check-component-versions.py "$head" --previous "$previous_commit"
   run_url=$(gh workflow run release.yml --repo "$repo" --ref main \
     -f version="$version" -f commit="$head" -f notes="$(cat "$tmp/notes")")
   run_url="${run_url##*$'\n'}"
@@ -92,11 +98,16 @@ PY
   gh run watch "$run_id" --repo "$repo" --compact --exit-status
 fi
 
+check_release_version "$version" "$previous"
 dmg="IrnBru-$version.dmg"
 sbom="IrnBru-$version.spdx.json"
 gh release view "$version" --repo "$repo" --json isDraft,targetCommitish,url,assets > "$tmp/draft"
 draft_head=$(jq -er 'select(.isDraft) | .targetCommitish | select(test("^[0-9a-f]{40}$"))' "$tmp/draft")
 git merge-base --is-ancestor "$draft_head" "$remote_head" || fail 'draft must target a commit on main'
+if [[ -n $previous_commit ]]; then
+  git merge-base --is-ancestor "$previous_commit" "$draft_head" || fail 'draft predates the previous release'
+fi
+python3 Scripts/internal/check-component-versions.py "$draft_head" --previous "$previous_commit"
 if [[ -n ${run_id:-} && "$draft_head" != "$head" ]]; then fail 'draft targets a different commit'; fi
 
 mkdir "$tmp/review"

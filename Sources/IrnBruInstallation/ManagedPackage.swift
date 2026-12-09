@@ -36,7 +36,7 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
         }
     }
     public var candidate: Catalog? {
-        SignedCLIPackage(rawValue: rawValue)?.catalog ?? ( self == .aws ? Catalog(digest: AWSCatalog.artifactDigest, version: AWSCatalog.version, size: 0) : self == .gh ? .current : nil)
+        SignedCLIPackage(rawValue: rawValue)?.catalog ?? ( self == .aws ? AWSCatalog.candidate : self == .gh ? .current : nil)
     }
     public var command: String { "/opt/bru/bin/" + rawValue }
     public var storageName: String { self == .aws ? packageName : rawValue }

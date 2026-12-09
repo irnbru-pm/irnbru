@@ -590,16 +590,17 @@ import SwiftUI
             let name = package.packageName
             next.removeAll { $0.name == name && $0.isManagedTool }
             if let installed = state.installed {
+                let launcherUpdate = state.componentOnlyUpdate ? state.candidate.componentVersion.map { "AWS launcher \($0)" } : nil
                 let update = state.updateAvailable
                     ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
                     : "Up to date in reviewed catalog"
                 next.append(Row(name: name, version: installed.version,
-                    source: package.source, updates: update,
+                    source: package.source, updates: launcherUpdate.map { "\($0) update available" } ?? update,
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
                     majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
                         candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
                     description: tool == "az" ? "Azure CLI with protected user login." : tool == "doctl" ? "DigitalOcean CLI with protected contexts." : tool == "fly" ? "Fly.io app status with protected tokens." : tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : tool == "gh" ? "GitHub’s command-line tool." : "\(tool.capitalized) CLI with protected login.",
-                    updateVersion: state.updateAvailable ? state.candidate.version : nil,
+                    updateVersion: launcherUpdate ?? (state.updateAvailable ? state.candidate.version : nil),
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
                     latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true,

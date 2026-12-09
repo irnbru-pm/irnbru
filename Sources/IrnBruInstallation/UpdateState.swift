@@ -10,7 +10,17 @@ public struct InstallationState: Codable, Sendable {
     public let installed: Catalog?
     public let candidate: Catalog
     public var installedAt: Date? = nil
-    public var updateAvailable: Bool { installed.map { $0.digest != candidate.digest } ?? false }
+    public var updateAvailable: Bool {
+        guard let installed else { return false }
+        guard let nextComponent = candidate.componentVersion else { return installed.digest != candidate.digest }
+        guard let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }
+        let installedComponent = installed.componentVersion ?? 0
+        return new >= old && nextComponent >= installedComponent && (new > old || nextComponent > installedComponent)
+    }
+
+    public var componentOnlyUpdate: Bool {
+        updateAvailable && candidate.componentVersion != nil && installed?.version == candidate.version
+    }
     public var automaticEligible: Bool {
         guard updateAvailable, let installed, let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }
         return new.major == old.major && new > old

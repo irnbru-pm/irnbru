@@ -83,7 +83,7 @@ to build only. A running menu helper keeps its package connections during deploy
 
 Local app builds use Cargo’s incremental `local` profile in `Build/Cargo/local`.
 `--force` bypasses signed bundle reuse and still lets Cargo reuse its compiled output.
-`Scripts/publish.sh` uses the fully optimized Rust release profile.
+GitHub Actions uses the fully optimized Rust release profile for release builds.
 
 On launch, the app checks the enabled installer’s identity over authenticated XPC.
 Its build fingerprint covers the privileged executables, daemon configuration and
@@ -184,3 +184,35 @@ Swift sources. The runner build cache lives in `Build/script-runner`.
 The release builder uses the `# --- irnbru` script header. Automic Vault’s
 `# --- automic-vault` header follows the same authorization rules. Editing a blessed
 script changes its reviewed bytes and requires blessing it again.
+
+
+## Publishing IrnBru
+
+Run `Scripts/publish.sh --version 1.0.0` from a clean `main` at the same commit as
+GitHub. The local script prepares release notes and dispatches the Release workflow
+for that commit. The workflow signs and notarizes the DMG on an Apple Silicon
+runner. It attaches the SPDX SBOM and checksums, attests the DMG and its SBOM, and
+creates a draft. The local script checks the release digests, both attestations,
+the notary ticket, and the files inside the DMG before asking to publish.
+Use `Scripts/publish.sh --finish-version 1.0.0` to review a retained draft again.
+
+Configure the repository's protected `release` environment for `main`. Set
+`MACOS_DEVELOPER_ID_P12_BASE64`, `MACOS_DEVELOPER_ID_P12_PASSWORD`, and
+`APPLE_PASSWORD` as secrets. Set `MACOS_PROVISIONING_PROFILE_BASE64` to the encoded
+IrnBru helper profile and set `APPLE_USERNAME` and `APPLE_TEAM_ID` as variables.
+GitHub requires Enterprise Cloud for artifact attestations in private repositories.
+
+Bump the affected component versions in
+[`component-versions.json`](../Scripts/internal/component-versions.json) when
+changing their build inputs. The build seals the catalog into the app. Both the
+workflow and the local publisher compare the candidate against the last public
+release. The local check also runs when finishing a draft.
+
+For the two-build update rehearsal, install the first signed app in
+`/Applications` on a disposable Mac. Enable the privileged helper and install
+the reviewed AWS CLI. Follow the README update instructions with the second
+signed app. Confirm the menu helper responds, the installer reports ready,
+and `bru --version` and a package listing work from a fresh terminal.
+Repeat with the AWS vendor version held at `2.39.3`. A re-signed launcher at the
+same internal version should show no update. An internal bump should offer
+**Update AWS Launcher** and clear the update after installation.

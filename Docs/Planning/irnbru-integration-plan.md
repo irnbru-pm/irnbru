@@ -133,16 +133,14 @@ user sees when a project hook calls managed `gh` with and without endorsement.
 
 ## Publishing and updating IrnBru
 
-- [ ] Publish a GitHub build provenance attestation for the distributed,
-  notarized DMG and a software bill of materials (SBOM) for its contents.
-  Compare the SBOM with the bundled helpers, runtimes, and dependencies.
-  Download the release, verify the attestation against the DMG digest and
-  IrnBru repository, and check that the SBOM identifies that same release.
-  Exercise both new and resumed drafts through [the publisher](../../Scripts/publish.sh).
-- [ ] Decide and document how a user on IrnBru 1.0 gets the next app release.
-  Include where they see release notes and whether **Upgrade All** includes
-  the app. Rehearse the chosen path with two signed builds and verify the
-  updated app and helper work together afterward.
+- [ ] Exercise a new and resumed draft through [the publisher](../../Scripts/publish.sh).
+  GitHub Actions builds, notarizes, and attests the DMG and its SPDX SBOM.
+  The local publisher verifies both attestations and compares the SBOM with
+  the mounted bundle before publication.
+- [ ] Rehearse the [manual DMG update](../../README.md#getting-started) with two
+  signed builds and confirm the updated app and helper work together. The
+  GitHub release page carries the release notes. **Upgrade All** handles
+  package and managed-tool updates.
 - [ ] Review the public README, onboarding copy, compatibility guide, and
   [1.0 architecture decisions](../adr/README.md) against the release build.
   Check the repository and release contents for stray temporary files and
@@ -160,11 +158,10 @@ user sees when a project hook calls managed `gh` with and without endorsement.
   available. Rebuilding or re-signing the same versions must leave them
   current. Never use binary equality or digest differences to decide whether
   an update is due. Continue verifying digests and signatures for integrity.
-- [ ] Make `Scripts/publish.sh` compare each component's source, shared
-  dependencies and build inputs with the previous published release. If a
-  change affects a component and its internal version has not increased,
-  stop publication and name the component that needs a bump. Apply the same
-  check when finishing a draft release.
+- [x] Compare each component's source, shared dependencies and build inputs
+  with the previous published release. The GitHub workflow and
+  `Scripts/publish.sh` name any component that needs a bump. The publisher
+  repeats the check when finishing a draft.
 - [ ] Verify the AWS CLI case end to end. With upstream fixed at `2.39.3`,
   a rebuild alone must offer no update. Bumping only the launcher must offer
   one clearly labeled launcher update and clear it after installation.

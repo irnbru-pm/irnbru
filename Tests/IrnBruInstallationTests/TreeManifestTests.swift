@@ -69,11 +69,20 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(try store.awsState().installed?.digest == generation)
     #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/awscli/\(generation)/bin/aws")) == launcher)
     let installed = base.appendingPathComponent("managed/pkg/awscli/\(generation)/vendor/data/model.json")
+    let nextVersion = AWSCatalog.launcherVersion
+    let next = AWSCatalog.combinedDigest(manifest: digest, launcher: TreeManifest.hash(launcher), launcherVersion: nextVersion)
+    #expect(try store.awsState().componentOnlyUpdate)
+    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher,
+                             launcherVersion: nextVersion, previous: generation, isRunning: { false })
+    #expect(try store.awsState().installed?.digest == next)
+    #expect(try store.awsState().installed?.componentVersion == nextVersion)
+    #expect(try !store.awsState().updateAvailable)
     let removal = try store.removalPlan(["aws", "awscli"])
     #expect(removal.items.count == 1)
     _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
     #expect(try store.awsState().installed == nil)
-    #expect(!FileManager.default.fileExists(atPath: installed.path))
+    let removed = base.appendingPathComponent("managed/pkg/awscli/\(next)/vendor/data/model.json")
+    #expect(!FileManager.default.fileExists(atPath: removed.path))
     _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
     #expect(try store.awsState().installed?.digest == generation)
     let mode = try FileManager.default.attributesOfItem(atPath: installed.path)[.posixPermissions] as? NSNumber
@@ -84,4 +93,18 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
 
 @Test func awsUpdateIdentityIncludesTheCredentialLauncher() {
     #expect(AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "old") != AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "new"))
+}
+
+
+@Test func awsLauncherUpdatesUseVersionsInsteadOfDigests() {
+    let installed = Catalog(digest: "old", version: "2.39.3", size: 1, componentVersion: 3)
+    let rebuilt = Catalog(digest: "rebuilt", version: "2.39.3", size: 1, componentVersion: 3)
+    let bumped = Catalog(digest: "bumped", version: "2.39.3", size: 1, componentVersion: 4)
+    let vendorUpdate = Catalog(digest: "vendor", version: "2.39.4", size: 1, componentVersion: 3)
+    let downgrade = Catalog(digest: "older", version: "2.39.2", size: 1, componentVersion: 4)
+    #expect(!InstallationState(installed: installed, candidate: rebuilt).updateAvailable)
+    #expect(InstallationState(installed: installed, candidate: bumped).componentOnlyUpdate)
+    #expect(!InstallationState(installed: bumped, candidate: bumped).updateAvailable)
+    #expect(InstallationState(installed: installed, candidate: vendorUpdate).automaticEligible)
+    #expect(!InstallationState(installed: installed, candidate: downgrade).updateAvailable)
 }

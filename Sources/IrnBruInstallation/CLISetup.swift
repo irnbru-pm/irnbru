@@ -5,7 +5,7 @@ import Security
 extension InstallationStore {
     public func installBundledCLI() throws {
         let source = URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/MacOS/bru")
-        try installCLI(source: source, verify: Self.verifyCLI)
+        try installCLI(source: source, verify: Self.verifyCLI, version: Self.cliVersion)
         let system = open("/private", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard system >= 0 else { throw Self.failure() }
         defer { close(system) }
@@ -56,6 +56,21 @@ extension InstallationStore {
         }
     }
 
+    private static func cliVersion(_ url: URL) throws -> Int? {
+        var code: SecStaticCode?
+        var information: CFDictionary?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess else {
+            throw InstallError.message("Could not read the signed bru version.")
+        }
+        let plist = (information as? [String: Any])?[kSecCodeInfoPList as String] as? [String: Any]
+        guard let value = plist?["IrnBruComponentVersion"] else { return nil }
+        guard let version = value as? Int, version > 0 else {
+            throw InstallError.message("Invalid signed bru version.")
+        }
+        return version
+    }
+
     /// Inspect the installed paths without creating directories or taking the install lock.
     public static func cliSetupChecks() -> [String: Bool] {
         func check(_ path: String, type: mode_t, inspect: (Int32, stat) throws -> Bool) -> Bool {
@@ -79,6 +94,9 @@ extension InstallationStore {
                   info.st_size > 0, info.st_size <= cliSizeLimit else { return false }
             try verifyCLI(URL(fileURLWithPath: cli))
             let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bru")
+            if let expected = try cliVersion(bundled) {
+                return try (cliVersion(URL(fileURLWithPath: cli)) ?? 0) >= expected
+            }
             return try cliBytes(fd, size: info.st_size) == Data(contentsOf: bundled, options: .mappedIfSafe)
         }
         return ["prefix": prefix, "paths": paths, "cli": current]
@@ -104,7 +122,7 @@ extension InstallationStore {
         try Self.verifyCLI(base.appendingPathComponent("bin/bru"))
     }
 
-    func installCLI(source: URL, verify: (URL) throws -> Void) throws {
+    func installCLI(source: URL, verify: (URL) throws -> Void, version: (URL) throws -> Int? = { _ in nil }) throws {
         try locked {
             let fd = open(source.path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
             guard fd >= 0 else { throw Self.failure() }
@@ -113,6 +131,8 @@ extension InstallationStore {
             guard fstat(fd, &input) == 0, input.st_mode & S_IFMT == S_IFREG,
                   input.st_size > 0, input.st_size <= Self.cliSizeLimit else { throw InstallError.message("Invalid bundled bru command.") }
 
+            try verify(source)
+            let candidateVersion = try version(source)
             let bin = try directory("bin", at: root)
             defer { close(bin) }
             let publicURL = base.appendingPathComponent("bin/bru")
@@ -124,10 +144,14 @@ extension InstallationStore {
                     defer { close(installed) }
                     guard protectedCLI(installed, existing) else { throw InstallError.message("Unsafe existing bru command.") }
                     try verify(publicURL) // Only replace a previous IrnBru CLI.
-                    if existing.st_dev == input.st_dev && existing.st_ino == input.st_ino { return }
-                    if existing.st_size == input.st_size {
-                        let bytes = try Self.cliBytes(fd, size: input.st_size)
-                        if try bytes == Self.cliBytes(installed, size: existing.st_size) { return }
+                    if let candidateVersion {
+                        if try (version(publicURL) ?? 0) >= candidateVersion { return }
+                    } else {
+                        if existing.st_dev == input.st_dev && existing.st_ino == input.st_ino { return }
+                        if existing.st_size == input.st_size {
+                            let bytes = try Self.cliBytes(fd, size: input.st_size)
+                            if try bytes == Self.cliBytes(installed, size: existing.st_size) { return }
+                        }
                     }
                 } else {
                     let target = try publicLink("bin/bru")
@@ -159,7 +183,9 @@ extension InstallationStore {
                 try FileHandle(fileDescriptor: copy, closeOnDealloc: false).write(contentsOf: bytes)
                 guard fchmod(copy, 0o555) == 0, fsync(copy) == 0 else { throw Self.failure() }
             }
-            try verify(base.appendingPathComponent("bin/" + entry))
+            let staged = base.appendingPathComponent("bin/" + entry)
+            try verify(staged)
+            guard try version(staged) == candidateVersion else { throw InstallError.message("Bundled bru version changed.") }
             guard renameat(bin, entry, bin, "bru") == 0, fsync(bin) == 0 else { throw Self.failure() }
         }
     }

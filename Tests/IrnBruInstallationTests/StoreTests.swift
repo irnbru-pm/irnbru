@@ -436,3 +436,23 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         try store.locked {}
     }
 }
+
+@Test func bundledCLIReplacementUsesTheComponentVersion() throws {
+    try fixture { root, store in
+        let installed = root.appendingPathComponent("managed/bin/bru")
+        func publish(_ contents: String, name: String) throws {
+            let source = root.appendingPathComponent(name)
+            try Data(contents.utf8).write(to: source)
+            try store.installCLI(source: source, verify: { _ in }, version: { url in
+                let text = try String(contentsOf: url, encoding: .utf8)
+                return Int(text.split(separator: " ", maxSplits: 1)[0])
+            })
+        }
+        try publish("1 original", name: "first")
+        try publish("1 rebuilt", name: "rebuilt")
+        #expect(try String(contentsOf: installed, encoding: .utf8) == "1 original")
+        try publish("2 update", name: "update")
+        try publish("1 older", name: "older")
+        #expect(try String(contentsOf: installed, encoding: .utf8) == "2 update")
+    }
+}

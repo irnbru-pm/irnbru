@@ -45,8 +45,14 @@ public struct TreeManifest: Codable, Equatable, Sendable {
 }
 
 extension AWSCatalog {
-    public static var artifactDigest: String { combinedDigest(manifest: manifestDigest, launcher: launcherDigest) }
-    public static func combinedDigest(manifest: String, launcher: String) -> String {
-        TreeManifest.hash(Data((manifest + "\n" + launcher).utf8))
+    static var candidate: Catalog {
+        Catalog(digest: artifactDigest, version: version, size: 0, componentVersion: launcherVersion)
+    }
+    public static var artifactDigest: String {
+        combinedDigest(manifest: manifestDigest, launcher: launcherDigest, launcherVersion: launcherVersion)
+    }
+    public static func combinedDigest(manifest: String, launcher: String, launcherVersion: Int? = nil) -> String {
+        let version = launcherVersion.map { "\n\($0)" } ?? ""
+        return TreeManifest.hash(Data((manifest + "\n" + launcher + version).utf8))
     }
 }
