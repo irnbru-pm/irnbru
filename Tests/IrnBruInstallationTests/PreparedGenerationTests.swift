@@ -308,12 +308,11 @@ func publishesGenericTarReleasesAndRunsTheirPublicCommands() throws {
     }
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_MYSQL_FAMILY_TEST_ROOT"] != nil))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_MYSQL_TEST_ROOT"] != nil && ProcessInfo.processInfo.environment["IRNBRU_MARIADB_TEST_ROOT"] != nil))
 func mariadbPublicationPreservesExistingMySQLConfigurationAndData() throws {
-    let input = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_MYSQL_FAMILY_TEST_ROOT"]))
     try generationFixture { root, store, _, _ in
-        func publish(_ name: String) throws {
-            let source = input.appendingPathComponent(name).resolvingSymlinksInPath()
+        func publish(_ name: String, input: String) throws {
+            let source = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment[input]))
             let metadata = try JSONSerialization.jsonObject(with: Data(contentsOf: source.appendingPathComponent("plan.json")))
             let directories = try #require((metadata as? [String: Any])?["generations"] as? [String: String])
             let receipts = try directories.map { try Data(contentsOf: source.appendingPathComponent("pkg/\($0.key)/\($0.value).json")) }
@@ -324,7 +323,7 @@ func mariadbPublicationPreservesExistingMySQLConfigurationAndData() throws {
         let prefix = root.appendingPathComponent("store")
         let active = prefix.appendingPathComponent("etc/my.cnf")
         let data = prefix.appendingPathComponent("var/mysql")
-        try publish("mysql")
+        try publish("mysql", input: "IRNBRU_MYSQL_TEST_ROOT")
         #expect(!FileManager.default.fileExists(atPath: data.path))
         let custom = try Data(contentsOf: active) + Data("\nmax_connections = 25\n".utf8)
         try custom.write(to: active)
@@ -333,7 +332,7 @@ func mariadbPublicationPreservesExistingMySQLConfigurationAndData() throws {
         let sentinel = Data("untouched".utf8)
         try sentinel.write(to: marker)
         _ = try store.uninstall(store.removalPlan(["mysql"])) { true }
-        try publish("mariadb")
+        try publish("mariadb", input: "IRNBRU_MARIADB_TEST_ROOT")
         #expect(try Data(contentsOf: active) == custom)
         #expect(try Data(contentsOf: marker) == sentinel)
         #expect(try FileManager.default.contentsOfDirectory(atPath: data.path) == ["existing-data"])
