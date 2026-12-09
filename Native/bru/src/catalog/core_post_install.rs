@@ -82,7 +82,7 @@ impl Report {
 impl Catalog {
     pub async fn check_core_post_install(&self, snapshot: Option<&Path>) -> crate::Result<Report> {
         let index = if let Some(path) = snapshot {
-            serde_json::from_reader(std::fs::File::open(path)?)?
+            serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?
         } else {
             self.json(&format!("{}.json", self.base_url), CATALOG_LIMIT)
                 .await?

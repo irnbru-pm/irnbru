@@ -83,6 +83,15 @@ through a runtime dependency. The audit also found eight affected dependents:
 | `rpm` | Runs `rpmdb --initdb` when the shared RPM database is absent. |
 | `tzdb` | Runs `zic` against the shared `localtime` configuration. |
 
+### Nagios and wemux accounts
+
+- For Nagios, choose the service account and group, then set `nagios_user`
+  and `nagios_group` in `/opt/bru/etc/nagios/nagios.cfg`. Give that account
+  write access to the configured state and log directories before starting the
+  service. [Nagios main configuration](https://assets.nagios.com/downloads/nagioscore/docs/nagioscore/4/en/configmain.html)
+- For wemux, list the accounts allowed to host sessions in `host_list` in
+  `/opt/bru/etc/wemux.conf` before starting a server. [wemux configuration](https://github.com/zolrath/wemux/blob/master/wemux.conf.example)
+
 ### Reviewed release pins
 
 For packages with a committed [review pin](../../Native/bru/preparation/core-post-install/pins.json),

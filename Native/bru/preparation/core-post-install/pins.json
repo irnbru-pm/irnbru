@@ -1972,6 +1972,261 @@
       }
     }
   },
+  "llvm@19": {
+    "name": "llvm@19",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/l/llvm@19.rb",
+    "ruby_source_checksum": {
+      "sha256": "6cac66df8176a10f316d305941094d1cfd984f6e9167487baaaab1a444d9f434"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "19.1.7",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "zstd"
+    ],
+    "build_dependencies": [
+      "cmake",
+      "ninja",
+      "python@3.15"
+    ],
+    "uses_from_macos": [
+      "libedit",
+      "libffi"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@19\n"
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@19\n"
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_clang_system"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/19/blobs/sha256:1df57f91731116a5250d6272718c2095b2f9c652d080448f2290cc7551ef9845",
+            "sha256": "1df57f91731116a5250d6272718c2095b2f9c652d080448f2290cc7551ef9845"
+          }
+        }
+      }
+    }
+  },
+  "llvm@20": {
+    "name": "llvm@20",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/l/llvm@20.rb",
+    "ruby_source_checksum": {
+      "sha256": "98a2415911e7e898006ebab4b0ac8a317d1bbdedcc9e91081a3a9a6334a4c9ba"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "20.1.8",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "zstd"
+    ],
+    "build_dependencies": [
+      "cmake",
+      "ninja",
+      "python@3.15"
+    ],
+    "uses_from_macos": [
+      "libedit",
+      "libffi"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@20\n"
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@20\n"
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_clang_system"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/20/blobs/sha256:6447d4899f0cc1ee05cfec845a7097948b137ef99faa9d572e72bc137d933fa0",
+            "sha256": "6447d4899f0cc1ee05cfec845a7097948b137ef99faa9d572e72bc137d933fa0"
+          }
+        }
+      }
+    }
+  },
+  "llvm@21": {
+    "name": "llvm@21",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/l/llvm@21.rb",
+    "ruby_source_checksum": {
+      "sha256": "2a99d089b657a3e1af279f741fe07d20b4d3eb4027a0705ac8ec9f857a0286db"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "21.1.8",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 1,
+    "dependencies": [
+      "zstd"
+    ],
+    "build_dependencies": [
+      "cmake",
+      "ninja",
+      "python@3.15"
+    ],
+    "uses_from_macos": [
+      "libedit",
+      "libffi"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@21\n"
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "cmake",
+          "ninja",
+          "python@3.15",
+          "binutils",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "zstd",
+          "zlib-ng-compat"
+        ],
+        "caveats": "CLANG_CONFIG_FILE_SYSTEM_DIR: $HOMEBREW_PREFIX/etc/clang\nCLANG_CONFIG_FILE_USER_DIR:   ~/.config/clang\n\nLLD is now provided in a separate formula:\n  brew install lld@21\n"
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_clang_system"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/21/blobs/sha256:aef68da81e94be677a2260d4901f156b54e70fbde69a92c0b47d28573eca0f8e",
+            "sha256": "aef68da81e94be677a2260d4901f156b54e70fbde69a92c0b47d28573eca0f8e"
+          }
+        }
+      }
+    }
+  },
   "llvm@22": {
     "name": "llvm@22",
     "tap": "homebrew/core",
@@ -2950,6 +3205,487 @@
       }
     }
   },
+  "mysql@8.0": {
+    "name": "mysql@8.0",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mysql@8.0.rb",
+    "ruby_source_checksum": {
+      "sha256": "251bcc16f0398b870fe4f987632ece3b48a6b7fb9ac33d3a7ea866b77eb9a8fc"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.0.46",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 6,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "libevent",
+      "libfido2",
+      "lz4",
+      "openssl@3",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libevent",
+          "libfido2",
+          "lz4",
+          "openssl@3",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libevent",
+          "libfido2",
+          "lz4",
+          "openssl@3",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mysql@8.0/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:4a85d1976fe1daa64777c539b1059267e240de623a83879c0743b8ef90ac632a",
+            "sha256": "4a85d1976fe1daa64777c539b1059267e240de623a83879c0743b8ef90ac632a"
+          }
+        }
+      }
+    }
+  },
+  "mysql@8.4": {
+    "name": "mysql@8.4",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mysql@8.4.rb",
+    "ruby_source_checksum": {
+      "sha256": "caebd2bed31ce054c4079444f6fc8e900a43c1ad4b58dced3000653590b0fbdf"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.4.13.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "lz4",
+      "openssl@4",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mysql@8.4/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:aeef9fe3e1bb61f2bd6bb557fe907aaf51716859ef24850c1ffdea938479e66e",
+            "sha256": "aeef9fe3e1bb61f2bd6bb557fe907aaf51716859ef24850c1ffdea938479e66e"
+          }
+        }
+      }
+    }
+  },
+  "mysql@9.7": {
+    "name": "mysql@9.7",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/m/mysql@9.7.rb",
+    "ruby_source_checksum": {
+      "sha256": "2fe94df95fdfd5be8d105ddd3dd03f4018f3f4a2a49dedd70830c5ba9aa862ca"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "9.7.4.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "libfido2",
+      "lz4",
+      "openssl@4",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "krb5",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "ventura": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_ventura": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_monterey": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "arm64_big_sur": {
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "llvm"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/mysql@9.7/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:537bf26c1d22db6cd7c861de49c0c45a205e5630288aed615d60d035d5ad87b1",
+            "sha256": "537bf26c1d22db6cd7c861de49c0c45a205e5630288aed615d60d035d5ad87b1"
+          }
+        }
+      }
+    }
+  },
   "opensearch": {
     "name": "opensearch",
     "tap": "homebrew/core",
@@ -3623,6 +4359,275 @@
       }
     }
   },
+  "percona-server@8.0": {
+    "name": "percona-server@8.0",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/percona-server@8.0.rb",
+    "ruby_source_checksum": {
+      "sha256": "426d05a1913b4311c4f2963e6602968e2d5e114f9b9874e88145065e8ac4765b"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.0.46-37",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 2,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "libevent",
+      "libfido2",
+      "lz4",
+      "openldap",
+      "openssl@3",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "krb5",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libevent",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@3",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libevent",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@3",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "message": "A system my.cnf may interfere with a Homebrew-built server starting correctly.",
+        "guards": [
+          {
+            "path": "/etc/{my.cnf,mysql/my.cnf}",
+            "condition": "if_exists",
+            "id": "1"
+          }
+        ],
+        "type": "warn"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/percona-server@8.0/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:d7cc84f9508091a3b226ef4cd40065314a9c6eca67dc8babf6fbd6aafe8f74f3",
+            "sha256": "d7cc84f9508091a3b226ef4cd40065314a9c6eca67dc8babf6fbd6aafe8f74f3"
+          }
+        }
+      }
+    }
+  },
+  "percona-server@8.4": {
+    "name": "percona-server@8.4",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/percona-server@8.4.rb",
+    "ruby_source_checksum": {
+      "sha256": "34c061fb16894301ac85095a98c20cc8a0b1edb5b044c087275b8b8f238be394"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.4.13-13",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "abseil",
+      "icu4c@79",
+      "libfido2",
+      "lz4",
+      "openldap",
+      "openssl@4",
+      "protobuf",
+      "zlib-ng-compat",
+      "zstd"
+    ],
+    "build_dependencies": [
+      "bison",
+      "cmake",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "curl",
+      "cyrus-sasl",
+      "krb5",
+      "libedit"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      },
+      "arm64_linux": {
+        "build_dependencies": [
+          "bison",
+          "cmake",
+          "pkgconf",
+          "patchelf"
+        ],
+        "dependencies": [
+          "abseil",
+          "icu4c@79",
+          "libfido2",
+          "lz4",
+          "openldap",
+          "openssl@4",
+          "protobuf",
+          "zlib-ng-compat",
+          "zstd",
+          "libtirpc"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "message": "A system my.cnf may interfere with a Homebrew-built server starting correctly.",
+        "guards": [
+          {
+            "path": "/etc/{my.cnf,mysql/my.cnf}",
+            "condition": "if_exists",
+            "id": "1"
+          }
+        ],
+        "type": "warn"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "mysql"
+        },
+        "using": "mysql_initialize",
+        "type": "init_data_dir"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/percona-server@8.4/bin/mysqld_safe",
+        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var/mysql"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:b75c2f4dec2c46252f80dd9c6c6a8c7acfe8b9c93bf43fb0dcea0e42ae406c9e",
+            "sha256": "b75c2f4dec2c46252f80dd9c6c6a8c7acfe8b9c93bf43fb0dcea0e42ae406c9e"
+          }
+        }
+      }
+    }
+  },
   "php": {
     "name": "php",
     "tap": "homebrew/core",
@@ -3872,6 +4877,748 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/php/blobs/sha256:8849e95ed67e53a2f7b5c78635aee5efb1a55da18479745673bc94cfcd5730d9",
             "sha256": "8849e95ed67e53a2f7b5c78635aee5efb1a55da18479745673bc94cfcd5730d9"
+          }
+        }
+      }
+    }
+  },
+  "php@8.1": {
+    "name": "php@8.1",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/php@8.1.rb",
+    "ruby_source_checksum": {
+      "sha256": "df4603315ca5a43c92cb51799229388e9dd4fba2155d3357154740cdf5b00ada"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.1.34",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "apr",
+      "apr-util",
+      "argon2",
+      "aspell",
+      "autoconf",
+      "curl",
+      "freetds",
+      "gd",
+      "gmp",
+      "icu4c@79",
+      "krb5",
+      "libpq",
+      "libsodium",
+      "libzip",
+      "oniguruma",
+      "openldap",
+      "openssl@4",
+      "pcre2",
+      "sqlite",
+      "tidy-html5",
+      "unixodbc",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "httpd",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "xz": "build"
+      },
+      "bzip2",
+      "libedit",
+      "libffi",
+      "libxml2",
+      "libxslt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/php/openssl4-8.1.34.diff",
+            "type": "backport"
+          }
+        ],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [
+          {
+            "strip": "p1",
+            "file": "Patches/php/openssl4-8.1.34.diff",
+            "type": "backport"
+          }
+        ],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_php"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/php@8.1/sbin/php-fpm",
+        "--nodaemonize"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/php-fpm.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.1/blobs/sha256:1298460d0d7fe449932e25e39c934f6fd90b7d03c28f268305b944e81b317bd4",
+            "sha256": "1298460d0d7fe449932e25e39c934f6fd90b7d03c28f268305b944e81b317bd4"
+          }
+        }
+      }
+    }
+  },
+  "php@8.2": {
+    "name": "php@8.2",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/php@8.2.rb",
+    "ruby_source_checksum": {
+      "sha256": "ff0f3ba5f06271060efe9e7ea0e84a2b5a72e67215a2954fc94978f15ae8a66c"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.2.36",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "apr",
+      "apr-util",
+      "argon2",
+      "aspell",
+      "autoconf",
+      "curl",
+      "freetds",
+      "gd",
+      "gmp",
+      "icu4c@79",
+      "krb5",
+      "libpq",
+      "libsodium",
+      "libzip",
+      "oniguruma",
+      "openldap",
+      "openssl@4",
+      "pcre2",
+      "sqlite",
+      "tidy-html5",
+      "unixodbc",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "httpd",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "xz": "build"
+      },
+      "bzip2",
+      "libedit",
+      "libffi",
+      "libxml2",
+      "libxslt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_php"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/php@8.2/sbin/php-fpm",
+        "--nodaemonize"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/php-fpm.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.2/blobs/sha256:44a8c87bd76513e0eb991d388c625047e35dbe4adcb67a9d47d840f477bf6a29",
+            "sha256": "44a8c87bd76513e0eb991d388c625047e35dbe4adcb67a9d47d840f477bf6a29"
+          }
+        }
+      }
+    }
+  },
+  "php@8.3": {
+    "name": "php@8.3",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/php@8.3.rb",
+    "ruby_source_checksum": {
+      "sha256": "1bb24ac4c21fe8a17ed75a5e770bab46f8a3f053a72e44debc31e3e3e4cd7451"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.3.37",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "apr",
+      "apr-util",
+      "argon2",
+      "aspell",
+      "autoconf",
+      "curl",
+      "freetds",
+      "gd",
+      "gmp",
+      "icu4c@79",
+      "krb5",
+      "libpq",
+      "libsodium",
+      "libzip",
+      "oniguruma",
+      "openldap",
+      "openssl@4",
+      "pcre2",
+      "sqlite",
+      "tidy-html5",
+      "unixodbc",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "httpd",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "xz": "build"
+      },
+      "bzip2",
+      "libedit",
+      "libffi",
+      "libxml2",
+      "libxslt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "patches": [],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "patches": [],
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "aspell",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "krb5",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_php"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/php@8.3/sbin/php-fpm",
+        "--nodaemonize"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/php-fpm.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.3/blobs/sha256:87fa8eba6173be4668f9decb0b802733c77844e28530245343fe93328dff89f3",
+            "sha256": "87fa8eba6173be4668f9decb0b802733c77844e28530245343fe93328dff89f3"
+          }
+        }
+      }
+    }
+  },
+  "php@8.4": {
+    "name": "php@8.4",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/php@8.4.rb",
+    "ruby_source_checksum": {
+      "sha256": "67622d24adb889d2e901c0320723de49dc760c718fa37ff56dd8eac58d055a26"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.4.28",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "apr",
+      "apr-util",
+      "argon2",
+      "autoconf",
+      "curl",
+      "freetds",
+      "gd",
+      "gmp",
+      "icu4c@79",
+      "libpq",
+      "libsodium",
+      "libzip",
+      "net-snmp",
+      "oniguruma",
+      "openldap",
+      "openssl@4",
+      "pcre2",
+      "sqlite",
+      "tidy-html5",
+      "unixodbc",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "httpd",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "xz": "build"
+      },
+      "bzip2",
+      "libedit",
+      "libffi",
+      "libxml2",
+      "libxslt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "net-snmp",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "net-snmp",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_php"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/php@8.4/sbin/php-fpm",
+        "--nodaemonize"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/php-fpm.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.4/blobs/sha256:25b725388712e0fa450e5fc3d6a2b21ff30eb1151d017539cbd046b3fae33e3e",
+            "sha256": "25b725388712e0fa450e5fc3d6a2b21ff30eb1151d017539cbd046b3fae33e3e"
+          }
+        }
+      }
+    }
+  },
+  "php@8.5": {
+    "name": "php@8.5",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/p/php@8.5.rb",
+    "ruby_source_checksum": {
+      "sha256": "b053b736e7a573f62f45de5ab1962d01c3679503931aa957a883fa313b56f7dd"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "8.5.13",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "apr",
+      "apr-util",
+      "argon2",
+      "autoconf",
+      "curl",
+      "freetds",
+      "gd",
+      "gmp",
+      "icu4c@79",
+      "libpq",
+      "libsodium",
+      "libzip",
+      "net-snmp",
+      "oniguruma",
+      "openldap",
+      "openssl@4",
+      "pcre2",
+      "sqlite",
+      "tidy-html5",
+      "unixodbc",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "httpd",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "cyrus-sasl": "build"
+      },
+      "bzip2",
+      "libedit",
+      "libffi",
+      "libxml2",
+      "libxslt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "net-snmp",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "apr",
+          "apr-util",
+          "argon2",
+          "autoconf",
+          "curl",
+          "freetds",
+          "gd",
+          "gmp",
+          "icu4c@79",
+          "libpq",
+          "libsodium",
+          "libzip",
+          "net-snmp",
+          "oniguruma",
+          "openldap",
+          "openssl@4",
+          "pcre2",
+          "sqlite",
+          "tidy-html5",
+          "unixodbc",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": true,
+    "keg_only_reason": {
+      "reason": ":versioned_formula",
+      "explanation": ""
+    },
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "type": "configure_php"
+      }
+    ],
+    "service": {
+      "run": [
+        "$HOMEBREW_PREFIX/opt/php@8.5/sbin/php-fpm",
+        "--nodaemonize"
+      ],
+      "run_type": "immediate",
+      "keep_alive": {
+        "always": true
+      },
+      "working_dir": "$HOMEBREW_PREFIX/var",
+      "error_log_path": "$HOMEBREW_PREFIX/var/log/php-fpm.log"
+    },
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.5/blobs/sha256:e704d0a36976c379e856ddfda8f1782f43b1aa6fba523bc0d8c7aa8f1d7ac7a9",
+            "sha256": "e704d0a36976c379e856ddfda8f1782f43b1aa6fba523bc0d8c7aa8f1d7ac7a9"
           }
         }
       }
@@ -4963,6 +6710,153 @@
             "cellar": ":any",
             "url": "https://ghcr.io/v2/homebrew/core/redis/blobs/sha256:3ba0c133a53dca4f588884d9452e9501dee4abd76882cec50a4b7104271f8bfc",
             "sha256": "3ba0c133a53dca4f588884d9452e9501dee4abd76882cec50a4b7104271f8bfc"
+          }
+        }
+      }
+    }
+  },
+  "ruby": {
+    "name": "ruby",
+    "tap": "homebrew/core",
+    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "ruby_source_path": "Formula/r/ruby.rb",
+    "ruby_source_checksum": {
+      "sha256": "cdac63ac59634fafe3efb359af63a4e0e8b1d1de156d274041c9cd1da0766665"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.0.10",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "libyaml",
+      "openssl@4"
+    ],
+    "build_dependencies": [
+      "pkgconf",
+      "rust"
+    ],
+    "uses_from_macos": [
+      "libffi",
+      "libxcrypt"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "libyaml",
+          "openssl@4",
+          "zlib-ng-compat"
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "autoconf",
+            "pkgconf",
+            "rust"
+          ],
+          "dependencies": [
+            "libyaml",
+            "openssl@4",
+            "zlib-ng-compat"
+          ],
+          "test_dependencies": [],
+          "recommended_dependencies": [],
+          "optional_dependencies": [],
+          "no_linkage_dependencies": [],
+          "uses_from_macos": [
+            "libffi",
+            "libxcrypt"
+          ],
+          "uses_from_macos_bounds": [
+            {},
+            {}
+          ]
+        }
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "libyaml",
+          "openssl@4",
+          "zlib-ng-compat"
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "autoconf",
+            "pkgconf",
+            "rust"
+          ],
+          "dependencies": [
+            "libyaml",
+            "openssl@4",
+            "zlib-ng-compat"
+          ],
+          "test_dependencies": [],
+          "recommended_dependencies": [],
+          "optional_dependencies": [],
+          "no_linkage_dependencies": [],
+          "uses_from_macos": [
+            "libffi",
+            "libxcrypt"
+          ],
+          "uses_from_macos_bounds": [
+            {},
+            {}
+          ]
+        }
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [
+      "ruby@4",
+      "ruby@4.0"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "paths": [
+          {
+            "path": "{{HOMEBREW_PREFIX}}/lib/ruby/gems/{{version.major_minor}}.0/gems/bundler-*"
+          }
+        ],
+        "recursive": true,
+        "type": "remove"
+      },
+      {
+        "source": {
+          "base": "prefix",
+          "path": "lib/libruby.dylib"
+        },
+        "id": "{{HOMEBREW_PREFIX}}/opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib",
+        "resolve_source": true,
+        "guards": [
+          {
+            "condition": "on",
+            "value": "macos",
+            "id": "1"
+          },
+          {
+            "base": "homebrew_prefix",
+            "path": "opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib",
+            "condition": "if_exists",
+            "id": "2"
+          }
+        ],
+        "type": "change_dylib_id"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:e916067f925e9a3d4c84761f7adc51630d425b8679486923d59adcc5537b57b2",
+            "sha256": "e916067f925e9a3d4c84761f7adc51630d425b8679486923d59adcc5537b57b2"
           }
         }
       }
