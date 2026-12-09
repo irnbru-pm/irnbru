@@ -4,6 +4,7 @@ public enum Identity {
     public static let app = "dev.mxcl.irnbru"
     public static let helper = "dev.mxcl.irnbru.helper"
     public static let service = "dev.mxcl.irnbru.engine"
+    public static let checkForUpdatesURL = URL(string: "irnbru://check-for-updates")!
     public static let team = "ZU76A67LGU"
 
     public static func requirement(for identifier: String) -> String {

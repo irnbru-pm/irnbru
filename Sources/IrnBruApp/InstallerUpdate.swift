@@ -186,6 +186,18 @@ private struct LifecycleError: LocalizedError {
         setupComplete = true
     }
 
+    static func replaceApplication(_ replace: @MainActor () async throws -> Void) async throws {
+        if let inFlight { try await inFlight.value }
+        var lease: LifecycleConnection?
+        defer { lease?.close() }
+        if try await loaded(InstallationIdentity.service) {
+            let current = LifecycleConnection(InstallationIdentity.lifecycle)
+            lease = current
+            _ = try await current.request(.waitForIdle(retiring: false))
+        }
+        try await replace()
+    }
+
     static func writeDoctorProbe() async {
         let status = service.status
         let live = await generation()

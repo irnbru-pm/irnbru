@@ -15,9 +15,8 @@ It’s time for a new kind of Package Manager.
     `gh`, `keyring`, `railway`, `supabase`, and `vercel` to keep secrets out of
     plaintext storage and route protected credential operations through IrnBru.
 - **Agents MUST obtain human approval**
-  - Application of secrets is almost as important as the secret itself.
-  - All sensitive secret usage requires Human Approval gated by
-    your fingerprint.
+  - Securing secrets is not enough. *It matters what the secret does*.
+  - All sensitive tool usage requires Human Approval gated by your fingerprint.
   - Fully configurable per severity level and app or CLI.
 
 &nbsp;
@@ -33,7 +32,10 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > Requires Apple Silicon and macOS 27+.
 
 
-To update IrnBru, read the release notes on the releases page and download the
+Choose **Check for Updates…** from the IrnBru app menu or its menu-bar icon.
+IrnBru verifies the update before installing it.
+
+To update manually, read the release notes on the releases page and download the
 new DMG. Quit IrnBru from its menu-bar icon, replace `IrnBru.app` in
 `/Applications`, then reopen it. It refreshes the enabled installer and bundled
 `bru` command as needed. **Upgrade All** applies to packages and managed tools.

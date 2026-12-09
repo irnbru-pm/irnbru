@@ -83,7 +83,8 @@ to build only. A running menu helper keeps its package connections during deploy
 
 Local app builds use Cargo’s incremental `local` profile in `Build/Cargo/local`.
 `--force` bypasses signed bundle reuse and still lets Cargo reuse its compiled output.
-GitHub Actions uses the fully optimized Rust release profile for release builds.
+GitHub Actions uses the fully optimized Rust release profile. The bundle builder
+strips local and debug symbols from staged executables before Developer ID signing.
 
 On launch, the app checks the enabled installer’s identity over authenticated XPC.
 Its build fingerprint covers the privileged executables, daemon configuration and
@@ -196,7 +197,13 @@ creates a draft. The local script checks the release digests, both attestations,
 the notary ticket, and the files inside the DMG before asking to publish.
 Use `Scripts/publish.sh --finish-version 1.0.0` to review a retained draft again.
 
-Configure the repository's protected `release` environment for `main`. Set
+Enable **Release immutability** in the GitHub repository settings and set
+`IMMUTABLE_RELEASES_ENABLED=true` in the protected `release` environment. The
+publisher checks the live repository setting before making a draft public.
+It verifies the published release's immutable flag and GitHub release
+attestation. GitHub applies the setting to future releases.
+
+Configure the `release` environment for `main`. Set
 `MACOS_DEVELOPER_ID_P12_BASE64`, `MACOS_DEVELOPER_ID_P12_PASSWORD`, and
 `APPLE_PASSWORD` as secrets. Set `MACOS_PROVISIONING_PROFILE_BASE64` to the encoded
 IrnBru helper profile and set `APPLE_USERNAME` and `APPLE_TEAM_ID` as variables.
@@ -208,10 +215,24 @@ changing their build inputs. The build seals the catalog into the app. Both the
 workflow and the local publisher compare the candidate against the last public
 release. The local check also runs when finishing a draft.
 
-For the two-build update rehearsal, install the first signed app in
-`/Applications` on a disposable Mac. Enable the privileged helper and install
-the reviewed AWS CLI. Follow the README update instructions with the second
-signed app. Confirm the menu helper responds, the installer reports ready,
+IrnBru checks for app updates on launch and once a day while the app is open.
+**Check for Updates…** is available in the app menu and the menu-bar helper.
+IrnBru checks that the release is immutable. AppUpdater verifies the GitHub
+Actions build attestation and Developer ID before replacing and relaunching
+the app.
+
+To rehearse before enabling immutability, use
+`Scripts/publish.sh --rehearsal --version X.Y.Z` for two increasing versions
+above the latest stable release. Use `--rehearsal --finish-version X.Y.Z` to
+resume a draft. The publisher verifies the build and SBOM attestations and
+publishes a temporary prerelease without marking it as the latest release.
+Rehearsal builds accept updates from mutable prereleases and check the same
+build provenance and signing identity as production builds.
+
+Install the first rehearsal DMG in `/Applications` on a disposable Mac.
+Enable the privileged helper and install the reviewed AWS CLI. Publish the
+second rehearsal and choose **Check for Updates…** in the first app. Confirm
+the menu helper responds, the installer reports ready,
 and `bru --version` and a package listing work from a fresh terminal.
 Repeat with the AWS vendor version held at `2.39.3`. A re-signed launcher at the
 same internal version should show no update. An internal bump should offer

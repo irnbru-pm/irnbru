@@ -52,6 +52,7 @@ cp Native/bru/src/tap/LICENSE-Homebrew "$app/Contents/Resources/"
 cp LICENSE Build/Icons/AppIcon.icns "$component_catalog" "$app/Contents/Resources/"
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
+ditto "$bin/AppUpdater_AppUpdater.bundle" "$app/Contents/Resources/AppUpdater_AppUpdater.bundle"
 cp Resources/ApprovalChime.m4a Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
 cp "$rust_bin/bru" "$app/Contents/MacOS/bru"
@@ -78,10 +79,11 @@ mkdir -p "$app/Contents/Resources/Isotopes"
 cp Isotopes/aws/manifest.json "$app/Contents/Resources/Isotopes/aws-manifest.json"
 cp Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-1.0.0}" "$component_catalog" "$rust_profile" <<'PY'
-import json, plistlib, sys
+import json, os, plistlib, sys
 with open(sys.argv[4]) as catalog:
     versions = json.load(catalog)
 release = sys.argv[5] == 'release'
+rehearsal = release and os.environ.get('IRNBRU_UPDATE_REHEARSAL') == 'true'
 for root, identifier, executable, title, agent in [
     (sys.argv[1], 'dev.mxcl.irnbru', 'IrnBru', 'IrnBru', False),
     (sys.argv[2], 'dev.mxcl.irnbru.helper', 'IrnBruHelper', 'IrnBru Helper', True),
@@ -92,7 +94,10 @@ for root, identifier, executable, title, agent in [
             CFBundleVersion=str(versions[executable]) if agent and release else sys.argv[3],
             CFBundleShortVersionString=sys.argv[3],
             LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
-            **({} if agent else {'IrnBruDoctor': True, 'CFBundleURLTypes': [{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]})), f)
+            **({} if agent else dict(
+                IrnBruDoctor=True, IrnBruReleaseBuild=release, IrnBruUpdateRehearsal=rehearsal,
+                CFBundleURLTypes=[{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]
+            ))), f)
 with open(sys.argv[1] + '/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist', 'wb') as f:
     plistlib.dump(dict(Label='dev.mxcl.irnbru.bru-installer',
         BundleProgram='Contents/Library/PrivilegedHelperTools/IrnBruInstaller',

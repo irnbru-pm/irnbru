@@ -152,6 +152,7 @@ import Security
         menu.addItem(.separator())
         let open = menu.addItem(withTitle: "Open IrnBru", action: #selector(openApp), keyEquivalent: "")
         open.target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle: "Quit", action: #selector(quitAll), keyEquivalent: "q")
         quit.target = self
@@ -219,6 +220,10 @@ import Security
 
     @objc private func openApp() {
         NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
+    }
+    @objc private func checkForUpdates() {
+        NSWorkspace.shared.open([Identity.checkForUpdatesURL], withApplicationAt: appURL,
+                                configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
     @objc private func quitAll() {
         guard !quitting, !confirmingQuit else { return }

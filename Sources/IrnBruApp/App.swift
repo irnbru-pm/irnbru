@@ -7,6 +7,8 @@ import ServiceManagement
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, AppEvents {
     private var window: NSWindow!
+    private let appUpdates = AppUpdates()
+    private var appUpdateRequested = false
     private lazy var services = ServicesModel { [weak self] onError in self?.managementPeer(onError: onError) }
     private var navigation: ToolNavigation!
     private let exposureView = CredentialExposureView()
@@ -238,6 +240,8 @@ import ServiceManagement
         start(recover: false)
         presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
+        appUpdates.start(window: window)
+        presentAppUpdateIfRequested()
     }
     private func refreshCredentialExposures() {
         guard navigation != nil, !exposureScanInProgress else { return }
@@ -263,9 +267,20 @@ import ServiceManagement
         return true
     }
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: InstallerRegistration.isSetupRequest) else { return }
-        helperSetupRequested = true
-        presentHelperSetupIfNeeded()
+        if urls.contains(where: InstallerRegistration.isSetupRequest) {
+            helperSetupRequested = true
+            presentHelperSetupIfNeeded()
+        }
+        if urls.contains(Identity.checkForUpdatesURL) {
+            appUpdateRequested = true
+            presentAppUpdateIfRequested()
+        }
+    }
+    private func presentAppUpdateIfRequested() {
+        guard appUpdateRequested, window != nil else { return }
+        appUpdateRequested = false
+        showMainWindow()
+        appUpdates.checkForUpdates()
     }
     private func presentHelperSetupIfNeeded() {
         guard helperSetupRequested, let window, onboarding == nil else { return }
@@ -329,6 +344,7 @@ import ServiceManagement
         }
         let app = submenu("IrnBru")
         app.addItem(withTitle: "About IrnBru", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(appUpdates.menuItem)
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         app.addItem(.separator())
