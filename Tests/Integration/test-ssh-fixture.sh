@@ -15,7 +15,7 @@ codesign --force --sign "$identity" --options runtime --entitlements Build/helpe
 if [[ ${1:-} == seed ]]; then
     python3 - "$app/Contents/MacOS/Probe" <<'PY'
 import json,subprocess,sys
-exe='Build/Cargo/release/irnbru-ssh-key'
+exe='Build/Cargo/local/irnbru-ssh-key'
 def run(request):
     return subprocess.check_output([exe],input=json.dumps(request).encode())
 credential=run({'operation':'generate'}).decode()

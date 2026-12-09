@@ -81,6 +81,10 @@ editing ignored dependency/build caches. On a changed build, the script quits th
 the replacement without sudo. Omit `--run` to open it later, or omit both flags
 to build only. A running menu helper keeps its package connections during deployment.
 
+Local app builds use Cargo’s incremental `local` profile in `Build/Cargo/local`.
+`--force` bypasses signed bundle reuse and still lets Cargo reuse its compiled output.
+`Scripts/publish.sh` uses the fully optimized Rust release profile.
+
 On launch, the app checks the enabled installer’s identity over authenticated XPC.
 Its build fingerprint covers the privileged executables, daemon configuration and
 packaged resources. A matching installer stays running. For an update, the installer

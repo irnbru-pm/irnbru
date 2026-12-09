@@ -2,8 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stage=false
-if [[ ${1:-} == --stage ]]; then stage=true; shift; fi
-if [[ $# != 0 ]]; then echo 'Usage: build-app.sh [--stage]' >&2; exit 1; fi
+rust_profile=local
+for arg in "$@"; do
+    case "$arg" in
+        --stage) stage=true ;;
+        --release) rust_profile=release ;;
+        *) echo 'Usage: build-app.sh [--stage] [--release]' >&2; exit 1 ;;
+    esac
+done
 if ! $stage && { pgrep -x '(IrnBru|AV5)' >/dev/null || pgrep -x '(IrnBruHelper|AV5Helper)' >/dev/null || pgrep -x '(IrnBruInstaller|AV5Installer)' >/dev/null; }; then
     echo 'Quit the IrnBru app and helper before replacing their signed bundle.' >&2
     exit 1
@@ -19,9 +25,10 @@ entitlements="$PWD/Build/helper-entitlements.plist"
 python3 Scripts/internal/prepare-helper-signing.py "$profile" "$entitlements" "$identity"
 python3 Scripts/internal/isotope-catalog.py --check
 bash Scripts/internal/prepare-aws-launcher.sh
-cargo build --release --locked --target-dir Build/Cargo \
+cargo build --profile "$rust_profile" --locked --target-dir Build/Cargo \
     -p bru -p irnbru-ssh-key -p irnbru-gpg-key \
     --bin bru --bin bru-prepare --bin irnbru-ssh-key --bin irnbru-gpg-key
+rust_bin="Build/Cargo/$rust_profile"
 swift build --scratch-path Build/swift-release -c release --arch arm64
 bin=$(swift build --scratch-path Build/swift-release -c release --arch arm64 --show-bin-path)
 output="$PWD/Build"
@@ -40,18 +47,18 @@ ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
 cp Resources/ApprovalChime.m4a Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
-cp Build/Cargo/release/bru "$app/Contents/MacOS/bru"
+cp "$rust_bin/bru" "$app/Contents/MacOS/bru"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.bru "$app/Contents/MacOS/bru"
 cp "$bin/IrnBruHelper" "$helper/Contents/MacOS/IrnBruHelper"
-cp Build/Cargo/release/irnbru-gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
+cp "$rust_bin/irnbru-gpg-key" "$helper/Contents/MacOS/IrnBruGPGKey"
 rm -f "$helper/Contents/MacOS/IrnBruCLI" "$helper/Contents/MacOS/av" "$helper/Contents/MacOS/av-gpg" "$helper/Contents/MacOS/bru-gpg"
 cp "$bin/IrnBruGPG" "$app/Contents/MacOS/bru-gpg"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg-key "$helper/Contents/MacOS/IrnBruGPGKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.gpg "$app/Contents/MacOS/bru-gpg"
-cp Build/Cargo/release/irnbru-ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
+cp "$rust_bin/irnbru-ssh-key" "$helper/Contents/MacOS/IrnBruSSHKey"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.ssh-key "$helper/Contents/MacOS/IrnBruSSHKey"
 cp "$bin/IrnBruInstaller" "$app/Contents/Library/PrivilegedHelperTools/IrnBruInstaller"
-cp Build/Cargo/release/bru-prepare "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
+cp "$rust_bin/bru-prepare" "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 rm -rf "$app/Contents/Resources/Isotopes"
 mkdir -p "$app/Contents/Resources/Isotopes"

@@ -50,6 +50,14 @@ strsim = "0.11.1"
 tempfile = "3"
 wiremock = "0.6"
 
+[profile.local]
+inherits = "dev"
+incremental = true
+opt-level = 1
+debug = "line-tables-only"
+# Keep the installed CLI's command set the same as the published build.
+debug-assertions = false
+
 [profile.release]
 opt-level = 3
 lto = "fat"

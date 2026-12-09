@@ -91,7 +91,7 @@ PY
   jq -er '.notes | strings | select(test("\\S"))' "$tmp/metadata" > "$tmp/notes"
   tags=$(git ls-remote --tags origin "refs/tags/$version")
   [[ -z $tags ]] || fail "tag $version already exists"
-  IRNBRU_APP_VERSION=$version ./Scripts/build-app.sh --stage > "$tmp/build-log" || { cat "$tmp/build-log" >&2; exit 1; }
+  IRNBRU_APP_VERSION=$version ./Scripts/build-app.sh --stage --release > "$tmp/build-log" || { cat "$tmp/build-log" >&2; exit 1; }
   app=$(tail -1 "$tmp/build-log")
   dmg="IrnBru-$version.dmg"
   mkdir "$tmp/image"
