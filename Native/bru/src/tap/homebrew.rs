@@ -1694,8 +1694,9 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
                     _ => return Err("unconfined source archive link".into()),
                 }
             }
-            if !descending { return Err("invalid source archive link".into()); }
-            links.push((unpack.join(relative), target));
+            let parent_alias = !descending && bottle_root.is_some() && depth > 0 && !target.as_os_str().is_empty();
+            if !descending && !parent_alias { return Err("invalid source archive link".into()); }
+            links.push((unpack.join(relative), target, parent_alias));
             continue;
         }
         if !header.entry_type().is_file()
@@ -1718,14 +1719,15 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
     }
     if long_name.is_some() { return Err("orphan GNU tar long name".into()); }
     // Every parent is already a real directory. Create links only after all payload writes.
-    for (link, target) in &links {
+    for (link, target, _) in &links {
         std::os::unix::fs::symlink(target, link)?;
     }
     if !links.is_empty() {
         let root = unpack.canonicalize()?;
-        for (link, _) in links {
+        for (link, _, parent_alias) in links {
             let resolved = link.canonicalize()?;
-            if !resolved.starts_with(&root) || root.join(link.strip_prefix(unpack)?).starts_with(&resolved) {
+            let ancestor = root.join(link.strip_prefix(unpack)?).starts_with(&resolved);
+            if !resolved.starts_with(&root) || resolved == root || (ancestor && !parent_alias) {
                 return Err(format!("invalid archive symlink {}", link.strip_prefix(unpack)?.display()).into());
             }
         }
@@ -2240,6 +2242,28 @@ mod tests {
             let result = extract_tar_stream(bytes.as_slice(), root.path(), None, true);
             assert_eq!(result.is_ok(), valid, "{target}: {result:?}");
             if valid { assert_eq!(fs::read(root.path().join("bundle/tool")).unwrap(), b"x"); }
+        }
+    }
+
+    #[test]
+    fn bottle_directory_alias_must_stay_below_the_keg_root() {
+        for (target, valid) in [("..", true), ("../..", false), ("../../..", false)] {
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut link = tar::Header::new_ustar();
+            link.set_entry_type(tar::EntryType::Symlink);
+            link.set_size(0);
+            tar.append_link(&mut link, "tool/1/lib/platform/legacy", target).unwrap();
+            let mut file = tar::Header::new_ustar();
+            file.set_mode(0o644);
+            file.set_size(1);
+            tar.append_data(&mut file, "tool/1/lib/example", &b"x"[..]).unwrap();
+            let bytes = tar.into_inner().unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let result = extract_tar_stream(bytes.as_slice(), root.path(), Some("tool/1"), false);
+            assert_eq!(result.is_ok(), valid, "{target}: {result:?}");
+            if valid {
+                assert_eq!(fs::read(root.path().join("lib/platform/legacy/example")).unwrap(), b"x");
+            }
         }
     }
 

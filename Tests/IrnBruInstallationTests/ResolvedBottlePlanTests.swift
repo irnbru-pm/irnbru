@@ -198,6 +198,17 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(throws: (any Error).self) {
         try review(["widget", "alias"], links: ["alias": "../Frameworks/Current"], extra: [aliasDir] + privateDirs)
     }
+    let libraryDirs = ["lib", "lib/platform"].map {
+        PreparedGeneration.Entry(path: $0, kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
+    }
+    for target in ["..", "../..", "../../.."] {
+        let alias = PreparedGeneration.Entry(path: "lib/platform/legacy", kind: "symlink", digest: nil, size: nil, executable: nil, target: target)
+        if target == ".." {
+            #expect(try review(["widget"], extra: libraryDirs + [alias]).destinations.contains("/opt/bru/lib/platform/legacy"))
+        } else {
+            #expect(throws: (any Error).self) { try review(["widget"], extra: libraryDirs + [alias]) }
+        }
+    }
     let linked = try review(["widget", "widgetx"], links: ["widgetx": "widget"])
     #expect(linked.destinations.contains("/opt/bru/bin/widgetx"))
     for target in ["../widget", "/bin/widget", "/opt/bru/etc/widget", "../../../etc/widget", "widgetx", "missing"] {

@@ -197,11 +197,15 @@ public struct PreparedGeneration: Codable, Sendable {
                 if live != nil && !SandboxedFormula.pythonInterpreter(entry) {
                     guard let member = paths[target] else { throw invalid() }
                     if member.kind == "directory" {
-                        // Private framework aliases can resolve through other links in the receipt.
-                        // Keep directory aliases out of public paths and reject ancestor loops.
+                        // A parent-only alias names an existing directory strictly inside this keg.
+                        // The helper seals the link itself and never traverses it to publish children.
+                        let parentAlias = entry.target?.components(separatedBy: "/").allSatisfy { $0 == ".." } == true
                         let root = entry.path.components(separatedBy: "/")[0].lowercased()
-                        guard (!BottlePlan.publicRoots.contains(root) || root == "libexec"),
-                              !entry.path.hasPrefix(target + "/") else { throw invalid() }
+                        if entry.path.hasPrefix(target + "/") {
+                            guard parentAlias else { throw invalid() }
+                        } else {
+                            guard !BottlePlan.publicRoots.contains(root) || root == "libexec" else { throw invalid() }
+                        }
                     } else if member.kind != "file" { throw invalid() }
                     if ["bin", "sbin"].contains(entry.path.components(separatedBy: "/")[0].lowercased()),
                        member.executable != true { throw invalid() }
