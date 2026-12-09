@@ -43,15 +43,19 @@ pub(super) fn configure(root: &Path, name: &str, version: &str, build_prefix: &s
     }
     let config = root.join("etc/php").join(&family);
     let lib = root.join("lib/php");
-    let pear_relative = "share/php/pear";
-    let pear = root.join(pear_relative);
+    let pear_relative = format!("share/{name}/pear");
+    let pear = root.join(&pear_relative);
     for dir in [&config, &lib, &pear] {
         directory(dir)?;
     }
     let php_config = read(&root.join("bin/php-config"))?;
-    let abi = Regex::new(r#"(?m)^extension_dir="[^"\r\n]*/pecl/([0-9]+)"$"#)?
-        .captures(&php_config)
-        .ok_or("unrecognized PHP extension directory")?[1]
+    let abi = Regex::new(
+        r#"(?m)^extension_dir=(["'])([^"'
+]*)/pecl/([0-9]+)(["'])$"#,
+    )?
+    .captures(&php_config)
+    .filter(|fields| fields[1] == fields[4])
+    .ok_or("unrecognized PHP extension directory")?[3]
         .to_owned();
     let opt = format!("{PREFIX}/opt/{name}");
     let extension_dir = format!("{opt}/lib/php/{abi}");
@@ -228,13 +232,13 @@ mod tests {
             &config,
             &root.join("bin"),
             &root.join("lib/php"),
-            &root.join("share/php/pear/.registry"),
+            &root.join("share/php@8.4/pear/.registry"),
         ] {
             fs::create_dir_all(dir).unwrap();
         }
         fs::write(
             root.join("bin/php-config"),
-            "extension_dir=\"/bottle/pecl/20240924\"\n",
+            "extension_dir='/bottle/pecl/20240924'\n",
         )
         .unwrap();
         for name in ["php.ini", "php.ini-production"] {
@@ -250,6 +254,13 @@ mod tests {
             "extension_dir = \"/opt/bru/opt/php@8.4/lib/php/20240924\"\nmemory_limit = 128M\n"
         );
         assert!(config.join("conf.d").is_dir());
+        assert!(
+            fs::read_to_string(config.join("pear.conf"))
+                .unwrap()
+                .contains(&serialized_string(
+                    "/opt/bru/opt/php@8.4/share/php@8.4/pear",
+                ))
+        );
         let opcache_ini = config.join("conf.d/ext-opcache.ini");
         assert!(!opcache_ini.exists());
         assert_eq!(
