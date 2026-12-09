@@ -172,7 +172,11 @@ impl Catalog {
         let mut reverse = BTreeMap::<_, BTreeSet<_>>::new();
         for (name, deps) in &dependencies {
             for dep in deps {
-                let canonical = aliases.get(dep).copied().unwrap_or(dep);
+                let canonical = if upstream.contains_key(dep.as_str()) {
+                    dep
+                } else {
+                    aliases.get(dep).copied().unwrap_or(dep)
+                };
                 reverse.entry(canonical).or_default().insert(*name);
             }
         }
@@ -380,10 +384,11 @@ mod tests {
         upstream["post_install_steps"] = json!([]);
         let mut rejected = upstream.clone();
         rejected["name"] = "bad-example".into();
+        rejected["aliases"] = json!(["bad-example-alias"]);
         rejected["post_install_steps"] = json!([{ "type": "new-upstream-operation" }]);
         let mut parent = upstream.clone();
         parent["name"] = "parent-example".into();
-        parent["dependencies"] = json!(["bad-example"]);
+        parent["dependencies"] = json!(["bad-example-alias"]);
         let mut root = upstream.clone();
         root["name"] = "root-example".into();
         root["dependencies"] = json!(["parent-example"]);
