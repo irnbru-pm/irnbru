@@ -1078,6 +1078,34 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     #expect(throws: InstallError.self) { try plan(framework + "/Versions/Current") }
 }
 
+@Test func fastlaneNotifierLinkRequiresTheSealedAppExecutable() throws {
+    let bundle = "terminal-notifier.app"
+    let path = "libexec/gems/terminal-notifier-3.1.0/vendor/terminal-notifier/" + bundle
+    let target = "../../../../../../../../opt/terminal-notifier/" + bundle
+    func plan(_ target: String, executable: Bool = true) throws -> BottlePlan {
+        var fastlane = try #require(JSONSerialization.jsonObject(with: versionedBottle("fastlane")) as? [String: Any])
+        var identity = try #require(JSONSerialization.jsonObject(with: Data((fastlane["identity"] as! String).utf8)) as? [String: Any])
+        identity["dependencies"] = [["name": "terminal-notifier"]]
+        fastlane["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        let parts = path.split(separator: "/")
+        var entries: [[String: Any]] = (1..<parts.count).map { ["path": parts.prefix($0).joined(separator: "/"), "kind": "directory"] }
+        entries.append(["path": path, "kind": "symlink", "target": target])
+        fastlane["entries"] = entries
+        var notifier = try #require(JSONSerialization.jsonObject(with: versionedBottle("terminal-notifier")) as? [String: Any])
+        var notifierEntries = try #require(notifier["entries"] as? [[String: Any]])
+        var command = notifierEntries[1]
+        command["path"] = bundle + "/Contents/MacOS/terminal-notifier"
+        command["executable"] = executable
+        notifierEntries += [bundle, bundle + "/Contents", bundle + "/Contents/MacOS"].map { ["path": $0, "kind": "directory"] }
+        notifierEntries.append(command)
+        notifier["entries"] = notifierEntries
+        return try BottlePlan(requested: "fastlane", manifests: [fastlane, notifier].map { try JSONSerialization.data(withJSONObject: $0) })
+    }
+    #expect(try plan(target).links.keys.allSatisfy { !$0.contains("libexec") })
+    #expect(throws: InstallError.self) { try plan(target, executable: false) }
+    #expect(throws: InstallError.self) { try plan("../" + target) }
+}
+
 @Test func versionedDependencyRecoveryChangesWhatRetainedConsumersResolve() throws {
     try fixture { root, store, source, _ in
         let consumerProgram = Data("#!/bin/sh\nexec '\(root.path)/store/opt/dependency/bin/dependency'\n".utf8)

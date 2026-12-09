@@ -126,6 +126,15 @@ public struct BottlePlan: Sendable {
                 }
             }
         }
+        if let fastlane = values["fastlane"], fastlane.identity.recipe == "full-bottle-v7",
+           fastlane.manifest.entries.contains(where: \.isFastlaneNotifier) {
+            let app = "terminal-notifier.app"
+            guard let notifier = values["terminal-notifier"], notifier.identity.recipe == "full-bottle-v7",
+                  notifier.manifest.entries.contains(where: { $0.path == app && $0.kind == "directory" }),
+                  notifier.manifest.entries.contains(where: {
+                      $0.path == app + "/Contents/MacOS/terminal-notifier" && $0.kind == "file" && $0.executable == true
+                  }) else { throw Self.invalid() }
+        }
         generations = ordered
         configuration = try Self.configuration(for: ordered)
         self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)

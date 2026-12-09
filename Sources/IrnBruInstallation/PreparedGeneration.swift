@@ -72,6 +72,11 @@ public struct PreparedGeneration: Codable, Sendable {
                   BottlePlan.validName(String(parts[0])), parts[1] == member else { return nil }
             return (String(parts[0]), member)
         }
+        var isFastlaneNotifier: Bool {
+            kind == "symlink"
+                && path == "libexec/gems/terminal-notifier-3.1.0/vendor/terminal-notifier/terminal-notifier.app"
+                && target == "../../../../../../../../opt/terminal-notifier/terminal-notifier.app"
+        }
         var sealedMode: mode_t { (executable == true ? 0o555 : 0o444) | (owner_writable == true ? 0o200 : 0) }
         let target: String?
     }
@@ -271,6 +276,12 @@ public struct PreparedGeneration: Codable, Sendable {
                    ["plugins", "extensions"].contains(where: { path == "libexec/" + $0 && target == "/var/opensearch/" + $0 }),
                    try descriptor().recipe == "full-bottle-v7" {
                     return target
+                }
+                if name == "fastlane", pending.isEmpty, path == entry.path, entry.isFastlaneNotifier {
+                    let identity = try descriptor()
+                    guard identity.recipe == "full-bottle-v7",
+                          identity.dependencies.contains(where: { $0.name == "terminal-notifier" }) else { throw Self.invalid() }
+                    return "/opt/bru/opt/terminal-notifier/terminal-notifier.app"
                 }
                 if pending.isEmpty, path.hasPrefix("libexec/"), let command = entry.dependencyCommand {
                     let identity = try descriptor()

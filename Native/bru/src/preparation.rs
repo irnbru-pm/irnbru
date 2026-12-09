@@ -684,6 +684,19 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     ));
                 }
             }
+            if name == "fastlane"
+                && identity.dependencies.iter().any(|dependency| dependency.name == "ruby")
+                && let Some((abi, _)) = identities.get("ruby").and_then(|ruby| ruby.version.rsplit_once('.'))
+            {
+                // The bottled gems use the versioned Ruby install name. Fastlane
+                // declares ruby, so use that keg only for the matching ABI.
+                for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
+                    mappings.push((
+                        format!("{prefix}/opt/ruby@{abi}/lib/libruby.{abi}.dylib"),
+                        format!("/opt/bru/opt/ruby/lib/libruby.{abi}.dylib"),
+                    ));
+                }
+            }
             if (matches!(name.as_str(), "bazel" | "kafka" | "planetiler") || name.starts_with("bazel@"))
                 && let Some(jdk) = identity.dependencies.iter().find(|dependency| {
                     dependency.name == "openjdk" || dependency.name.starts_with("openjdk@")
