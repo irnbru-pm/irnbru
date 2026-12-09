@@ -260,6 +260,10 @@ the command line for the first time.
   Use `bru upgrade node` for the runtime and `npm install -g npm@latest` for npm and npx.
   Bru prepares global installs in a sandbox with lifecycle scripts disabled. A compromised
   dependency’s install hook cannot run. Approve the result to publish its commands under `/opt/bru`.
+- **Go tools** \
+  After installing or upgrading Go with Bru, run `go install golang.org/x/tools/gopls@latest` and approve publication under `/opt/bru/bin`.
+  Managed installs use the public Go module proxy and build with cgo disabled. Project-local installs and installs with `GOBIN` configured use Go directly.
+  See installed tools with `bru list` and remove one with `bru uninstall go/golang.org/x/tools/gopls`.
 - [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \

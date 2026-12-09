@@ -9,6 +9,7 @@ public struct RemovalPlan: Codable, Sendable {
         let generation: String
         let version: String
         let receipt: Data?
+        var goPackagePath: String? = nil
 
         var signedPackage: SignedCLIPackage? {
             guard receipt == nil, let package = ManagedPackage(installName: name), package.packageName == name else { return nil }
@@ -70,7 +71,7 @@ public struct RemovalPlan: Codable, Sendable {
         }
         return BottleReview(removalPlanDigest: TreeManifest.hash(try encoder.encode(self)), removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
-                .init(name: $0.name, version: $0.version, generation: $0.generation, bottleDigest: $0.generation)
+                .init(name: $0.name, version: $0.version, generation: $0.generation, goPackagePath: $0.goPackagePath, bottleDigest: $0.generation)
             }, preparationNotices: ["All installed versions of the selected packages and their public links will be removed. Separately installed dependencies, shared configuration and credentials are kept."],
             removedDestinations: removed, destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, plan: self))))
@@ -105,7 +106,7 @@ extension InstallationStore {
             if !names.contains(name), identity.dependencies.contains(where: { activeSelection.contains($0.name) }) {
                 throw InstallError.message("Cannot uninstall: \(name) depends on a selected package. Include it explicitly or keep its dependencies installed.")
             }
-            all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: names.contains(name) ? data : nil))
+            all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: names.contains(name) ? data : nil, goPackagePath: identity.goPackagePath))
         }
         let bin = try directory("bin", at: root); defer { close(bin) }
         if names.contains("gh"), let digest = try activeDigest(bin) {
@@ -176,7 +177,7 @@ extension InstallationStore {
             try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
             guard renameat(root, temporary, root, ".uninstall.json") == 0, fsync(root) == 0 else { throw Self.failure() }
             try recoverRemoval(afterUnlink: afterUnlink)
-            return "Uninstalled \(fresh.items.map(\.name).joined(separator: ", "))."
+            return "Uninstalled \(fresh.items.map { $0.goPackagePath ?? $0.name }.joined(separator: ", "))."
         }
     }
     private func verifyRemoval(_ plan: RemovalPlan) throws {

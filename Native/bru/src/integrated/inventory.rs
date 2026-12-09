@@ -15,6 +15,8 @@ struct BottleReceipt {
 struct BottleIdentity {
     name: String,
     version: String,
+    recipe: Option<String>,
+    bottle_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,7 +75,14 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             return Err(format!("receipt name differs from active link for {name}").into());
         }
         component(&identity.version)?;
-        rows.push((name, identity.version, directory.display().to_string()));
+        let display_name = if identity.recipe.as_deref() == Some("go-tool-v1") {
+            let path = identity.bottle_url.as_deref()
+                .and_then(|url| url.strip_prefix(crate::go::PACKAGE_INDEX))
+                .filter(|path| crate::go::package_path(path) && crate::go::store_name(path) == name)
+                .ok_or("invalid Go package receipt")?;
+            format!("go/{path}")
+        } else { name };
+        rows.push((display_name, identity.version, directory.display().to_string()));
     }
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
@@ -146,11 +155,15 @@ mod tests {
         let active = "b".repeat(64);
         let bottle = prefix.join("pkg/example").join(&old_bottle);
         let gh = prefix.join("pkg/gh").join(&active);
+        let go_path = "example.com/Tool/cmd/demo";
+        let go_name = crate::go::store_name(go_path);
+        let go = prefix.join("pkg").join(&go_name).join(&active);
         for dir in [
             prefix.join("bin"),
             prefix.join("opt"),
             bottle.clone(),
             gh.clone(),
+            go.clone(),
             prefix.join("pkg/example/2.0"),
             prefix.join("pkg/gh").join("c".repeat(64)),
         ] {
@@ -162,6 +175,14 @@ mod tests {
         )
         .unwrap();
         fs::write(gh.join("receipt.json"), r#"{"catalog":{"version":"v3.0"}}"#).unwrap();
+        let identity = serde_json::json!({
+            "name": go_name, "version": "v1.2.3", "recipe": "go-tool-v1",
+            "bottle_url": format!("{}{go_path}", crate::go::PACKAGE_INDEX),
+        });
+        fs::write(go.join(".irnbru-receipt.json"), serde_json::to_vec(&serde_json::json!({
+            "identity": identity.to_string(),
+        })).unwrap()).unwrap();
+        symlink(format!("../pkg/{go_name}/{active}"), prefix.join("opt").join(go_name)).unwrap();
         symlink(
             format!("../pkg/example/{old_bottle}"),
             prefix.join("opt/example"),
@@ -177,6 +198,7 @@ mod tests {
                     "v3.0".into(),
                     prefix.join("bin/gh").display().to_string()
                 ),
+                (format!("go/{go_path}"), "v1.2.3".into(), go.display().to_string()),
             ]
         );
     }

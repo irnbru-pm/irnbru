@@ -12,6 +12,7 @@ public struct BottleReview: Codable, Sendable {
         public let name: String
         public let version: String
         public let generation: String
+        public var goPackagePath: String? = nil
         public var downloadBytes: UInt64? = nil
         public var stagedBytes: UInt64? = nil
         public var entryCount: Int? = nil
@@ -81,7 +82,7 @@ public struct BottlePlan: Sendable {
         var values: [String: Generation] = [:], names = Set<String>()
         for data in manifests {
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !ManagedPackage.reservesBottleName(identity.name),
+            guard ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), Self.validName(identity.name), !ManagedPackage.reservesBottleName(identity.name),
                   values[identity.name] == nil, names.insert(identity.name.lowercased()).inserted else { throw Self.invalid() }
             values[identity.name] = Generation(data: data, manifest: manifest, identity: identity)
         }
@@ -178,6 +179,8 @@ public struct BottlePlan: Sendable {
         let parts = target.components(separatedBy: "/")
         if parts.count == 6, parts.prefix(3).elementsEqual(["..", "pkg", "node"]),
            parts[4] == "bin", ["npm", "npx"].contains(parts[5]) { return "bru" }
+        if parts.count == 6, parts.prefix(3).elementsEqual(["..", "pkg", "go"]),
+           parts.suffix(2).elementsEqual(["bin", "go"]) { return "bru" }
         return target
     }
     static func relocationAlias(_ target: String) -> String {
@@ -281,7 +284,7 @@ public struct BottlePlan: Sendable {
     public func review(job: UUID, state: String, running: [String] = [], changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
-            generation: $0.manifest.generation,
+            generation: $0.manifest.generation, goPackagePath: $0.identity.goPackagePath,
             stagedBytes: $0.manifest.entries.reduce(0) { $0 + UInt64($1.size ?? 0) },
             entryCount: $0.manifest.entries.count, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
@@ -307,7 +310,7 @@ public struct BottlePlan: Sendable {
             (item.identity.name, item.manifest.entries.filter { $0.kind != "directory" }.map(\.path))
         })
         return BottleReview(running: running.isEmpty ? nil : running, formulaFiles: formulaFiles.isEmpty ? nil : formulaFiles, formulaReviews: formulaReviews.isEmpty ? nil : formulaReviews, current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
-                            preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
+                            preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.goPackagePath ?? item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

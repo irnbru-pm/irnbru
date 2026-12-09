@@ -25,6 +25,7 @@ mod llvm;
 mod php;
 mod service;
 mod npm;
+mod go;
 mod rustup;
 pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -179,6 +180,10 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
         let rust = output.with_file_name("rustup-request.json");
         if rust.exists() {
             return rustup::prepare(serde_json::from_reader(fs::File::open(rust)?)?, names, output);
+        }
+        let go = output.with_file_name("go-request.json");
+        if go.exists() {
+            return go::prepare(serde_json::from_reader(fs::File::open(go)?)?, names, output);
         }
         let request = output.with_file_name("npm-request.json");
         if request.exists() {

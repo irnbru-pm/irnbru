@@ -53,6 +53,7 @@ import SwiftUI
             let name: String; let version: String
             let source: String?; let size: String?; let installedAt: String?; let requestedBy: String?
 
+            let goPackagePath: String?
             let tapRevision: String?
             let tapHomepage: String?
             let tapDescription: String?
@@ -60,6 +61,7 @@ import SwiftUI
 
             var presentation: (source: String, prefix: String, shortName: String?) {
                 switch source {
+                case "go": return ("Go", "go/", goPackagePath)
                 case "npm":
                     let package = try? NpmPackage.fromStoreName(name)
                     return ("npm registry", "npm/", package?.name)

@@ -33,29 +33,39 @@ public struct RustToolchain: Codable, Sendable {
 
 public enum PreparedPackage: Sendable {
     case npm(NpmPackage)
+    case go(GoTool)
     case rust(RustToolchain)
 
     public init?(wire: String) throws {
         if wire.hasPrefix("npm:") { self = .npm(try NpmPackage(String(wire.dropFirst(4)))) }
+        else if wire.hasPrefix("go:") { self = .go(try GoTool(String(wire.dropFirst(3)))) }
         else if wire.hasPrefix("rustup:") { self = .rust(try RustToolchain(request: String(wire.dropFirst(7)))) }
         else { return nil }
     }
 
     public var storeName: String {
-        switch self { case .npm(let p): p.storeName; case .rust(let p): p.storeName }
+        switch self { case .npm(let p): p.storeName; case .go(let p): p.storeName; case .rust(let p): p.storeName }
+    }
+    public var displayName: String {
+        if case .go(let tool) = self { return tool.path }
+        return storeName
     }
     var requestFile: String {
-        switch self { case .npm: "npm-request.json"; case .rust: "rustup-request.json" }
+        switch self { case .npm: "npm-request.json"; case .go: "go-request.json"; case .rust: "rustup-request.json" }
     }
     func requestData() throws -> Data {
         switch self {
         case .npm(let p): try JSONEncoder().encode(["name": p.name, "spec": p.spec])
+        case .go(let p): try JSONEncoder().encode(["spec": p.spec])
         case .rust(let p): try JSONEncoder().encode(p)
         }
     }
     public func validate(_ plan: BottlePlan) throws {
         switch self {
         case .npm(let p): try plan.validateNpmRequest(p)
+        case .go(let tool):
+            guard plan.generations.count == 1, let item = plan.generations.first,
+                  item.identity.name == tool.storeName, item.identity.goPackagePath == tool.path else { throw BottlePlan.invalid() }
         case .rust:
             guard plan.generations.count == 1, let item = plan.generations.first,
                   item.identity.recipe == "rust-toolchain-v1", item.identity.name == storeName else { throw BottlePlan.invalid() }

@@ -1,4 +1,5 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
+mod go;
 mod install_names;
 mod inventory;
 mod services;
@@ -79,9 +80,12 @@ pub fn require_normal_user() -> Result<()> {
 }
 
 pub fn run() -> Result<()> {
-    require_normal_user()?;
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
+    if std::path::Path::new(&program).file_name().is_some_and(|name| name == "go") {
+        return go::run(argv.collect());
+    }
+    require_normal_user()?;
     if let Some(tool) = std::path::Path::new(&program).file_name().and_then(|n|n.to_str()).filter(|n|crate::rustup::PROXIES.contains(n)) {
         return rustup::run(tool,argv.collect());
     }
@@ -129,7 +133,9 @@ pub fn run() -> Result<()> {
         let installing = matches!(args[0].as_str(), "install" | "plan");
         for name in args.iter_mut().skip(1) {
             if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
-            if name == "supabase/tap/supabase" {
+            if !installing && let Some(path) = name.strip_prefix("go/").filter(|p| crate::go::package_path(p)) {
+                *name = crate::go::store_name(path);
+            } else if name == "supabase/tap/supabase" {
                 *name = "supabase".to_owned();
             } else if let Some(store) = crate::tap::homebrew::store_name(name) {
                 if !installing {
@@ -498,7 +504,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
         let catalog = &catalog;
         async move { let head = catalog.tap_head(&repo).await; (repo, head) }
     })).buffer_unordered(UPDATE_CONCURRENCY).collect::<std::collections::BTreeMap<_, _>>().await;
-    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup").map(|package| {
+    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup" && p["source"] != "go").map(|package| {
         let catalog = &catalog;
         let heads = &heads;
         async move {

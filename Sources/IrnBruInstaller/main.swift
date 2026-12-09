@@ -111,7 +111,7 @@ actor Installer {
         let inventory = try store.bottleInventory()
         let upgrading = try store.missingBottles([key], keepingInstalledListed: false).isEmpty
         let executable = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
-        connection.progress("Preparing " + key + "…")
+        connection.progress("Preparing " + package.displayName + "…")
         let worker = try BottleWorker(executable: executable, formula: key, inventory: inventory, package: package)
         let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         while try !worker.completed() {

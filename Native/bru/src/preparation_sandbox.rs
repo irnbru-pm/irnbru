@@ -43,13 +43,23 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
     unsafe {
         std::env::set_var("TMPDIR", path);
     }
-    let npm_rules = if job.join("npm-request.json").is_file() {
+    let package_rules = if job.join("npm-request.json").is_file() {
         let node = Path::new("/opt/bru/opt/node/bin/node").canonicalize()?;
         let version = node.strip_prefix("/opt/bru/pkg/node").ok().and_then(|p| p.parent()?.parent()?.to_str()).ok_or_else(fail)?;
         if version.is_empty() || !version.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
             || node != Path::new("/opt/bru/pkg/node").join(version).join("bin/node") { return Err(fail()); }
         format!(r#"(allow file-read* file-map-executable (subpath "/opt/bru/pkg") (literal "/opt/bru/etc/ca-certificates/cert.pem"))
 (allow process-exec (literal "{}"))"#, node.display())
+    } else if job.join("go-request.json").is_file() {
+        let compiler = Path::new(crate::go::COMPILER).canonicalize()?;
+        let parts = compiler.strip_prefix("/opt/bru/pkg/go").map_err(|_| fail())?;
+        let version = parts.iter().next().and_then(|p| p.to_str()).ok_or_else(fail)?;
+        if !version.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+            || parts != Path::new(version).join("libexec/bin/go") { return Err(fail()); }
+        let root = Path::new("/opt/bru/pkg/go").join(version).join("libexec");
+        format!(r#"(allow file-read* file-map-executable (subpath "{}") (literal "/opt/bru/etc/ca-certificates/cert.pem"))
+(allow process-exec (literal "{}") (subpath "{}"))"#,
+            root.display(), compiler.display(), root.join("pkg/tool").display())
     } else if job.join("rustup-request.json").is_file() {
         let binary = Path::new(crate::rustup::MANAGER).canonicalize()?;
         let parts = binary.strip_prefix("/opt/bru/pkg/rustup").map_err(|_| fail())?;
@@ -62,7 +72,7 @@ pub fn enter(job: &Path) -> std::io::Result<()> {
     let profile = CString::new(format!(
         r#"(version 1)
 (deny default)
-{npm_rules}
+{package_rules}
 (allow sysctl-read)
 (allow file-read-metadata)
 (allow file-read-data (regex #"^/opt/bru/pkg/[-a-z0-9+._@]+/[-a-zA-Z0-9+._@]+/(\.irnbru-receipt\.json$|etc(\.example)?/)"))

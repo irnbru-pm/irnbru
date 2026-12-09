@@ -109,7 +109,7 @@ public struct PreparedGeneration: Codable, Sendable {
         } else if value.identity.utf8.count > 128 * 1024 { throw invalid() }
         guard value.entries.count <= 1_000_000 else { throw invalid() }
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
         guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
@@ -122,8 +122,8 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 && $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 } }),
-              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
-        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "rust-toolchain-v1"].contains(identity.recipe) {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
+        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
         } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
@@ -139,6 +139,7 @@ public struct PreparedGeneration: Codable, Sendable {
             }
         } else if identity.preparation_digest != nil { throw invalid() }
         guard (identity.recipe == "binary-cask-v1") == (identity.cask_binaries != nil) else { throw invalid() }
+        guard (identity.recipe == "go-tool-v1") == identity.name.hasPrefix("go.") else { throw invalid() }
         guard (identity.recipe == "npm-global-v1") == identity.name.hasPrefix("npm.") else { throw invalid() }
         guard (identity.recipe == "rust-toolchain-v1") == identity.name.hasPrefix("rustup.") else { throw invalid() }
         let live = SandboxedFormula(identity.name)
@@ -153,6 +154,8 @@ public struct PreparedGeneration: Codable, Sendable {
                   value.entries.allSatisfy({ $0.owner_writable != true && ["bin", "lib", "libexec", "share", "etc"].contains(String($0.path.split(separator: "/").first ?? "")) }),
                   ["bin/rustc", "bin/cargo", "bin/rustdoc"].allSatisfy({ path in value.entries.contains(where: { $0.path == path && $0.kind == "file" && $0.executable == true }) })
             else { throw invalid() }
+        } else if identity.recipe == "go-tool-v1" {
+            try GoTool.validate(value, identity: identity)
         } else if identity.recipe == "npm-global-v1" {
             let package = try NpmPackage.fromStoreName(identity.name)
             guard identity.dependencies.isEmpty, identity.keg_only == false, identity.bottle_tag == "npm",
