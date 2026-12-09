@@ -186,7 +186,7 @@ with an `opt` link that points to the active version.
   account prepares packages in a sandbox, and a privileged macOS helper
   publishes the approved files under `/opt/bru`. The files belong to root,
   so an agent running as you can’t overwrite an installed tool.
-- **What runs during installation?** We install Homebrew formulae from bottles
+- **What runs during installation?** We install Homebrew Core formulae from bottles
   and translate their install hooks into deterministic file operations. Formula
   scripts require an individually reviewed exception.
 - **What can an agent do?** You choose which apps and agents can install
@@ -194,6 +194,29 @@ with an `opt` link that points to the active version.
   authority to use its credentials. For example, you can let an agent read
   pull requests with `gh` and require your fingerprint before it can reveal
   the token.
+
+> [!NOTE]
+> <details>
+> <summary>What the Homebrew Core install sandbox allows</summary>
+>
+> Homebrew sandboxes its post-install steps. Bru narrows that further for Core
+> installs. A dedicated account with no login shell prepares checksum-verified
+> bottles in a private job directory. The worker can write to that directory,
+> run a short allowlist of tools, and use HTTPS and DNS for downloads. The
+> worker cannot access your user Keychain or write to your home directory
+> or the live install prefix.
+>
+> Bru handles supported hooks as file operations scoped to the unpublished
+> keg. A script needs an individually reviewed exception covering the exact
+> script and how it is called. It still runs as the preparation account
+> with the worker’s network restrictions. Unsupported hooks stop the install.
+>
+> A separate privileged helper checks the staged files against the install
+> review before publishing root-owned kegs and links under `/opt/bru`.
+> See the [package compatibility guide](./Docs/Packages/package-compatibility.md#hooks-and-runtime-configuration)
+> and [Homebrew’s sandboxing documentation](https://docs.brew.sh/Supply-Chain-Security).
+>
+> </details>
 
 ### Can I install Homebrew casks?
 
