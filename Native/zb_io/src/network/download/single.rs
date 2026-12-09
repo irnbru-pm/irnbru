@@ -12,7 +12,6 @@ use tokio::sync::{RwLock, mpsc};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 
-use crate::network::tls::shared_tls_config;
 use crate::progress::InstallProgress;
 use crate::storage::blob::BlobCache;
 use zb_core::Error;
@@ -362,7 +361,6 @@ pub(super) fn http_client(https_only: bool) -> reqwest::Client {
     reqwest::Client::builder()
         .https_only(https_only)
         .user_agent("zerobrew/0.1")
-        .use_preconfigured_tls((*shared_tls_config()).clone())
         .pool_max_idle_per_host(GLOBAL_DOWNLOAD_CONCURRENCY)
         .pool_idle_timeout(Duration::from_secs(90))
         .tcp_nodelay(true)

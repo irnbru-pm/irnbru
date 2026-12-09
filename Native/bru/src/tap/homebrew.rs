@@ -833,7 +833,6 @@ pub(super) async fn artifact_client(url: &reqwest::Url) -> Result<reqwest::Clien
         return Err("no public IPv4 artifact address".into());
     }
     let client = reqwest::Client::builder()
-        .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
         .user_agent("IrnBru")
         .https_only(true)
         .no_proxy()

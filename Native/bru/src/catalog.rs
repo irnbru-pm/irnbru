@@ -83,7 +83,6 @@ impl Catalog {
 
     pub fn new() -> Result<Self, String> {
         let client = reqwest::Client::builder()
-            .use_preconfigured_tls((*zb_io::network::shared_tls_config()).clone())
             .user_agent("IrnBru")
             .https_only(true)
             .no_proxy()

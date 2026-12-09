@@ -74,7 +74,6 @@ fn source_file_name(url: &str, formula_name: &str) -> String {
 async fn download_source(url: &str, dest: &Path) -> Result<(), Error> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(300))
-        .use_preconfigured_tls((*crate::network::tls::shared_tls_config()).clone())
         .build()
         .map_err(Error::network("failed to create HTTP client"))?;
 
