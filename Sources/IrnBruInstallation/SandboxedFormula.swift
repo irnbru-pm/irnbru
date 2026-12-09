@@ -140,6 +140,9 @@ public struct FormulaPublication: Codable, Sendable {
               link.path.contains("/blob/" + identity.bottle_tag.dropFirst(7) + "/"), link.path.hasSuffix(".rb"),
               (1...8192).contains(downloads.count), downloads.first?.sha256 == identity.bottle_digest,
               var origin = URLComponents(string: identity.bottle_url) else { return false }
+        if let git_revision {
+            guard git_revision.utf8.count == 40, git_revision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return false }
+        }
         if origin.query != nil { origin.query = "REDACTED" }
         guard downloads.first?.urls.first == origin.string else { return false }
         return downloads.allSatisfy { download in

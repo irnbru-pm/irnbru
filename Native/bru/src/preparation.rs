@@ -314,6 +314,18 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             }
             let bottle = package.archive()?;
             let (binaries, notices) = declarations(package)?;
+            let mut build_inputs = Vec::new();
+            let mut pending = if matches!(package.source, PackageSource::Formula(_)) { crate::tap::build_dependencies::roots(package)? } else { Vec::new() };
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(name) = pending.pop() {
+                if !seen.insert(name.clone()) { continue; }
+                let tool = ordered.iter().find(|t| t.formula.name == name).ok_or("missing resolved build tool")?;
+                pending.extend(tool.formula.runtime_dependencies());
+                if private.contains(&name) {
+                    let bottle = tool.archive()?;
+                    build_inputs.push(Input::new(&reqwest::Url::parse(&bottle.url)?, &bottle.sha256));
+                }
+            }
             Ok(serde_json::json!({
                 "retained": false, "download_bytes": commands.reviewed_sizes.get(&(package.formula.name.clone(), bottle.sha256.clone())),
                 "name": package.formula.name, "version": package.formula.effective_version(),
@@ -321,11 +333,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
                 "version_scheme": package.metadata.get("version_scheme"), "metadata_digest": hash(&serde_json::to_vec(&package.metadata)?),
                 "planned_inputs":commands.known.get(&package.formula.name), "git_revision":package.metadata.get("git_revision"),
                 "formula_source":commands.source(&package.formula.name),
-                "build_inputs":if matches!(package.source, PackageSource::Formula(_)) && !crate::tap::build_dependencies::roots(package)?.is_empty() {
-                    ordered.iter().filter(|t| private.contains(&t.formula.name)).map(|t| {
-                        let bottle = t.archive()?; Ok(Input::new(&reqwest::Url::parse(&bottle.url)?, &bottle.sha256))
-                    }).collect::<Result<Vec<_>>>()?
-                } else { Vec::new() },
+                "build_inputs":build_inputs,
                 "formula_sha256": package.metadata.get("formula_sha256"), "post_install":package.metadata.get("post_install"),
                 "dependencies": package.formula.runtime_dependencies(),
                 "keg_only": package.formula.is_keg_only(),
