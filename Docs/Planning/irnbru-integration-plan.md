@@ -158,9 +158,9 @@ user sees when a project hook calls managed `gh` with and without endorsement.
   as `aws`), the separate `bru` CLI, and each shipped helper. Record component
   versions in the release catalog.
 - [ ] Ship version-based update decisions from the first public release.
-  AWS CLI package updates follow the upstream AWS CLI version and ship the
-  credential launcher alongside the vendor distribution. Continue verifying
-  digests and signatures for integrity.
+  AWS CLI package updates follow the upstream AWS CLI version. Helper setup
+  refreshes the bundled launcher if managed AWS CLI is already installed.
+  Continue verifying digests and signatures for integrity.
 - [x] Compare each component's source, shared dependencies and build inputs
   with the previous published release. The GitHub workflow and
   `Scripts/publish.sh` name any component that needs a bump. The publisher

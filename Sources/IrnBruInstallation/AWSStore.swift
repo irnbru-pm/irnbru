@@ -36,10 +36,35 @@ extension InstallationStore {
         }
     }
     public func publishAWS(source: URL, manifest data: Data, launcher: Data, replacing previous: String?, isRunning: () throws -> Bool) throws -> String {
-        guard launcher.count == AWSCatalog.launcherSize, TreeManifest.hash(launcher) == AWSCatalog.launcherDigest else { throw InstallError.message("AWS launcher differs from reviewed catalog.") }
+        _ = try Self.reviewedAWSLauncherDigest(launcher)
         let manifest = try TreeManifest.decode(data, digest: AWSCatalog.manifestDigest)
         return try publishAWS(source: source, data: data, manifest: manifest, digest: AWSCatalog.manifestDigest, launcher: launcher, previous: previous, isRunning: isRunning)
     }
+
+    public func refreshAWSLauncher(_ bundledLauncher: () throws -> Data) throws {
+        try locked {
+            let bin = try directory("bin", at: root); defer { close(bin) }
+            guard let previous = try awsActive(bin, ignoringUnmanaged: true) else { return }
+            let tree = try packageDirectory("awscli", create: false); defer { close(tree) }
+            let (installed, manifest) = try readAWSReceipt(previous, tree: tree)
+            let launcher = try bundledLauncher()
+            let launcherDigest = try Self.reviewedAWSLauncherDigest(launcher)
+            guard installed.launcherDigest != launcherDigest else { return }
+            let receipt = AWSReceipt(format: installed.format, manifest: installed.manifest, launcherDigest: launcherDigest)
+            // Keep the old generation available to AWS processes that already started.
+            try activateAWS(receipt, manifest: manifest, launcher: launcher, tree: tree, bin: bin, previous: previous, isRunning: { false }) {
+                try treeParent([previous, "vendor", "entry"], root: tree, create: false, protected: true)
+            }
+        }
+    }
+
+    private static func reviewedAWSLauncherDigest(_ launcher: Data) throws -> String {
+        guard launcher.count == AWSCatalog.launcherSize, TreeManifest.hash(launcher) == AWSCatalog.launcherDigest else {
+            throw InstallError.message("AWS launcher differs from reviewed catalog.")
+        }
+        return AWSCatalog.launcherDigest
+    }
+
     // Internal seam for filesystem tests; no caller-supplied verifier crosses IPC.
     func publishAWS(source: URL, data: Data, manifest: TreeManifest, digest: String, launcher: Data, previous: String?, isRunning: () throws -> Bool) throws -> String {
         guard try TreeManifest.decode(data, digest: digest) == manifest else { throw InstallError.message("AWS manifest changed.") }
@@ -56,76 +81,98 @@ extension InstallationStore {
                 guard state.updateAvailable else { throw InstallError.message("AWS CLI is already current.") }
                 guard try !isRunning() else { throw InstallError.message("Update deferred while AWS CLI is running.") }
             }
-            var info = stat()
-            if fstatat(tree, generationID, &info, AT_SYMLINK_NOFOLLOW) == 0 {
-                guard try awsManifest(generationID, tree: tree) == manifest else { throw InstallError.message("AWS candidate differs from catalog.") }
-            } else {
-                guard errno == ENOENT else { throw Self.failure() }
-                let stage = ".stage-" + UUID().uuidString
-                guard mkdirat(tree, stage, 0o700) == 0 else { throw Self.failure() }
-                let destination = openat(tree, stage, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard destination >= 0 else { throw Self.failure() }; defer { close(destination) }
-                let vendor = try directory("vendor", at: destination); defer { close(vendor) }
-                // Incomplete stages remain inaccessible. Published generations are retained.
+            try activateAWS(receipt, manifest: manifest, launcher: launcher, tree: tree, bin: bin, previous: previous, isRunning: isRunning) {
                 let sourceFD = open(source.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard sourceFD >= 0 else { throw Self.failure() }; defer { close(sourceFD) }
-                for file in manifest.files {
-                    let parts = file.path.split(separator: "/").map(String.init)
-                    let inputParent = try treeParent(parts, root: sourceFD, create: false, protected: false)
-                    defer { close(inputParent) }
-                    let bytes = try treeRead(parts.last!, parent: inputParent, size: file.size, mode: nil)
-                    guard TreeManifest.hash(bytes) == file.digest else { throw InstallError.message("AWS payload failed integrity verification: \(file.path)") }
-                    let outputParent = try treeParent(parts, root: vendor, create: true, protected: true)
-                    defer { close(outputParent) }
-                    try treeWrite(parts.last!, parent: outputParent, bytes: bytes, mode: file.executable ? 0o555 : 0o444)
-                    if file.native { try Self.verifyAWSNative(base.appendingPathComponent("pkg/awscli/\(stage)/vendor/\(file.path)")) }
-                }
-                let commands = try directory("bin", at: destination); defer { close(commands) }
-                try treeWrite("aws", parent: commands, bytes: launcher, mode: 0o555)
-                try Self.verifyAWSLauncherSignature(base.appendingPathComponent("pkg/awscli/\(stage)/bin/aws"))
-                try treeWrite("receipt.json", parent: destination, bytes: JSONEncoder().encode(receipt), mode: 0o444)
-                guard fsync(vendor) == 0, fsync(commands) == 0, fchmod(destination, 0o755) == 0, fsync(destination) == 0,
-                      renameat(tree, stage, tree, generationID) == 0 else { throw Self.failure() }
-                _ = fsync(tree)
+                guard sourceFD >= 0 else { throw Self.failure() }
+                return sourceFD
             }
-            if previous != nil { guard try !isRunning() else { throw InstallError.message("Update deferred while AWS CLI is running.") } }
-            guard try awsActive(bin) == previous else { throw InstallError.message("AWS command changed during publication.") }
-            let next = ".aws-next-" + UUID().uuidString
-            guard symlinkat("../pkg/awscli/\(generationID)/bin/aws", bin, next) == 0 else { throw Self.failure() }
-            defer { _ = unlinkat(bin, next, 0) }
-            guard renameat(bin, next, bin, "aws") == 0 else { throw Self.failure() }
-            _ = fsync(bin)
             return "Installed · \(manifest.version)"
         }
     }
-    func awsActive(_ bin: Int32) throws -> String? {
+
+    private func activateAWS(_ receipt: AWSReceipt, manifest: TreeManifest, launcher: Data, tree: Int32, bin: Int32,
+                             previous: String?, isRunning: () throws -> Bool, source: () throws -> Int32) throws {
+        let generationID = receipt.digest
+        var info = stat()
+        if fstatat(tree, generationID, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard try awsManifest(generationID, tree: tree) == manifest else { throw InstallError.message("AWS candidate differs from catalog.") }
+        } else {
+            guard errno == ENOENT else { throw Self.failure() }
+            let stage = ".stage-" + UUID().uuidString
+            guard mkdirat(tree, stage, 0o700) == 0 else { throw Self.failure() }
+            let staged = base.appendingPathComponent("pkg/awscli/\(stage)")
+            defer { try? FileManager.default.removeItem(at: staged) }
+            let destination = openat(tree, stage, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard destination >= 0 else { throw Self.failure() }; defer { close(destination) }
+            let vendor = try directory("vendor", at: destination); defer { close(vendor) }
+            let sourceFD = try source(); defer { close(sourceFD) }
+            for file in manifest.files {
+                let parts = file.path.split(separator: "/").map(String.init)
+                let inputParent = try treeParent(parts, root: sourceFD, create: false, protected: false)
+                defer { close(inputParent) }
+                let bytes = try treeRead(parts.last!, parent: inputParent, size: file.size, mode: nil)
+                guard TreeManifest.hash(bytes) == file.digest else { throw InstallError.message("AWS payload failed integrity verification: \(file.path)") }
+                let outputParent = try treeParent(parts, root: vendor, create: true, protected: true)
+                defer { close(outputParent) }
+                try treeWrite(parts.last!, parent: outputParent, bytes: bytes, mode: file.executable ? 0o555 : 0o444)
+                if file.native { try Self.verifyAWSNative(staged.appendingPathComponent("vendor/\(file.path)")) }
+            }
+            let commands = try directory("bin", at: destination); defer { close(commands) }
+            try treeWrite("aws", parent: commands, bytes: launcher, mode: 0o555)
+            try Self.verifyAWSLauncherSignature(staged.appendingPathComponent("bin/aws"))
+            try treeWrite("receipt.json", parent: destination, bytes: JSONEncoder().encode(receipt), mode: 0o444)
+            guard fsync(vendor) == 0, fsync(commands) == 0, fchmod(destination, 0o755) == 0, fsync(destination) == 0,
+                  renameat(tree, stage, tree, generationID) == 0 else { throw Self.failure() }
+            _ = fsync(tree)
+        }
+        if previous != nil { guard try !isRunning() else { throw InstallError.message("Update deferred while AWS CLI is running.") } }
+        guard try awsActive(bin) == previous else { throw InstallError.message("AWS command changed during publication.") }
+        let next = ".aws-next-" + UUID().uuidString
+        guard symlinkat("../pkg/awscli/\(generationID)/bin/aws", bin, next) == 0 else { throw Self.failure() }
+        defer { _ = unlinkat(bin, next, 0) }
+        guard renameat(bin, next, bin, "aws") == 0 else { throw Self.failure() }
+        _ = fsync(bin)
+    }
+    func awsActive(_ bin: Int32, ignoringUnmanaged: Bool = false) throws -> String? {
         var info = stat()
         if fstatat(bin, "aws", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return nil
         }
-        guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFLNK else { throw InstallError.message("Unsafe AWS command link.") }
+        guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFLNK else {
+            if ignoringUnmanaged { return nil }
+            throw InstallError.message("Unsafe AWS command link.")
+        }
         var bytes = [UInt8](repeating: 0, count: 256)
         let count = readlinkat(bin, "aws", &bytes, bytes.count)
         guard count > 0, count < bytes.count else { throw Self.failure() }
         let target = String(decoding: bytes.prefix(count), as: UTF8.self)
         let digest = String(target.dropFirst("../pkg/awscli/".count).dropLast("/bin/aws".count))
-        guard Catalog.validDigest(digest), target == "../pkg/awscli/\(digest)/bin/aws" else { throw InstallError.message("Unmanaged AWS command link.") }
+        guard Catalog.validDigest(digest), target == "../pkg/awscli/\(digest)/bin/aws" else {
+            if ignoringUnmanaged { return nil }
+            throw InstallError.message("Unmanaged AWS command link.")
+        }
         return digest
     }
     func awsManifest(_ digest: String, tree: Int32) throws -> TreeManifest {
         try verifiedAWSGeneration(digest, tree: tree).1
     }
 
-    private func verifiedAWSGeneration(_ digest: String, tree: Int32) throws -> (AWSReceipt, TreeManifest) {
+    private func readAWSReceipt(_ digest: String, tree: Int32) throws -> (AWSReceipt, TreeManifest) {
         guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid AWS generation.") }
-        let generation = openat(tree, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard generation >= 0 else { throw Self.failure() }; defer { close(generation) }
-        try validateDirectory(generation)
+        let generation = try treeParent([digest, "receipt.json"], root: tree, create: false, protected: true)
+        defer { close(generation) }
         let data = try treeRead("receipt.json", parent: generation, size: nil, mode: 0o444, limit: 6 * 1024 * 1024)
         let receipt = try JSONDecoder().decode(AWSReceipt.self, from: data)
         guard receipt.format == 1,
               Catalog.validDigest(receipt.launcherDigest), receipt.digest == digest else { throw InstallError.message("Invalid AWS receipt.") }
         let manifest = try TreeManifest.decode(receipt.manifest, digest: TreeManifest.hash(receipt.manifest))
+        return (receipt, manifest)
+    }
+
+    private func verifiedAWSGeneration(_ digest: String, tree: Int32) throws -> (AWSReceipt, TreeManifest) {
+        let (receipt, manifest) = try readAWSReceipt(digest, tree: tree)
+        let generation = try treeParent([digest, "entry"], root: tree, create: false, protected: true)
+        defer { close(generation) }
         let vendor = try treeParent(["vendor", "entry"], root: generation, create: false, protected: true); defer { close(vendor) }
         for file in manifest.files {
             let parts = file.path.split(separator: "/").map(String.init)

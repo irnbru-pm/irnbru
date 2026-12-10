@@ -422,7 +422,8 @@ fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Re
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
             let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
             let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
-            if old != new && !(defer_majors && deferred(snapshot["majorUpgradeDeadline"].as_f64())) {
+            let update_available = snapshot["updateAvailable"].as_bool().unwrap_or(old != new);
+            if update_available && !(defer_majors && deferred(snapshot["majorUpgradeDeadline"].as_f64())) {
                 targets.push(("managed-upgrade".into(), tool.into()));
             }
         }
@@ -657,6 +658,9 @@ mod update_tests {
         assert_eq!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).unwrap(), targets[1..]);
         let current = serde_json::json!({"installation":{"installed":{"digest":"same"},"candidate":{"digest":"same"}}});
         assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current], true).unwrap().is_empty());
+        let aws = serde_json::json!({"updateAvailable":false,"installation":{
+            "installed":{"digest":"old","version":"2.43.6"},"candidate":{"digest":"new","version":"2.43.6"}}});
+        assert_eq!(upgrade_targets(&updates, &[managed[0].clone(), aws], true).unwrap(), targets);
     }
 
     #[test]

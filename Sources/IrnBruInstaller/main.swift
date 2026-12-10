@@ -282,14 +282,21 @@ actor Installer {
         process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         try process.run(); process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw InstallError.message("Cannot extract the verified AWS CLI package. Retry installation.") }
-        let resources = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
-        let manifest = try resource(resources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
-        let launcher = try resource(resources.appendingPathComponent("IrnBruAWS"), limit: 128 * 1024 * 1024)
+        let manifest = try resource(isotopeResources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
+        let launcher = try bundledAWSLauncher()
         return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
             let running = av_process_running_under("/opt/bru/pkg/awscli/" + replacing)
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
             return running > 0 && !allowRunning
         }
+    }
+
+    private var isotopeResources: URL {
+        Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Isotopes")
+    }
+
+    private func bundledAWSLauncher() throws -> Data {
+        try resource(isotopeResources.appendingPathComponent("IrnBruAWS"), limit: 128 * 1024 * 1024)
     }
 
     private func resource(_ url: URL, limit: Int) throws -> Data {
@@ -318,6 +325,7 @@ actor Installer {
         switch operation {
         case "refresh-cli":
             try store.installBundledCLI()
+            try store.refreshAWSLauncher(bundledAWSLauncher)
             return "bru is current."
         case "status": return try store.status()
         case "install":
