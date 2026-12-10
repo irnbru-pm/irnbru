@@ -95,7 +95,7 @@ extension InstallationStore {
             defer { _ = unlinkat(bin, next, 0) }
             guard renameat(bin, next, bin, "aws") == 0 else { throw Self.failure() }
             _ = fsync(bin)
-            return "Installed · \(ManagedPackage.aws.displayVersion(manifest.version))"
+            return "Installed · \(manifest.version)"
         }
     }
     func awsActive(_ bin: Int32) throws -> String? {

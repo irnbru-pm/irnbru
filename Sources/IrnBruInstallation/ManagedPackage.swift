@@ -38,10 +38,6 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
     public var candidate: Catalog? {
         SignedCLIPackage(rawValue: rawValue)?.catalog ?? ( self == .aws ? AWSCatalog.candidate : self == .gh ? .current : nil)
     }
-    public func displayVersion(_ version: String) -> String {
-        // AWS ships one IrnBru package revision per upstream version.
-        self == .aws ? "\(version)-irnbru.1" : version
-    }
     public var command: String { "/opt/bru/bin/" + rawValue }
     public var storageName: String { self == .aws ? packageName : rawValue }
 

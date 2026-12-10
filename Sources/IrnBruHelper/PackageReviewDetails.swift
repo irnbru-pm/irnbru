@@ -36,7 +36,7 @@ import IrnBruUI
             let candidate = package.candidate!
             let size = UInt64(candidate.size)
             if size > 512 << 20 { highRows.insert(index) }
-            return "\(package.name)    \(package.displayVersion(candidate.version))    ·    \(package.source)    ·    Download " + amount(size)
+            return "\(package.name)    \(candidate.version)    ·    \(package.source)    ·    Download " + amount(size)
         }
         let packageRows = managedRows + visible.enumerated().map { index, package in
             let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""

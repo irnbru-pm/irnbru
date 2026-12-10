@@ -142,7 +142,6 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             _ => receipt::<Version>(&path)?.version,
         };
         component(&version)?;
-        let version = if command == "aws" { format!("{version}-irnbru.1") } else { version };
         rows.push((super::managed_package_name(command).into(), version, bin.display().to_string()));
     }
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
@@ -161,7 +160,6 @@ mod tests {
         let old_bottle = "a".repeat(64);
         let active = "b".repeat(64);
         let bottle = prefix.join("pkg/example").join(&old_bottle);
-        let aws = prefix.join("pkg/awscli").join(&active);
         let gh = prefix.join("pkg/gh").join(&active);
         let go_path = "example.com/Tool/cmd/demo";
         let go_name = crate::go::store_name(go_path);
@@ -172,7 +170,6 @@ mod tests {
             prefix.join("bin"),
             prefix.join("opt"),
             bottle.clone(),
-            aws.clone(),
             gh.clone(),
             go.clone(),
             tap_dir.clone(),
@@ -193,8 +190,6 @@ mod tests {
         )
         .unwrap();
         symlink(format!("../pkg/{tap}/1.2.3"), prefix.join("opt").join(tap)).unwrap();
-        let manifest = STANDARD.encode(br#"{"version":"2.43.6"}"#);
-        fs::write(aws.join("receipt.json"), serde_json::json!({"manifest": manifest}).to_string()).unwrap();
         let identity = serde_json::json!({
             "name": go_name, "version": "v1.2.3", "recipe": "go-tool-v1",
             "bottle_url": format!("{}{go_path}", crate::go::PACKAGE_INDEX),
@@ -209,11 +204,9 @@ mod tests {
         )
         .unwrap();
         symlink(format!("../pkg/gh/{active}/gh"), prefix.join("bin/gh")).unwrap();
-        symlink(format!("../pkg/awscli/{active}/bin/aws"), prefix.join("bin/aws")).unwrap();
         assert_eq!(
             rows(prefix).unwrap(),
             vec![
-                ("awscli".into(), "2.43.6-irnbru.1".into(), prefix.join("bin/aws").display().to_string()),
                 ("example".into(), "1.0".into(), bottle.display().to_string()),
                 ("example/tap/tool@1.2".into(), "1.2.3".into(), tap_dir.display().to_string()),
                 (

@@ -65,7 +65,7 @@ import IrnBruUI
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
                     guard let candidate = self.package.candidate, state.candidate == candidate else { throw InstallError.message("Update the installer before installing this package.") }
                     self.installer.isHidden = true
-                    self.status.stringValue = state.installed.map { "Installed · \(self.package.displayVersion($0.version))" } ?? "Available · \(self.package.displayVersion(candidate.version))"
+                    self.status.stringValue = state.installed.map { "Installed · \($0.version)" } ?? "Available · \(candidate.version)"
                     self.install.isEnabled = state.installed == nil
                 } catch { self.installer.isHidden = false; self.status.reportError(error.localizedDescription); self.install.isEnabled = false }
             }
@@ -91,7 +91,7 @@ import IrnBruUI
         }
         guard let candidate = package.candidate else { return }
         let alert = NSAlert()
-        alert.messageText = "Install \(package.name) \(package.displayVersion(candidate.version))?"
+        alert.messageText = "Install \(package.name) \(candidate.version)?"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
         information.show(package: package.rawValue)
         alert.accessoryView = information

@@ -61,14 +61,10 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
     static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
-        let package = ManagedPackage(rawValue: tool)
-        let name = package?.name ?? tool
-        let candidate = state.candidate.version
-        let fromVersion = state.installed.map { package?.displayVersion($0.version) ?? $0.version } ?? ""
-        let toVersion = package?.displayVersion(candidate) ?? candidate
+        let name = ManagedPackage(rawValue: tool)?.name ?? tool
         let alert = NSAlert()
         alert.messageText = "Upgrade \(name)?"
-        alert.informativeText = "\(fromVersion) → \(toVersion)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
+        alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
         information.show(package: tool == "aws" ? "awscli" : tool)
         alert.accessoryView = information
@@ -82,7 +78,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         reviewing = true
         defer { reviewing = false }
         let alert = NSAlert()
-        alert.messageText = "Install \(package.name) \(package.displayVersion(candidate.version))?"
+        alert.messageText = "Install \(package.name) \(candidate.version)?"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
         information.show(package: package == .aws ? "awscli" : package.rawValue)
         alert.accessoryView = information
