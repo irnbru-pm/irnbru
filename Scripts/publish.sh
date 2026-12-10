@@ -10,7 +10,7 @@
 set -euo pipefail
 
 usage() {
-  echo 'Usage: Scripts/publish.sh [--replace] --version 0.X.Y'
+  echo 'Usage: Scripts/publish.sh [--replace] --version v0.X.Y'
   echo 'Build, notarize and publish from a clean main checkout.'
   echo 'Run bru bless Scripts/publish.sh before first use and after script changes.'
 }
@@ -20,10 +20,11 @@ replace=false
 if [[ ${1:-} == --replace ]]; then replace=true; shift; fi
 case "$#:${1:-}" in
   1:--help|1:-h) usage; exit 0 ;;
-  2:--version) version=$2 ;;
+  2:--version) version=${2#v} ;;
   *) usage >&2; exit 64 ;;
 esac
 [[ $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail 'expected 0.MINOR.PATCH'
+tag="v$version"
 [[ ${BRU_RUN:-} == 1 && -n ${AV_SCRIPT_PATH:-} ]] || fail 'run this script through bru'
 export PATH="/opt/bru/bin:$PATH"
 # Keep the optional notarization password out of build and GitHub subprocesses.
@@ -41,25 +42,27 @@ head=$(git rev-parse HEAD)
 
 releases=$(gh release list --repo "$repo" --limit 100 --json tagName,isDraft,isPrerelease)
 previous=$(jq -r '[.[] | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty' <<<"$releases")
-ref="refs/tags/$version"
+ref="refs/tags/$tag"
 old_ref=$(git ls-remote "$public_repo" "$ref")
-replacement="$version-local-$head"
+replacement="$tag-local-$head"
 if $replace; then
-  if [[ $previous == "$version" && -n $old_ref ]]; then
-    [[ $(gh release view "$version" --repo "$repo" --json isImmutable --jq .isImmutable) == false ]] ||
-      fail 'the release is immutable'
-  elif [[ $old_ref == "$head"$'\t'"$ref" ]] && jq -e --arg tag "$replacement" '
-    any(.[]; .tagName == $tag and .isDraft)
-  ' <<<"$releases" >/dev/null; then
+  if [[ ! ( ( $previous == "$tag" && -n $old_ref ) || ( $previous == "$version" && -z $old_ref ) ) ]]; then
+    if [[ $old_ref != "$head"$'\t'"$ref" ]] || ! jq -e --arg tag "$replacement" '
+      any(.[]; .tagName == $tag and .isDraft)
+    ' <<<"$releases" >/dev/null; then
+      fail 'only the latest public release may be replaced'
+    fi
     echo "Resuming replacement of $version from its staged draft."
-  else
-    fail 'only the latest public release may be replaced'
+  fi
+  if [[ ${previous#v} == "$version" ]]; then
+    [[ $(gh release view "$previous" --repo "$repo" --json isImmutable --jq .isImmutable) == false ]] ||
+      fail 'the release is immutable'
   fi
 else
-  [[ -z $old_ref ]] || fail "tag $version already exists"
-  jq -e --arg version "$version" 'all(.[]; .tagName != $version)' <<<"$releases" >/dev/null ||
-    fail "release $version already exists"
-  python3 - "$version" "$previous" <<'PYTHON'
+  [[ -z $old_ref ]] || fail "tag $tag already exists"
+  jq -e --arg version "$version" 'all(.[]; (.tagName | ltrimstr("v")) != $version)' <<<"$releases" >/dev/null ||
+    fail "release $tag already exists"
+  python3 - "$version" "${previous#v}" <<'PYTHON'
 import sys
 
 current, previous = sys.argv[1:]
@@ -127,12 +130,12 @@ if $replace; then
     ' >/dev/null || fail 'replacement draft does not match the local DMG'
   old_sha=${old_ref%%$'\t'*}
   if [[ $old_sha != "$head" ]]; then git push --force-with-lease="$ref:$old_sha" origin "$head:$ref"; fi
-  if [[ $previous == "$version" ]]; then gh release delete "$version" --repo "$repo" --yes; fi
-  gh release edit "$replacement" --repo "$repo" --tag "$version" --draft=false --latest
+  if [[ ${previous#v} == "$version" ]]; then gh release delete "$previous" --repo "$repo" --yes; fi
+  gh release edit "$replacement" --repo "$repo" --tag "$tag" --draft=false --latest
 else
-  gh release create "$version" "$output/$dmg" --repo "$repo" --target "$head" --title "IrnBru $version" --latest "${notes[@]}"
+  gh release create "$tag" "$output/$dmg" --repo "$repo" --target "$head" --title "IrnBru $version" --latest "${notes[@]}"
 fi
-gh release view "$version" --repo "$repo" --json isDraft,isImmutable,isPrerelease,assets |
+gh release view "$tag" --repo "$repo" --json isDraft,isImmutable,isPrerelease,assets |
   jq -e --arg name "$dmg" --arg digest "$digest" '
     .isDraft == false and .isImmutable == false and .isPrerelease == false
     and any(.assets[]; .name == $name and .digest == $digest)
