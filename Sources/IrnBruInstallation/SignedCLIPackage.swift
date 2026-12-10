@@ -8,10 +8,22 @@ public enum SignedCLIPackage: String, CaseIterable, Sendable {
     public var requirement: String { "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.\(rawValue)\" and ! entitlement[\"com.apple.security.get-task-allow\"] exists" }
     var alias: String? { self == .fly ? "flyctl" : self == .cf ? "cloudflare" : self == .vercel ? "vc" : nil }
     var bundleName: String { rawValue.capitalized + ".app" }
-    func link(_ digest: String) -> String { "../pkg/\(rawValue)/\(digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
-    public var executable: String { "/opt/bru/pkg/\(rawValue)/\(catalog.digest)/\(bundleName)/Contents/MacOS/\(rawValue)" }
+    func link(_ directory: String) -> String { "../pkg/\(rawValue)/\(directory)/\(bundleName)/Contents/MacOS/\(rawValue)" }
+    private func location() throws -> (directory: String, catalog: Catalog)? {
+        let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
+                                          catalog: .current, verify: Catalog.verifySignature, create: false)
+        return try store.activeBundleLocation(self)
+    }
+    public var executable: String {
+        get throws {
+            guard let installed = try location(), installed.catalog == catalog else {
+                throw InstallError.message("Install the reviewed \(rawValue) build first.")
+            }
+            return "/opt/bru/" + link(installed.directory).dropFirst(3)
+        }
+    }
     public func isActive() throws -> Bool {
-        try FileManager.default.destinationOfSymbolicLink(atPath: "/opt/bru/bin/\(rawValue)") == link(catalog.digest)
+        try location()?.catalog == catalog
     }
 
     func verify(_ bundle: URL) throws {
@@ -73,27 +85,36 @@ extension InstallationStore {
     }
 
     func activeBundle(_ package: SignedCLIPackage) throws -> Catalog? {
+        try activeBundleLocation(package)?.catalog
+    }
+
+    func activeBundleLocation(_ package: SignedCLIPackage) throws -> (directory: String, catalog: Catalog)? {
         if package == .cf, try publicLink("opt/cf") != nil { return nil }
         guard let target = try publicLink("bin/" + package.rawValue) else { return nil }
         let parts = target.split(separator: "/")
         guard parts.count == 8 else { throw InstallError.message("Unrecognized \(package.rawValue) link.") }
-        let digest = String(parts[3])
-        guard Catalog.validDigest(digest), target == package.link(digest) else { throw InstallError.message("Unmanaged \(package.rawValue) link.") }
-        return try bundleReceipt(package, digest)
+        let directory = String(parts[3])
+        guard PreparedGeneration.component(directory), target == package.link(directory) else { throw InstallError.message("Unmanaged \(package.rawValue) link.") }
+        return (directory, try bundleReceipt(package, directory))
     }
 
-    func bundleReceipt(_ package: SignedCLIPackage, _ digest: String) throws -> Catalog {
-        guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid \(package.rawValue) generation.") }
-        let fd = try treeParent(["pkg", package.rawValue, digest, "receipt.json"], root: root, create: false, protected: true)
+    func bundleReceipt(_ package: SignedCLIPackage, _ directory: String) throws -> Catalog {
+        guard PreparedGeneration.component(directory) else { throw InstallError.message("Invalid \(package.rawValue) generation.") }
+        let fd = try treeParent(["pkg", package.rawValue, directory, "receipt.json"], root: root, create: false, protected: true)
         defer { close(fd) }
         let data = try treeRead("receipt.json", parent: fd, size: nil, mode: 0o444, limit: 8192)
         let receipt = try JSONDecoder().decode(Catalog.self, from: data)
-        guard receipt.digest == digest else { throw InstallError.message("Invalid \(package.rawValue) receipt.") }
+        guard receipt.matchesInstallDirectory(directory) else { throw InstallError.message("Invalid \(package.rawValue) receipt.") }
         return receipt
     }
 
     public func bundleState(_ package: SignedCLIPackage) throws -> InstallationState {
-        try locked { InstallationState(installed: try activeBundle(package), candidate: package.catalog) }
+        try locked {
+            let active = try activeBundleLocation(package)
+            var state = InstallationState(installed: active?.catalog, candidate: package.catalog)
+            state.installedDirectory = active.map { base.appendingPathComponent("pkg/\(package.rawValue)/\($0.directory)").path }
+            return state
+        }
     }
 
     public func publishBundle(_ package: SignedCLIPackage, archive: Data, replacing: String?, allowRunning: Bool = false) throws -> String {
@@ -103,14 +124,21 @@ extension InstallationStore {
             if package == .cf, try publicLink("opt/cf") != nil {
                 throw InstallError.message("cloudflare-cli conflicts with cf. Uninstall cf first.")
             }
-            let active = try activeBundle(package)
-            guard active?.digest == replacing else { throw InstallError.message("The \(package.rawValue) installation changed. Refresh and retry.") }
+            let active = try activeBundleLocation(package)
+            guard active?.catalog.digest == replacing else { throw InstallError.message("The \(package.rawValue) installation changed. Refresh and retry.") }
             if let alias = package.alias, let existing = try publicLink("bin/" + alias), existing != package.rawValue { throw InstallError.message("The \(alias) command is already owned by another installation.") }
             let rack = try packageDirectory(package.rawValue)
             defer { close(rack) }
             let parent = base.appendingPathComponent("pkg/" + package.rawValue)
-            let final = parent.appendingPathComponent(candidate.digest)
-            if !FileManager.default.fileExists(atPath: final.path) {
+            // The pinned gcloud executable requires a digest-named parent at runtime.
+            let directory = if package == .gcloud { candidate.digest } else {
+                try selectInstallDirectory(version: candidate.version) { directory in
+                    guard try installDirectoryExists(directory, in: rack) else { return nil }
+                    return try bundleReceipt(package, directory) == candidate
+                }
+            }
+            let final = parent.appendingPathComponent(directory)
+            if try !installDirectoryExists(directory, in: rack) {
                 let stage = parent.appendingPathComponent(".stage-" + UUID().uuidString)
                 try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
                 defer { try? FileManager.default.removeItem(at: stage) }
@@ -136,13 +164,13 @@ extension InstallationStore {
                 let bundle = final.appendingPathComponent(package.bundleName)
                 try validateBundlePermissions(bundle)
                 try package.verify(bundle)
-                guard try bundleReceipt(package, candidate.digest) == candidate else { throw InstallError.message("Invalid \(package.rawValue) generation receipt.") }
+                guard try bundleReceipt(package, directory) == candidate else { throw InstallError.message("Invalid \(package.rawValue) generation receipt.") }
             }
-            if let replacing, try Self.hasRunningProcesses(in: parent.appendingPathComponent(replacing)), !allowRunning {
+            if let active, try Self.hasRunningProcesses(in: parent.appendingPathComponent(active.directory)), !allowRunning {
                 throw InstallError.message(package.rawValue + " is running. Retry the upgrade or use bru upgrade --allow-running.")
             }
             if let alias = package.alias { try replacePublicLink("bin/" + alias, target: package.rawValue) }
-            try replacePublicLink("bin/" + package.rawValue, target: package.link(candidate.digest))
+            try replacePublicLink("bin/" + package.rawValue, target: package.link(directory))
             let name = ManagedPackage(rawValue: package.rawValue)?.packageName ?? package.rawValue
             return "Installed \(name) \(candidate.version) at /opt/bru/bin/\(package.rawValue)."
         }

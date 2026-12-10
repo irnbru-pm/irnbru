@@ -236,7 +236,8 @@ public final class BottleWorker {
             let bytes = try store.treeRead(generation + ".json", parent: parent, size: nil, mode: nil, limit: min(remainingBytes, PreparedGeneration.maximumReceiptBytes))
             remainingBytes -= bytes.count
             let manifest = try PreparedGeneration.decode(bytes)
-            guard try manifest.directory == generation, try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
+            guard manifest.installDirectory == nil, try manifest.directory == generation,
+                  try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
             manifests.append(bytes)
         }
         return try BottlePlan(requested: requested, manifests: manifests, upgrading: upgrading)

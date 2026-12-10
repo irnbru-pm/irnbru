@@ -47,11 +47,13 @@ public final class InstallationStore {
         try locked {
             let gh = try packageDirectory("gh"); defer { close(gh) }
             let bin = try directory("bin", at: root); defer { close(bin) }
-            let installed = try activeDigest(bin).map { try installedCatalog($0, at: gh) }
+            let directory = try activeGHDirectory(bin)
+            let installed = try directory.map { try installedCatalog($0, at: gh) }
             var state = InstallationState(installed: installed, candidate: catalog)
-            if let installed {
+            if let directory {
+                state.installedDirectory = base.appendingPathComponent("pkg/gh/" + directory).path
                 var info = stat()
-                if fstatat(gh, installed.digest, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+                if fstatat(gh, directory, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                     state.installedAt = Date(timeIntervalSince1970: TimeInterval(info.st_birthtimespec.tv_sec))
                 }
             }
@@ -62,14 +64,14 @@ public final class InstallationStore {
     public static func validateManagedExecutable(_ path: String) throws {
         let prefix = "/opt/bru/pkg/gh/"
         guard path.hasPrefix(prefix), path.hasSuffix("/gh") else { throw InstallError.message("Not a managed gh Target.") }
-        let digest = String(path.dropFirst(prefix.count).dropLast(3))
-        guard Catalog.validDigest(digest) else { throw InstallError.message("Invalid managed generation path.") }
+        let directory = String(path.dropFirst(prefix.count).dropLast(3))
+        guard PreparedGeneration.component(directory) else { throw InstallError.message("Invalid managed generation path.") }
         let store = try InstallationStore(base: URL(fileURLWithPath: "/opt/bru"), owner: 0,
             catalog: .current, verify: Catalog.verifySignature, create: false)
         let gh = try store.packageDirectory("gh", create: false)
         guard gh >= 0 else { throw Self.failure() }; defer { close(gh) }
         try store.validateDirectory(gh)
-        let generation = try store.treeParent([digest, "gh"], root: gh, create: false, protected: true)
+        let generation = try store.treeParent([directory, "gh"], root: gh, create: false, protected: true)
         defer { close(generation) }
         let file = openat(generation, "gh", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard file >= 0 else { throw Self.failure() }
@@ -112,7 +114,7 @@ public final class InstallationStore {
         let data = try FileHandle(fileDescriptor: file, closeOnDealloc: false).read(upToCount: 64 * 1024 * 1024 + 1) ?? Data()
         guard data.count == info.st_size, TreeManifest.hash(data) == digest else { throw InstallError.message("bru generation bytes changed.") }
     }
-    func activeDigest(_ bin: Int32) throws -> String? {
+    func activeGHDirectory(_ bin: Int32) throws -> String? {
         var info = stat()
         if fstatat(bin, "gh", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return nil
@@ -122,18 +124,18 @@ public final class InstallationStore {
         let count = readlinkat(bin, "gh", &bytes, bytes.count)
         guard count > 0, count < bytes.count else { throw InstallError.message("Invalid managed command link.") }
         let target = String(decoding: bytes.prefix(count), as: UTF8.self)
-        let digest = String(target.dropFirst("../pkg/gh/".count).dropLast(3))
-        guard Catalog.validDigest(digest), target == "../pkg/gh/\(digest)/gh" else { throw InstallError.message("Unexpected managed command target.") }
-        return digest
+        let directory = String(target.dropFirst("../pkg/gh/".count).dropLast(3))
+        guard PreparedGeneration.component(directory), target == "../pkg/gh/\(directory)/gh" else { throw InstallError.message("Unexpected managed command target.") }
+        return directory
     }
-    func installedCatalog(_ digest: String, at gh: Int32) throws -> Catalog {
-        let generation = openat(gh, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    func installedCatalog(_ directory: String, at gh: Int32) throws -> Catalog {
+        let generation = openat(gh, directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard generation >= 0 else { throw Self.failure() }; defer { close(generation) }
         try validateDirectory(generation)
         let receipt = openat(generation, "receipt.json", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         let installed: Catalog
         if receipt < 0 {
-            guard errno == ENOENT, digest == Catalog.legacy.digest else { throw InstallError.message("Missing protected generation receipt.") }
+            guard errno == ENOENT, directory == Catalog.legacy.digest else { throw InstallError.message("Missing protected generation receipt.") }
             installed = .legacy
         } else {
             defer { close(receipt) }
@@ -143,7 +145,7 @@ public final class InstallationStore {
                 Self.hasNoACL(receipt) else { throw InstallError.message("Unsafe generation receipt.") }
             let data = try FileHandle(fileDescriptor: receipt, closeOnDealloc: false).readToEnd() ?? Data()
             let record = try JSONDecoder().decode(GenerationReceipt.self, from: data)
-            guard record.format == 1, record.catalog.digest == digest, record.catalog.size > 0,
+            guard record.format == 1, record.catalog.matchesInstallDirectory(directory), record.catalog.size > 0,
                   record.catalog.size <= 128 * 1024 * 1024, !record.catalog.version.isEmpty,
                   record.catalog.version.utf8.count <= 64,
                   !record.catalog.version.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
@@ -151,35 +153,39 @@ public final class InstallationStore {
             }
             installed = record.catalog
         }
-        try validateGeneration(generation, catalog: installed)
+        try validateGeneration(generation, directory: directory, catalog: installed)
         return installed
     }
     public func install(_ data: Data, digest: String) throws -> String {
-        try publish(data, digest: digest, replacing: nil, isRunning: { false })
+        try publish(data, digest: digest, replacing: nil, isRunning: { _ in false })
     }
-    public func update(_ data: Data, digest: String, replacing previous: String, isRunning: () throws -> Bool) throws -> String {
+    public func update(_ data: Data, digest: String, replacing previous: String, isRunning: (String) throws -> Bool) throws -> String {
         guard Catalog.validDigest(previous), previous != digest else { throw InstallError.message("Invalid or unchanged update selection.") }
         return try publish(data, digest: digest, replacing: previous, isRunning: isRunning)
     }
-    private func publish(_ data: Data, digest: String, replacing previous: String?, isRunning: () throws -> Bool) throws -> String {
+    private func publish(_ data: Data, digest: String, replacing previous: String?, isRunning: (String) throws -> Bool) throws -> String {
         try catalog.validate(data, requestedDigest: digest)
         return try locked {
             let gh = try packageDirectory("gh")
             defer { close(gh) }
             let bin = try directory("bin", at: root)
             defer { close(bin) }
-            let active = try activeDigest(bin)
-            guard active == previous else { throw InstallError.message("The managed command changed; refresh before retrying.") }
-            if let previous {
-                _ = try installedCatalog(previous, at: gh)
-                guard try !isRunning() else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
+            let active = try activeGHDirectory(bin)
+            let installed = try active.map { try installedCatalog($0, at: gh) }
+            guard installed?.digest == previous else { throw InstallError.message("The managed command changed; refresh before retrying.") }
+            if let active {
+                guard try !isRunning(base.appendingPathComponent("pkg/gh/" + active).path) else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
+            }
+            let directory = try selectInstallDirectory(version: catalog.version) { candidate in
+                guard try installDirectoryExists(candidate, in: gh) else { return nil }
+                return try installedCatalog(candidate, at: gh) == catalog
             }
             func activate() throws -> String {
-                if previous != nil {
-                    guard try !isRunning() else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
+                if let active {
+                    guard try !isRunning(base.appendingPathComponent("pkg/gh/" + active).path) else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
                 }
-                guard try activeDigest(bin) == previous else { throw InstallError.message("The managed command changed during preparation.") }
-                let target = "../pkg/gh/\(digest)/gh"
+                guard try activeGHDirectory(bin) == active else { throw InstallError.message("The managed command changed during preparation.") }
+                let target = "../pkg/gh/\(directory)/gh"
                 if previous == nil {
                     guard symlinkat(target, bin, "gh") == 0 else { throw Self.failure() }
                 } else {
@@ -191,16 +197,9 @@ public final class InstallationStore {
                 _ = fsync(bin)
                 return "Installed · \(catalog.version)"
             }
-            var existing = stat()
-            if fstatat(gh, digest, &existing, AT_SYMLINK_NOFOLLOW) == 0 {
-                let generation = openat(gh, digest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard generation >= 0 else { throw Self.failure() }
-                defer { close(generation) }
-                let found = try installedCatalog(digest, at: gh)
-                guard found == catalog else { throw InstallError.message("Published candidate does not match catalog.") }
+            if try installDirectoryExists(directory, in: gh) {
                 return try activate()
             }
-            guard errno == ENOENT else { throw Self.failure() }
             let stage = ".stage-" + UUID().uuidString
             guard mkdirat(gh, stage, 0o700) == 0 else { throw Self.failure() }
             let stageFD = openat(gh, stage, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -239,7 +238,7 @@ public final class InstallationStore {
                 guard fchmod(receipt, 0o444) == 0, fsync(receipt) == 0, fsync(stageFD) == 0 else { throw Self.failure() }
                 close(receipt)
             } catch { close(receipt); throw error }
-            guard renameat(gh, stage, gh, digest) == 0 else { throw Self.failure() }
+            guard renameat(gh, stage, gh, directory) == 0 else { throw Self.failure() }
             published = true
             _ = fsync(gh)
             return try activate()
@@ -250,7 +249,7 @@ public final class InstallationStore {
         throw InstallError.message("This legacy removal operation is disabled; use reviewed link removal. Published generations are never deleted.")
     }
 
-    private func validateGeneration(_ fd: Int32, catalog: Catalog) throws {
+    private func validateGeneration(_ fd: Int32, directory: String, catalog: Catalog) throws {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == owner, info.st_mode & 0o022 == 0, Self.hasNoACL(fd) else {
             throw InstallError.message("Unsafe installed generation.")
@@ -266,7 +265,7 @@ public final class InstallationStore {
         let handle = FileHandle(fileDescriptor: file, closeOnDealloc: false)
         let data = try handle.readToEnd() ?? Data()
         try catalog.validate(data, requestedDigest: catalog.digest)
-        try verify(base.appendingPathComponent("pkg/gh/\(catalog.digest)/gh"))
+        try verify(base.appendingPathComponent("pkg/gh/\(directory)/gh"))
     }
 
     // Walk each protected component separately; O_NOFOLLOW on a slash-separated

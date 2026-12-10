@@ -18,6 +18,9 @@ public struct Catalog: Codable, Equatable, Sendable {
     public static func validDigest(_ value: String) -> Bool {
         value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
+    func matchesInstallDirectory(_ directory: String) -> Bool {
+        Self.validDigest(digest) && (directory == digest || PreparedGeneration.isInstallDirectory(directory, version: version))
+    }
     // The only generation published by stage two, before receipts existed.
     static let legacy = Catalog(digest: "5a9c82f828e0d301b6218817a4c43e0e1798316690d3a096c09444ee9aa01d03", version: "v2.103.3", size: 54586448)
     public static func verifySignature(at url: URL) throws {

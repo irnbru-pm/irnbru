@@ -10,6 +10,7 @@ public struct RemovalPlan: Codable, Sendable {
         let version: String
         let receipt: Data?
         var goPackagePath: String? = nil
+        var artifactDigest: String? = nil
 
         var signedPackage: SignedCLIPackage? {
             guard receipt == nil, let package = ManagedPackage(installName: name), package.packageName == name else { return nil }
@@ -71,7 +72,7 @@ public struct RemovalPlan: Codable, Sendable {
         }
         return BottleReview(removalPlanDigest: TreeManifest.hash(try encoder.encode(self)), removing: true, current: items.isEmpty, upgrading: false, previous: [], job: job,
             requested: names.joined(separator: ", "), packages: items.map {
-                .init(name: $0.name, version: $0.version, generation: $0.generation, goPackagePath: $0.goPackagePath, bottleDigest: $0.generation)
+                .init(name: $0.name, version: $0.version, generation: $0.generation, goPackagePath: $0.goPackagePath, bottleDigest: $0.artifactDigest ?? $0.generation)
             }, preparationNotices: ["All installed versions of the selected packages and their public links will be removed. Separately installed dependencies, shared configuration and credentials are kept."],
             removedDestinations: removed, destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, plan: self))))
@@ -109,21 +110,21 @@ extension InstallationStore {
             all.append(.init(name: name, generation: parts[3], version: identity.version, receipt: names.contains(name) ? data : nil, goPackagePath: identity.goPackagePath))
         }
         let bin = try directory("bin", at: root); defer { close(bin) }
-        if names.contains("gh"), let digest = try activeDigest(bin) {
+        if names.contains("gh"), let directory = try activeGHDirectory(bin) {
             let fd = try packageDirectory("gh", create: false); defer { close(fd) }
-            let value = try installedCatalog(digest, at: fd)
-            all.append(.init(name: "gh", generation: digest, version: value.version, receipt: nil))
+            let value = try installedCatalog(directory, at: fd)
+            all.append(.init(name: "gh", generation: directory, version: value.version, receipt: nil, artifactDigest: value.digest))
         }
-        if names.contains("awscli"), let digest = try awsActive(bin) {
+        if names.contains("awscli"), let directory = try awsActive(bin) {
             let fd = try packageDirectory("awscli", create: false); defer { close(fd) }
-            let value = try awsManifest(digest, tree: fd)
-            all.append(.init(name: "awscli", generation: digest, version: value.version, receipt: nil))
+            let value = try awsInstalledCatalog(directory, tree: fd)
+            all.append(.init(name: "awscli", generation: directory, version: value.version, receipt: nil, artifactDigest: value.digest))
         }
         for name in names where !activeSelection.contains(name) {
             guard let managed = ManagedPackage(installName: name),
                   let package = SignedCLIPackage(rawValue: managed.rawValue),
-                  let active = try activeBundle(package) else { continue }
-            all.append(.init(name: name, generation: active.digest, version: active.version, receipt: nil))
+                  let active = try activeBundleLocation(package) else { continue }
+            all.append(.init(name: name, generation: active.directory, version: active.catalog.version, receipt: nil, artifactDigest: active.catalog.digest))
         }
         let selected = all.filter { names.contains($0.name) }
         let selections = try commandSelections(adding: [], requesting: [], removing: Set(selected.map(\.name)))
@@ -186,7 +187,7 @@ extension InstallationStore {
               Set(plan.items.map(\.name)).count == plan.items.count,
               plan.names.allSatisfy(BottlePlan.validName), !plan.names.contains("bru") else { throw BottlePlan.invalid() }
         for item in plan.items {
-            guard plan.names.contains(item.name), item.receipt == nil ? Catalog.validDigest(item.generation) : PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
+            guard plan.names.contains(item.name), PreparedGeneration.component(item.generation) else { throw BottlePlan.invalid() }
             let fd = try packageDirectory(item.storageName, create: false); defer { close(fd) }
             if let data = item.receipt {
                 guard !["bru", "gh", "awscli", "gcloud", "cloudflare-cli"].contains(item.name) else { throw BottlePlan.invalid() }
@@ -194,11 +195,14 @@ extension InstallationStore {
                 let generation = try treeParent([item.generation, "unused"], root: fd, create: false, protected: true); defer { close(generation) }
                 try verifyPreparedGeneration(generation, data: data, manifest: manifest)
             } else if item.name == "gh" {
-                guard try installedCatalog(item.generation, at: fd).version == item.version else { throw BottlePlan.invalid() }
+                let catalog = try installedCatalog(item.generation, at: fd)
+                guard catalog.version == item.version, catalog.digest == (item.artifactDigest ?? item.generation) else { throw BottlePlan.invalid() }
             } else if let package = item.signedPackage {
-                guard try bundleReceipt(package, item.generation).version == item.version else { throw BottlePlan.invalid() }
+                let catalog = try bundleReceipt(package, item.generation)
+                guard catalog.version == item.version, catalog.digest == (item.artifactDigest ?? item.generation) else { throw BottlePlan.invalid() }
             } else if item.name == "awscli" {
-                guard try awsManifest(item.generation, tree: fd).version == item.version else { throw BottlePlan.invalid() }
+                let catalog = try awsInstalledCatalog(item.generation, tree: fd)
+                guard catalog.version == item.version, catalog.digest == (item.artifactDigest ?? item.generation) else { throw BottlePlan.invalid() }
             } else { throw BottlePlan.invalid() }
         }
         _ = try plan.links

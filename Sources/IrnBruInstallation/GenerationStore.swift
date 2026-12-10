@@ -3,6 +3,59 @@ import Darwin
 import CryptoKit
 
 extension InstallationStore {
+    // Select under the store lock. A sealed directory is reusable only for the same receipt.
+    func selectInstallDirectory(version: String, inspect: (String) throws -> Bool?) throws -> String {
+        guard PreparedGeneration.component(version) else { throw BottlePlan.invalid() }
+        for revision in 1...10_000 {
+            let directory = revision == 1 ? version : "\(version)_\(revision)"
+            guard PreparedGeneration.component(directory) else { throw BottlePlan.invalid() }
+            if try inspect(directory) != false { return directory }
+        }
+        throw InstallError.message("No install revision is available for \(version).")
+    }
+
+    func installDirectoryExists(_ directory: String, in rack: Int32) throws -> Bool {
+        var info = stat()
+        if fstatat(rack, directory, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard info.st_mode & S_IFMT == S_IFDIR else { throw BottlePlan.invalid() }
+            return true
+        }
+        guard errno == ENOENT else { throw Self.failure() }
+        return false
+    }
+
+    func selectBottleDirectories(_ plan: BottlePlan) throws -> BottlePlan {
+        guard plan.generations.contains(where: { $0.identity.usesInstallRevision }) else { return plan }
+        let packages = try directory("pkg", at: root)
+        defer { close(packages) }
+        let manifests = try plan.generations.map { item -> Data in
+            guard item.identity.usesInstallRevision else { return item.data }
+            guard item.manifest.installDirectory == nil else { throw BottlePlan.invalid() }
+            let rack = openat(packages, item.identity.name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            if rack < 0 && errno != ENOENT { throw Self.failure() }
+            defer { if rack >= 0 { close(rack) } }
+            if rack >= 0 { try validateDirectory(rack) }
+            // Add the installer-selected path without discarding unrecognized receipt fields.
+            guard var receipt = try JSONSerialization.jsonObject(with: item.data) as? [String: Any] else { throw BottlePlan.invalid() }
+            func encoded(_ directory: String) throws -> Data {
+                receipt["installDirectory"] = directory
+                return try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            }
+            let selected = try selectInstallDirectory(version: item.identity.version) { candidate in
+                guard rack >= 0 else { return nil }
+                let fd = openat(rack, candidate, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                if fd < 0 && errno == ENOENT { return nil }
+                guard fd >= 0 else { throw Self.failure() }
+                defer { close(fd) }
+                try validateDirectory(fd)
+                let existing = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
+                return try PreparedGeneration.reusableReceipt(existing, for: encoded(candidate))
+            }
+            return try encoded(selected)
+        }
+        return try BottlePlan(requested: plan.requested, manifests: manifests, upgrading: plan.upgrading)
+    }
+
     // Internal preparation/publication primitive, deliberately absent from IPC.
     // Enabling it requires independently authenticated preparation and Approval.
     func sealPreparedGeneration(source: URL, manifest data: Data) throws -> (directory: URL, receipt: Data) {

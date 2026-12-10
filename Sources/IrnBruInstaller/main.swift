@@ -284,8 +284,8 @@ actor Installer {
         guard process.terminationStatus == 0 else { throw InstallError.message("Cannot extract the verified AWS CLI package. Retry installation.") }
         let manifest = try resource(isotopeResources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try bundledAWSLauncher()
-        return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) {
-            let running = av_process_running_under("/opt/bru/pkg/awscli/" + replacing)
+        return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) { directory in
+            let running = av_process_running_under(directory)
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
             return running > 0 && !allowRunning
         }
@@ -333,8 +333,8 @@ actor Installer {
             return try store.install(data, digest: digest)
         case "update":
             guard let data else { throw InstallError.message("Missing artifact.") }
-            return try store.update(data, digest: digest, replacing: replacing) {
-                let running = av_process_running_under("/opt/bru/pkg/gh/" + replacing)
+            return try store.update(data, digest: digest, replacing: replacing) { directory in
+                let running = av_process_running_under(directory)
                 guard running >= 0 else { throw InstallError.message("Cannot check running tools; update deferred.") }
                 return running > 0 && !allowRunning
             }

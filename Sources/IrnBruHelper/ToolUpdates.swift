@@ -53,9 +53,12 @@ import IrnBruInstallation
         guard !busy, candidate == ManagedPackage(rawValue: tool)?.candidate?.digest else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
         let name = tool == "aws" ? "awscli" : tool
-        let directory = URL(fileURLWithPath: "/opt/bru/pkg/" + name + "/" + replacing)
+        let installed = try await installer.state(tool: tool)
+        guard installed.installed?.digest == replacing, let directory = installed.installedDirectory else {
+            throw InstallError.message("The installed package changed. Refresh before retrying.")
+        }
         var approved = allowRunning == true
-        if !approved, try InstallationStore.hasRunningProcesses(in: directory) {
+        if !approved, try InstallationStore.hasRunningProcesses(in: URL(fileURLWithPath: directory)) {
             guard allowRunning == nil else { throw InstallError.message(name + " is running. Retry with bru upgrade --allow-running.") }
             let alert = NSAlert()
             alert.messageText = "Upgrade " + name + " while it is running?"

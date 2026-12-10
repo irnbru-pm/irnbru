@@ -61,30 +61,30 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     let digest = TreeManifest.hash(data), manifest = try TreeManifest.decode(data, digest: digest)
     let store = try InstallationStore(base: base.appendingPathComponent("managed"), owner: getuid(), catalog: .current, verify: { _ in })
     try Data("tampered".utf8).write(to: inputs.appendingPathComponent("data/model.json"))
-    #expect(throws: (any Error).self) { try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false }) }
+    #expect(throws: (any Error).self) { try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { _ in false }) }
     #expect(try store.awsState().installed == nil)
     try resource.write(to: inputs.appendingPathComponent("data/model.json"))
-    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
+    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { _ in false })
     #expect(try store.awsState().installed?.digest == generation)
     #expect(throws: (any Error).self) { try store.refreshAWSLauncher { Data("unsigned".utf8) } }
     #expect(try store.awsState().installed?.digest == generation)
     let command = base.appendingPathComponent("managed/bin/aws")
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(generation)/bin/aws")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(manifest.version)/bin/aws")
     // A bad launcher must never activate an otherwise valid vendor distribution.
     #expect(throws: (any Error).self) {
-        try store.publishAWS(source: inputs, data: nextData, manifest: nextManifest, digest: nextDigest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { false })
+        try store.publishAWS(source: inputs, data: nextData, manifest: nextManifest, digest: nextDigest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { _ in false })
     }
     #expect(try store.awsState().installed?.digest == generation)
-    #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/awscli/\(generation)/bin/aws")) == launcher)
-    let installed = base.appendingPathComponent("managed/pkg/awscli/\(generation)/vendor/data/model.json")
+    #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/awscli/\(manifest.version)/bin/aws")) == launcher)
+    let installed = base.appendingPathComponent("managed/pkg/awscli/\(manifest.version)/vendor/data/model.json")
     let next = AWSCatalog.combinedDigest(manifest: nextDigest, launcher: TreeManifest.hash(launcher))
     #expect(try store.awsState().updateAvailable)
     _ = try store.publishAWS(source: inputs, data: nextData, manifest: nextManifest, digest: nextDigest,
-                             launcher: launcher, previous: generation, isRunning: { false })
+                             launcher: launcher, previous: generation, isRunning: { _ in false })
     #expect(try store.awsState().installed?.digest == next)
     #expect(try store.awsState().installed?.version == AWSCatalog.version)
     #expect(try !store.awsState().updateAvailable)
-    var active = next
+    var activeDirectory = nextManifest.version
     if environment["IRNBRU_PREVIOUS_AWS_LAUNCHER"] != nil {
         let current = try Data(contentsOf: bundled)
         let refreshed = AWSCatalog.combinedDigest(manifest: nextDigest, launcher: TreeManifest.hash(current))
@@ -94,22 +94,22 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
         #expect(state.installed?.digest == refreshed)
         #expect(state.installed?.version == nextManifest.version)
         #expect(!state.updateAvailable)
-        let newGeneration = base.appendingPathComponent("managed/pkg/awscli/\(refreshed)")
+        let newGeneration = base.appendingPathComponent("managed/pkg/awscli/\(nextManifest.version)_2")
         #expect(try Data(contentsOf: newGeneration.appendingPathComponent("bin/aws")) == current)
         #expect(try Data(contentsOf: newGeneration.appendingPathComponent("vendor/data/model.json")) == resource)
         #expect(try Data(contentsOf: installed) == resource)
         let inode = try FileManager.default.attributesOfItem(atPath: command.path)[.systemFileNumber] as? NSNumber
         try store.refreshAWSLauncher { current }
         #expect((try FileManager.default.attributesOfItem(atPath: command.path)[.systemFileNumber] as? NSNumber) == inode)
-        active = refreshed
+        activeDirectory = nextManifest.version + "_2"
     }
     let removal = try store.removalPlan(["aws", "awscli"])
     #expect(removal.items.count == 1)
     _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
     #expect(try store.awsState().installed == nil)
-    let removed = base.appendingPathComponent("managed/pkg/awscli/\(active)/vendor/data/model.json")
+    let removed = base.appendingPathComponent("managed/pkg/awscli/\(activeDirectory)/vendor/data/model.json")
     #expect(!FileManager.default.fileExists(atPath: removed.path))
-    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { false })
+    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, previous: nil, isRunning: { _ in false })
     #expect(try store.awsState().installed?.digest == generation)
     let mode = try FileManager.default.attributesOfItem(atPath: installed.path)[.posixPermissions] as? NSNumber
     #expect(mode?.intValue == 0o444)

@@ -25,7 +25,7 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
         #expect(try store.state().installedAt != nil)
         let command = root.appendingPathComponent("managed/bin/gh")
         #expect(try Data(contentsOf: command) == payload)
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/gh/\(catalog.digest)/gh")
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/gh/\(catalog.version)/gh")
         let attributes = try FileManager.default.attributesOfItem(atPath: command.resolvingSymlinksInPath().path)
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o555)
     }
@@ -95,7 +95,7 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
         _ = try store.install(payload, digest: catalog.digest)
         #expect(throws: (any Error).self) { try store.remove(digest: catalog.digest) }
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
-        let attributes = try FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)/gh").path)
+        let attributes = try FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.version)/gh").path)
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o555)
     }
 }
@@ -133,7 +133,7 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
 @Test func corruptOrWritableGenerationCannotBeReportedOrRepublished() throws {
     try fixture { root, store in
         _ = try store.install(payload, digest: catalog.digest)
-        let file = root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)/gh")
+        let file = root.appendingPathComponent("managed/pkg/gh/\(catalog.version)/gh")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         #expect(throws: (any Error).self) { try store.status() }
         try Data(repeating: 0, count: payload.count).write(to: file)
@@ -175,11 +175,11 @@ private func updater(_ root: URL) throws -> InstallationStore {
 @Test func updateSwitchesCommandAndRetainsOriginalGenerationAndReceipt() throws {
     try fixture { root, store in
         _ = try store.install(payload, digest: catalog.digest)
-        let old = root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)")
+        let old = root.appendingPathComponent("managed/pkg/gh/\(catalog.version)")
         let receipt = try Data(contentsOf: old.appendingPathComponent("receipt.json"))
         let update = try updater(root)
         #expect(try update.state().installed == catalog)
-        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in false })
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == nextPayload)
         #expect(try Data(contentsOf: old.appendingPathComponent("gh")) == payload)
         #expect(try Data(contentsOf: old.appendingPathComponent("receipt.json")) == receipt)
@@ -193,10 +193,10 @@ private func updater(_ root: URL) throws -> InstallationStore {
         _ = try store.install(payload, digest: catalog.digest)
         let update = try updater(root)
         #expect(throws: (any Error).self) {
-            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { true })
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in true })
         }
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/pkg/gh/\(nextCatalog.digest)").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/pkg/gh/\(nextCatalog.version)").path))
     }
 }
 
@@ -206,11 +206,11 @@ private func updater(_ root: URL) throws -> InstallationStore {
         let update = try updater(root)
         var scans = 0
         #expect(throws: (any Error).self) {
-            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { scans += 1; return scans > 1 })
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in scans += 1; return scans > 1 })
         }
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
-        #expect(try Data(contentsOf: root.appendingPathComponent("managed/pkg/gh/\(nextCatalog.digest)/gh")) == nextPayload)
-        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+        #expect(try Data(contentsOf: root.appendingPathComponent("managed/pkg/gh/\(nextCatalog.version)/gh")) == nextPayload)
+        _ = try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in false })
         #expect(try update.state().installed == nextCatalog)
     }
 }
@@ -220,13 +220,13 @@ private func updater(_ root: URL) throws -> InstallationStore {
         _ = try store.install(payload, digest: catalog.digest)
         let update = try updater(root)
         #expect(throws: (any Error).self) {
-            try update.update(nextPayload, digest: nextCatalog.digest, replacing: String(repeating: "a", count: 64), isRunning: { false })
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: String(repeating: "a", count: 64), isRunning: { _ in false })
         }
         let link = root.appendingPathComponent("managed/bin/gh")
         try FileManager.default.removeItem(at: link)
         try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/bin/sh")
         #expect(throws: (any Error).self) {
-            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in false })
         }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "/bin/sh")
     }
@@ -235,7 +235,7 @@ private func updater(_ root: URL) throws -> InstallationStore {
 @Test func invalidReceiptFormatAndWritableReceiptFailClosed() throws {
     try fixture { root, store in
         _ = try store.install(payload, digest: catalog.digest)
-        let receipt = root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)/receipt.json")
+        let receipt = root.appendingPathComponent("managed/pkg/gh/\(catalog.version)/receipt.json")
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: receipt.path)
         #expect(throws: (any Error).self) { try store.state() }
         var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as? [String: Any])
@@ -282,18 +282,18 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         #expect(output.fileHandleForReading.availableData == Data("old\n".utf8))
         let next = try InstallationStore(base: base, owner: getuid(), catalog: newCatalog, verify: Catalog.verifySignature)
         // Deliberately model a process scan that missed the running executable.
-        _ = try next.update(newData, digest: newCatalog.digest, replacing: oldCatalog.digest, isRunning: { false })
+        _ = try next.update(newData, digest: newCatalog.digest, replacing: oldCatalog.digest, isRunning: { _ in false })
         try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
         child.waitUntilExit()
         #expect(child.terminationStatus == 0)
         #expect(try output.fileHandleForReading.readToEnd() == Data("old\n".utf8))
-        for (url, expected) in [(command, "new\n"), (base.appendingPathComponent("pkg/gh/\(oldCatalog.digest)/gh"), "old\n")] {
+        for (url, expected) in [(command, "new\n"), (base.appendingPathComponent("pkg/gh/\(oldCatalog.version)/gh"), "old\n")] {
             let p = Process(), pipe = Pipe(); p.executableURL = url; p.standardOutput = pipe
             try p.run(); p.waitUntilExit()
             #expect(p.terminationStatus == 0)
             #expect(try pipe.fileHandleForReading.readToEnd() == Data(expected.utf8))
         }
-        #expect(try Data(contentsOf: base.appendingPathComponent("pkg/gh/\(oldCatalog.digest)/gh")) == oldData)
+        #expect(try Data(contentsOf: base.appendingPathComponent("pkg/gh/\(oldCatalog.version)/gh")) == oldData)
     }
 }
 
@@ -317,7 +317,7 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         _ = try store.install(payload, digest: catalog.digest)
         let update = try InstallationStore(base: root.appendingPathComponent("managed"), owner: getuid(), catalog: nextCatalog, verify: { _ in throw InstallError.message("Rejected signature") })
         #expect(throws: (any Error).self) {
-            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { false })
+            try update.update(nextPayload, digest: nextCatalog.digest, replacing: catalog.digest, isRunning: { _ in false })
         }
         #expect(try store.state().installed == catalog)
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
@@ -331,7 +331,7 @@ func signedRunningGenerationSurvivesRacingActivation() throws {
         #expect(plan.items.count == 1)
         _ = try store.uninstall(plan, connected: { true }, isRunning: { _ in false })
         #expect(try store.state().installed == nil)
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.digest)").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.version)").path))
         _ = try store.install(payload, digest: catalog.digest)
         #expect(try store.state().installed == catalog)
     }

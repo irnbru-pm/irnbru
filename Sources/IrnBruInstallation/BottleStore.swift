@@ -142,7 +142,7 @@ extension InstallationStore {
     public func bottleState(for plan: BottlePlan) throws -> String {
         try locked {
             try recoverBottles()
-            return try bottleSnapshot(plan)
+            return try bottleSnapshot(selectBottleDirectories(plan))
         }
     }
     private struct Transition {
@@ -155,6 +155,7 @@ extension InstallationStore {
     public func bottleReview(_ plan: BottlePlan, job: UUID) throws -> BottleReview {
         try locked {
             try recoverBottles()
+            let plan = try selectBottleDirectories(plan)
             let transition = try bottleTransition(plan)
             let current = plan.upgrading && transition.oldLinks == plan.links && transition.pythonAlias == nil && !transition.selections.contains(where: \.changed)
             if current {
@@ -225,6 +226,9 @@ extension InstallationStore {
         let selections = try commandSelections(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
         var oldLinks = try BottlePlan.publicLinks(previous)
         var snapshot: [String: String] = [:]
+        for item in plan.generations where item.identity.usesInstallRevision {
+            snapshot["destination/" + item.identity.name] = try item.manifest.directory
+        }
         for path in Set(plan.links.keys).union(oldLinks.keys) {
             if selections.contains(where: { $0.family.paths.contains(path) }) { continue }
             let existing = try publicLink(path)
@@ -276,9 +280,11 @@ extension InstallationStore {
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
         // checks fail; activation checks every dependency receipt again under lock.
-        let receipts = try plan.generations.map { item in
+        let prepared = plan
+        let plan = try locked { try selectBottleDirectories(prepared) }
+        let receipts = try zip(prepared.generations, plan.generations).map { input, item in
             guard connected() else { throw InstallError.message("Installation requester disconnected.") }
-            let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(try item.manifest.directory)")
+            let directory = source.appendingPathComponent("pkg/\(input.identity.name)/\(try input.manifest.directory)")
             return try sealPreparedGeneration(source: directory, manifest: item.data).receipt
         }
         let installed = receipts == plan.generations.map(\.data) ? plan

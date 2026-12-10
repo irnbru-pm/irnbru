@@ -9,6 +9,7 @@ struct GenerationReceipt: Codable {
 public struct InstallationState: Codable, Sendable {
     public let installed: Catalog?
     public let candidate: Catalog
+    public var installedDirectory: String? = nil
     public var installedAt: Date? = nil
     private let requiresNewerVersion: Bool
     public var updateAvailable: Bool {

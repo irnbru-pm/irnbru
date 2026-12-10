@@ -5,8 +5,8 @@ import Testing
 
 private let stableToolchain = "rustup.stable"
 
-private func rustManifest(_ version: String, link: String? = nil) throws -> Data {
-    let bytes = Data(version.utf8)
+private func rustManifest(_ version: String, link: String? = nil, contents: String? = nil) throws -> Data {
+    let bytes = Data((contents ?? version).utf8)
     var entries: [[String: Any]] = [["kind": "directory", "path": "bin"]]
     for command in ["cargo", "rustc", "rustdoc"] {
         entries.append(["kind": "file", "path": "bin/" + command, "size": bytes.count,
@@ -23,13 +23,13 @@ private func rustManifest(_ version: String, link: String? = nil) throws -> Data
                                                        "entries": entries], options: [.sortedKeys])
 }
 
-private func stagedRust(_ version: String, source: URL, updating: Bool = false) throws -> BottlePlan {
-    let data = try rustManifest(version)
+private func stagedRust(_ version: String, source: URL, updating: Bool = false, contents: String? = nil) throws -> BottlePlan {
+    let data = try rustManifest(version, contents: contents)
     let plan = try BottlePlan(requested: stableToolchain, manifests: [data], upgrading: updating)
     let bin = source.appendingPathComponent("pkg/\(stableToolchain)/\(plan.generations[0].manifest.generation)/bin")
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     for command in ["cargo", "rustc", "rustdoc"] {
-        try Data(version.utf8).write(to: bin.appendingPathComponent(command))
+        try Data((contents ?? version).utf8).write(to: bin.appendingPathComponent(command))
     }
     return plan
 }
@@ -54,11 +54,20 @@ private func stagedRust(_ version: String, source: URL, updating: Bool = false) 
     var permit = BottleApproval(review: review, connection: connection)
     try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
     _ = try store.publishBottle(first, source: source, expectedState: review.state) { true }
+    #expect(try store.publicLink(selected) == "../pkg/rustup.stable/1.99.0")
     let rustc = prefix.appendingPathComponent(selected + "/bin/rustc")
     #expect(try Data(contentsOf: rustc) == Data("1.99.0".utf8))
     let mode = try fs.attributesOfItem(atPath: rustc.resolvingSymlinksInPath().path)[.posixPermissions] as? NSNumber
     #expect(mode?.intValue == 0o555)
     #expect(try store.publicLink("bin/rustc") == nil)
+
+    let rebuild = try stagedRust("1.99.0", source: source, updating: true, contents: "with new component")
+    _ = try store.publishBottle(rebuild, source: source, expectedState: store.bottleState(for: rebuild)) { true }
+    #expect(try store.publicLink(selected) == "../pkg/rustup.stable/1.99.0_2")
+    let retained = prefix.appendingPathComponent("pkg/rustup.stable/1.99.0/bin/rustc")
+    #expect(try Data(contentsOf: retained) == Data("1.99.0".utf8))
+    #expect(try Data(contentsOf: rustc) == Data("with new component".utf8))
+    #expect(try store.bottleReview(rebuild, job: UUID()).current)
 
     let update = try stagedRust("1.99.1", source: source, updating: true)
     let newer = try stagedRust("1.100.0", source: source, updating: true)

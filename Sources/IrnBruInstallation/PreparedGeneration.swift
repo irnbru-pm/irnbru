@@ -18,6 +18,9 @@ public struct PreparedGeneration: Codable, Sendable {
     public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
     public struct Identity: Codable, Sendable {
         var isVersioned: Bool { recipe == "full-bottle-v7" || recipe == "binary-cask-v1" || recipe == "homebrew-formula-v1" }
+        var usesInstallRevision: Bool {
+            ["npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(recipe)
+        }
         let recipe: String
         let name: String
         let version: String
@@ -89,12 +92,13 @@ public struct PreparedGeneration: Codable, Sendable {
     let identity: String
     let entries: [Entry]
     var relocations: [String]? = nil
+    var installDirectory: String? = nil
     var generation: String { TreeManifest.hash(Data(identity.utf8)) }
 
     var directory: String {
         get throws {
             let value = try descriptor()
-            return value.isVersioned ? value.version : generation
+            return installDirectory ?? (value.isVersioned ? value.version : generation)
         }
     }
 
@@ -106,6 +110,9 @@ public struct PreparedGeneration: Codable, Sendable {
         guard value.format == 1, value.identity.utf8.count <= 2 * 1024 * 1024,
               !value.entries.isEmpty else { throw invalid() }
         let identity = try value.descriptor()
+        if let directory = value.installDirectory {
+            guard identity.usesInstallRevision, Self.isInstallDirectory(directory, version: identity.version) else { throw invalid() }
+        }
         if let service = identity.service {
             guard identity.recipe == "full-bottle-v7", service.valid else { throw invalid() }
         }
@@ -340,6 +347,13 @@ public struct PreparedGeneration: Codable, Sendable {
     static func component(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 255 && !value.hasPrefix(".") && !value.contains("..") &&
         value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "._+-@".utf8.contains($0) }
+    }
+    static func isInstallDirectory(_ directory: String, version: String) -> Bool {
+        guard component(directory) else { return false }
+        if directory == version { return true }
+        guard directory.hasPrefix(version + "_"),
+              let revision = Int(directory.dropFirst(version.utf8.count + 1)), revision >= 2 else { return false }
+        return directory == "\(version)_\(revision)"
     }
     private static func safePath(_ path: String) -> Bool {
         !path.isEmpty && path.utf8.count <= 1024 && path.components(separatedBy: "/").first?.lowercased() != ".irnbru-receipt.json" &&

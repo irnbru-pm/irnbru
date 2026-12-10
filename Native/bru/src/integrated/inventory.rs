@@ -109,11 +109,7 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
         let Some(generation) = relative.iter().next().and_then(|s| s.to_str()) else {
             continue;
         };
-        if generation.len() != 64
-            || !generation
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if component(generation).is_err() {
             continue;
         }
         let executable = match command {
@@ -128,11 +124,8 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
         if relative != Path::new(generation).join(executable) {
             continue;
         }
-        let path = prefix
-            .join("pkg")
-            .join(package)
-            .join(generation)
-            .join("receipt.json");
+        let directory = prefix.join("pkg").join(package).join(generation);
+        let path = directory.join("receipt.json");
         let version = match command {
             "gh" => receipt::<GitHubReceipt>(&path)?.catalog.version,
             "aws" => {
@@ -142,7 +135,17 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             _ => receipt::<Version>(&path)?.version,
         };
         component(&version)?;
-        rows.push((super::managed_package_name(command).into(), version, bin.display().to_string()));
+        let legacy_digest = generation.len() == 64
+            && generation.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let install_revision = generation.strip_prefix(&version)
+            .and_then(|suffix| suffix.strip_prefix('_'))
+            .is_some_and(|suffix| suffix.parse::<u32>().is_ok_and(|revision| {
+                revision >= 2 && revision.to_string() == suffix
+            }));
+        if generation != version && !legacy_digest && !install_revision {
+            return Err(format!("unexpected install directory for {package} {version}").into());
+        }
+        rows.push((super::managed_package_name(command).into(), version, directory.display().to_string()));
     }
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     Ok(rows)
@@ -160,7 +163,7 @@ mod tests {
         let old_bottle = "a".repeat(64);
         let active = "b".repeat(64);
         let bottle = prefix.join("pkg/example").join(&old_bottle);
-        let gh = prefix.join("pkg/gh").join(&active);
+        let gh = prefix.join("pkg/gh/v3.0_2");
         let go_path = "example.com/Tool/cmd/demo";
         let go_name = crate::go::store_name(go_path);
         let go = prefix.join("pkg").join(&go_name).join(&active);
@@ -203,7 +206,7 @@ mod tests {
             prefix.join("opt/example"),
         )
         .unwrap();
-        symlink(format!("../pkg/gh/{active}/gh"), prefix.join("bin/gh")).unwrap();
+        symlink("../pkg/gh/v3.0_2/gh", prefix.join("bin/gh")).unwrap();
         assert_eq!(
             rows(prefix).unwrap(),
             vec![
@@ -212,7 +215,7 @@ mod tests {
                 (
                     "gh".into(),
                     "v3.0".into(),
-                    prefix.join("bin/gh").display().to_string()
+                    gh.display().to_string()
                 ),
                 (format!("go/{go_path}"), "v1.2.3".into(), go.display().to_string()),
             ]
