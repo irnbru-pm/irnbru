@@ -44,14 +44,8 @@ func run() throws -> Int32 {
     // public command link. Retained launchers use their matching vendor tree.
     var executable = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
     guard proc_pidpath(getpid(), &executable, UInt32(executable.count)) > 0 else { throw AuthorizationFailure("Cannot locate AWS launcher.") }
-    let path = String(cString: executable)
-    let prefix = "/opt/bru/pkg/awscli/", suffix = "/bin/aws"
-    let directory = path.dropFirst(prefix.count).dropLast(suffix.count)
-    guard path.hasPrefix(prefix), path.hasSuffix(suffix), !directory.isEmpty, directory.utf8.count <= 255,
-          !directory.hasPrefix("."), !directory.contains(".."),
-          directory.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "._+-@".utf8.contains($0) })
-    else { throw AuthorizationFailure("Install AWS CLI in the IrnBru app first.") }
-    let target = prefix + directory + "/vendor/aws"
+    let launcher = URL(fileURLWithPath: String(cString: executable))
+    let target = launcher.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("vendor/aws").path
 
     let environment = ProcessInfo.processInfo.environment
     let metadata = AWSInvocation.isMetadata(arguments)

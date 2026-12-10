@@ -3,7 +3,6 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <xpc/xpc.h>
 #include <mach-o/dyld.h>
-#include <sys/stat.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #include <filesystem>
@@ -101,40 +100,19 @@ static PyMethodDef methods[] = {{"request", request, METH_VARARGS, nullptr}, {nu
 static PyModuleDef module = {PyModuleDef_HEAD_INIT, "_irnbru", nullptr, -1, methods};
 PyMODINIT_FUNC PyInit__irnbru() { return PyModule_Create(&module); }
 
-static void check_path(const fs::path &path, const fs::path &bundle) {
-  struct stat s;
-  if (lstat(path.c_str(), &s) || s.st_uid != 0) throw std::runtime_error("Runtime must be root-owned");
-  if (S_ISLNK(s.st_mode)) {
-    auto resolved = fs::canonical(path).string();
-    if (resolved.rfind(bundle.string() + "/", 0) != 0) throw std::runtime_error("Runtime link escapes bundle");
-    return;
-  }
-  if ((!S_ISREG(s.st_mode) && !S_ISDIR(s.st_mode)) || (s.st_mode & 07022)) throw std::runtime_error("Unsafe runtime resource");
-  if (access(path.c_str(), W_OK) == 0) throw std::runtime_error("Runtime is writable by this user");
-  if (errno != EACCES && errno != EPERM && errno != EROFS) throw std::runtime_error("Cannot verify runtime write protection");
-}
-static void verify(const fs::path &bundle) {
-  if (getuid() == 0 || geteuid() != getuid()) throw std::runtime_error("Run gcloud as an ordinary user");
-  for (auto path = bundle; ; path = path.parent_path()) { check_path(path, bundle); if (path == path.parent_path()) break; }
-
-}
 static void checked(PyStatus status) { if (PyStatus_Exception(status)) Py_ExitStatusException(status); }
 int main(int argc, char **argv) {
   try {
+    if (getuid() == 0 || geteuid() != getuid()) throw std::runtime_error("Run gcloud as an ordinary user");
     char executable[PATH_MAX], resolved[PATH_MAX], cwd[PATH_MAX]; uint32_t size = sizeof(executable);
     if (_NSGetExecutablePath(executable, &size) || !realpath(executable, resolved) || !getcwd(cwd, sizeof(cwd))) throw std::runtime_error("Cannot resolve gcloud execution");
     target = resolved; original_cwd = cwd;
-    const auto generation = fs::path(target).parent_path().parent_path().parent_path().parent_path();
-    if (generation.parent_path() != "/opt/bru/pkg/gcloud" || generation.filename().string().size() != 64 ||
-        generation.filename().string().find_first_not_of("0123456789abcdef") != std::string::npos ||
-        fs::path(target) != generation / "Gcloud.app/Contents/MacOS/gcloud")
-      throw std::runtime_error("Install the protected runtime with bru install gcloud");
     if (!valid_utf8(original_cwd)) throw std::runtime_error("Working directory must be UTF-8");
     for (int i = 1; i < argc; ++i) {
       arguments.emplace_back(argv[i]);
       if (!valid_utf8(arguments.back())) throw std::runtime_error("Arguments must be UTF-8");
     }
-    auto contents = fs::path(target).parent_path().parent_path(); verify(contents.parent_path());
+    auto contents = fs::path(target).parent_path().parent_path();
     struct rlimit limit = {0, 0};
     if (setrlimit(RLIMIT_CORE, &limit)) throw std::runtime_error("Cannot disable credential core dumps");
     PyImport_AppendInittab("_irnbru", PyInit__irnbru);
