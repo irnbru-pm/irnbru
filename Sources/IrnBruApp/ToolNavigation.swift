@@ -42,6 +42,7 @@ import IrnBruInstallation
     var launcherToolbarItems: [NSToolbarItem] = []
     var scriptToolbarItems: [NSToolbarItem] = []
     var packageToolbarItems: [NSToolbarItem] = []
+    var serviceToolbarItems: [NSToolbarItem] = []
     private lazy var credentialToolbarIdentifiers = Array(Set(pages.compactMap { $0.views.first as? CredentialToolPage }
         .flatMap { $0.toolbarItems.map(\.itemIdentifier) }))
     private var scrolls: [NSView] = []
@@ -66,7 +67,7 @@ import IrnBruInstallation
         guard pages.indices.contains(table.selectedRow) else { return [] }
         let page = pages[table.selectedRow]
         if page.title == "Blessed Scripts" { return scriptToolbarItems }
-        if page.title == "Services" { return [] }
+        if page.title == "Services" { return serviceToolbarItems }
         if page.title == "Packages" { return packageToolbarItems }
         if page.title == "Verified Launchers" { return launcherToolbarItems }
         let credentialPage = page.views.first as? CredentialToolPage
@@ -75,7 +76,9 @@ import IrnBruInstallation
     }
 
     private var pageToolbarIdentifiers: [NSToolbarItem.Identifier] {
-        [identifiersItem.itemIdentifier] + GatePolicyTable.draftItemIDs + packageToolbarItems.map(\.itemIdentifier) + scriptToolbarItems.map(\.itemIdentifier) + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
+        [identifiersItem.itemIdentifier] + GatePolicyTable.draftItemIDs
+            + (packageToolbarItems + serviceToolbarItems + scriptToolbarItems).map(\.itemIdentifier)
+            + credentialToolbarIdentifiers + launcherToolbarItems.map(\.itemIdentifier)
     }
 
     init(pages: [(title: String, symbol: String, views: [NSView])]) {

@@ -224,6 +224,7 @@ import ServiceManagement
         navigation.launcherToolbarItems = verifiedLaunchers.toolbarItems
         navigation.scriptToolbarItems = [scriptsView.openInEditorItem, scriptsView.revealInFinderItem, NSToolbarItem(itemIdentifier: .space), scriptsView.revokeItem]
         navigation.packageToolbarItems = packagesView.toolbarItems
+        navigation.serviceToolbarItems = services.toolbarItems
         navigation.installToolbar(on: window)
         installMenus()
         window.minSize = NSSize(width: 920, height: 620)
