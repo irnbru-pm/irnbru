@@ -210,9 +210,9 @@ with an `opt` link that points to the active version.
 
 ### Can I install Homebrew casks?
 
-Casks are mostly unsupported. **This is a security choice.**
-We support well defined casks that only install to our prefix, eg
-`bru install codex`.
+Use `bru install codex` to install a supported binary cask. Eligible casks ship
+a versioned CLI archive with a SHA-256 checksum. IrnBru keeps the archive contents
+in its protected prefix and links the declared commands into `/opt/bru/bin`.
 
 > [!TIP]
 > You can use [Package Manager Manager] to install

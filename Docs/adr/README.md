@@ -36,7 +36,7 @@ For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes
 
 ## Boundaries to settle for 1.0
 
-The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The current installer handles supported Homebrew core bottles, eligible binary casks and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Whether these additional controls belong in 1.0 remains open.
+The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The 1.0 installer handles supported Homebrew formulae, [eligible binary casks](../Packages/package-compatibility.md#binary-casks) and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Whether these additional controls belong in 1.0 remains open.
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 

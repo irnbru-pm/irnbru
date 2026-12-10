@@ -148,7 +148,7 @@ user sees when a project hook calls managed `gh` with and without endorsement.
 - [ ] Review the public README, onboarding copy, compatibility guide, and
   [1.0 architecture decisions](../adr/README.md) against the release build.
   Check the repository and release contents for stray temporary files and
-  logs. Align existing binary-cask behavior and documentation with the formula-only release scope.
+  logs.
 
 ## Release gate for launcher and helper versions
 
@@ -207,11 +207,16 @@ Qualified installs resolve a tap commit and stage its Homebrew formula using the
 
 The daily agent runs `Scripts/check-tap-runner` on Apple Silicon against the fixed revisions and current tap heads. Each report records a replay command and the worker digest. See [the cohort and staged-file comparison](../Packages/popular-taps.md).
 
-## Outside the scope of IrnBru
+## Binary casks
 
-Casks belong in a separate tool called `cask`. IrnBru’s scope is formulae.
-The existing [binary-cask installer](../Packages/package-compatibility.md#binary-casks)
-is a pre-release discrepancy to resolve before shipping.
+IrnBru 1.0 supports eligible Homebrew binary casks alongside formulae. Use
+`bru install codex` for a versioned, checksummed CLI archive whose declared
+commands IrnBru links into `/opt/bru/bin`.
+See the [binary-cask compatibility rules](../Packages/package-compatibility.md#binary-casks).
+
+- [ ] On a clean Mac, verify app discovery, CLI install, upgrade and uninstall.
+  Check that IrnBru rejects an ineligible cask and keeps the installed version
+  active when it rejects an upgrade.
 
 ## Deferred
 
