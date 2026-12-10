@@ -69,18 +69,30 @@ extension PackageReviewDetailsTests {
             Task { @MainActor in operation.approve() }
         }
     }
-    @Test func cliShowsOnlyApproval() async throws {
+    @Test func cliShowsOnlyCompactFloatingApproval() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
         defer { operation.complete() }
         #expect(!operation.window.isVisible)
         operation.progress("Resolving node…")
         #expect(!operation.window.isVisible)
-        let request = Task { try await operation.review(review(), willPresent: {}) }
-        while operation.confirmButton.isHidden { await Task.yield() }
-        #expect(operation.window.isVisible)
-        operation.approve()
-        try await request.value
+        let screen = try #require(NSScreen.main?.visibleFrame)
+        try await operation.review(review()) {
+            let window = operation.window
+            #expect(window.isVisible)
+            #expect(window.level == .floating)
+            #expect(!window.hidesOnDeactivate)
+            #expect(abs(window.frame.maxX - (screen.maxX - 16)) <= 1)
+            #expect(abs(window.frame.maxY - (screen.maxY - 4)) <= 1)
+            #expect(window.frame.width <= 520)
+            #expect(window.frame.height < 480)
+            if let content = window.contentView {
+                content.layoutSubtreeIfNeeded()
+                let buttonFrame = operation.confirmButton.convert(operation.confirmButton.bounds, to: content)
+                #expect(content.bounds.contains(buttonFrame))
+            }
+            operation.approve()
+        }
         #expect(!operation.window.isVisible)
         operation.progress("Downloading node…")
         operation.fail("Download failed")
@@ -191,11 +203,13 @@ extension PackageReviewDetailsTests {
         #expect(operation.window.isVisible)
         let request = Task { try await operation.review(review(), managed: [.gh], willPresent: {}) }
         while operation.confirmButton.isHidden { await Task.yield() }
+        #expect(operation.window.level == .floating)
         operation.approve()
         try await request.value
         operation.progress("Publishing packages…")
         #expect(operation.status.stringValue == "Publishing packages…")
         #expect(operation.window.isVisible)
+        #expect(operation.window.level == .normal)
         #expect(!operation.cancelButton.isEnabled)
         operation.complete()
         #expect(!operation.window.isVisible)

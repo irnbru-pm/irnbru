@@ -31,6 +31,13 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 @MainActor enum PackageReview {
     static var reviewing = false
 
+    static func positionApproval(_ window: NSWindow, within screen: NSRect? = NSScreen.main?.visibleFrame) {
+        window.level = .floating
+        window.hidesOnDeactivate = false
+        guard let screen else { return }
+        window.setFrameTopLeftPoint(NSPoint(x: screen.maxX - window.frame.width - 16, y: screen.maxY - 4))
+    }
+
     static func checkResponse(_ response: NSApplication.ModalResponse, isCurrent: Bool) throws {
         guard isCurrent else { throw InstallError.message("Installation requester disconnected or approval settings changed.") }
         if response == .alertSecondButtonReturn { throw InstallError.canceled }
@@ -49,6 +56,16 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             RunLoop.main.perform(inModes: [.common]) {
                 MainActor.assumeIsolated {
                     guard isCurrent() else { continuation.resume(returning: .abort); return }
+                    alert.layout()
+                    let window = alert.window
+                    let screen = NSScreen.main?.visibleFrame
+                    positionApproval(window, within: screen)
+                    // NSAlert centers itself when the modal loop starts.
+                    RunLoop.main.perform(inModes: [.modalPanel]) {
+                        MainActor.assumeIsolated {
+                            if NSApp.modalWindow === window { positionApproval(window, within: screen) }
+                        }
+                    }
                     NSApp.activate()
                     willPresent()
                     ApprovalChime.play()
@@ -65,7 +82,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let alert = NSAlert()
         alert.messageText = "Upgrade \(name)?"
         alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
         information.show(package: tool == "aws" ? "awscli" : tool)
         alert.accessoryView = information
         alert.addButton(withTitle: "Upgrade \(name)"); alert.addButton(withTitle: "Cancel")
@@ -79,7 +96,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         defer { reviewing = false }
         let alert = NSAlert()
         alert.messageText = "Install \(package.name) \(candidate.version)?"
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
         information.show(package: package == .aws ? "awscli" : package.rawValue)
         alert.accessoryView = information
         alert.informativeText = "Source: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware \(package.rawValue) integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"

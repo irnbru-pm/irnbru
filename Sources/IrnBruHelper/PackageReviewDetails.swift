@@ -4,6 +4,7 @@ import IrnBruUI
 
 /// Fixed-height, reusable rows keep large installation manifests out of text layout.
 @MainActor final class PackageReviewDetails: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    static let width: CGFloat = 480
     private var hookButtons: [String: NSButton] = [:]
     var selectedHooks: [String] { hookButtons.filter { $0.value.state == .on }.keys.sorted() }
     let table = NSTableView()
@@ -11,7 +12,7 @@ import IrnBruUI
     private let packageNames: [String]
     var packageCount: Int { packageNames.count }
     let installedNames: Set<String>
-    private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 600, height: 100))
+    private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: PackageReviewDetails.width, height: 92))
     private let sourceLinks: Set<String>
     private let highlightedRows: Set<Int>
     private let sections: [[String]]
@@ -104,10 +105,15 @@ import IrnBruUI
         }
         let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         let hooks = review?.postInstallHooks ?? [:]
-        let baseHeight: CGFloat = notices.isEmpty ? 360 : 510
-        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: baseHeight + (hooks.isEmpty ? 0 : 116)))
+        let width = Self.width
+        let tableHeight = CGFloat(min(5, max(3, packageRows.count))) * 25 + 2
+        let tabsY = information.frame.maxY + tableHeight + 4
+        let summaryY = tabsY + 28
+        let notesY = summaryY + (summary == nil ? 0 : 22)
+        let hooksY = notesY + (notices.isEmpty ? 0 : 112)
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: hooksY + (hooks.isEmpty ? 0 : 100)))
         if !hooks.isEmpty {
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: baseHeight, width: 600, height: 112))
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: hooksY + 4, width: width, height: 96))
             scroll.hasVerticalScroller = true
             scroll.hasHorizontalScroller = true
             let stack = NSStackView()
@@ -133,10 +139,10 @@ import IrnBruUI
         if !notices.isEmpty {
             let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
             heading.font = .boldSystemFont(ofSize: 13)
-            heading.frame = NSRect(x: 0, y: 486, width: 600, height: 20)
+            heading.frame = NSRect(x: 0, y: notesY + 92, width: width, height: 20)
             addSubview(heading)
             let noticeScroll = NSTextView.scrollableTextView()
-            noticeScroll.frame = NSRect(x: 0, y: 374, width: 600, height: 106)
+            noticeScroll.frame = NSRect(x: 0, y: notesY + 4, width: width, height: 84)
             let text = noticeScroll.documentView as! NSTextView
             text.isEditable = false
             text.font = .systemFont(ofSize: 13)
@@ -180,14 +186,13 @@ import IrnBruUI
             let label = NSTextField(labelWithString: (summaryHigh ? "Large · " : "") + summary)
             label.textColor = summaryHigh ? .systemRed : .labelColor
             label.font = .boldSystemFont(ofSize: 13)
-            label.frame = NSRect(x: 4, y: 334, width: 592, height: 22)
+            label.frame = NSRect(x: 4, y: summaryY, width: width - 8, height: 22)
             addSubview(label)
         }
-        let tabsY: CGFloat = summary == nil ? 328 : 300
-        tabs.frame = NSRect(x: 0, y: tabsY, width: 600, height: 28)
+        tabs.frame = NSRect(x: 0, y: tabsY, width: width, height: 28)
         addSubview(tabs)
         let column = NSTableColumn(identifier: .init("detail"))
-        column.width = max(600, CGFloat(packageRows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
+        column.width = max(width, CGFloat(packageRows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 25
@@ -201,7 +206,7 @@ import IrnBruUI
         let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
         copy.target = self
         table.menu = menu
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 100, width: 600, height: tabsY - 110))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: information.frame.maxY, width: width, height: tableHeight))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.documentView = table
@@ -232,7 +237,7 @@ import IrnBruUI
         information.isHidden = tabs.selectedSegment != 0
         table.deselectAll(nil)
         table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification", "Pinned formula source", "Staged formula files"][tabs.selectedSegment])
-        table.tableColumns.first?.width = max(600, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
+        table.tableColumns.first?.width = max(Self.width, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.reloadData()
         table.scrollRowToVisible(0)
     }

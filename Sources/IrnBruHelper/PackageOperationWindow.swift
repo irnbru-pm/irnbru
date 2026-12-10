@@ -6,6 +6,8 @@ import IrnBruAuthorization
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
     private static var failures: [ObjectIdentifier: PackageOperationWindow] = [:]
     private static var active: PackageOperationWindow?
+    private let stack = NSStackView()
+    private let margin: CGFloat = 16
     let window: NSWindow
     private let title = NSTextField(labelWithString: "")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
@@ -27,17 +29,19 @@ import IrnBruAuthorization
     init(name: String, action: String, approvalOnly: Bool = false, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 200),
-                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: PackageReviewDetails.width + 2 * margin, height: 200),
+                         styleMask: approvalOnly ? [.titled, .closable, .nonactivatingPanel] : [.titled, .closable],
+                         backing: .buffered, defer: false)
         super.init()
         Self.active = self
         PackageReview.reviewing = true
         cancelOperation = cancel
         window.title = "\(action) \(name)"
         window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
         window.delegate = self
         title.stringValue = window.title
-        title.font = .boldSystemFont(ofSize: 20)
+        title.font = .boldSystemFont(ofSize: 16)
         status.font = .systemFont(ofSize: 13)
         status.isSelectable = true
         status.maximumNumberOfLines = 6
@@ -51,14 +55,15 @@ import IrnBruAuthorization
         cancelButton.keyEquivalent = "\u{1b}"
         timedButton.isHidden = true; timedButton.target = self; timedButton.action = #selector(approveTimed)
         let buttons = NSStackView(views: [cancelButton, confirmButton, timedButton]); buttons.spacing = 8
-        let stack = NSStackView(views: [title, progress, details, buttons])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 18
+        for view in [title, progress, details, buttons] { stack.addArrangedSubview(view) }
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 30),
-            stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -30),
-            stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: margin),
+            stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -margin),
+            stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: margin),
+            title.widthAnchor.constraint(equalTo: stack.widthAnchor),
             progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -30)
         ])
@@ -93,7 +98,6 @@ import IrnBruAuthorization
         NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
         details.addArrangedSubview(content); details.isHidden = false
-        window.setContentSize(NSSize(width: 660, height: content.frame.height + 220))
         status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         spinner.stopAnimation(nil); spinner.isHidden = true
         if confirmButton.title == "Install" {
@@ -165,7 +169,11 @@ import IrnBruAuthorization
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
             confirmButton.isHidden = false
-            window.makeKeyAndOrderFront(nil); NSApp.activate()
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.setContentSize(NSSize(width: window.frame.width, height: ceil(stack.fittingSize.height) + 2 * margin))
+            PackageReview.positionApproval(window)
+            if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
+            else { window.orderFrontRegardless() }
             ApprovalChime.play()
             willPresent()
         }
@@ -177,7 +185,8 @@ import IrnBruAuthorization
         self.decision = nil; approved = true
         timedButton.isHidden = true; confirmButton.isHidden = true; cancelButton.isEnabled = false
         details.isHidden = true
-        window.setContentSize(NSSize(width: 660, height: 200))
+        window.level = .normal
+        window.setContentSize(NSSize(width: window.frame.width, height: 200))
         if approvalOnly { window.orderOut(nil) }
         progress("Authenticating approval…")
         decision.resume()
@@ -197,7 +206,8 @@ import IrnBruAuthorization
         spinner.stopAnimation(nil); spinner.isHidden = true
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
-        window.setContentSize(NSSize(width: 660, height: 260))
+        window.level = .normal
+        window.setContentSize(NSSize(width: window.frame.width, height: 260))
     }
     func complete() { finished = true; window.close() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {

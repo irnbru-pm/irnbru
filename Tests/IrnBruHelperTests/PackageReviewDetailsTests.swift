@@ -115,6 +115,7 @@ import Testing
         let alert = NSAlert()
         alert.messageText = "Scrolling responsiveness test"
         alert.addButton(withTitle: "Cancel")
+        let screen = NSScreen.main?.visibleFrame
         var servicedMainQueue = false
         let timeout = Timer(timeInterval: 1, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.abortModal() }
@@ -124,6 +125,12 @@ import Testing
             RunLoop.main.add(timeout, forMode: .modalPanel)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 servicedMainQueue = true
+                #expect(NSApp.modalWindow === alert.window)
+                #expect(alert.window.level == .floating)
+                if let screen {
+                    #expect(abs(alert.window.frame.maxX - (screen.maxX - 16)) <= 1)
+                    #expect(abs(alert.window.frame.maxY - (screen.maxY - 4)) <= 1)
+                }
                 NSApp.stopModal(withCode: .cancel)
             }
         })
