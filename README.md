@@ -1,21 +1,24 @@
 # IrnBru
 
-## Homebrew Rebuilt for Agents
+> When I created Homebrew *you* were the only intelligence using it.
 
-When I created Homebrew you were the only intelligence using it.
+IrnBru is a new kind of Package Manager built for the agentic era.
+We rebuilt Homebrew based on three beliefs that didn’t apply before.
 
-It’s time for a new kind of Package Manager.
+&nbsp;
 
-## The Three Laws of IrnBru
 
-- **Agents MUST NOT modify your stack**
-  - Packages install as root gated by your fingerprint.
-- **Agents MUST NOT read your credentials**
-  - IrnBru hardens tools like `gh`, `vercel` and `aws` to
-    stop them storing their secrets in plaintext.
-- **Agents MUST obtain human approval**
-  - Your fingerprint sits between agents and their use of tools with remote side-effects.
-  - Configure automatic approvals for each tool based on severity and caller.
+## Agents *must not* modify your stack
+Packages install as root gated by your fingerprint.
+
+## Agents *must not* read your credentials
+IrnBru hardens tools like `gh`, `vercel` and `aws` to
+stop them storing their secrets in plaintext.
+
+## Agents *must* obtain human approval
+- Your fingerprint sits between agents and their use of tools with local *or*
+  remote systematic side-effects.
+- Configure automatic approvals for each tool based on severity and caller.
 
 &nbsp;
 
@@ -30,7 +33,21 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > Requires Apple Silicon and macOS 27+.
 
 ```sh
-bru install node   # asks for your fingerprint, no `sudo` required
+$ bru i node   # needs fingerprint not `sudo`
+$ ls -la $(which node)
+lrwxr-xr-x  root wheel  /opt/bru/bin/node -> ../pkg/node/26.15.0/bin/node
+
+$ npm i -g typescript   # needs fingerprint
+$ which tsc
+/opt/bru/pkg/npm.typescript/7.0.2/bin/tsc
+
+$ bru i aws
+$ aws login
+$ aws s3 ls   # by default read operations require no human approval
+bucket.com
+hole-with-sides.net
+$ aws s3 rm bucket.com
+irnbru: human approval required   # fingerprint checkpoint
 ```
 
 &nbsp;
@@ -42,14 +59,20 @@ bru install node   # asks for your fingerprint, no `sudo` required
 - Configure automatic approval per app or agent harness
 - Remember matching approvals for specific apps for short durations
 
+> [!IMPORTANT]
+> We bring modern macOS security primitives to the command line: codesigning &,
+> strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
+> that counts.*
+
 > [docs/adr/0010-helper-owned-engine-and-mac-approvals.md](./Docs/adr/0010-helper-owned-engine-and-mac-approvals.md)
 
 ## Secret Storage & Exfiltration
 
 Command line tools are stuck in the past often storing
-secrets in plaintext that any agent or malware can read. We patch vulnerable
+secrets in plaintext that any agent or supply chain attack can read.
+We patch vulnerable
 tools to store their secrets in the macOS keychain and federate access based on
-usage.
+the sensitivity of the usage at the call site.
 
 > [!WARNING]
 >
@@ -89,29 +112,6 @@ configuration. IrnBru brings just-works to approval policy for *all* tools.
 
 > [docs/isotopes/aws.md](./Docs/Isotopes/aws.md)
 
-### Verified Launchers
-
-IrnBru normally identifies a launcher by its code signature. In **Verified
-Launchers**, Node.js Foundation builds (including those installed by mise or nvm)
-share the Node identity with an enrolled IrnBru Node. Python Software Foundation
-and Xcode interpreters likewise share the Python identity. IrnBru checks each
-executable’s own signature. Builds with unsafe runtime entitlements still require
-approval. A signed uv grants no identity to the Python it downloads.
-
-You can also use **Add Launcher** to select a native executable
-installed under `/opt/bru`, then **Save Changes**. IrnBru checks the resolved
-file and its parent directories for root ownership and write protection. If a
-package upgrade points the command at a new versioned path, select it again.
-
-A process running as root can replace the executable at an enrolled path.
-
-> [!IMPORTANT]
-> We bring modern macOS security primitives to the command line: codesigning &,
-> strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
-> that counts.*
-
-> [docs/ssh-agent.md](./Docs/Integrations/ssh-agent.md)
-
 ## Blessed Scripts
 
 Add some YAML front matter to a script to:
@@ -143,9 +143,7 @@ for specific apps or agent harnesses.
 - [Verified Launchers](Docs/Integrations/verified-launchers.md)
 - [Blessed Scripts](Docs/Integrations/blessed-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
-- [Development](Docs/development.md) · [Current plan](Docs/Planning/irnbru-integration-plan.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
-- [Architecture (ADRs)](Docs/adr/README.md)
-- [Developing IrnBru](Docs/development.md)
+- [Development](Docs/development.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
 
 Shared security model: [domain language][domain], [architecture][architecture]
 and [positioning][positioning].
@@ -153,6 +151,9 @@ and [positioning][positioning].
 [domain]: https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md
 [architecture]: https://github.com/automic-vault/automic-vault/blob/main/docs/architecture.md
 [positioning]: https://github.com/automic-vault/automic-vault/blob/main/docs/positioning.md
+
+&nbsp;
+
 
 ## FAQ
 
@@ -211,9 +212,13 @@ with an `opt` link that points to the active version.
 
 ### Can I install Homebrew casks?
 
-Use `bru install codex` to install a supported binary cask. Eligible casks ship
-a versioned CLI archive with a SHA-256 checksum. IrnBru keeps the archive contents
-in its protected prefix and links the declared commands into `/opt/bru/bin`.
+Mostly no.
+We support a subset of casks that only install files into `/opt/bru`.
+IrnBrew manages a prefix. Nothing installs outside that prefix.
+Casks do what they want and install where they want.
+**We cannot secure that.**
+
+A good example of a supported cask is `bru i codex`.
 
 > [!TIP]
 > You can use [Package Manager Manager] to install
@@ -236,7 +241,6 @@ No. We use the modern security protections of macOS *copiously*. Since I created
 Homebrew Apple have progressively added security protections that have
 (typically) only applied to `.app`s. IrnBru brings most of these protections to
 the command line for the first time.
-
 
 &nbsp;
 
@@ -290,8 +294,14 @@ We install small stubs so the packages you install with them (for the
 
 See installed versions in IrnBru or with `bru list`.
 
+&nbsp;
+
+
 ## License
 
 IrnBru is licensed under Apache-2.0. The [LICENSE](./LICENSE) includes the applicable third-party terms and attributions.
 
 > [Docs/provenance.md](./Docs/provenance.md)
+
+> [!IMPORTANT]
+> THERE IS NO CRYPTOCURRENCY OR TOKEN. IF YOU SEE ONE IT IS A SCAM.
