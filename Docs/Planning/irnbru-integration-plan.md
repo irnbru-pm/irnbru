@@ -214,9 +214,9 @@ IrnBru 1.0 supports eligible Homebrew binary casks alongside formulae. Use
 commands IrnBru links into `/opt/bru/bin`.
 See the [binary-cask compatibility rules](../Packages/package-compatibility.md#binary-casks).
 
-- [ ] On a clean Mac, verify app discovery, CLI install, upgrade and uninstall.
-  Check that IrnBru rejects an ineligible cask and keeps the installed version
-  active when it rejects an upgrade.
+- [x] Verify app discovery, CLI install, upgrade and uninstall on a clean Mac.
+  IrnBru rejected an ineligible cask and kept the installed Codex version active
+  when it rejected an upgrade. [December 10 smoke test](../Packages/binary-cask-validation-2026-12-10.md)
 
 ## Deferred
 
