@@ -11,6 +11,30 @@ and serve a small cacheable summary for the initial approval. Label historical
 estimates and their sample counts. Omit local paths, usernames, URLs, logs and
 persistent device identifiers. Skip missing estimates when the cache is unavailable.
 
+## Version 1.x approval window polish
+
+- [ ] Give package and authorization approvals a consistent layout, typography,
+  spacing and button placement. Make the requested action, its requester and the
+  scope of approval easy to read at a glance. Keep commands, paths and other
+  details available for inspection before the user decides.
+- [ ] Review a short request and a request with long commands, paths or package
+  lists in light and dark appearances. Verify that the decision buttons stay
+  visible, keyboard focus follows the reading order, and VoiceOver announces
+  the request and available actions clearly.
+- [ ] Exercise a one-time approval, a timed approval window, and a persistent
+  launcher rule. Before confirming, the user should be able to tell which
+  future requests each choice covers. Verify that the default action grants
+  no persistent permission and that broadening a saved rule shows the added
+  authority and requires confirmation.
+- [ ] When IrnBru verifies a launcher by its enrolled `/opt/bru` path, name the
+  executable and explain that a process running as root can replace it. Show
+  the usual signed-launcher presentation when IrnBru verifies the vendor
+  signature of a launcher in the same directory.
+- [ ] Queue a burst of GitHub CLI approvals and approve them in succession.
+  Record the request count, click-to-dismiss times, and app and helper CPU use
+  during the burst and after the queue drains. Check that the next card accepts
+  input promptly and CPU use returns to baseline.
+
 ## Remaining local product work
 
 1. Complete the accessibility and display checks in the [UI validation record](../Archive/Validation/polish-validation-2026-11-11.md).
@@ -21,10 +45,6 @@ persistent device identifiers. Skip missing estimates when the cache is unavaila
 3. Decide release packaging and rollout after the local product passes. Existing
    AV4 user migration remains separately scoped and must preserve credentials
    and policies.
-4. In approval dialogs that rely on an enrolled `/opt/bru` path, identify the
-   executable and explain that a process running as root can replace it. Use the
-   actual verification method so vendor-signed launchers installed in the same
-   directory receive the usual signed-launcher presentation.
 
 ### Onboarding and release regression checks
 
@@ -37,10 +57,6 @@ persistent device identifiers. Skip missing estimates when the cache is unavaila
   which encrypted OpenSSH keys IrnBru accepts and how to enroll one. Follow
   the [SSH guide](../Integrations/ssh-agent.md) with a supported key and verify
   signing still works with the encrypted key file in place.
-- [ ] Queue a burst of GitHub CLI approvals and approve them in succession.
-  Record the request count, click-to-dismiss times, and app and helper CPU use
-  during the burst and after the queue drains. Check that the next card accepts
-  input promptly and CPU use returns to baseline.
 
 ### Completed: menu-bar Quit
 
@@ -69,22 +85,6 @@ configuration, and disconnect during authentication.
 [Transaction tests](../../Tests/IrnBruAuthorizationTests/AuthorizationTransactionTests.swift)
 cover cancellation on both sides of commit. The live dependency-changing
 Homebrew upgrade remains part of the release regression pass above.
-
-### Approval window UI polish before 1.0
-
-- [ ] Give package and authorization approvals a consistent layout, typography,
-  spacing and button placement. Make the requested action, its requester and the
-  scope of approval easy to read at a glance. Keep commands, paths and other
-  details available for inspection before the user decides.
-- [ ] Review a short request and a request with long commands, paths or package
-  lists in light and dark appearances. Verify that the decision buttons stay
-  visible, keyboard focus follows the reading order, and VoiceOver announces
-  the request and available actions clearly.
-- [ ] Exercise a one-time approval, a timed approval window, and a persistent
-  launcher rule. Before confirming, the user should be able to tell which
-  future requests each choice covers. Verify that the default action grants
-  no persistent permission and that broadening a saved rule shows the added
-  authority and requires confirmation.
 
 ### Planned classification of nested Verified Launchers
 
