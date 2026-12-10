@@ -155,13 +155,17 @@ on every upgrade. A rejected upgrade leaves the installed version active.
 
 ## Files and supplied defaults
 
-Homebrew payloads live under `/opt/bru/pkg/<name>/<version_revision>`.
+Installed packages use version directories under `/opt/bru/pkg/<name>`.
+Homebrew includes the formula revision in its version, and IrnBru releases include
+their integration revision. npm, Go, Cargo, Rust toolchains, and managed tools
+that publish different contents under the same version get a separate directory
+with an install revision such as `1.100.1_2`. The pinned gcloud launcher still
+requires a digest-named directory. The `bru` command itself is installed in `/opt/bru/bin`.
+
 Public commands and `opt/<name>` links select the active version. Keg-only
 packages expose only their `opt` link; package-private `libexec` stays in the keg.
-The gh/AWS credential integrations and bru bootstrap retain their digest-based stores.
-
-Receipts retain artifact and prepared-content hashes. A different preparation at
-an existing version is refused; same-version rebuild replacement is not yet supported.
+Receipts retain artifact and prepared-content hashes. A Homebrew rebuild with
+different contents at an existing version is refused.
 Ordinary dependency references can follow the active version. Updating a dependency
 can affect existing consumers, including running processes. Activation recovers after
 interruption but does not switch the whole public namespace atomically.
