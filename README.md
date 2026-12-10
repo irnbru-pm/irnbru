@@ -1,21 +1,24 @@
 # IrnBru
 
-## Homebrew Rebuilt for Agents
+> When I created Homebrew *you* were the only intelligence using it.
 
-When I created Homebrew you were the only intelligence using it.
+IrnBru is a new kind of Package Manager built for the agentic era.
+We rebuilt it based on three beliefs that didn’t apply before.
 
-It’s time for a new kind of Package Manager.
+&nbsp;
 
-## The Three Laws of IrnBru
 
-- **Agents MUST NOT modify your stack**
-  - Packages install as root gated by your fingerprint.
-- **Agents MUST NOT read your credentials**
-  - IrnBru hardens tools like `gh`, `vercel` and `aws` to
-    stop them storing their secrets in plaintext.
-- **Agents MUST obtain human approval**
-  - Your fingerprint sits between agents and their use of tools with remote side-effects.
-  - Configure automatic approvals for each tool based on severity and caller.
+## Agents *must not* modify your stack
+Packages install as root gated by your fingerprint.
+
+## Agents *must not* read your credentials
+IrnBru hardens tools like `gh`, `vercel` and `aws` to
+stop them storing their secrets in plaintext.
+
+## Agents *must* obtain human approval
+- Your fingerprint sits between agents and their use of tools with local *or*
+  remote systematic side-effects.
+- Configure automatic approvals for each tool based on severity and caller.
 
 &nbsp;
 
@@ -30,7 +33,21 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > Requires Apple Silicon and macOS 27+.
 
 ```sh
-bru install node   # asks for your fingerprint, no `sudo` required
+$ bru i node   # needs fingerprint not `sudo`
+$ ls -la $(which node)
+lrwxr-xr-x  root wheel  /opt/bru/bin/node -> ../pkg/node/26.15.0/bin/node
+
+$ npm i -g typescript   # needs fingerprint
+$ which tsc
+/opt/bru/pkg/npm.typescript/7.0.2/bin/tsc
+
+$ bru i aws
+$ aws login
+$ aws s3 ls   # by default read operations require no human approval
+bucket.com
+hole-with-sides.net
+$ aws s3 rm bucket.com
+irnbru: human approval required   # fingerprint checkpoint
 ```
 
 &nbsp;
@@ -47,9 +64,10 @@ bru install node   # asks for your fingerprint, no `sudo` required
 ## Secret Storage & Exfiltration
 
 Command line tools are stuck in the past often storing
-secrets in plaintext that any agent or malware can read. We patch vulnerable
+secrets in plaintext that any agent or supply chain attack can read.
+We patch vulnerable
 tools to store their secrets in the macOS keychain and federate access based on
-usage.
+the sensitivity of the usage at the call site.
 
 > [!WARNING]
 >
@@ -210,9 +228,13 @@ with an `opt` link that points to the active version.
 
 ### Can I install Homebrew casks?
 
-Use `bru install codex` to install a supported binary cask. Eligible casks ship
-a versioned CLI archive with a SHA-256 checksum. IrnBru keeps the archive contents
-in its protected prefix and links the declared commands into `/opt/bru/bin`.
+Mostly no.
+We support a subset of casks that only install files into `/opt/bru`.
+IrnBrew manages a prefix. Nothing installs outside that prefix.
+Casks do what they want and install where they want.
+**We cannot secure that.**
+
+A good example of a supported cask is `bru i codex`.
 
 > [!TIP]
 > You can use [Package Manager Manager] to install
