@@ -5,12 +5,12 @@
   "upstream_repository": "Azure/azure-cli",
   "upstream_tag": "azure-cli-2.93.0",
   "upstream_commit": "51552fd56854d33f646a031bbbf024cf1fbc4d42",
-  "source_commit": "e7f214bb029ddf51bab63d1cb184353d66565b16",
-  "release": "v2.93.0-irnbru.4",
-  "revision": 4,
+  "source_commit": "85f2350f066d8a1d4a006c731c9d325e1c4d17d2",
+  "release": "v2.93.0-irnbru.5",
+  "revision": 5,
   "artifact": "az-darwin-arm64.tar.gz",
-  "sha256": "06264ff4c975fe8d9f1411c1b89006f34132908642fc003d3d7ece3e830b05a6",
-  "size": 67219092,
+  "sha256": "2a580c4e1276139dddc68b6db7ca8a2e302e6abe9378b13fa197346461788a40",
+  "size": 67218368,
   "identifier": "dev.mxcl.irnbru.az",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "a2f579af09a69a8cc2820dbd81a27d01cd87ddbb"
+  "cdhash": "91d3b9e4a7fdfe8b3d13825a5234b7e65e621792"
 }

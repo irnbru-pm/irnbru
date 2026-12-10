@@ -5,12 +5,12 @@
   "upstream_repository": "vercel/vercel",
   "upstream_tag": "vercel@58.4.4",
   "upstream_commit": "6331571e2fe14de31a01d00deead9e7a349e53a6",
-  "source_commit": "10c68300d9cc44a052b7dbe2c1ccb88eb755b945",
-  "release": "v58.4.4-irnbru.3",
-  "revision": 3,
+  "source_commit": "b9e645cc2de1c9eb76b71c999151f591c9e14e29",
+  "release": "v58.4.4-irnbru.4",
+  "revision": 4,
   "artifact": "vercel-darwin-arm64.tar.gz",
-  "sha256": "3bafeaaa6116f55a1145febcf4d10a5c3d9205e403224a1d830b19dcc6ae9af9",
-  "size": 51203894,
+  "sha256": "56801760e6f938a4f1a3f5ce869991d9df8be4f97a18b5d57cf2be3bb354033e",
+  "size": 51204126,
   "identifier": "dev.mxcl.irnbru.vercel",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -18,7 +18,9 @@
   "approval_service": "dev.mxcl.irnbru.vercel-approval",
   "xcode": "Xcode 27.2\nBuild version 27B52",
   "build": {
-    "script": "isotope/build.py"
+    "launcher_source": "isotope/launcher.mm",
+    "unchanged_runtime_from": "v58.4.4-irnbru.3",
+    "prior_bundle_cdhash": "3137465cd0bc25e149e0332591214ab55753a3b3"
   },
-  "cdhash": "3137465cd0bc25e149e0332591214ab55753a3b3"
+  "cdhash": "194f30e1bb94b4b8f01869fc1b237638206c931a"
 }

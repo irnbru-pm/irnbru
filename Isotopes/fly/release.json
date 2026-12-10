@@ -5,12 +5,12 @@
   "upstream_repository": "superfly/flyctl",
   "upstream_tag": "v0.5.16",
   "upstream_commit": "fd050512152def8fc78ee1cc01ca9b0d374ee15e",
-  "source_commit": "9471147767ff0b07a4cdd0238d615adf3f7a17a5",
-  "release": "v0.5.16-irnbru.4",
-  "revision": 4,
+  "source_commit": "a574349ef14ceeb64471bf8d1bc5fc0c4dc42d70",
+  "release": "v0.5.16-irnbru.5",
+  "revision": 5,
   "artifact": "fly-darwin-arm64.tar.gz",
-  "sha256": "1210549b0d199de351e69c0025e966df9e274816e6689c804ab6052a70748efa",
-  "size": 51098696,
+  "sha256": "26d7065be64affe864d2eb27e385daed9f8a8ea81f3e0ba402001780a1786ca6",
+  "size": 51096875,
   "identifier": "dev.mxcl.irnbru.fly",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -21,5 +21,5 @@
     "script": "isotope/build.sh"
   },
   "go": "go version go1.27.4 darwin/arm64",
-  "cdhash": "ca14c863b569ee828b38f3066f9a28fb661cc0f4"
+  "cdhash": "68c9d73a305abbfc784e042dcb5519ce14c81571"
 }

@@ -5,12 +5,12 @@
   "upstream_repository": "railwayapp/cli",
   "upstream_tag": "v5.75.0",
   "upstream_commit": "f3aa33472afe4b8f26b88edc540039afe2505ea0",
-  "source_commit": "585d1b76db57d7b5084e24b9e286a5eee5f0f1ed",
-  "release": "v5.75.0-irnbru.3",
-  "revision": 3,
+  "source_commit": "c639b07fc339fb16e6e1c7b583610f57b288473b",
+  "release": "v5.75.0-irnbru.4",
+  "revision": 4,
   "artifact": "railway-darwin-arm64.tar.gz",
-  "sha256": "25abe7338b66c03120012849dceca130898ed2ba1c0240f11bc67974948468d6",
-  "size": 9157662,
+  "sha256": "fdd2e1ce82e1183e43c2c29c79a448bb2658858e7fb514ae0ce5b185bfa4804c",
+  "size": 9748044,
   "identifier": "dev.mxcl.irnbru.railway",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "77c72115efab3ba77f1088f4bacdb51e942cb616"
+  "cdhash": "235b95254aeb7213795dea84f15496a12f624318"
 }

@@ -5,12 +5,12 @@
   "upstream_repository": "supabase/cli",
   "upstream_tag": "v3.4.0",
   "upstream_commit": "ac6b3b6b68d76e1a70d5f9b0073fea7524b80374",
-  "source_commit": "bc562b267417fc2a74d184670015c7f4757eaac7",
-  "release": "v3.4.0-irnbru.3",
-  "revision": 3,
+  "source_commit": "a87f6d310372a2fd8921d945fc2d8fbef7834089",
+  "release": "v3.4.0-irnbru.4",
+  "revision": 4,
   "artifact": "supabase-darwin-arm64.tar.gz",
-  "sha256": "f225234376582c83bdba6434124a76975642708c0925bd3514f94846f646207b",
-  "size": 47779832,
+  "sha256": "d400fca95c40ec6037bdb5702c5b4084e30f1629b7b18ebd6c665e653e8a10ca",
+  "size": 47779511,
   "identifier": "dev.mxcl.irnbru.supabase",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -20,5 +20,5 @@
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "b11065575093d6d98d7e01198baabef970ddf07c"
+  "cdhash": "101929d92a8ecdfc5dea1518040206725b4d29d3"
 }

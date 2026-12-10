@@ -130,12 +130,9 @@ extension InstallationStore {
             let rack = try packageDirectory(package.rawValue)
             defer { close(rack) }
             let parent = base.appendingPathComponent("pkg/" + package.rawValue)
-            // The pinned gcloud executable requires a digest-named parent at runtime.
-            let directory = if package == .gcloud { candidate.digest } else {
-                try selectInstallDirectory(version: candidate.version) { directory in
-                    guard try installDirectoryExists(directory, in: rack) else { return nil }
-                    return try bundleReceipt(package, directory) == candidate
-                }
+            let directory = try selectInstallDirectory(version: candidate.version) { directory in
+                guard try installDirectoryExists(directory, in: rack) else { return nil }
+                return try bundleReceipt(package, directory) == candidate
             }
             let final = parent.appendingPathComponent(directory)
             if try !installDirectoryExists(directory, in: rack) {

@@ -5,12 +5,12 @@
   "upstream_repository": "firebase/firebase-tools",
   "upstream_tag": "v15.37.0",
   "upstream_commit": "51eb7a727f58794160a76edbffa78cec9ddd7607",
-  "source_commit": "403e4b9863081b460787880f3c31d07d7338f7d6",
-  "release": "v15.37.0-irnbru.3",
-  "revision": 3,
+  "source_commit": "b758a135f2f26bc8b7709464727b423653a76100",
+  "release": "v15.37.0-irnbru.4",
+  "revision": 4,
   "artifact": "firebase-darwin-arm64.tar.gz",
-  "sha256": "89353a38580c0426cba3dc56c9333eec488b890ab9b017437294dcb08e56122a",
-  "size": 81837066,
+  "sha256": "102933f9d908f7d59f8bb5f56afd3091d377e96386376528c06efb51238803fc",
+  "size": 81837596,
   "identifier": "dev.mxcl.irnbru.firebase",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
@@ -18,7 +18,9 @@
   "approval_service": "dev.mxcl.irnbru.firebase-approval",
   "xcode": "Xcode 27.2\nBuild version 27B52",
   "build": {
-    "script": "isotope/build.py"
+    "launcher_source": "isotope/launcher.mm",
+    "unchanged_runtime_from": "v15.37.0-irnbru.3",
+    "prior_bundle_cdhash": "fedbdd4d55f14018ba4099022b90d24e83baf746"
   },
-  "cdhash": "fedbdd4d55f14018ba4099022b90d24e83baf746"
+  "cdhash": "e4c53416402926c66927a41f819f30f7b407c0f1"
 }
