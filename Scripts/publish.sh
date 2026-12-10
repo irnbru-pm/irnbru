@@ -30,18 +30,19 @@ export PATH="/opt/bru/bin:$PATH"
 export -n APPLE_PASSWORD
 cd "$(dirname "$AV_SCRIPT_PATH")/.."
 repo=irnbru-pm/irnbru
+public_repo="https://github.com/$repo.git"
 case "$(git remote get-url origin)" in
   git@github.com:irnbru-pm/irnbru.git|https://github.com/irnbru-pm/irnbru.git) ;;
   *) fail "expected $repo origin" ;;
 esac
 [[ $(git branch --show-current) == main && -z $(git status --porcelain) ]] || fail 'expected a clean main checkout'
 head=$(git rev-parse HEAD)
-[[ $(git ls-remote origin refs/heads/main) == "$head"$'\trefs/heads/main' ]] || fail 'main must match GitHub'
+[[ $(git ls-remote "$public_repo" refs/heads/main) == "$head"$'\trefs/heads/main' ]] || fail 'main must match GitHub'
 
 releases=$(gh release list --repo "$repo" --limit 100 --json tagName,isDraft,isPrerelease)
 previous=$(jq -r '[.[] | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty' <<<"$releases")
 ref="refs/tags/$version"
-old_ref=$(git ls-remote origin "$ref")
+old_ref=$(git ls-remote "$public_repo" "$ref")
 replacement="$version-local-$head"
 if $replace; then
   if [[ $previous == "$version" && -n $old_ref ]]; then
@@ -69,7 +70,7 @@ fi
 
 previous_commit=
 if [[ -n $previous ]]; then
-  git fetch --quiet origin "refs/tags/$previous"
+  git fetch --quiet "$public_repo" "refs/tags/$previous"
   previous_commit=$(git rev-parse 'FETCH_HEAD^{commit}')
   git merge-base --is-ancestor "$previous_commit" "$head" || fail 'previous release is outside main history'
 fi
@@ -125,7 +126,7 @@ if $replace; then
       and (.assets | length == 1 and .[0].name == $name and .[0].digest == $digest)
     ' >/dev/null || fail 'replacement draft does not match the local DMG'
   old_sha=${old_ref%%$'\t'*}
-  git push --force-with-lease="$ref:$old_sha" origin "$head:$ref"
+  if [[ $old_sha != "$head" ]]; then git push --force-with-lease="$ref:$old_sha" origin "$head:$ref"; fi
   if [[ $previous == "$version" ]]; then gh release delete "$version" --repo "$repo" --yes; fi
   gh release edit "$replacement" --repo "$repo" --tag "$version" --draft=false --latest
 else
@@ -136,4 +137,4 @@ gh release view "$version" --repo "$repo" --json isDraft,isImmutable,isPrereleas
     .isDraft == false and .isImmutable == false and .isPrerelease == false
     and any(.assets[]; .name == $name and .digest == $digest)
   ' >/dev/null || fail 'published release does not match the local DMG and release policy'
-[[ $(git ls-remote origin "$ref") == "$head"$'\t'"$ref" ]] || fail 'release tag points at a different commit'
+[[ $(git ls-remote "$public_repo" "$ref") == "$head"$'\t'"$ref" ]] || fail 'release tag points at a different commit'
