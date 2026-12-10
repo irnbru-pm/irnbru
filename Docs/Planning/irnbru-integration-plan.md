@@ -133,10 +133,9 @@ user sees when a project hook calls managed `gh` with and without endorsement.
 
 ## Publishing and updating IrnBru
 
-- [ ] Exercise a new and resumed draft through [the publisher](../../Scripts/publish.sh).
-  GitHub Actions builds, notarizes, and attests the DMG and its SPDX SBOM.
-  The local publisher verifies both attestations and compares the SBOM with
-  the mounted bundle before publication.
+- [ ] Build, sign, notarize, and publish two increasing 0.x releases with
+  [the local publisher](../../Scripts/publish.sh). Verify update discovery
+  from **Check for Updates…** and from the menu-bar helper's scheduled check.
 - [ ] Rehearse the [manual DMG update](../../README.md#getting-started) with two
   signed builds and confirm the updated app and helper work together. The
   GitHub release page carries the release notes. **Upgrade All** handles

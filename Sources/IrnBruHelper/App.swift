@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdater
 import IrnBruInstallation
 import IrnBruCore
 import IrnBruAuthorization
@@ -153,10 +154,20 @@ import Security
         let open = menu.addItem(withTitle: "Open IrnBru", action: #selector(openApp), keyEquivalent: "")
         open.target = self
         menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        let updateDivider = NSMenuItem.separator()
+        let update = NSMenuItem(title: "Update IrnBru", action: #selector(checkForUpdates), keyEquivalent: "")
+        update.target = self
+        updateDivider.isHidden = true
+        update.isHidden = true
+        menu.addItem(updateDivider)
+        menu.addItem(update)
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle: "Quit", action: #selector(quitAll), keyEquivalent: "q")
         quit.target = self
         statusItem.menu = menu
+        if Bundle(url: appURL)?.object(forInfoDictionaryKey: "IrnBruReleaseBuild") as? Bool == true {
+            Task { await Self.watchAppUpdates(item: update, divider: updateDivider) }
+        }
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
@@ -165,6 +176,24 @@ import Security
         source.resume()
         terminationSignal = source
         log.info("Helper ready; gh credential service initialized")
+    }
+
+    private static func watchAppUpdates(item: NSMenuItem, divider: NSMenuItem) async {
+        // Check soon after launch, then daily while the status item is running.
+        let updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: .ephemeral)
+        var delay: Duration = .seconds(60)
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: delay) } catch { return }
+            delay = .seconds(24 * 60 * 60)
+            do {
+                let candidate = try await updater.check()
+                if let candidate { item.title = "Update IrnBru to v\(candidate.version)" }
+                item.isHidden = candidate == nil
+                divider.isHidden = item.isHidden
+            } catch {
+                // Keep a known update visible across a transient failure.
+            }
+        }
     }
 
     private func updateWindowItems() {
