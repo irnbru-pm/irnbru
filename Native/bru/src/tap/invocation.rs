@@ -15,6 +15,8 @@ use std::{
 pub(super) struct Invocation {
     pub digest: String,
     pub args: Vec<String>,
+    #[serde(default)]
+    pub size: Option<u64>,
     pub shell: Option<String>,
     pub prefix_env: Vec<String>,
     #[serde(default)]
@@ -136,3 +138,73 @@ pub fn child(args: &[String]) -> Result<()> {
 }
 
 pub(super) type Members = BTreeMap<String, PathBuf>;
+
+// Only the completed build's output trees are candidates. Freeze the matched
+// bytes outside both writable sandboxes before the invocation runner sees them.
+pub(super) fn snapshot_built(job: &Path, digest: &str, size: u64) -> Result<PathBuf> {
+    use std::{fs, io, os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt}};
+
+    if size == 0 || size > zb_io::extraction::MAX_BOTTLE_FILE_BYTES {
+        return Err("invalid completion executable size".into());
+    }
+    let vendor = job.join("vendor");
+    for root in ["build-work/prefix", "build-work/tree"] {
+        for entry in walkdir::WalkDir::new(job.join(root)).follow_root_links(false) {
+            let entry = entry?;
+            if !entry.file_type().is_file() || entry.metadata()?.len() != size {
+                continue;
+            }
+            let file = fs::OpenOptions::new().read(true)
+                .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK).open(entry.path())?;
+            let info = file.metadata()?;
+            if !info.is_file() || info.mode() & 0o111 == 0 || info.nlink() != 1 || info.len() != size {
+                continue;
+            }
+            let directory = tempfile::tempdir_in(&vendor)?;
+            let path = directory.path().join(entry.file_name());
+            let mut copy = fs::File::create_new(&path)?;
+            if io::copy(&mut file.take(size + 1), &mut copy)? != size { continue; }
+            drop(copy);
+            if super::hex(&super::completion::binary_digest(&path)?) != digest
+                || !super::completion::is_native_executable(&path)? {
+                continue;
+            }
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o555))?;
+            let member = path.strip_prefix(&vendor)?.to_owned();
+            let _ = directory.keep(); // The job owns the snapshot until all shell invocations finish.
+            return Ok(member);
+        }
+    }
+    Err("completion executable does not match a native sandbox build output".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn completion_snapshot_requires_matching_build_output_and_preserves_its_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let job = temp.path().canonicalize().unwrap();
+        let prefix = job.join("build-work/prefix");
+        let tree = job.join("build-work/tree");
+        let vendor = job.join("vendor");
+        for dir in [&prefix, &tree, &vendor] { fs::create_dir_all(dir).unwrap(); }
+        let external = job.join("unrelated");
+        fs::copy(std::env::current_exe().unwrap(), &external).unwrap();
+        let digest = super::super::hex(&super::super::completion::binary_digest(&external).unwrap());
+        let size = external.metadata().unwrap().len();
+        symlink(&external, tree.join("symlink")).unwrap();
+        fs::hard_link(&external, tree.join("alias")).unwrap();
+        assert!(snapshot_built(&job, &digest, size).is_err());
+
+        let built = prefix.join("tool");
+        fs::copy(&external, &built).unwrap();
+        assert!(snapshot_built(&job, &"0".repeat(64), size).is_err());
+        let snapshot = vendor.join(snapshot_built(&job, &digest, size).unwrap());
+        fs::remove_file(&built).unwrap();
+        fs::write(&built, b"changed").unwrap();
+        assert_eq!(super::super::hex(&super::super::completion::binary_digest(&snapshot).unwrap()), digest);
+    }
+}

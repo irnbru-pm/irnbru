@@ -1265,6 +1265,11 @@ impl Job {
                         }
                         let call: super::invocation::Invocation =
                             serde_json::from_reader(file.take(8193))?;
+                        if build_count > 0 && !members.contains_key(&call.digest) {
+                            let size = call.size.ok_or("missing completion executable size")?;
+                            let snapshot = super::invocation::snapshot_built(path, &call.digest, size)?;
+                            members.insert(call.digest.clone(), snapshot);
+                        }
                         let member = members
                             .get(&call.digest)
                             .ok_or("invocation requires a verified archive executable")?

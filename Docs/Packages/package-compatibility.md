@@ -127,6 +127,7 @@ A tap formula can invoke its declared, versioned Python directly to create a vir
 
 For tap source builds, plain `:build` dependencies and their runtime dependencies come from verified core bottles. Build commands run offline with read-only access to those tools. Tap source builds that invoke Apple compilers require the standalone Command Line Tools (install with `xcode-select --install`). The build worker sets `DEVELOPER_DIR` to `/Library/Developer/CommandLineTools` for its subprocesses. The job discards build-only kegs after staging. A dependency also needed at runtime is published once. Go builds use vendored modules or a private file proxy populated from the verified source archive’s `go.sum`. The download worker checks module hashes and includes those downloads and the build tool bottles in the publication review. Pouring a tap bottle skips build-only dependencies.
 
+Homebrew can generate shell completions with an executable from the source build. After a successful build, bru matches the installed executable’s digest to a native binary in the build output and copies it into the offline completion runner. Each shell receives the arguments specified by Homebrew and the formula.
 
 For example, `bru install aws/tap/ec2-instance-selector` reads the formula and its architecture-specific checksums from the same tap tree. `bru install openai/tools/tart` stages Softnet, the Tart app bundle, the command launcher and shell completions. Private files live under the package’s qualified opt directory.
 
