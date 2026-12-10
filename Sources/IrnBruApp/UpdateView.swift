@@ -53,10 +53,7 @@ import IrnBruInstallation
                 self.snapshot = snapshot
                 let state = snapshot.installation
                 self.status.stringValue = state.installed == nil ? "\(self.name) is not installed." : state.updateAvailable ? "Available: \(state.candidate.version) · Installed: \(state.installed!.version)" : "Version \(state.candidate.version) · Up to date"
-                if state.componentOnlyUpdate, let version = state.candidate.componentVersion {
-                    self.status.stringValue = "AWS launcher update \(version) available · AWS CLI \(state.candidate.version)"
-                }
-                self.update.title = state.componentOnlyUpdate ? "Update AWS Launcher" : state.updateAvailable && state.installed?.version == state.candidate.version ? "Update Packaged Integration" : state.installed == nil && self.tool == "aws" ? "Install AWS CLI" : "Update to \(state.candidate.version)"
+                self.update.title = state.updateAvailable && state.installed?.version == state.candidate.version ? "Update Packaged Integration" : state.installed == nil && self.tool == "aws" ? "Install AWS CLI" : "Update to \(state.candidate.version)"
                 self.update.isHidden = !state.updateAvailable && state.installed != nil
                 self.update.isEnabled = state.updateAvailable || (self.tool == "aws" && state.installed == nil)
                 self.defaultAuto.state = snapshot.preferences.automaticDefault ? .on : .off

@@ -1,11 +1,11 @@
 {
-  "IrnBruAWS": 2,
-  "IrnBruGPG": 2,
+  "IrnBruAWS": 3,
+  "IrnBruGPG": 3,
   "IrnBruGPGKey": 2,
-  "IrnBruHelper": 2,
-  "IrnBruInstaller": 2,
+  "IrnBruHelper": 3,
+  "IrnBruInstaller": 3,
   "IrnBruSSHKey": 2,
-  "bru": 2,
+  "bru": 3,
   "bru-prepare": 2,
   "FormulaRuby": 2
 }

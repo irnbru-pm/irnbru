@@ -47,7 +47,7 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
                 guard error == nil, let data, data.count <= 8192,
                       let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let candidate = state["candidate"] as? [String: Any], let digest = candidate["digest"] as? String,
-                      let installed = state["installed"] as? [String: Any], installed["version"] as? String == "2.39.3" else { print(error ?? "Invalid AWS state"); exit(1) }
+                      let installed = state["installed"] as? [String: Any], let version = candidate["version"] as? String, installed["version"] as? String == version else { print(error ?? "Invalid AWS state"); exit(1) }
                 if operation == "aws-state" { print("Authenticated AWS installation state: passed"); exit(0) }
                 let next = retained.connection.remoteObjectProxyWithErrorHandler { _ in exit(1) } as! InstallationService
                 next.publishAWS(Data(), digest: digest, replacing: String(repeating: "a", count: 64), allowRunning: false) { result, error in

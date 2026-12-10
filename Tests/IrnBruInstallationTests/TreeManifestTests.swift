@@ -46,10 +46,14 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     try aws.write(to: inputs.appendingPathComponent("aws"))
     let resource = Data("reviewed service model".utf8)
     try resource.write(to: inputs.appendingPathComponent("data/model.json"))
-    let data = try JSONSerialization.data(withJSONObject: ["format": 1, "version": "2.39.3", "files": [
+    let files: [[String: Any]] = [
         ["path": "aws", "digest": TreeManifest.hash(aws), "size": aws.count, "executable": true, "native": true],
         ["path": "data/model.json", "digest": TreeManifest.hash(resource), "size": resource.count, "executable": false, "native": false]
-    ]])
+    ]
+    let data = try JSONSerialization.data(withJSONObject: ["format": 1, "version": "2.39.3", "files": files])
+    let nextData = try JSONSerialization.data(withJSONObject: ["format": 1, "version": AWSCatalog.version, "files": files])
+    let nextDigest = TreeManifest.hash(nextData)
+    let nextManifest = try TreeManifest.decode(nextData, digest: nextDigest)
     let launcher = try Data(contentsOf: URL(fileURLWithPath: "/Applications/IrnBru.app/Contents/Resources/Isotopes/IrnBruAWS"))
     let generation = AWSCatalog.combinedDigest(manifest: TreeManifest.hash(data), launcher: TreeManifest.hash(launcher))
     let digest = TreeManifest.hash(data), manifest = try TreeManifest.decode(data, digest: digest)
@@ -64,18 +68,17 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(generation)/bin/aws")
     // A bad launcher must never activate an otherwise valid vendor distribution.
     #expect(throws: (any Error).self) {
-        try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { false })
+        try store.publishAWS(source: inputs, data: nextData, manifest: nextManifest, digest: nextDigest, launcher: Data("unsigned".utf8), previous: generation, isRunning: { false })
     }
     #expect(try store.awsState().installed?.digest == generation)
     #expect(try Data(contentsOf: base.appendingPathComponent("managed/pkg/awscli/\(generation)/bin/aws")) == launcher)
     let installed = base.appendingPathComponent("managed/pkg/awscli/\(generation)/vendor/data/model.json")
-    let nextVersion = AWSCatalog.launcherVersion
-    let next = AWSCatalog.combinedDigest(manifest: digest, launcher: TreeManifest.hash(launcher), launcherVersion: nextVersion)
-    #expect(try store.awsState().componentOnlyUpdate)
-    _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher,
-                             launcherVersion: nextVersion, previous: generation, isRunning: { false })
+    let next = AWSCatalog.combinedDigest(manifest: nextDigest, launcher: TreeManifest.hash(launcher))
+    #expect(try store.awsState().updateAvailable)
+    _ = try store.publishAWS(source: inputs, data: nextData, manifest: nextManifest, digest: nextDigest,
+                             launcher: launcher, previous: generation, isRunning: { false })
     #expect(try store.awsState().installed?.digest == next)
-    #expect(try store.awsState().installed?.componentVersion == nextVersion)
+    #expect(try store.awsState().installed?.version == AWSCatalog.version)
     #expect(try !store.awsState().updateAvailable)
     let removal = try store.removalPlan(["aws", "awscli"])
     #expect(removal.items.count == 1)
@@ -95,16 +98,12 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "old") != AWSCatalog.combinedDigest(manifest: "same-vendor", launcher: "new"))
 }
 
-
-@Test func awsLauncherUpdatesUseVersionsInsteadOfDigests() {
-    let installed = Catalog(digest: "old", version: "2.39.3", size: 1, componentVersion: 3)
-    let rebuilt = Catalog(digest: "rebuilt", version: "2.39.3", size: 1, componentVersion: 3)
-    let bumped = Catalog(digest: "bumped", version: "2.39.3", size: 1, componentVersion: 4)
-    let vendorUpdate = Catalog(digest: "vendor", version: "2.39.4", size: 1, componentVersion: 3)
-    let downgrade = Catalog(digest: "older", version: "2.39.2", size: 1, componentVersion: 4)
-    #expect(!InstallationState(installed: installed, candidate: rebuilt).updateAvailable)
-    #expect(InstallationState(installed: installed, candidate: bumped).componentOnlyUpdate)
-    #expect(!InstallationState(installed: bumped, candidate: bumped).updateAvailable)
-    #expect(InstallationState(installed: installed, candidate: vendorUpdate).automaticEligible)
-    #expect(!InstallationState(installed: installed, candidate: downgrade).updateAvailable)
+@Test func awsUpdatesFollowTheVendorVersion() {
+    let installed = Catalog(digest: "old", version: "2.39.3", size: 1)
+    let rebuilt = Catalog(digest: "rebuilt", version: "2.39.3", size: 1)
+    let vendorUpdate = Catalog(digest: "vendor", version: "2.39.4", size: 1)
+    let downgrade = Catalog(digest: "older", version: "2.39.2", size: 1)
+    #expect(!InstallationState(installed: installed, candidate: rebuilt, requiresNewerVersion: true).updateAvailable)
+    #expect(InstallationState(installed: installed, candidate: vendorUpdate, requiresNewerVersion: true).automaticEligible)
+    #expect(!InstallationState(installed: installed, candidate: downgrade, requiresNewerVersion: true).updateAvailable)
 }

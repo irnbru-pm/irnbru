@@ -6,10 +6,8 @@ public struct Catalog: Codable, Equatable, Sendable {
     public let digest: String
     public let version: String
     public let size: Int
-    public let componentVersion: Int?
-    public init(digest: String, version: String, size: Int, componentVersion: Int? = nil) {
+    public init(digest: String, version: String, size: Int) {
         self.digest = digest; self.version = version; self.size = size
-        self.componentVersion = componentVersion
     }
     public func validate(_ data: Data, requestedDigest: String) throws {
         guard Self.validDigest(digest), requestedDigest == digest, data.count == size, data.count <= 128 * 1024 * 1024,

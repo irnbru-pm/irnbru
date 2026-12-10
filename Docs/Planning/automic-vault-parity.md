@@ -25,7 +25,7 @@ The regular Swift tests replay AV 4.25.3’s GitHub and AWS command fixtures. A 
 
 | Command or family | Verified gate |
 | --- | --- |
-| `aws ssm get-connection-status --target ID` | Read Only. Required scalar resource identifiers for catalogued reads are generated from the digest-checked AWS CLI 2.39.3 service models. The generator runs at development time. The helper consults the checked-in operation-specific rules. |
+| `aws ssm get-connection-status --target ID` | Read Only. Required scalar resource identifiers for catalogued reads are generated from the digest-checked pinned AWS CLI service models. The generator runs at development time. The helper consults the checked-in operation-specific rules. |
 | `railway run npm test` | Secret Disclosure for child commands passed to run, shell and local. |
 | `railway variables rm KEY`, `railway deploy -t postgres` | Write Access, including the documented variable-delete aliases and template selector. The AV service and volume family write boundary also applies to their recognized list/status forms. |
 | `doctl compute droplet list --format ID,Name` | Read Only for combinations of reviewed columns. Auth init takes Secret Disclosure. |

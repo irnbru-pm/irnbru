@@ -234,6 +234,6 @@ Enable the privileged helper and install the reviewed AWS CLI. Publish the
 second rehearsal and choose **Check for Updates…** in the first app. Confirm
 the menu helper responds, the installer reports ready,
 and `bru --version` and a package listing work from a fresh terminal.
-Repeat with the AWS vendor version held at `2.39.3`. A re-signed launcher at the
-same internal version should show no update. An internal bump should offer
-**Update AWS Launcher** and clear the update after installation.
+Verify that a newer AWS CLI version updates both the vendor CLI and its signed
+credential launcher. Rebuild with the same AWS CLI version and confirm that the
+package stays current.

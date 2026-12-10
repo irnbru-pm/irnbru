@@ -10,22 +10,22 @@ public struct InstallationState: Codable, Sendable {
     public let installed: Catalog?
     public let candidate: Catalog
     public var installedAt: Date? = nil
+    private let requiresNewerVersion: Bool
     public var updateAvailable: Bool {
         guard let installed else { return false }
-        guard let nextComponent = candidate.componentVersion else { return installed.digest != candidate.digest }
+        guard requiresNewerVersion else { return installed.digest != candidate.digest }
         guard let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }
-        let installedComponent = installed.componentVersion ?? 0
-        return new >= old && nextComponent >= installedComponent && (new > old || nextComponent > installedComponent)
-    }
-
-    public var componentOnlyUpdate: Bool {
-        updateAvailable && candidate.componentVersion != nil && installed?.version == candidate.version
+        return new > old
     }
     public var automaticEligible: Bool {
         guard updateAvailable, let installed, let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }
         return new.major == old.major && new > old
     }
-    public init(installed: Catalog?, candidate: Catalog) { self.installed = installed; self.candidate = candidate }
+    public init(installed: Catalog?, candidate: Catalog, requiresNewerVersion: Bool = false) {
+        self.installed = installed
+        self.candidate = candidate
+        self.requiresNewerVersion = requiresNewerVersion
+    }
 }
 
 // Unrecognized versions, prereleases and same-version rebuilds require an explicit action.

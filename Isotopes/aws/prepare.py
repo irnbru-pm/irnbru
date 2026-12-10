@@ -4,9 +4,9 @@ import hashlib, json, os, pathlib, plistlib, shutil, stat, subprocess, tempfile,
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = '2.39.3'
-PACKAGE_SHA = 'f9014f2edc9d4f40cb1f6662f1ec6d0f2d89d60d9d452f830008d9d92ca49f22'
-DEST = ROOT / 'Build/catalog/aws'
+VERSION = '2.43.6'
+PACKAGE_SHA = 'c26b8c6e26e2cf1347fb7d57c1c696a3d72e1b1224af99f939d69149c55f67bf'
+DEST = ROOT / 'Build/catalog' / f'aws-{VERSION}'
 REQUIREMENT = '=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "94KV3E626L"'
 MACH = {bytes.fromhex(x) for x in ['feedface', 'cefaedfe', 'feedfacf', 'cffaedfe', 'cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca']}
 
@@ -63,7 +63,7 @@ if not DEST.exists():
         manifest(payload)
         shutil.move(str(payload), DEST)
 value = manifest(DEST)
-assert hashlib.sha256(value).hexdigest() == '885560d6532d60255783d12a462688e6c7d1628ed8693ef980ca285429f828f3', 'Cached AWS distribution differs from reviewed manifest'
+assert hashlib.sha256(value).hexdigest() == '00cf265d2c3f90ba676cbc0647ae00790ae1db7985ea88d268358287ec9ab108', 'Cached AWS distribution differs from reviewed manifest'
 (ROOT / 'Isotopes/aws/manifest.json').write_bytes(value)
 (ROOT / 'Build/catalog/aws-manifest.json').write_bytes(value)
 digest = hashlib.sha256(value).hexdigest()

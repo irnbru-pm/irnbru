@@ -156,19 +156,18 @@ user sees when a project hook calls managed `gh` with and without endorsement.
   internal version, independent of the app release and any upstream tool
   version. This includes the AWS credential launcher (`IrnBruAWS`, installed
   as `aws`), the separate `bru` CLI, and each shipped helper. Record component
-  versions in the release catalog and installed receipts.
+  versions in the release catalog.
 - [ ] Ship version-based update decisions from the first public release.
-  A newer upstream version or internal component version makes an update
-  available. Rebuilding or re-signing the same versions must leave them
-  current. Never use binary equality or digest differences to decide whether
-  an update is due. Continue verifying digests and signatures for integrity.
+  AWS CLI package updates follow the upstream AWS CLI version and ship the
+  credential launcher alongside the vendor distribution. Continue verifying
+  digests and signatures for integrity.
 - [x] Compare each component's source, shared dependencies and build inputs
   with the previous published release. The GitHub workflow and
   `Scripts/publish.sh` name any component that needs a bump. The publisher
   repeats the check when finishing a draft.
-- [ ] Verify the AWS CLI case end to end. With upstream fixed at `2.39.3`,
-  a rebuild alone must offer no update. Bumping only the launcher must offer
-  one clearly labeled launcher update and clear it after installation.
+- [ ] Verify that a newer AWS CLI version updates both the vendor CLI and its
+  credential launcher. Rebuilding at the same AWS CLI version must leave the
+  package current.
 
 ## Required installer review before release
 
