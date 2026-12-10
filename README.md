@@ -29,6 +29,10 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > [!NOTE]
 > Requires Apple Silicon and macOS 27+.
 
+```sh
+bru install node   # asks for your fingerprint, no `sudo` required
+```
+
 &nbsp;
 
 
@@ -107,22 +111,6 @@ A process running as root can replace the executable at an enrolled path.
 > that counts.*
 
 > [docs/ssh-agent.md](./Docs/Integrations/ssh-agent.md)
-
-### Repeat approvals
-
-For a standard request from a verified, hardened launcher, **Allow** remembers
-matching requests for two minutes. Launchers with disabled library validation
-or verified by protected installation path show **Allow once** and **Allow for
-2 minutes** with an explanation of the caveat. Each successful use of that approval restarts its
-two-minute timer. Timed denials expire two minutes after you issue them. The menu bar icon flashes on each auto-approval.
-Open its menu to see the remaining time or choose **End window**. This applies
-to approval requests including Git over SSH, signing, script reviews and package
-removal. Package installs and upgrades require fresh approval.
-
-Choose either preference during onboarding or in **General → On this Mac**.
-Turning off **Sustain approvals for a short window** closes open windows.
-
-> [docs/adr/0057-two-minute-approval-windows.md](./Docs/adr/0057-two-minute-approval-windows.md)
 
 ## Blessed Scripts
 
@@ -283,13 +271,12 @@ the command line for the first time.
 
 ## Global installs with ecosystem package managers
 
-Keep using the commands you know. Small launcher stubs send supported global
-installs to IrnBru for approval. Once you approve, IrnBru publishes an immutable,
-root-owned installation under `/opt/bru` that you can manage with your other packages.
+We all use multiple package managers nowadays so install go, npm, etc. with
+`bru` and packages in those ecosystems with `go install`, `npm install -g`, etc.
 
-Nobody can be a jack of all trades. npm, Go, Cargo, and rustup know their own
-ecosystems better than Homebrew can, so we let them resolve and prepare the
-install. IrnBru handles approval, publication, and inventory.
+We install small stubs so the packages you install with them (for the 
+“global” form) install immutably as root gated by your fingerprint. Like
+`bru install` no `sudo` required.
 
 - [Rust toolchains](Docs/Integrations/rust.md) \
   Use `rustup toolchain install stable` and `rustup update`. Update rustup itself with `bru upgrade rustup`.
