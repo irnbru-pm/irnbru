@@ -85,13 +85,19 @@ private struct LifecycleError: LocalizedError {
         let previous = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).filter {
             $0.executableURL?.standardizedFileURL == agent.helperURL.standardizedFileURL
         }
+        func isRunning(_ app: NSRunningApplication) -> Bool {
+            let pid = app.processIdentifier
+            guard pid > 0 else { return false }
+            // Launch Services can still report a helper that launchd has reaped.
+            return kill(pid, 0) == 0 || errno != ESRCH
+        }
         reloadingMenuHelper = true
         defer { reloadingMenuHelper = false }
         try await agent.stop()
         // Launch Services can also own a helper outside the engine launchd job.
-        for helper in previous where !helper.isTerminated { helper.terminate() }
+        for helper in previous where isRunning(helper) { helper.terminate() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while previous.contains(where: { !$0.isTerminated }) {
+        while previous.contains(where: isRunning) {
             guard ContinuousClock.now < deadline else { throw LifecycleError("The previous menu helper did not quit.") }
             try await Task.sleep(for: .milliseconds(100))
         }
