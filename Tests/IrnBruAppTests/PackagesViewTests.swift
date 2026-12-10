@@ -38,12 +38,15 @@ import Testing
     _ = NSApplication.shared
     let packages = makePackagesView()
     let message = "Waiting for a package review"
-    packages.invalidate(message: message)
+    let review = NSButton(title: "Show Package Review", target: nil, action: nil)
+    packages.invalidate(message: message, action: review)
     packages.refresh()
     #expect(packages.toastMessages == [message])
+    #expect(review.isDescendant(of: packages.view))
     #expect(!packages.refreshItem.isEnabled)
     packages.apply(PackageSnapshot())
     #expect(!packages.toastMessages.contains(message))
+    #expect(!review.isDescendant(of: packages.view))
 }
 
 @Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {

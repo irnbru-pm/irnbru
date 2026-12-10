@@ -448,6 +448,15 @@ import ServiceManagement
     }
     @objc private func recover() { start(recover: true) }
 
+    @objc private func showPackageReview() {
+        let helperURL = LaunchAgent(appURL: Bundle.main.bundleURL).helperURL
+        guard let helper = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).first(where: {
+            !$0.isTerminated && $0.executableURL?.standardizedFileURL == helperURL.standardizedFileURL
+        }) else { return }
+        NSApp.yieldActivation(to: helper)
+        helper.activate(from: .current, options: .activateAllWindows)
+    }
+
     private func start(recover: Bool) {
         guard !starting else { return }
         starting = true
@@ -459,9 +468,11 @@ import ServiceManagement
             do {
                 let restartingMenu = InstallerUpdate.menuHelperNeedsRestart
                 if restartingMenu {
-                    let message = "Updating the menu helper. Finish or cancel any pending package review so the update can continue."
+                    let message = "Updating the menu helper. If a package review is open, finish or cancel it to continue."
                     status.stringValue = message
-                    packagesView.invalidate(message: message)
+                    let review = NSButton(title: "Show Package Review", target: self, action: #selector(showPackageReview))
+                    review.bezelStyle = .rounded
+                    packagesView.invalidate(message: message, action: review)
                 }
                 if !registeringInstaller {
                     do { try await refreshBundledCLIIfNeeded(restartMenu: restartingMenu) }
