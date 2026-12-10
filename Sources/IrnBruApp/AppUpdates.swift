@@ -4,6 +4,7 @@ import AppUpdater
 @MainActor
 final class AppUpdates: NSObject, NSMenuItemValidation {
     private static let releases = URL(string: "https://github.com/irnbru-pm/irnbru/releases")!
+    private static let releaseTags = URL(string: "https://api.github.com/repos/irnbru-pm/irnbru/releases/tags")!
     private let isReleaseBuild = Bundle.main.object(forInfoDictionaryKey: "IrnBruReleaseBuild") as? Bool == true
     private lazy var updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: .ephemeral)
     private weak var window: NSWindow?
@@ -65,7 +66,7 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
             alert.addButton(withTitle: "Release Notes")
             let response = await alert.beginSheetModal(for: window)
             if response == .alertThirdButtonReturn {
-                NSWorkspace.shared.open(Self.releases.appendingPathComponent("tag").appendingPathComponent(update.version))
+                NSWorkspace.shared.open(await Self.releaseNotesURL(for: update.version))
             }
             guard response == .alertFirstButtonReturn else { return }
 
@@ -83,6 +84,20 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
         } catch {
             await NSAlert(error: error).beginSheetModal(for: window)
         }
+    }
+
+    private static func releaseNotesURL(for version: String) async -> URL {
+        // AppUpdater normalizes tags to a version string, so try both published formats.
+        for tag in ["v\(version)", version] {
+            let request = URLRequest(url: releaseTags.appendingPathComponent(tag), timeoutInterval: 5)
+            guard let (_, response) = try? await URLSession.shared.data(for: request),
+                  let status = (response as? HTTPURLResponse)?.statusCode else { break }
+            if status == 200 {
+                return releases.appendingPathComponent("tag").appendingPathComponent(tag)
+            }
+            guard status == 404 else { break }
+        }
+        return releases
     }
 
     private func refreshMenu() {

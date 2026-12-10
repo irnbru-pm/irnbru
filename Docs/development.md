@@ -190,7 +190,7 @@ script changes its reviewed bytes and requires blessing it again.
 ## Publishing IrnBru
 
 From a clean `main` that matches GitHub, bless the publisher and run
-`Scripts/publish.sh --version 0.2.0`. The publisher builds on the local Apple
+`Scripts/publish.sh --version v0.3.0`. The publisher builds on the local Apple
 Silicon Mac, signs and notarizes the DMG, staples the ticket, and verifies the
 published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
