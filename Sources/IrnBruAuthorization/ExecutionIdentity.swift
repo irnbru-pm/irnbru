@@ -136,13 +136,14 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var launchers: [VerifiedLauncher] = []
         var blocked = false
         var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
-        var immediateParent = true
+        var inGitSSHChain = kind == .sshClient
         let ancestors = try originalAncestors(of: target) { execution in
             guard !blocked else { return }
-            defer { immediateParent = false }
-            if (immediateParent && kind == .sshClient) || (launchers.isEmpty && python == nil && kind == .gpg) {
+            // Git can start another Git process before launching SSH (for example, pull starts fetch).
+            if inGitSSHChain || (launchers.isEmpty && python == nil && kind == .gpg) {
                 if try execution.isGitSSHParent() { return }
             }
+            inGitSSHChain = false
             let executable = URL(fileURLWithPath: execution.path).lastPathComponent
             if ["sh", "bash", "zsh", "dash"].contains(executable) {
                 let apple = try execution.path == "/bin/" + executable && execution.matchesAppleTool("com.apple." + executable)

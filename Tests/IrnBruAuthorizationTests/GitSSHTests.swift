@@ -82,6 +82,50 @@ import Testing
     #expect(try GitSSHOperation.capture(evidence(["example.org"])) == nil)
 }
 
+@Test func gitPullInheritsThroughBothAppleGitProcesses() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    // Report the SSH PID and keep the connection pending without contacting a server.
+    try "echo \"$PPID\" >&2\nexec /bin/sleep 5\n".write(to: directory.appendingPathComponent("proxy"), atomically: true, encoding: .utf8)
+
+    func git(_ arguments: [String]) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.currentDirectoryURL = directory
+        process.arguments = arguments
+        process.environment = [
+            "PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_SSH_VARIANT": "ssh",
+            "GIT_SSH_COMMAND": "/usr/bin/ssh -F /dev/null -oConnectTimeout=5 -oProxyCommand='/bin/sh ./proxy'",
+        ]
+        return process
+    }
+
+    let initRepo = git(["init", "--quiet"])
+    try initRepo.run()
+    initRepo.waitUntilExit()
+    try #require(initRepo.terminationStatus == 0)
+
+    let pull = git(["pull", "ssh://example.invalid/fixture.git", "HEAD"])
+    let output = Pipe()
+    pull.standardError = output
+    try pull.run()
+    defer { pull.waitUntilExit() }
+    let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+    let sshPID = try #require(line.split(separator: "\n").first.flatMap { Int32($0) }, Comment(rawValue: line))
+    let ssh = try ProcessExecution.capture(sshPID)
+    try #require(ssh.path == "/usr/bin/ssh")
+    defer { if (try? ssh.validate()) != nil { kill(sshPID, SIGTERM) } }
+
+    var reason: String?
+    let (ancestors, _) = try ExecutionEvidence.ancestry(of: ssh, kind: .sshClient, settings: LauncherSettings(),
+                                                        onBlock: { reason = $0 })
+    try #require(ancestors.count >= 3)
+    #expect(try ancestors.prefix(2).allSatisfy { try $0.isGitSSHParent() })
+    #expect(ancestors[1].pid == pull.processIdentifier)
+    #expect(reason == "IrnBru couldn’t verify \"\(URL(fileURLWithPath: ancestors[2].path).lastPathComponent)\" as an intermediary.")
+}
+
 @Test(arguments: [true, false]) func agentEnablementSurvivesRetiredGitSwitch(_ enabled: Bool) throws {
     let old = Data("""
         {"version":3,"generation":"00000000-0000-0000-0000-000000000001","enabled":\(enabled),"gitSSHEnabled":\(!enabled),"credentials":[]}
