@@ -106,4 +106,7 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     #expect(!InstallationState(installed: installed, candidate: rebuilt, requiresNewerVersion: true).updateAvailable)
     #expect(InstallationState(installed: installed, candidate: vendorUpdate, requiresNewerVersion: true).automaticEligible)
     #expect(!InstallationState(installed: installed, candidate: downgrade, requiresNewerVersion: true).updateAvailable)
+    #expect(ManagedPackage.aws.displayVersion(installed.version) == "2.39.3-irnbru.1")
+    #expect(ManagedPackage.aws.displayVersion(vendorUpdate.version) == "2.39.4-irnbru.1")
+    #expect(ManagedPackage.cf.displayVersion("1.0.0-rc.4-irnbru.3") == "1.0.0-rc.4-irnbru.3")
 }
