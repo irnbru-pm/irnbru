@@ -31,6 +31,11 @@ pub(super) const MAX_EXPANDED_BYTES: u64 = 128 << 30;
 pub(super) const MAX_ARCHIVE_MEMBERS: usize = 1_000_000;
 pub(super) const MAX_PATH_DEPTH: usize = 512;
 
+// Each job prestarts eight children. Leave over 128 of PackageWorker.c's
+// 512 process slots for the worker and subprocesses used during builds.
+const MAX_FORMULA_JOBS: usize = 47;
+const DEPENDENCY_JOBS: usize = 3;
+
 pub fn store_name(qualified: &str) -> Option<String> {
     let parts: Vec<_> = qualified.split('/').collect();
     if parts.len() != 3 { return None; }
@@ -291,7 +296,7 @@ impl Jobs {
         if self.jobs.contains_key(store) {
             return Ok(());
         }
-        if self.jobs.len() >= 8 {
+        if self.jobs.len() >= MAX_FORMULA_JOBS - DEPENDENCY_JOBS {
             return Err("too many formula runtimes in one transaction".into());
         }
         let name = qualified(store)
@@ -374,7 +379,7 @@ impl Jobs {
     // All child processes must exist before the network worker enters Seatbelt.
     pub fn reserve_dependencies(&mut self, output: &Path) -> Result<()> {
         if !self.jobs.is_empty() {
-            for _ in 0..(8 - self.jobs.len()).min(3) {
+            for _ in 0..DEPENDENCY_JOBS {
                 let job = self.spawn_job(output, "")?;
                 self.spares.push(job);
             }
@@ -1850,6 +1855,22 @@ pub fn preview(name: &str, source: &Path, zip: &Path, destination: &Path) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn bulk_formula_preparation_keeps_dependency_workers_available() {
+        let work = tempfile::tempdir().unwrap();
+        let output = work.path().join("output");
+        let mut jobs = Jobs::default();
+        for index in 0..9 {
+            let store = format!("formula.example.tap.tool{index}");
+            jobs.start(&output, &store).unwrap();
+        }
+        jobs.reserve_dependencies(&output).unwrap();
+        assert_eq!(jobs.jobs.len(), 9);
+        assert_eq!(jobs.spares.len(), 3);
+    }
+
     #[test]
     fn renamed_tap_snapshot_requires_one_root_at_the_pin() {
         let pin = format!("-{}", "a".repeat(40));
