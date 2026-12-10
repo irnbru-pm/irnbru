@@ -46,7 +46,7 @@ fn compatibility_is_selected_by_symlink_or_explicit_mode() {
     assert!(
         String::from_utf8(output.stdout)
             .unwrap()
-            .contains("bru: Homebrew rebuilt for an agentic world")
+            .contains("bru: Homebrew rebuilt for agents")
     );
 }
 
