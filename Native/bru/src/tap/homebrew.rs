@@ -1796,9 +1796,11 @@ pub(super) fn extract_tar_stream(reader: impl Read, unpack: &Path, bottle_root: 
 
 /// Unprivileged local replay, using the shipping interpreter and no installer IPC.
 /// Both the source and archive are supplied by the caller. The destination is new.
-pub fn preview(qualified: &str, source: &Path, zip: &Path, destination: &Path) -> Result<()> {
+pub fn preview(name: &str, source: &Path, zip: &Path, destination: &Path) -> Result<()> {
     crate::integrated::require_normal_user()?;
-    let store = store_name(qualified).ok_or("invalid qualified formula")?;
+    let store = store_name(name)
+        .or_else(|| qualified(name).map(|_| name.to_owned()))
+        .ok_or("invalid qualified formula")?;
     let temp = tempfile::tempdir()?;
     let mut jobs = Jobs::default();
     jobs.start(&temp.path().join("out"), &store)?;

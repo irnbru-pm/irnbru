@@ -14,6 +14,7 @@ use crate::{
 use serde_json::Value;
 use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 unsafe extern "C" {
     fn bru_initial_major(installed: *const libc::c_char, candidate: *const libc::c_char) -> i64;
@@ -132,24 +133,15 @@ pub fn run() -> Result<()> {
     };
     if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "list" | "--prefix" | "plan")) {
         let installing = matches!(args[0].as_str(), "install" | "plan");
+        let opt = Path::new(crate::PREFIX).join("opt");
         for name in args.iter_mut().skip(1) {
             if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
             if !installing && let Some(path) = name.strip_prefix("go/").filter(|p| crate::go::package_path(p)) {
                 *name = crate::go::store_name(path);
             } else if !installing && let Some(krate) = name.strip_prefix("cargo/").filter(|n| crate::cargo_tool::crate_name(n)) {
                 *name = format!("cargo.{krate}");
-            } else if name == "supabase/tap/supabase" {
-                *name = "supabase".to_owned();
-            } else if let Some(store) = crate::tap::homebrew::store_name(name) {
-                if !installing {
-                    *name = crate::tap::homebrew::store_name(crate::tap::canonical_qualified(name)).unwrap_or(store);
-                    continue;
-                }
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-                let (target, _) = runtime.block_on(crate::tap::redirect::resolve(&Catalog::new()?, name, None))?;
-                if target != *name { eprintln!("{name} → {target}"); }
-                *name = if target == "supabase/tap/supabase" { "supabase".into() }
-                        else { crate::tap::homebrew::store_name(&target).unwrap_or(target) };
+            } else if let Some(store) = tap_argument(name, installing, &opt, resolve_tap_redirect)? {
+                *name = store;
             }
         }
     }
@@ -201,7 +193,8 @@ pub fn run() -> Result<()> {
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
                 };
-                (package.formula.name, version, source.to_owned())
+                let name = package.formula.name;
+                (crate::tap::homebrew::qualified(&name).unwrap_or(name), version, source.to_owned())
             }).collect::<Vec<_>>();
             write_columns(&rows, &mut std::io::stdout().lock())?;
             println!("Plan only; installation will resolve and review a fresh concrete candidate.");
@@ -327,6 +320,50 @@ pub fn run() -> Result<()> {
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
     Ok(())
+}
+
+fn resolve_tap_redirect(name: &str) -> Result<String> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let (target, _) = runtime.block_on(crate::tap::redirect::resolve(&Catalog::new()?, name, None))?;
+    if target != name {
+        eprintln!("{name} → {target}");
+    }
+    Ok(target)
+}
+
+fn tap_argument(
+    name: &str,
+    installing: bool,
+    opt: &Path,
+    redirect: impl FnOnce(&str) -> Result<String>,
+) -> Result<Option<String>> {
+    use crate::tap::{canonical_qualified, homebrew};
+    let decoded = homebrew::qualified(name);
+    let qualified = decoded.as_deref().unwrap_or(name);
+    let Some(store) = homebrew::store_name(qualified) else {
+        return Ok(None);
+    };
+    // A listed package must remain addressable by its installed name after a rename.
+    if !installing && opt.join(&store).is_dir() {
+        return Ok(Some(store));
+    }
+    if let Some(core) = qualified.strip_prefix("homebrew/core/") {
+        return Ok(Some(core.to_owned()));
+    }
+    if qualified == "supabase/tap/supabase" {
+        return Ok(Some("supabase".to_owned()));
+    }
+    let target = if installing {
+        redirect(qualified)?
+    } else {
+        canonical_qualified(qualified).to_owned()
+    };
+    let target = if target == "supabase/tap/supabase" {
+        "supabase".to_owned()
+    } else {
+        homebrew::store_name(&target).unwrap_or(target)
+    };
+    Ok(Some(target))
 }
 
 fn installed_names(names: &[String]) -> Result<Vec<String>> {
@@ -458,6 +495,8 @@ fn write_outdated(result: &Value, output: &mut impl std::io::Write) -> Result<()
     let mut rows = Vec::new();
     for package in result["packages"].as_array().ok_or("invalid update results")? {
         let name = package["name"].as_str().ok_or("invalid package name")?;
+        let qualified = crate::tap::homebrew::qualified(name);
+        let name = qualified.as_deref().unwrap_or(name);
         match package["status"].as_str() {
             Some("available") => rows.push((name.to_owned(),
                 package["installed"].as_str().ok_or("invalid installed version")?.to_owned(),
@@ -575,6 +614,29 @@ fn update_status(installed: &str, latest: &str, installed_scheme: Option<u64>, s
 #[cfg(test)]
 mod update_tests {
     #[test]
+    fn both_tap_spellings_share_the_install_redirect_and_installed_lookup() {
+        let opt = tempfile::tempdir().unwrap();
+        let old = "formula.steipete.tap.gogcli";
+        let current = "formula.openclaw.tap.gogcli";
+        for name in ["steipete/tap/gogcli", old] {
+            let redirect = |qualified: &str| {
+                assert_eq!(qualified, "steipete/tap/gogcli");
+                Ok("openclaw/tap/gogcli".to_owned())
+            };
+            assert_eq!(tap_argument(name, true, opt.path(), redirect).unwrap().as_deref(), Some(current));
+            assert_eq!(tap_argument(name, false, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some(current));
+        }
+
+        std::fs::create_dir(opt.path().join(old)).unwrap();
+        for name in ["steipete/tap/gogcli", old] {
+            assert_eq!(tap_argument(name, false, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some(old));
+        }
+        for name in ["supabase/tap/supabase", "formula.supabase.tap.supabase"] {
+            assert_eq!(tap_argument(name, true, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some("supabase"));
+        }
+    }
+
+    #[test]
     fn licenses_preserve_compound_expressions() {
         assert_eq!(super::license_text(&serde_json::json!({"any_of":["MIT", {"all_of":["BSD-2-Clause", "Apache-2.0"]}]})),
             Some("(MIT OR (BSD-2-Clause AND Apache-2.0))".to_owned()));
@@ -635,12 +697,12 @@ mod update_tests {
     fn outdated_output_lists_updates_and_reports_incomplete_checks() {
         let mut output = Vec::new();
         let result = serde_json::json!({"packages":[
-            {"name":"node","installed":"1.0","latest":"2.0","status":"available"},
+            {"name":"formula.owner.tap.tool","installed":"1.0","latest":"2.0","status":"available"},
             {"name":"jq","status":"current"},
             {"name":"broken","status":"failed","error":"HTTP 503"}
         ]});
         let error = write_outdated(&result, &mut output).unwrap_err();
-        assert_eq!(String::from_utf8(output).unwrap(), "node  1.0  2.0\n");
+        assert_eq!(String::from_utf8(output).unwrap(), "owner/tap/tool  1.0  2.0\n");
         assert!(error.to_string().contains("broken: HTTP 503"));
         let mut output = Vec::new();
         write_outdated(&serde_json::json!({"packages":[{"name":"jq","status":"current"}]}), &mut output).unwrap();

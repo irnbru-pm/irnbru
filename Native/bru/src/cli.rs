@@ -127,7 +127,7 @@ pub fn invocation(
             return Err(format!("brew compatibility: unsupported option {value:?}"));
         }
         let value = value.strip_prefix("homebrew/core/").unwrap_or(value);
-        if value.contains('/') {
+        if value.contains('/') || crate::tap::homebrew::qualified(value).is_some() {
             return Err("taps, casks, URLs and local formulae are unsupported; only Homebrew core bottles are supported".into());
         }
         translated.push(value.into());
@@ -230,6 +230,7 @@ mod tests {
             vec!["install", "--reinstall", "jq"],
             vec!["install", "--cask", "jq"],
             vec!["install", "owner/tap/jq"],
+            vec!["install", "formula.owner.tap.jq"],
             vec!["plan", "jq"],
             vec!["install", "--ignore-dependencies", "jq"],
         ] {

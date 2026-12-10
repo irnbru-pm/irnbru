@@ -85,7 +85,9 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             let krate = name.strip_prefix("cargo.").filter(|n| crate::cargo_tool::crate_name(n))
                 .ok_or("invalid Cargo package receipt")?;
             format!("cargo/{krate}")
-        } else { name };
+        } else {
+            crate::tap::homebrew::qualified(&name).unwrap_or(name)
+        };
         rows.push((display_name, identity.version, directory.display().to_string()));
     }
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
@@ -164,6 +166,8 @@ mod tests {
         let go_path = "example.com/Tool/cmd/demo";
         let go_name = crate::go::store_name(go_path);
         let go = prefix.join("pkg").join(&go_name).join(&active);
+        let tap = "formula.example.tap.tool@1.2";
+        let tap_dir = prefix.join("pkg").join(tap).join("1.2.3");
         for dir in [
             prefix.join("bin"),
             prefix.join("opt"),
@@ -171,6 +175,7 @@ mod tests {
             aws.clone(),
             gh.clone(),
             go.clone(),
+            tap_dir.clone(),
             prefix.join("pkg/example/2.0"),
             prefix.join("pkg/gh").join("c".repeat(64)),
         ] {
@@ -182,6 +187,12 @@ mod tests {
         )
         .unwrap();
         fs::write(gh.join("receipt.json"), r#"{"catalog":{"version":"v3.0"}}"#).unwrap();
+        fs::write(
+            tap_dir.join(".irnbru-receipt.json"),
+            r#"{"identity":"{\"name\":\"formula.example.tap.tool@1.2\",\"version\":\"1.2.3\",\"recipe\":\"homebrew-formula-v1\"}"}"#,
+        )
+        .unwrap();
+        symlink(format!("../pkg/{tap}/1.2.3"), prefix.join("opt").join(tap)).unwrap();
         let manifest = STANDARD.encode(br#"{"version":"2.43.6"}"#);
         fs::write(aws.join("receipt.json"), serde_json::json!({"manifest": manifest}).to_string()).unwrap();
         let identity = serde_json::json!({
@@ -204,6 +215,7 @@ mod tests {
             vec![
                 ("awscli".into(), "2.43.6-irnbru.1".into(), prefix.join("bin/aws").display().to_string()),
                 ("example".into(), "1.0".into(), bottle.display().to_string()),
+                ("example/tap/tool@1.2".into(), "1.2.3".into(), tap_dir.display().to_string()),
                 (
                     "gh".into(),
                     "v3.0".into(),

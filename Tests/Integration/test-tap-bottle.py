@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory() as temp:
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     for label, tag, requirement, expected_error in [
         ("pour", "arm64_big_sur", 'xcode: ["999.0", :build]', None),
+        ("pour-dotted", "arm64_big_sur", 'xcode: ["999.0", :build]', None),
         ("runtime", "arm64_big_sur", 'xcode: "999.0"', "requires Xcode >= 999.0"),
         ("macos", "arm64_big_sur", "maximum_macos: :big_sur", "requires macOS <= 11"),
         ("source", "catalina", 'xcode: ["999.0", :build]', "formula platform requirements require review"),
@@ -39,7 +40,8 @@ with tempfile.TemporaryDirectory() as temp:
 end
 ''')
         dest = work / label
-        result = subprocess.run([bru, "tap", "preview", "example/tap/tool", formula, archive, dest],
+        name = "formula.example.tap.tool" if label == "pour-dotted" else "example/tap/tool"
+        result = subprocess.run([bru, "tap", "preview", name, formula, archive, dest],
                                 capture_output=True, text=True, timeout=60)
         if expected_error is None:
             assert result.returncode == 0, result.stderr
