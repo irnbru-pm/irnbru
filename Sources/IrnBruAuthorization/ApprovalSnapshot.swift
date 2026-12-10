@@ -32,13 +32,15 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
-    public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && launcherRuntime == .hardened }
+    public var hasUnendorsedIntermediary: Bool?
+    public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
     public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTwoMinutes" : "allowOnce" }
 
     public var windowNotice: String? {
-        let renewal = "Each successful matching use restarts the 2-minute timer."
+        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same chain of executables. " : "") +
+            "Each successful matching use restarts the 2-minute timer."
         if let sshKeyWindowNotice {
             let notice = sshKeyWindowNotice + " " + renewal
             if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {

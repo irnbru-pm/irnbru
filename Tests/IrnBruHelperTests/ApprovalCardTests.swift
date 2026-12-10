@@ -89,7 +89,7 @@ import Testing
     #expect(SSHService.ordinaryGitNotice(ancestorPaths: ["/bin/zsh"]) == nil)
 }
 
-@Test @MainActor func standardApprovalUsesOneAllowButtonAndOpensTheWindow() throws {
+@Test(arguments: [false, true]) @MainActor func hardenedLauncherApprovalUsesTheReviewedWindowChoice(hasIntermediary: Bool) throws {
     _ = NSApplication.shared
     let target = try ProcessExecution.capture(getpid())
     let evidence = ExecutionEvidence(kind: .aws, target: target, targetCodeHash: Data(),
@@ -98,6 +98,7 @@ import Testing
         var summary = ApprovalSummary(id: UUID(), title: "Allow AWS credential use?", credential: "work",
             launcher: "portal-sessiond", classification: "Read Only", details: "", remembersApproval: enabled, canDenyTwoMinutes: false)
         summary.launcherRuntime = .hardened
+        summary.hasUnendorsedIntermediary = hasIntermediary
         let slot = try #require(ApprovalCard.availableSlot)
         var decision: String?
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decision = $0 })
@@ -105,10 +106,18 @@ import Testing
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
         let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
             .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
-        #expect(buttons.map(\.title) == [enabled ? "Allow" : "Allow once"])
+        let offersTimedChoice = enabled && hasIntermediary
+        let opensByDefault = enabled && !hasIntermediary
+        #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 2 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
         let button = try #require(buttons.first)
         button.sendAction(button.action, to: button.target)
-        #expect(decision == (enabled ? "allowTwoMinutes" : "allowOnce"))
+        #expect(decision == (opensByDefault ? "allowTwoMinutes" : "allowOnce"))
+        if offersTimedChoice {
+            let timed = try #require(buttons.last)
+            timed.sendAction(timed.action, to: timed.target)
+            #expect(decision == "allowTwoMinutes")
+            #expect(summary.windowNotice?.contains("the same chain of executables") == true)
+        }
         summary.launcherRuntime = .protectedInstallation
         #expect(summary.offersWindowChoice == enabled)
         #expect(!summary.opensWindowByDefault)

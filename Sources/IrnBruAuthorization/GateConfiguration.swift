@@ -219,7 +219,7 @@ extension ExecutionEvidence {
     }
 
     public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
-        launchers.contains(launcher) && launcher.runtime.secretGateAdmissionRequirement != nil &&
+        (launchers.contains(launcher) || intermediaryRoute(to: launcher) != nil) && launcher.runtime.secretGateAdmissionRequirement != nil &&
             launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
     }
 
@@ -229,7 +229,11 @@ extension ExecutionEvidence {
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         if let launcherVerificationFailure { return launcherVerificationFailure }
-        guard launchers.contains(launcher) || (launcher.applePythonIntermediary == nil && kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
+        if launcher == launcherBehindIntermediary, !forApprovalWindow {
+            return launcherInheritanceBlocked ?? "This launcher cannot inherit standing permissions through this process chain."
+        }
+        guard launchers.contains(launcher) || (forApprovalWindow && intermediaryRoute(to: launcher) != nil) ||
+                (launcher.applePythonIntermediary == nil && kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
         }
         if let key = launcher.endorsedHelperRequirement {

@@ -82,10 +82,12 @@ package struct ApprovalWindowScope: Equatable {
     package var scriptProcesses: [ProcessExecution] = []
     package var scriptRevisions: [UUID] = []
     package var serviceGeneration: UUID?
+    package var intermediaryRoute: [String]?
 
     package mutating func bindOperation(_ request: CredentialRequest) throws {
         operation = request.operation
         gitSSH = request.gitSSH
+        intermediaryRoute = request.evidence.intermediaryRoute(to: launcher)
         if request.classification == .secretDump {
             let command = [request.evidence.target.path] + request.evidence.arguments
             commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(command)))

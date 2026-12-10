@@ -118,12 +118,12 @@ import Testing
     defer { if (try? ssh.validate()) != nil { kill(sshPID, SIGTERM) } }
 
     var reason: String?
-    let (ancestors, _) = try ExecutionEvidence.ancestry(of: ssh, kind: .sshClient, settings: LauncherSettings(),
-                                                        onBlock: { reason = $0 })
+    let (ancestors, _, _) = try ExecutionEvidence.ancestry(of: ssh, kind: .sshClient, settings: LauncherSettings(),
+                                                          onBlock: { reason = $0 })
     try #require(ancestors.count >= 3)
     #expect(try ancestors.prefix(2).allSatisfy { try $0.isGitSSHParent() })
     #expect(ancestors[1].pid == pull.processIdentifier)
-    #expect(reason == "IrnBru couldn’t verify \"\(URL(fileURLWithPath: ancestors[2].path).lastPathComponent)\" as an intermediary.")
+    #expect(reason == "\"\(URL(fileURLWithPath: ancestors[2].path).lastPathComponent)\" isn’t approved to pass through launcher permissions.")
 }
 
 @Test(arguments: [true, false]) func agentEnablementSurvivesRetiredGitSwitch(_ enabled: Bool) throws {
@@ -194,7 +194,7 @@ import Testing
         child.waitUntilExit()
     }
     let target = try ProcessExecution.capture(child.processIdentifier)
-    let (ancestors, _) = try ExecutionEvidence.ancestry(of: target, settings: LauncherSettings())
+    let (ancestors, _, _) = try ExecutionEvidence.ancestry(of: target, settings: LauncherSettings())
     func reviewed(arguments: [String] = ["-u"], cwd: String = "/", chain: [ProcessExecution]? = nil) -> ExecutionEvidence {
         ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: chain ?? ancestors,
                           launchers: [], arguments: arguments, workingDirectory: cwd)

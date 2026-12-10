@@ -43,6 +43,9 @@ struct GateHistory {
         let script: BlessingService.Context
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
+
+        var displayLauncher: VerifiedLauncher? { launchers.first ?? request.evidence.launcherBehindIntermediary }
+        var denialLaunchers: [VerifiedLauncher] { launchers.isEmpty ? displayLauncher.map { [$0] } ?? [] : launchers }
     }
     private static var history = GateHistory()
 
@@ -50,7 +53,7 @@ struct GateHistory {
                         launcher: VerifiedLauncher?, message: String, id: UUID = UUID()) {
         let details = message + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
         let event = GateEvent(id: id, gate: gateID, outcome: outcome, operation: operation,
-            launcher: launcher?.name ?? "Unverified Launcher", details: details)
+            launcher: launcher?.name ?? evidence.launcherBehindIntermediary?.name ?? "Unverified Launcher", details: details)
         Self.history.record(event)
     }
 
@@ -310,17 +313,23 @@ struct GateHistory {
             let decision = evaluation.decision
             let denialReason = decision == .deny
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
-                : denials.matching(launchers: launchers, classification: request.classification).map {
-                    request.classificationExplanation + " " + $0.message(for: tool)
-                }
-            if let denialReason {
+                : nil
+            var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
+                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
+                script: script, validateContext: validateContext, finish: finish)
+            let timedDenial = denials.matching(launchers: entry.denialLaunchers, classification: request.classification)
+            let intermediaryDenial: String?
+            if tool != .gpg, launchers.isEmpty, let launcher = entry.displayLauncher {
+                let review = effectivePolicy.evaluation(for: request, launchers: [launcher])
+                intermediaryDenial = review.decision == .deny ? review.reason : nil
+            } else { intermediaryDenial = nil }
+            if let denialReason = denialReason ?? intermediaryDenial ?? timedDenial.map({
+                request.classificationExplanation + " " + $0.message(for: tool)
+            }) {
                 failure = .denied
                 counts.record(.automaticDenial)
                 throw AuthorizationFailure(denialReason)
             }
-            var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
-                script: script, validateContext: validateContext, finish: finish)
             if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
@@ -328,7 +337,8 @@ struct GateHistory {
                 finish(.success(result), false); return
             }
             if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil,
-               let launcher = launchers.first, gitSSH == nil || evidence.admitsLauncher(launcher),
+               let launcher = entry.displayLauncher,
+               gitSSH == nil || evidence.admitsLauncher(launcher) || evidence.intermediaryRoute(to: launcher) != nil,
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
                 var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
                     machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
@@ -442,7 +452,7 @@ struct GateHistory {
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
         let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
-            launcher: entry.launchers.first?.name ?? "Unverified Launcher",
+            launcher: entry.displayLauncher?.name ?? "Unverified Launcher",
             classification: Self.operationTitle(r),
             details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
@@ -464,7 +474,8 @@ struct GateHistory {
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
-        summary.launcherRuntime = entry.launchers.first?.runtime.secretGateAdmissionRequirement
+        summary.launcherRuntime = entry.displayLauncher?.runtime.secretGateAdmissionRequirement
+        summary.hasUnendorsedIntermediary = entry.windowScope?.intermediaryRoute != nil
         return summary
     }
     var quitInterruptions: [String] {
@@ -494,7 +505,7 @@ struct GateHistory {
         cards.removeValue(forKey: id)?.close()
     }
 
-    private func approveWaitingSSHRequests(in scope: ApprovalWindowScope) async {
+    private func approveWaitingSigningRequests(in scope: ApprovalWindowScope) async {
         for id in order {
             guard windows.allows(scope), let waiting = pending[id], waiting.windowScope == scope else { continue }
             let verification: ExecutionVerification?
@@ -586,8 +597,8 @@ struct GateHistory {
                 if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()
-                if openedWindow, tool == .ssh {
-                    Task { await approveWaitingSSHRequests(in: scope) }
+                if openedWindow, tool == .ssh || tool == .gpg {
+                    Task { await approveWaitingSigningRequests(in: scope) }
                 }
             }
             counts.record(.manualApproval)
@@ -637,7 +648,7 @@ struct GateHistory {
         try entry.cancellation.validate()
         try entry.validateContext()
         try entry.script.validate(using: verification?.controllers)
-        if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
+        if let denial = denials.matching(launchers: entry.denialLaunchers, classification: entry.request.classification) {
             throw AuthorizationFailure(denial.message(for: tool))
         }
         if let verification { try verification.request.validateCurrent(entry.request.evidence) }
@@ -899,6 +910,7 @@ struct GateHistory {
     static func callerDetails(_ evidence: ExecutionEvidence, launcher: VerifiedLauncher?) -> String {
         let host = Host.current().localizedName ?? "This Mac"
         let identity = launcher.map { "Verified launcher: \($0.name)\n\($0.requirement)" }
+            ?? evidence.launcherBehindIntermediary.map { "Verified application: \($0.name)\n\($0.requirement)\n\(evidence.launcherInheritanceBlocked ?? "")" }
             ?? (evidence.kind == .managementApp ? "Authenticated IrnBru settings" : "Unverified Launcher")
         let chain = (evidence.ancestors.reversed() + [evidence.target]).map { "\($0.pid)  \($0.path)" }.joined(separator: "\n")
         return "\(host)\n\(identity)\nWorking directory: \(evidence.workingDirectory)\n\nProcess chain (parent → child)\n\(chain)"

@@ -89,6 +89,13 @@ public struct ExecutionEvidence: Equatable, Sendable {
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
     package internal(set) var launcherInheritanceBlocked: String?
+    package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
+
+    package func intermediaryRoute(to launcher: VerifiedLauncher) -> [String]? {
+        guard launcher == launcherBehindIntermediary,
+              let index = ancestors.firstIndex(of: launcher.execution) else { return nil }
+        return ancestors[..<index].map(\.path)
+    }
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
         try target.validate()
@@ -114,7 +121,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var failure: String?
         var inheritanceBlocked: String?
         func record(_ reason: String) { if failure == nil { failure = reason } }
-        let (ancestors, launchers) = try ancestry(of: target, kind: kind, settings: settings, onFailure: record) {
+        let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings, onFailure: record) {
             inheritanceBlocked = $0
         }
         let arguments = try processArguments(pid)
@@ -124,21 +131,41 @@ public struct ExecutionEvidence: Equatable, Sendable {
                           workingDirectory: cwd)
         result.launcherVerificationFailure = failure
         result.launcherInheritanceBlocked = inheritanceBlocked
+        result.launcherBehindIntermediary = application
         result.authenticatedPeer = authenticated
         result.settings = settings
         try target.validate()
         return result
     }
 
+    private static func enclosingApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings) throws -> VerifiedLauncher? {
+        var application: VerifiedLauncher?
+        for execution in ancestors where execution.path.contains(".app/Contents/MacOS/") {
+            if try execution.isApplePythonIntermediary() { continue }
+            guard let candidate = try verifiedLaunchers(execution, settings: settings).first(where: {
+                guard let bundle = $0.bundlePath else { return false }
+                return execution.path == bundle + "/Contents/MacOS/" + URL(fileURLWithPath: execution.path).lastPathComponent
+            }), let bundle = candidate.bundlePath else { continue }
+            // A nested helper may be followed by a sibling helper before reaching the host app.
+            if let current = application, !current.execution.path.hasPrefix(bundle + "/") { continue }
+            application = candidate
+        }
+        return application
+    }
+
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
                          onFailure: (String) -> Void = { _ in },
-                         onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher]) {
+                         onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
-        var blocked = false
+        var blocked: ProcessExecution?
+        func block(_ reason: String, at execution: ProcessExecution) {
+            blocked = execution
+            onBlock(reason)
+        }
         var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
         var inGitSSHChain = kind == .sshClient
         let ancestors = try originalAncestors(of: target) { execution in
-            guard !blocked else { return }
+            guard blocked == nil else { return }
             // Git can start another Git process before launching SSH (for example, pull starts fetch).
             if inGitSSHChain || (launchers.isEmpty && python == nil && kind == .gpg) {
                 if try execution.isGitSSHParent() { return }
@@ -149,10 +176,9 @@ public struct ExecutionEvidence: Equatable, Sendable {
                 let apple = try execution.path == "/bin/" + executable && execution.matchesAppleTool("com.apple." + executable)
                 let installed = ProtectedLauncher.isInstalledTool(execution.path, formula: executable, executable: executable)
                 if settings.allowShellIntermediaries == true && (apple || installed) { return }
-                onBlock(apple || installed
+                block(apple || installed
                     ? "Shell intermediaries are disabled in Verified Launchers."
-                    : "This shell is outside the allowed Apple and IrnBru installations.")
-                blocked = true
+                    : "This shell is outside the allowed Apple and IrnBru installations.", at: execution)
                 return
             }
             if try execution.isTrustedLauncherRelay() { return }
@@ -165,8 +191,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
                         return viaPython
                     } + pending.launchers
                 } else if pending.launchers.isEmpty {
-                    onBlock("Apple Python may only inherit permissions from a verified ChatGPT launcher with the exception enabled.")
-                    blocked = true
+                    block("Apple Python may only inherit permissions from a verified ChatGPT launcher with the exception enabled.", at: pending.execution)
                 } else {
                     launchers = pending.launchers + candidates
                 }
@@ -179,12 +204,15 @@ public struct ExecutionEvidence: Equatable, Sendable {
                 launchers += candidates
             } else {
                 let name = String(reflecting: String(executable.prefix(60)))
-                onBlock("IrnBru couldn’t verify \(name) as an intermediary.")
-                blocked = true
+                block("\(name) isn’t approved to pass through launcher permissions.", at: execution)
             }
         }
         if let python { launchers += python.launchers }
-        return (ancestors, launchers)
+        let application: VerifiedLauncher?
+        if launchers.isEmpty, let blocked, let index = ancestors.firstIndex(of: blocked) {
+            application = try enclosingApplication(in: ancestors[(index + 1)...], settings: settings)
+        } else { application = nil }
+        return (ancestors, launchers, application)
     }
 
     private static func workingDirectory(of pid: Int32) throws -> String {

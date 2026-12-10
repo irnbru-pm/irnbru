@@ -3,6 +3,50 @@ import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
+@Test func intermediaryApprovalWindowMatchesTheRouteWithoutInheritingStandingPermissions() throws {
+    var raw = AVProcessIdentity()
+    try #require(av_process_identity(getpid(), &raw))
+    let app = ProcessExecution(raw)
+    let launcher = VerifiedLauncher(execution: app, identifier: "app", requirement: "app", runtime: .hardened, name: "App")
+    let target = try ProcessExecution.capture(getppid())
+    func evidence(version: Int32, includesIntermediary: Bool, path: String = "/fixture/Python") -> ExecutionEvidence {
+        var identity = raw
+        identity.pid = target.pid + 1
+        identity.pidversion = version
+        withUnsafeMutableBytes(of: &identity.path) { bytes in
+            bytes.initializeMemory(as: UInt8.self, repeating: 0)
+            bytes.copyBytes(from: path.utf8)
+        }
+        let ancestors = includesIntermediary ? [ProcessExecution(identity), app] : [app]
+        var evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(), ancestors: ancestors,
+                                         launchers: includesIntermediary ? [] : [launcher], arguments: ["--detach-sign"], workingDirectory: "/")
+        if includesIntermediary {
+            evidence.launcherBehindIntermediary = launcher
+            evidence.launcherInheritanceBlocked = "Python needs approval."
+        }
+        return evidence
+    }
+    let blocked = evidence(version: 1, includesIntermediary: true)
+    #expect(blocked.admitsApprovalWindow(launcher, legacyRule: nil))
+    #expect(!blocked.admitsLauncher(launcher))
+    #expect(blocked.configurableParents.isEmpty)
+    let policy = UUID()
+    func scope(_ evidence: ExecutionEvidence) throws -> ApprovalWindowScope {
+        let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(1), credentialRevision: nil,
+                                            evidence: evidence, tool: .gpg, sshContext: "Signing fixture")
+        var scope = ApprovalWindowScope(launcher: launcher, gate: "gpg", policyRevision: policy, machineRevision: nil,
+            launcherSettingsRevision: nil, task: nil, classification: request.classification,
+            credential: request.key, credentialRevision: nil, awsChain: nil, destinations: [])
+        try scope.bindOperation(request)
+        return scope
+    }
+    var windows = ApprovalWindows()
+    windows.open(try scope(blocked), title: "App")
+    #expect(try windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
+    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true, path: "/other/Python"))))
+    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: false))))
+}
+
 @Test func approvalWindowMatchesOnlyTheReviewedScope() throws {
     let process = try ProcessExecution.capture(getpid())
     func launcher(_ execution: ProcessExecution) -> VerifiedLauncher {

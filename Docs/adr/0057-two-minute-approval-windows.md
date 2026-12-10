@@ -10,6 +10,12 @@ installation path presents **Allow once** and **Allow for 2 minutes**, so the
 user explicitly chooses the duration. Both the helper card and the tool page
 follow these rules. Turning remembered approvals off makes approval one-time.
 
+For credential prompts, a verified application above an unendorsed
+intermediary is shown by name. **Allow for 2 minutes** covers the same live
+application and the same chain of executable paths, even when those
+intermediary processes are started afresh. Standing launcher permissions
+still require intermediary endorsement.
+
 Only a human approval opens a window. Each successful use of that window
 resets its idle timeout to 120 seconds on a continuous clock that includes
 sleep. Failed requests and approvals from standing policy do not renew it.

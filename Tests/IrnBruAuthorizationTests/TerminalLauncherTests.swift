@@ -58,12 +58,24 @@ func applePythonIntermediaryMatchesLiveSystemInterpreter() throws {
     }
 }
 
+// Run from a ChatGPT Codex shell to verify the actual signed app and its nested helpers.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_CHATGPT_ANCESTRY"] == "1"))
+func chatGPTIsIdentifiedAboveUnendorsedIntermediaries() throws {
+    let target = try ProcessExecution.capture(getpid())
+    let (_, launchers, application) = try ExecutionEvidence.ancestry(of: target, kind: .gpg, settings: LauncherSettings())
+    let launcher = try #require(application)
+    #expect(launchers.isEmpty)
+    #expect(launcher.name == "ChatGPT")
+    #expect(launcher.bundlePath?.hasSuffix("/ChatGPT.app") == true)
+    #expect(launcher.runtime.secretGateAdmissionRequirement != nil)
+}
+
 // Supply a live interactive Terminal shell to exercise both original-parent edges.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_TERMINAL_SHELL_PID"] != nil))
 func terminalLoginRelayResolvesVerifiedLauncher() throws {
     let pid = try #require(Int32(ProcessInfo.processInfo.environment["IRNBRU_TEST_TERMINAL_SHELL_PID"] ?? ""))
     let shell = try ProcessExecution.capture(pid)
-    let (ancestors, launchers) = try ExecutionEvidence.ancestry(of: shell, settings: LauncherSettings())
+    let (ancestors, launchers, _) = try ExecutionEvidence.ancestry(of: shell, settings: LauncherSettings())
     let evidence = ExecutionEvidence(kind: .fly, target: shell, targetCodeHash: Data(), ancestors: ancestors,
                                      launchers: launchers, arguments: ["auth", "whoami"], workingDirectory: "/")
     let terminal = try #require(evidence.launchers.first { $0.identifier == "com.apple.Terminal" })
