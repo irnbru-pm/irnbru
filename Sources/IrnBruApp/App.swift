@@ -236,7 +236,6 @@ import ServiceManagement
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        refreshBundledCLIIfEnabled()
         start(recover: false)
         presentOnboardingIfNeeded()
         presentHelperSetupIfNeeded()
@@ -256,10 +255,15 @@ import ServiceManagement
 
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshCredentialExposures()
-        refreshBundledCLIIfEnabled()
         onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
-        else if receivedSnapshot { onboarding?.connected() }
+        else {
+            if receivedSnapshot { onboarding?.connected() }
+            Task {
+                do { try await refreshBundledCLIIfNeeded() }
+                catch { installerRefreshFailed(error.localizedDescription) }
+            }
+        }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil)
@@ -453,11 +457,18 @@ import ServiceManagement
         Task {
             defer { starting = false }
             do {
-                if InstallerUpdate.menuHelperNeedsRestart {
+                let restartingMenu = InstallerUpdate.menuHelperNeedsRestart
+                if restartingMenu {
                     let message = "Updating the menu helper. Finish or cancel any pending package review so the update can continue."
                     status.stringValue = message
                     packagesView.invalidate(message: message)
-                    try await InstallerUpdate.ensureCurrent()
+                }
+                if !registeringInstaller {
+                    do { try await refreshBundledCLIIfNeeded(restartMenu: restartingMenu) }
+                    catch {
+                        installerRefreshFailed(error.localizedDescription)
+                        if InstallerUpdate.menuHelperNeedsRestart { throw error }
+                    }
                 }
                 try await LaunchAgent(appURL: Bundle.main.bundleURL).start(recover: recover)
                 connect()
@@ -609,17 +620,12 @@ import ServiceManagement
         return "Approve the IrnBru installer in System Settings, then click Refresh."
     }
     private var requestedCLIRefresh = false
-    private func refreshBundledCLIIfEnabled() {
-        guard !requestedCLIRefresh, !registeringInstaller else { return }
-        requestedCLIRefresh = true
-        Task {
-            do {
-                try await InstallerUpdate.ensureCurrent()
-                requestedCLIRefresh = InstallerUpdate.setupComplete
-                onboarding?.updateHelperStatus("")
-                if connection != nil { packagesView.refresh() }
-            } catch { installerRefreshFailed(error.localizedDescription) }
-        }
+    private func refreshBundledCLIIfNeeded(restartMenu: Bool = false) async throws {
+        guard (restartMenu || !requestedCLIRefresh), !registeringInstaller else { return }
+        let refreshPackages = try await InstallerUpdate.ensureCurrent()
+        requestedCLIRefresh = InstallerUpdate.setupComplete
+        onboarding?.updateHelperStatus("")
+        if refreshPackages { packagesView.installerDidChange() }
     }
     private func installerRefreshFailed(_ message: String) {
         requestedCLIRefresh = false

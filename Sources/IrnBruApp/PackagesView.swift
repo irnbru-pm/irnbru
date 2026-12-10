@@ -199,6 +199,7 @@ import SwiftUI
     private let performUpgrade: ([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
+    private var refreshAfterInstallerChange = false
 
     init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: (([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
@@ -501,6 +502,10 @@ import SwiftUI
         refresh()
     }
     @objc func refresh() { loadSnapshot(force: false) }
+    func installerDidChange() {
+        refreshAfterInstallerChange = true
+        refresh()
+    }
     @objc private func checkForUpdates() {
         guard canChangePackages else { return }
         operationResult = nil
@@ -516,7 +521,9 @@ import SwiftUI
         helperStatus = nil
         let id = request
         pending = 1
-        peer.packageSnapshot(refresh: force) { [weak self] data, failure in
+        let refresh = force || refreshAfterInstallerChange
+        refreshAfterInstallerChange = false
+        peer.packageSnapshot(refresh: refresh) { [weak self] data, failure in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.pending = 0

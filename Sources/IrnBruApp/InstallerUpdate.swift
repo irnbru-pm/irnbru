@@ -75,11 +75,11 @@ private struct LifecycleError: LocalizedError {
 @MainActor enum InstallerUpdate {
     static var service: SMAppService { .daemon(plistName: InstallationIdentity.service + ".plist") }
     private(set) static var setupComplete = false
-    private static var inFlight: Task<Void, Error>?
+    private static var inFlight: Task<Bool, Error>?
 
     private(set) static var reloadingMenuHelper = false
 
-    private static func reloadMenuHelper() async throws {
+    private static func reloadMenuHelper(after updateInstaller: () async throws -> Void = {}) async throws {
         // Older menu helpers send the app a quit request when launchd stops them.
         let agent = LaunchAgent(appURL: Bundle.main.bundleURL)
         let previous = NSRunningApplication.runningApplications(withBundleIdentifier: Identity.helper).filter {
@@ -96,6 +96,12 @@ private struct LifecycleError: LocalizedError {
             try await Task.sleep(for: .milliseconds(100))
         }
         if FileManager.default.fileExists(atPath: agent.loginURL.path) { try agent.setLoginEnabled(true) }
+        do {
+            try await updateInstaller()
+        } catch {
+            try? await agent.start()
+            throw error
+        }
         try await agent.start()
     }
 
@@ -106,18 +112,20 @@ private struct LifecycleError: LocalizedError {
         }
     }
 
-    static func ensureCurrent(enable: Bool = false, repair: Bool = false) async throws {
+    @discardableResult
+    static func ensureCurrent(enable: Bool = false, repair: Bool = false) async throws -> Bool {
         if let inFlight {
-            try await inFlight.value
-            if !enable || setupComplete && service.status == .enabled { return }
+            let installerChanged = try await inFlight.value
+            if !enable || setupComplete && service.status == .enabled { return installerChanged }
         }
         let task = Task { try await update(enable: enable, repair: repair) }
         inFlight = task
         defer { inFlight = nil }
-        try await task.value
+        return try await task.value
     }
 
-    private static func update(enable: Bool, repair: Bool) async throws {
+    // Return whether a running menu helper needs to refresh its package cache.
+    private static func update(enable: Bool, repair: Bool) async throws -> Bool {
         setupComplete = false
         let service = self.service
         let restartMenu = menuHelperNeedsRestart
@@ -128,7 +136,7 @@ private struct LifecycleError: LocalizedError {
         let interrupted = UserDefaults.standard.bool(forKey: pendingKey)
         if !registered && !enable && !old && !interrupted {
             if restartMenu { try await reloadMenuHelper() }
-            return
+            return false
         }
         if service.status == .requiresApproval {
             throw LifecycleError("Approve the privileged helper in System Settings → Login Items & Extensions.")
@@ -165,29 +173,36 @@ private struct LifecycleError: LocalizedError {
             _ = try await connection.request(.waitForIdle(retiring: bridge))
         }
         if old { try await LaunchAgent(appURL: Bundle.main.bundleURL).stopPredecessor() }
-        if restartMenu { try await reloadMenuHelper() }
-        if replace || !registered && (enable || interrupted) {
-            try await InstallerRegistration.refresh(service)
-        }
-        if !current || replace {
-            var verified = false
-            for _ in 0..<5 {
-                if await generation() == expected { verified = true; break }
-                try await Task.sleep(for: .milliseconds(200))
+
+        func finishUpdate() async throws {
+            if replace || !registered && (enable || interrupted) {
+                try await InstallerRegistration.refresh(service)
             }
-            guard verified else { throw LifecycleError("The replacement installer did not report the bundled identity. Check its approval in System Settings.") }
+            if !current || replace {
+                var verified = false
+                for _ in 0..<5 {
+                    if await generation() == expected { verified = true; break }
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                guard verified else { throw LifecycleError("The replacement installer did not report the bundled identity. Check its approval in System Settings.") }
+            }
+            if !replace || bridge { await lease?.releaseIdle() }
+            if (bridge || interrupted) && maintenance.status == .enabled { try await maintenance.unregister() }
+            UserDefaults.standard.removeObject(forKey: pendingKey)
+            let publisher = LifecycleConnection(InstallationIdentity.lifecycle)
+            defer { publisher.close() }
+            _ = try await publisher.request(.refreshCLI(expected))
         }
-        if !replace || bridge { await lease?.releaseIdle() }
-        if (bridge || interrupted) && maintenance.status == .enabled { try await maintenance.unregister() }
-        UserDefaults.standard.removeObject(forKey: pendingKey)
-        let publisher = LifecycleConnection(InstallationIdentity.lifecycle)
-        defer { publisher.close() }
-        _ = try await publisher.request(.refreshCLI(expected))
+
+        // The menu helper loads its package cache as soon as it launches.
+        if restartMenu { try await reloadMenuHelper(after: finishUpdate) }
+        else { try await finishUpdate() }
         setupComplete = true
+        return !restartMenu && (!current || replace)
     }
 
     static func replaceApplication(_ replace: @MainActor () async throws -> Void) async throws {
-        if let inFlight { try await inFlight.value }
+        if let inFlight { _ = try await inFlight.value }
         var lease: LifecycleConnection?
         defer { lease?.close() }
         if try await loaded(InstallationIdentity.service) {
