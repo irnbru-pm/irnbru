@@ -138,19 +138,16 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return result
     }
 
-    private static func enclosingApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings) throws -> VerifiedLauncher? {
-        var application: VerifiedLauncher?
-        for execution in ancestors where execution.path.contains(".app/Contents/MacOS/") {
-            if try execution.isApplePythonIntermediary() { continue }
-            guard let candidate = try verifiedLaunchers(execution, settings: settings).first(where: {
+    private static func parentApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings) throws -> VerifiedLauncher? {
+        for execution in ancestors.reversed() where execution.path.contains(".app/Contents/MacOS/") {
+            if let candidate = try verifiedLaunchers(execution, settings: settings).first(where: {
                 guard let bundle = $0.bundlePath else { return false }
                 return execution.path == bundle + "/Contents/MacOS/" + URL(fileURLWithPath: execution.path).lastPathComponent
-            }), let bundle = candidate.bundlePath else { continue }
-            // A nested helper may be followed by a sibling helper before reaching the host app.
-            if let current = application, !current.execution.path.hasPrefix(bundle + "/") { continue }
-            application = candidate
+            }) {
+                return candidate
+            }
         }
-        return application
+        return nil
     }
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
@@ -210,7 +207,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         if let python { launchers += python.launchers }
         let application: VerifiedLauncher?
         if launchers.isEmpty, let blocked, let index = ancestors.firstIndex(of: blocked) {
-            application = try enclosingApplication(in: ancestors[(index + 1)...], settings: settings)
+            application = try parentApplication(in: ancestors[(index + 1)...], settings: settings)
         } else { application = nil }
         return (ancestors, launchers, application)
     }
