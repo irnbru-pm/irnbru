@@ -1,26 +1,13 @@
 # 0057. Remember matching approvals for two minutes
 
-Several commands in one task may need the same credential. **Sustain approvals for a short window** lets the same launcher reuse an approval while the task is active. It defaults to enabled on this Mac. The helper authenticates changes made during onboarding or in General settings and stores the preference locally.
+Several commands in one task may need the same credential. A human can
+authorize reuse for matching requests from the same live launcher. The
+authenticated helper stores this default-on preference locally.
 
-An eligible request from a signed, hardened Verified Launcher with library
-validation enabled presents **Allow** and **Deny** by default. Choosing
-**Allow** opens the window after successful fulfillment. The prompt explains
-the two-minute duration. If library validation is disabled, the launcher is
-verified by its protected installation path, the request passes through an
-unendorsed intermediary, or the request is ordinary SSH authentication, the
-prompt offers **Allow once** and **Allow for 2 minutes**. Both the helper card
-and the tool page follow these rules. Turning remembered approvals off makes
-approval one-time.
-
-For credential prompts, IrnBru names the outermost verified parent application
-above an unendorsed intermediary. **Allow for 2 minutes** covers the same live
-application and the same chain of executable paths, even when those
-intermediary processes are started afresh. Standing launcher permissions
-still require intermediary endorsement.
-
-Only a human approval opens a window. Each successful use of that window
-resets its idle timeout to 120 seconds on a continuous clock that includes
-sleep. Failed requests and approvals from standing policy do not renew it.
+Only a human approval followed by successful fulfillment opens a window.
+Each successful use of the window resets its idle timeout to 120 seconds on a
+continuous clock that includes sleep. Failed requests and approvals from
+standing policy do not renew it.
 A completion cannot revive an expired or closed window. Each subsequent request
 still goes through classification, denial checks and live execution validation.
 
@@ -38,12 +25,16 @@ Match all of the following:
   makes the request ineligible.
 
 A verified, hardened launcher with library validation disabled can receive a
-window even when its standing policy requires library validation. The prompt
-names the launcher and explains that code loaded into its process could exercise
-the approved credential access, including matching repeats during a timed window.
-Both choices leave the standing launcher policy untouched. At expiry the helper
-evaluates the next request under that policy again. Missing hardened runtime,
+window by explicit choice even when its standing policy requires library
+validation. Code loaded into the process could exercise that temporary
+authority. The window leaves standing policy intact. Missing hardened runtime,
 unsafe entitlements and failures to verify the launcher remain ineligible.
+
+For credential requests across an unendorsed intermediary, the window requires
+an explicit choice and binds the outermost verified parent application and the
+chain of executable paths. Matching can survive replacement of an intermediary
+process if the application stays live and the path chain matches. Standing
+launcher permissions still require intermediary endorsement.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to
@@ -69,12 +60,9 @@ pass the gate’s denial checks. Additional matching rules depend on the operati
   generations and state. Each execution still requires the installer’s job-specific
   approval digest.
 
-The menu bar counts open windows and lists their scope, time remaining and an
-**End window** action. Turning off the setting closes all windows immediately.
-Windows live in helper memory and expire on launcher exit or helper restart.
-A timed denial expires two minutes after the user issues it, even if requests keep matching it.
+Users can end a window or close all windows immediately by disabling the
+setting. Windows live in helper memory and expire on launcher exit or helper
+restart. A timed denial expires two minutes after issuance, even if requests
+keep matching it.
 
-**Flash the menu bar icon on auto-approval** is a separate default-on choice
-in onboarding and General settings. Successful automatic approvals briefly dim
-alternating halves of the icon for 0.4 seconds, including approvals from
-standing policy and script rules. This follows Automic Vault's feedback pattern.
+[Approval controls](../Integrations/verified-launchers.md#approval-windows)

@@ -15,13 +15,11 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 
 | Decision | Why it matters |
 | --- | --- |
-| [0033 · Shared package store and CLI setup](0033-unified-package-store.md) | The app and CLI use the same protected prefix and publisher. |
+| [0033 · Shared package store and installation intent](0033-unified-package-store.md) | The app and CLI use the same protected prefix and publisher. The store records which packages the user requested. |
 | [0037 · Isotope distribution](0037-reentrant-isotope-release-maintenance.md) | Installation uses a reviewed GitHub asset or a pinned vendor distribution assembled with IrnBru components. |
 | [0048 · Approve the resolved bottle plan](0048-approve-resolved-bottles-before-preparation.md) | The user can review the exact dependency graph before the worker downloads or prepares bottles. |
 | [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Core bottle recipes can use supported file operations. Running a script on that path requires an exemption for its exact invocation and bytes. |
-| [0034 · Package-supplied configuration](0034-keg-local-supplied-examples.md) | Upgrades preserve local configuration edits. Variable-data examples stay in the keg. |
-| [0055 · Versioned kegs and active dependencies](0055-versioned-homebrew-kegs.md) | The installer retains old contents. A consumer following an active dependency link can see its new version. |
-| [0046 · Installation intent](0046-package-installation-intent.md) | A requested package stays visible even when another formula also depends on it. |
+| [0055 · Versioned kegs and shared configuration](0055-versioned-homebrew-kegs.md) | The installer retains old contents and preserves local configuration edits. An active dependency link can point a consumer to a newer version. |
 | [0043 · Reviewed uninstall](0043-reviewed-package-uninstall.md) | Removal checks active dependents, deletes package files and public links, and preserves credentials. |
 
 ## How do credentials reach a tool?

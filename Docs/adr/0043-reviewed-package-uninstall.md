@@ -6,4 +6,4 @@ The helper obtains approval for the plan. Under the publisher lock the installer
 
 After removing the public links and recording the inventory change, the installer commits a deletion phase. It removes relocation aliases targeting the selected packages and deletes their directories under `/opt/bru/pkg`, including older versions and receipts. Recovery can finish an interrupted deletion after the receipt has gone. Journals from older releases finish only the link removal that the user approved. Credentials, shared configuration and independently installed dependencies remain available.
 
-[Removal planner and publisher](../../Sources/IrnBruInstallation/RemovalStore.swift) · [Installation intent](0046-package-installation-intent.md)
+[Removal planner and publisher](../../Sources/IrnBruInstallation/RemovalStore.swift) · [Installation intent](0033-unified-package-store.md#installation-intent)

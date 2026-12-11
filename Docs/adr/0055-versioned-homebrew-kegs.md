@@ -9,9 +9,8 @@ an active-formula link, and explicit Cellar paths become versioned `pkg` paths.
 Core bottle relocation preserves public paths without inferring ownership or
 introducing hash aliases for them. Tap bottles may use an immutable alias for
 an explicit keg reference when the full path does not fit. Keg-only formulae
-normally expose only `opt`. Reviewed exceptions include versioned PostgreSQL
-exports and the Python 3.10 and 3.11 bootstrap commands. Keep formula-private
-`libexec` inside the keg.
+normally expose only `opt`. Keep formula-private `libexec` inside the keg.
+[Reviewed export exceptions](../Packages/package-compatibility.md#files-and-supplied-defaults)
 
 Recipe `full-bottle-v7` separates the directory name from the receipt identity.
 The receipt hashes source metadata, artifact identity, preparation inputs/results,
@@ -45,6 +44,20 @@ use a separate install revision such as `1.100.1_2`. Their receipts still bind
 the installed contents, and the AWS launcher and vendor executable stay in the
 same generation. The bundled `bru` command is installed directly at
 `/opt/bru/bin/bru`.
+
+## Supplied configuration and variable data
+
+Publish bottle configuration defaults under `/opt/bru/etc` so configuration
+can persist across keg versions. On upgrade, replace an untouched default.
+Preserve a locally edited file and write its incoming default alongside it
+with a `.default` suffix.
+
+Keep supplied variable-data examples under `var.example` in the protected keg.
+Ordinary runtime variable-data references use `/var`, where installation leaves
+runtime directory creation to the tool or its operator.
+[Configuration paths and exceptions](../Packages/package-compatibility.md#files-and-supplied-defaults)
+
+## Validation
 
 Validation covers versioned publication, upgrade, conflicting same-version
 contents, keg-only/private linking, unsafe version components, dependency recovery,

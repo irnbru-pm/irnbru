@@ -139,7 +139,7 @@ for specific apps or agent harnesses.
 ## Documentation
 
 - [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
-- [Filesystem layout](Docs/adr/0033-unified-package-store.md) · [Configuration examples](Docs/adr/0034-keg-local-supplied-examples.md)
+- [Protected package store](Docs/adr/0033-unified-package-store.md) · [Filesystem layout and configuration](Docs/adr/0055-versioned-homebrew-kegs.md)
 - [Verified Launchers](Docs/Integrations/verified-launchers.md)
 - [Blessed Scripts](Docs/Integrations/blessed-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)

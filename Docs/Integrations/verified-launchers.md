@@ -30,7 +30,31 @@ directories are root-owned and that only root can write to them. If a package
 upgrade points the command to a new versioned path, add the executable at the
 new path and save again. Root can replace an executable at an enrolled path.
 
-For the approval options each verification method can use, see
-[Approval windows](../adr/0057-two-minute-approval-windows.md). For rules that
-apply to SSH keys, signing keys, or scripts, see [SSH Agent](ssh-agent.md),
-[GPG Signing](gpg-signing.md), and [Blessed Scripts](blessed-scripts.md).
+## Approval windows
+
+**Sustain approvals for a short window** is on by default. Change it during
+onboarding or in General settings. Turning it off makes approvals one-time and
+closes open windows.
+
+For an eligible request from a signed, hardened launcher with library
+validation enabled, **Allow** opens a window after the request succeeds.
+The helper card and tool page offer **Allow once** and **Allow for 2 minutes**
+when an eligible request uses a launcher with library validation disabled, a
+launcher verified by its protected path, an unendorsed intermediary, or
+ordinary SSH authentication. If library validation is disabled, the prompt
+warns that code loaded into the launcher could use the approved access.
+For a credential request through an unendorsed intermediary, the prompt names
+the outermost verified parent application.
+
+Each successful matching use restarts the two-minute timer. The IrnBru menu
+bar menu counts open windows and shows the scope and time left for each one.
+Choose **End window** to revoke it immediately.
+
+**Flash the menu bar icon on auto-approval** is a separate setting in onboarding
+and General settings. It is on by default. The icon briefly dims after
+successful automatic approvals, including approvals from standing launcher
+policies and script rules.
+
+[Approval matching and expiry](../adr/0057-two-minute-approval-windows.md) ·
+[SSH Agent](ssh-agent.md) · [GPG Signing](gpg-signing.md) ·
+[Blessed Scripts](blessed-scripts.md)

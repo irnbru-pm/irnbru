@@ -27,11 +27,32 @@ Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
 
+Bare `bru upgrade` checks installed packages, including dependencies and managed
+tools, before starting upgrades. If some checks fail, it processes eligible
+updates it found and reports the incomplete checks. It reviews upgrades in
+sequence and stops the sequence if an upgrade fails or is canceled.
+
 GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
 app's reviewed catalog. Installing an ordinary bottle grants neither credential
 access nor general execution authority. See the [Isotope guides](../Isotopes/README.md) for credential integrations. Blessed Scripts carry explicitly
 reviewed capabilities. These are not machine-wide execution controls.
+
+## Package visibility
+
+The Packages view normally shows explicitly installed packages and Isotopes.
+It also shows dependencies with eligible updates. Turn off **Hide Dependencies**
+to show the full inventory, including deferred major upgrades.
+
+Choose **Keep Listed** in a dependency’s context menu to mark it as explicit.
+You can also request installation of an already installed package to keep it
+listed. For variants that can change public commands, **Keep Listed…** opens a
+review of the command changes.
+
+With no selection, **Upgrade** includes all eligible updates, including
+dependencies. With a selection, it upgrades only the selected outdated
+packages. You can explicitly select a deferred major upgrade after showing the
+full inventory. The badge counts the upgrades the button will request.
 
 ## Homebrew core post-install audit
 
@@ -176,7 +197,8 @@ Bottle configurations live in **`/opt/bru/etc`** across package versions. On upg
 IrnBru replaces an untouched default. If you edited the file, IrnBru preserves your
 copy and writes the incoming version next to it with the suffix `.default`.
 Configuration files are owned by root. Variable-data examples remain in the keg
-under `var.example`. Ordinary runtime variable-data references use `/var`.
+under `var.example`. For an active formula, find them at
+`/opt/bru/opt/<package>/var.example`. Ordinary runtime variable-data references use `/var`.
 IrnBru keeps the D-Bus machine ID at `/opt/bru/etc/dbus-1/machine-id`.
 
 Some tools compute paths at
