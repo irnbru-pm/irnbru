@@ -4,7 +4,7 @@ The installer launches the signed Rust worker as a dedicated unprivileged prepar
 
 ## Declarative operations
 
-Interpret the formula JSON with one confined runner, regardless of package name.
+Interpret Homebrew core bottle recipe JSON with one confined runner, regardless of package name.
 Preflight every recipe in the dependency closure before preparation. Unsupported
 operations abort; they are not silently skipped or converted into instructions.
 
@@ -44,3 +44,6 @@ bounded, and descendants remain in the installer's worker process group. The
 outer worker sandbox remains in force. No script may publish or approve files.
 
 For relocation, receipt identity and dependency links, see [versioned Homebrew kegs](0055-versioned-homebrew-kegs.md).
+Third-party tap formulae use the sandboxed Ruby path described in the
+[tap compatibility guide](../Packages/package-compatibility.md#third-party-formulae)
+and the [package approval ADR](0048-approve-resolved-bottles-before-preparation.md#tap-inputs-and-publication).

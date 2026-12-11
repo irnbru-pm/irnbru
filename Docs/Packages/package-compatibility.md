@@ -13,7 +13,7 @@ Run as your normal user, without sudo:
 bru install jq
 bru list
 bru upgrade jq
-bru upgrade  # all outdated installed packages
+bru upgrade  # all installed packages eligible for bulk upgrade
 ```
 
 Installation and upgrade resolve a fresh concrete candidate
@@ -25,7 +25,7 @@ generations and link changes appear in the same review; old payloads are retaine
 
 Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
-without another approval. Old generations are retained. Use `bru upgrade` to review all outdated packages.
+without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
 
 GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
@@ -159,11 +159,13 @@ Installed packages use version directories under `/opt/bru/pkg/<name>`.
 Homebrew includes the formula revision in its version, and IrnBru releases include
 their integration revision. npm, Go, Cargo, Rust toolchains, and managed tools
 that publish different contents under the same version get a separate directory
-with an install revision such as `1.100.1_2`. The pinned gcloud launcher still
-requires a digest-named directory. The `bru` command itself is installed in `/opt/bru/bin`.
+with an install revision such as `1.100.1_2`. This layout also applies to
+gcloud. The `bru` command itself is installed in `/opt/bru/bin`.
 
 Public commands and `opt/<name>` links select the active version. Keg-only
-packages expose only their `opt` link; package-private `libexec` stays in the keg.
+formulae normally expose only their `opt` link. Reviewed exceptions include
+versioned PostgreSQL exports and the Python 3.10 and 3.11 bootstrap commands.
+Package-private `libexec` stays in the keg.
 Receipts retain artifact and prepared-content hashes. A Homebrew rebuild with
 different contents at an existing version is refused.
 Ordinary dependency references can follow the active version. Updating a dependency
@@ -174,7 +176,8 @@ Bottle configurations live in **`/opt/bru/etc`** across package versions. On upg
 IrnBru replaces an untouched default. If you edited the file, IrnBru preserves your
 copy and writes the incoming version next to it with the suffix `.default`.
 Configuration files are owned by root. Variable-data examples remain in the keg
-under `var.example`; runtime variable-data references use `/var`.
+under `var.example`. Ordinary runtime variable-data references use `/var`.
+IrnBru keeps the D-Bus machine ID at `/opt/bru/etc/dbus-1/machine-id`.
 
 Some tools compute paths at
 runtime instead of using relocatable references; others need a formula's setup
@@ -200,10 +203,11 @@ environment of the application using fontconfig. The first font lookup can
 then populate the user's cache. Only Homebrew's exact cache-warming recipe
 is handled this way.
 
-Relocation preserves the bottle's path conventions: public prefix references
+Relocation preserves the bottle's path conventions. Public prefix references
 remain public, `opt` references select the active formula, and explicit Cellar
 references map to versioned `pkg` paths. Preparation rejects unresolved build-prefix
-and staging paths. It does not create hash aliases or infer ownership of public paths.
+and staging paths. A tap bottle can use an immutable alias for an explicit keg
+reference when its full path does not fit.
 
 ## When something fails
 

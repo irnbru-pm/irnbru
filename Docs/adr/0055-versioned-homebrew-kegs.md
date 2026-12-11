@@ -6,9 +6,12 @@ Store ordinary Homebrew bottles at `/opt/bru/pkg/<name>/<version_revision>` usin
 the formula's effective version, including its revision suffix. Preserve upstream
 path conventions during relocation: prefix paths become `/opt/bru`, `opt` remains
 an active-formula link, and explicit Cellar paths become versioned `pkg` paths.
-Do not infer a public path's owning package or replace it with a hash alias.
-Keg-only formulas expose only `opt`; keep formula-private `libexec` out of the
-shared prefix.
+Core bottle relocation preserves public paths without inferring ownership or
+introducing hash aliases for them. Tap bottles may use an immutable alias for
+an explicit keg reference when the full path does not fit. Keg-only formulae
+normally expose only `opt`. Reviewed exceptions include versioned PostgreSQL
+exports and the Python 3.10 and 3.11 bootstrap commands. Keep formula-private
+`libexec` inside the keg.
 
 Recipe `full-bottle-v7` separates the directory name from the receipt identity.
 The receipt hashes source metadata, artifact identity, preparation inputs/results,
@@ -18,14 +21,15 @@ exact inputs and manifest. Dependency updates need not change an unchanged
 consumer's identity. Preserve content verification, protected ownership, confined
 preparation, one-use approval and stale-state checks.
 
-Retain old version directories. Refuse different prepared contents at an already
-used version, including bottle rebuilds, rather than overwrite possibly running
-files. A verified v7 keg can be reused when its receipt differs only in the catalog
-metadata digest. Keep the original receipt and bind the current metadata digest
-during resolution and approval. Journal the exact receipt selected by sealing.
-Activation and uninstall recovery require byte-for-byte receipt matches. Supporting reviewed
-same-version replacement requires separate publication work; version equality is
-never evidence of artifact equality.
+Retain old version directories. For Homebrew kegs, refuse different prepared
+contents at an already used version, including bottle rebuilds, to protect
+files a process might still be using. A verified v7 keg can be reused when its
+receipt differs only in the catalog metadata digest. Keep the original receipt
+and bind the current metadata digest during resolution and approval. Journal the
+exact receipt selected by sealing. Activation and uninstall recovery require
+byte-for-byte receipt matches. Supporting reviewed same-version replacement for
+Homebrew requires separate publication work. Check artifact identity independently
+of version equality.
 
 Public links change individually under the existing durable recovery journal.
 Recovery completes the approved transition, but running programs can observe a
@@ -34,9 +38,13 @@ consumers and running processes. Process inspection remains advisory. Retaining
 an executable does not promise its original dependency environment or independent
 rollback. Continue checking active dependents before uninstall.
 
-Ordinary user processes cannot modify published code. gh, AWS and bru
-keep their existing storage and identity checks, including the AWS launcher's
-same-generation vendor relationship.
+Ordinary user processes cannot modify published code. Managed packages,
+including gh, AWS and gcloud, also use versioned install directories. Managed
+and ecosystem packages that publish different contents under the same version
+use a separate install revision such as `1.100.1_2`. Their receipts still bind
+the installed contents, and the AWS launcher and vendor executable stay in the
+same generation. The bundled `bru` command is installed directly at
+`/opt/bru/bin/bru`.
 
 Validation covers versioned publication, upgrade, conflicting same-version
 contents, keg-only/private linking, unsafe version components, dependency recovery,

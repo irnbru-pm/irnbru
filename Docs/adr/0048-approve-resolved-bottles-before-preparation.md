@@ -2,19 +2,19 @@
 
 Accepted 2026-11-15.
 
-The isolated worker resolves and validates the exact Homebrew dependency graph,
-then pauses before downloading bottles, extracting files, relocating or executing
-reviewed installation scripts. The helper shows versions, bottle checksums and
-lifecycle notices immediately after resolution. Public paths and generated content
-cannot be shown yet; the review describes the protected destination instead.
+For a Homebrew core bottle, the isolated worker resolves and validates the exact
+dependency graph, then pauses before downloading bottles, extracting files,
+relocating or executing reviewed installation scripts. The helper shows
+versions, bottle checksums, lifecycle notices and the protected destination
+after resolution. Preparation determines the generated files and public paths.
 
 The daemon binds the resolution, operation, installed inventory, connection and
 one-use job to the approval digest. After the helper's normal review and
-configured authentication, the daemon consumes that approval and sends one byte
-over a private inherited socket to release the same worker. There is no
-worker-writable approval file and no second metadata resolution. The child closes
-the inherited parent endpoint. EOF, cancellation or disconnect fails
-closed.
+configured authentication, the daemon consumes that approval and sends a release
+message over a private inherited socket to the same worker. The message includes
+any selected tap hooks. The worker has no writable approval file and proceeds
+with the original resolution. The child closes the inherited parent endpoint.
+EOF, cancellation or disconnect fails closed.
 
 Before publication the daemon compares every prepared package's name, version,
 bottle URL/checksum/tag, metadata checksum, dependency names and notices against
@@ -28,14 +28,29 @@ isolated, and generated public paths remain subject to the existing allowlist an
 collision checks. Scripts remain exact-content reviewed exemptions. Uninstall
 continues to review its existing protected receipts and concrete public links.
 
+## Tap inputs and publication
+
+Third-party tap formulae resolve at a pinned tap revision. The first review
+covers the formula source, declared inputs, private build tools and any offered
+post-install hook. When preparation discovers an input or redirect destination
+outside that approval, the worker pauses for review. Ruby and build subprocesses
+stay offline. Downloads go through the worker’s broker.
+
+Before publishing a changed tap formula, IrnBru requires a second review of
+the staged commands and their destinations. The installer binds that approval
+to the prepared plan, job and connection, then rechecks installed state before
+publishing. The initial review authorizes preparation. The publication review
+authorizes the resulting files.
+[Tap compatibility](../Packages/package-compatibility.md#third-party-formulae)
+
 ## Preflight and operation presentation (2026-11-17)
 
-The helper opens one operation window before contacting the installer. It shows
-preflight/resolution progress, then the bound review, configured authentication,
-preparation progress and any failure in that same window. Cancel before approval
-closes the connection and stops the request quietly. Once approved, the window
-stays open until completion or failure; it does not promise rollback during
-publication. No progress message grants authority or replaces validation.
+The helper creates the operation window before contacting the installer.
+App-initiated package operations can show preflight, review, authentication,
+preparation and errors in that window. Compact approval cards hide after the
+user approves and can reappear for a subsequent review. Canceling a pending
+review closes the connection. Once publication starts, the interface offers no
+rollback. Progress messages are display data and carry no authority.
 
 The privileged installer checks the requested installed upgrade before starting
 resolution. After resolution, and again before releasing the worker, it checks

@@ -18,7 +18,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0033 · Shared package store and CLI setup](0033-unified-package-store.md) | The app and CLI use the same protected prefix and publisher. |
 | [0037 · Isotope distribution](0037-reentrant-isotope-release-maintenance.md) | Installation uses a reviewed GitHub asset or a pinned vendor distribution assembled with IrnBru components. |
 | [0048 · Approve the resolved bottle plan](0048-approve-resolved-bottles-before-preparation.md) | The user can review the exact dependency graph before the worker downloads or prepares bottles. |
-| [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Package recipes can use supported file operations. Executing a script requires review of its exact invocation and bytes. |
+| [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Core bottle recipes can use supported file operations. Running a script on that path requires an exemption for its exact invocation and bytes. |
 | [0034 · Package-supplied configuration](0034-keg-local-supplied-examples.md) | Upgrades preserve local configuration edits. Variable-data examples stay in the keg. |
 | [0055 · Versioned kegs and active dependencies](0055-versioned-homebrew-kegs.md) | The installer retains old contents. A consumer following an active dependency link can see its new version. |
 | [0046 · Installation intent](0046-package-installation-intent.md) | A requested package stays visible even when another formula also depends on it. |
@@ -32,11 +32,13 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0020 · GPG signing](0020-helper-owned-gpg-signing.md) | Git receives a signature over its submitted bytes. Key custody stays with the helper. |
 | [0052 · Named AWS profiles](0052-aws-named-profiles.md) and [0056 · IAM Identity Center](0056-aws-identity-center.md) | The helper resolves the profile chain and authorizes the credentials delivered to Amazon’s CLI. |
 
-For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes/README.md) identifies the exact reviewed distribution. The [package compatibility guide](../Packages/package-compatibility.md) describes what the bottle installer supports.
+For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes/README.md) identifies the exact reviewed distribution.
 
 ## Boundaries to settle for 1.0
 
-The implemented approval path is local. Cross-device approval would need an enrollment and revocation design. The 1.0 installer handles supported Homebrew formulae, [eligible binary casks](../Packages/package-compatibility.md#binary-casks) and reviewed Isotopes. General npm or uv installation control would need a decision about which entry points IrnBru mediates. Whether these additional controls belong in 1.0 remains open.
+The implemented approval path is local. Cross-device approval would need an enrollment and revocation design.
+
+The 1.0 installer handles [supported Homebrew formulae](../Packages/package-compatibility.md), [eligible binary casks](../Packages/package-compatibility.md#binary-casks) and reviewed Isotopes. [Third-party tap formulae](../Packages/package-compatibility.md#third-party-formulae) use pinned Ruby recipes and staged publication review. Managed launchers mediate supported [global npm installs](../Integrations/node.md#global-commands), Go tool installs, [Cargo tools and Rust toolchains](../Integrations/rust.md). The scope of broader ecosystem mediation, including `uv`, remains open. [Supported ecosystem entry points](../../README.md#global-installs-with-ecosystem-package-managers)
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 
