@@ -3,12 +3,14 @@
 Several commands in one task may need the same credential. **Sustain approvals for a short window** lets the same launcher reuse an approval while the task is active. It defaults to enabled on this Mac. The helper authenticates changes made during onboarding or in General settings and stores the preference locally.
 
 An eligible request from a signed, hardened Verified Launcher with library
-validation enabled presents **Allow** and **Deny**. Choosing **Allow** opens
-the window after successful fulfillment. The prompt explains the two-minute
-duration. A launcher with disabled library validation or verified by protected
-installation path presents **Allow once** and **Allow for 2 minutes**, so the
-user explicitly chooses the duration. Both the helper card and the tool page
-follow these rules. Turning remembered approvals off makes approval one-time.
+validation enabled presents **Allow** and **Deny** by default. Choosing
+**Allow** opens the window after successful fulfillment. The prompt explains
+the two-minute duration. If library validation is disabled, the launcher is
+verified by its protected installation path, the request passes through an
+unendorsed intermediary, or the request is ordinary SSH authentication, the
+prompt offers **Allow once** and **Allow for 2 minutes**. Both the helper card
+and the tool page follow these rules. Turning remembered approvals off makes
+approval one-time.
 
 For credential prompts, IrnBru names the outermost verified parent application
 above an unendorsed intermediary. **Allow for 2 minutes** covers the same live

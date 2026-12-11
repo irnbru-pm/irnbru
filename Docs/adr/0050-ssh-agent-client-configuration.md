@@ -24,11 +24,12 @@ switches SSH to a different agent.
 
 Use private, user-owned directory/file descriptors, no-follow opens, bounded
 regular-file reads, and an exclusive IrnBru lock. Refuse symlinks, hard-linked
-config files, unsafe permissions and unowned files. Before each modification,
-save original bytes to a unique mode-600 `.config.irnbru-backup.<UUID>` inside
-`~/.ssh`. Publish a mode-600 replacement with atomic rename after checking the
-original bytes again. Do not run `ssh -G` on the user's config to validate it:
-Match exec directives could execute arbitrary commands.
+config files, unsafe permissions and unowned files. Before modifying an
+existing config, save its original bytes to a unique mode-600
+`.config.irnbru-backup.<UUID>` inside `~/.ssh`. If no config exists, enabling
+the agent creates one. Publish a mode-600 replacement with atomic rename after
+checking the original state again. Avoid validating the user's config with
+`ssh -G` because `Match exec` directives could execute arbitrary commands.
 
 Save protected agent settings as part of the operation; if that save fails,
 restore the previous file only if the replacement is still unchanged. Otherwise
