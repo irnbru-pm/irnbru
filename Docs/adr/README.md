@@ -40,4 +40,4 @@ The 1.0 installer handles [supported Homebrew formulae](../Packages/package-comp
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 
-Record numbers stay stable for citations. The [historical index](../Archive/ADRs/README.md) indexes archived proposals and decisions.
+Record numbers stay stable for citations. The [historical index](https://github.com/irnbru-pm/irnbru/blob/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive/ADRs/README.md) indexes archived proposals and decisions.

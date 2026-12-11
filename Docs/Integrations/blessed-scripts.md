@@ -7,7 +7,7 @@
 | Why this integration | The runner and helper bind an execution to the reviewed script and its declared permissions. A shell interpreter’s signature alone identifies the shell, while the script can change independently. |
 
 Use `bru bless`, `bru run`, and `bru unbless` to manage a
-[Blessed Script](../../../av/docs/domain-language.md#blessed-script).
+[Blessed Script](https://github.com/automic-vault/automic-vault/blob/988aa3a3f9dfd77bcc4fdfb8ff9b453192a4fa04/docs/domain-language.md#blessed-script).
 The bundled `av` path remains a compatibility alias for existing callers.
 
 Review a script once, then run its declared tool permissions through IrnBru:

@@ -11,4 +11,4 @@
 | Build, sign and test the app | [Development](development.md) |
 | Check proposed work and outstanding validation | [Integration plan](Planning/irnbru-integration-plan.md) · [Cloud CLI rollout](Planning/cloud-cli-isotope-plan.md) · [Homebrew services](Planning/brew-services.md) |
 
-See [sidebar design notes](Design/sidebar-marks.md) and [artwork prompts](../Resources/README.md) for the app’s visual assets. [Provenance](provenance.md) records the package engine’s origins and licenses. [Archive](Archive/) holds superseded plans and decisions, dated validation reports, and the archived pkgx source review.
+See [sidebar design notes](Design/sidebar-marks.md) and [artwork prompts](../Resources/README.md) for the app’s visual assets. [Provenance](provenance.md) records the package engine’s origins and licenses. The [historical documentation snapshot](https://github.com/irnbru-pm/irnbru/tree/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive) holds superseded plans and decisions, dated validation reports, and the pkgx source review.

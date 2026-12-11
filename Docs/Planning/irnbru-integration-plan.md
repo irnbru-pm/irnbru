@@ -37,8 +37,8 @@ persistent device identifiers. Skip missing estimates when the cache is unavaila
 
 ## Remaining local product work
 
-1. Complete the accessibility and display checks in the [UI validation record](../Archive/Validation/polish-validation-2026-11-11.md).
-2. Finish the [release regression pass](../Archive/Validation/local-product-regression-2026-11-11.md):
+1. Complete the accessibility and display checks in the [UI validation record](https://github.com/irnbru-pm/irnbru/blob/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive/Validation/polish-validation-2026-11-11.md).
+2. Finish the [release regression pass](https://github.com/irnbru-pm/irnbru/blob/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive/Validation/local-product-regression-2026-11-11.md):
    dedicated VoiceOver testing, logout/login, real AWS STS/MFA, a clean Mac and
    longer energy profiling. Exercise a live Homebrew upgrade that changes a
    dependency and record the cancellation result.
@@ -222,7 +222,7 @@ Defer remote Mac/iPhone approvals, general execution-control expansion, service
 management, source builds, and cleanup of inactive
 generations for packages that remain installed. Keep automatic Homebrew update
 policy and same-version rebuild discovery deferred. Cache protection for npm
-and npx remains a [separate proposal](../Archive/ADRs/0006-protected-npm-cache.md).
+and npx remains a [separate proposal](https://github.com/irnbru-pm/irnbru/blob/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive/ADRs/0006-protected-npm-cache.md).
 
 Profile installs and upgrades with already-installed dependencies. Measure elapsed
 time, inventory scans and bytes hashed during review, sealing, activation and
@@ -251,7 +251,7 @@ These checks establish origin and integrity, not that upstream code is harmless.
 ## Node compatibility
 
 Verify native-addon builds against the installed Node. See the
-[Node preparation ADR](../Archive/ADRs/0038-reviewed-node-preparation.md) for the
+[historical Node preparation ADR](https://github.com/irnbru-pm/irnbru/blob/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive/ADRs/0038-reviewed-node-preparation.md) for the
 runtime paths and ABI covered by this check.
 
 ## v2: Prefer signed vendor packages and delegate to ecosystems

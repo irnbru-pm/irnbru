@@ -58,7 +58,7 @@ class FastPathTests(unittest.TestCase):
                     with patch.dict(os.environ, {name: 'different signer'}):
                         self.assertNotEqual(before, cache.fingerprint())
                 for name in ('Tests/AppTests/OnboardingTests.swift', 'Docs/development.md', 'Tests/Build/test-build-fast-path.py',
-                             'Docs/Archive/Zerobrew/pkgx-installation.md', 'Native/bru/tests/fixtures/version.json'):
+                             'Docs/provenance.md', 'Native/bru/tests/fixtures/version.json'):
                     other = root / name
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_text('test or documentation')
