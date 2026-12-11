@@ -75,7 +75,7 @@ Inspect the failure; do not force-push or clobber the release to bypass it.
 Release publication makes an artifact available. Installation uses the release selected by the app’s checked-in pin. Review the manifest and verify the signed archive before advancing that pin.
 
 Third-party taps are a separate planned compatibility increment. See
-[ADR 0037](../adr/0037-reentrant-isotope-release-maintenance.md).
+[ADR 0037](../ADR/0037-reentrant-isotope-release-maintenance.md).
 
 ## Validation
 

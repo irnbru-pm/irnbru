@@ -4,7 +4,7 @@
 | --- | --- |
 | What IrnBru runs | The existing SSH client connects to IrnBru’s signing agent over `SSH_AUTH_SOCK`. Apple’s system client runs unchanged. |
 | Upstream signature | macOS signs `/usr/bin/ssh` (`com.apple.ssh`) and `/usr/bin/ssh-agent` (`com.apple.ssh-agent`) with Apple’s OS signing identity. |
-| Why this integration | The SSH agent protocol lets IrnBru authorize each signing request without patching the client. IrnBru supplies the agent endpoint to bind approvals to the launcher and enrolled key. [Client configuration](../adr/0050-ssh-agent-client-configuration.md) |
+| Why this integration | The SSH agent protocol lets IrnBru authorize each signing request without patching the client. IrnBru supplies the agent endpoint to bind approvals to the launcher and enrolled key. [Client configuration](../ADR/0050-ssh-agent-client-configuration.md) |
 
 IrnBru can authorize SSH public-key authentication each time a client asks to
 use an enrolled key. The encrypted private key stays in its OpenSSH file.
@@ -43,7 +43,7 @@ Disabling removes the managed block. Each config edit first saves the previous
 contents to a private `~/.ssh/.config.irnbru-backup.<UUID>` file. If you edited,
 moved or duplicated the markers, follow the repair message and compare your
 config with the backup before toggling again. See the [client configuration
-design](../adr/0050-ssh-agent-client-configuration.md).
+design](../ADR/0050-ssh-agent-client-configuration.md).
 
 ## What the gate protects
 
@@ -61,7 +61,7 @@ the file, even just its passphrase, requires importing the passphrase again.
 Removing a file-backed enrollment deletes its saved passphrase and metadata.
 Anyone who separately holds the file and passphrase can still use the key.
 For keys marked as held in Keychain, removal can delete the private key itself.
-See the [file-backed key design](../adr/0049-file-backed-ssh-keys.md).
+See the [file-backed key design](../ADR/0049-file-backed-ssh-keys.md).
 
 ## git + ssh
 

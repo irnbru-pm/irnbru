@@ -145,7 +145,7 @@ user sees when a project hook calls managed `gh` with and without endorsement.
   and ran `bru list`. The re-signed CLI kept its installed inode. Repeat with
   the notarized DMGs from GitHub.
 - [ ] Review the public README, onboarding copy, compatibility guide, and
-  [1.0 architecture decisions](../adr/README.md) against the release build.
+  [1.0 architecture decisions](../ADR/README.md) against the release build.
   Check the repository and release contents for stray temporary files and
   logs.
 

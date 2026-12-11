@@ -263,7 +263,7 @@ not supported. Unknown scripts abort; they are not silently skipped.
 
 IrnBru rejects Container's recipe because its shutdown script has no execution exemption.
 
-See [ADR 0042](../adr/0042-generic-preparation-and-reviewed-script-exemptions.md).
+See [ADR 0042](../ADR/0042-generic-preparation-and-reviewed-script-exemptions.md).
 
 ## Formula services
 

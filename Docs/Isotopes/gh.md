@@ -34,7 +34,7 @@ prints a reusable bearer token. Use `gh auth status` to check a login.
 With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
 repeat that access level for the same credential. Each successful use of the approval
 starts another two minutes. A token
-disclosure cannot use this window. [Approval windows](../adr/0057-two-minute-approval-windows.md)
+disclosure cannot use this window. [Approval windows](../ADR/0057-two-minute-approval-windows.md)
 
 The GitHub Credentials table shows each account, when its credential was first
 saved, and how often a token was returned to `gh auth token` on this Mac.

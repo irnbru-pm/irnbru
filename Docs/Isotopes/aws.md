@@ -73,7 +73,7 @@ either login method remain valid until they expire.
 The AWS gate applies to the Verified Launcher and command across profiles.
 A two-minute approval window also binds the selected profile and resolved role
 chain, including when two profiles share the same source access keys.
-[Approval windows](../adr/0057-two-minute-approval-windows.md)
+[Approval windows](../ADR/0057-two-minute-approval-windows.md)
 
 Reads, writes and explicit disclosure (such as `aws configure export-credentials`)
 have separate classifications. Commands that can require the original access
@@ -83,7 +83,7 @@ each of which still goes through the gate.
 
 The vendor CLI receives a helper-generated configuration. External credential
 processes, web identity and legacy inline SSO profiles are unsupported.
-See the [named-profile design](../adr/0052-aws-named-profiles.md) for import
+See the [named-profile design](../ADR/0052-aws-named-profiles.md) for import
 precedence and the checks made before credential release.
 
 ## Credential access levels

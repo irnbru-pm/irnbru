@@ -11,7 +11,7 @@ the documented subset of Homebrew syntax. Run `bru --help` for usage.
 
 Build and install the CLI with the [app build script](../../Scripts/build.sh).
 
-See the authoritative [architecture decisions](../../Docs/adr/),
+See the authoritative [architecture decisions](../../Docs/ADR/),
 [compatibility](../../Docs/Packages/package-compatibility.md), and
 [integration plan](../../Docs/Planning/irnbru-integration-plan.md).
 

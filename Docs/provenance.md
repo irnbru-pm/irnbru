@@ -7,7 +7,7 @@ The [root LICENSE](../LICENSE) collects the license texts and notices. IrnBru
 uses Zerobrew’s Apache-2.0 option. Homebrew-derived portions retain their
 BSD-2-Clause terms.
 
-The [architecture decisions](adr/) record IrnBru’s behavior.
+The [architecture decisions](ADR/) record IrnBru’s behavior.
 The bru client delegates publication to the Swift installer through signed XPC.
 Inherited zerobrew commands are upstream library development tools, not supported
 IrnBru entry points, and must not be installed setuid.

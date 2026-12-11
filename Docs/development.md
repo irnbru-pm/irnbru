@@ -94,7 +94,7 @@ registration, checks the new daemon’s fingerprint and then requests the CLI re
 First-time setup uses Enable Privileged Helper. macOS may request approval in System Settings.
 
 The privileged installer publishes packages under `/opt/bru` through
-`dev.mxcl.irnbru.bru-installer`. See [process ownership and signing identities](adr/0010-helper-owned-engine-and-mac-approvals.md).
+`dev.mxcl.irnbru.bru-installer`. See [process ownership and signing identities](ADR/0010-helper-owned-engine-and-mac-approvals.md).
 
 ## Command-line installation
 
@@ -162,7 +162,7 @@ can write its job but cannot read/write an otherwise-accessible external sentine
 or execute `/usr/bin/true`. The privileged helper creates or validates the account before starting a bottle
 worker. Run the probe after preparing a Homebrew bottle through IrnBru. The probe
 requires sudo to run as that account.
-The current worker and approval contract is in [ADR 0048](adr/0048-approve-resolved-bottles-before-preparation.md).
+The current worker and approval contract is in [ADR 0048](ADR/0048-approve-resolved-bottles-before-preparation.md).
 `python3 Tests/Integration/test-preparation-profile.py --network` checks the shipped profile
 without root, including system DNS, a connection to Homebrew's HTTPS endpoint,
 signing, and denied external file access/execution. Omit `--network` when offline.

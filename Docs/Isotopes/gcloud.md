@@ -26,7 +26,7 @@ Service commands and their flags use Google's normal dispatcher. For example, us
 
 ## Execution Control
 
-Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or end open approval windows. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. An eligible approval can be reused by the same launcher process and task for the same account, project, billing project and access level. The window expires two minutes after the last successful use of that approval. [Approval windows](../adr/0057-two-minute-approval-windows.md)
+Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or end open approval windows. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. An eligible approval can be reused by the same launcher process and task for the same account, project, billing project and access level. The window expires two minutes after the last successful use of that approval. [Approval windows](../ADR/0057-two-minute-approval-windows.md)
 
 The initial policy allows read-only use by an admitted launcher. The signed bootstrap rejects `--flags-file` before dispatch.
 

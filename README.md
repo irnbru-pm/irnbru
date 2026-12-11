@@ -64,7 +64,7 @@ irnbru: human approval required   # fingerprint checkpoint
 > strict identity verification, TCC, sandboxes, XPC, biometrics, etc. *Everything
 > that counts.*
 
-> [docs/adr/0010-helper-owned-engine-and-mac-approvals.md](./Docs/adr/0010-helper-owned-engine-and-mac-approvals.md)
+> [Docs/ADR/0010-helper-owned-engine-and-mac-approvals.md](./Docs/ADR/0010-helper-owned-engine-and-mac-approvals.md)
 
 ## Secret Storage & Exfiltration
 
@@ -139,11 +139,11 @@ for specific apps or agent harnesses.
 ## Documentation
 
 - [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
-- [Protected package store](Docs/adr/0033-unified-package-store.md) · [Filesystem layout and configuration](Docs/adr/0055-versioned-homebrew-kegs.md)
+- [Protected package store](Docs/ADR/0033-unified-package-store.md) · [Filesystem layout and configuration](Docs/ADR/0055-versioned-homebrew-kegs.md)
 - [Verified Launchers](Docs/Integrations/verified-launchers.md)
 - [Blessed Scripts](Docs/Integrations/blessed-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
-- [Development](Docs/development.md) · [Architecture decisions for 1.0](Docs/adr/README.md)
+- [Development](Docs/development.md) · [Architecture decisions for 1.0](Docs/ADR/README.md)
 
 Shared security model: [domain language][domain], [architecture][architecture]
 and [positioning][positioning].
@@ -167,7 +167,7 @@ Dependencies come with it, `bru list` shows what’s installed, and
 `bru upgrade jq` updates it. Packages live in versioned directories (kegs),
 with an `opt` link that points to the active version.
 
-> [docs/adr/0055-versioned-homebrew-kegs.md](./Docs/adr/0055-versioned-homebrew-kegs.md)
+> [Docs/ADR/0055-versioned-homebrew-kegs.md](./Docs/ADR/0055-versioned-homebrew-kegs.md)
 
 ### How is IrnBru unlike Homebrew?
 

@@ -55,6 +55,6 @@ and General settings. It is on by default. The icon briefly dims after
 successful automatic approvals, including approvals from standing launcher
 policies and script rules.
 
-[Approval matching and expiry](../adr/0057-two-minute-approval-windows.md) ·
+[Approval matching and expiry](../ADR/0057-two-minute-approval-windows.md) ·
 [SSH Agent](ssh-agent.md) · [GPG Signing](gpg-signing.md) ·
 [Blessed Scripts](blessed-scripts.md)
