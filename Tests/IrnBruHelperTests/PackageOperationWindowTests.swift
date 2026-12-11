@@ -198,12 +198,30 @@ extension PackageReviewDetailsTests {
     }
     @Test func batchUpgradeContinuesInSameWindow() async throws {
         _ = NSApplication.shared
+        let screen = try #require(NSScreen.main?.visibleFrame)
         let operation = try PackageOperationWindow(name: "2 packages", action: "Upgrade", cancel: {})
         defer { if operation.window.isVisible { operation.complete() } }
         #expect(operation.window.isVisible)
+        #expect(operation.window.level == .floating)
+        #expect(!operation.window.hidesOnDeactivate)
+        #expect(abs(operation.window.frame.maxX - (screen.maxX - 16)) <= 1)
+        #expect(abs(operation.window.frame.maxY - (screen.maxY - 4)) <= 1)
+        operation.progress("Resolving packages and checking installation requirements…")
+        let resolvingFrame = operation.window.frame
+        #expect(resolvingFrame.height < 200)
+        #expect(operation.status.stringValue.hasPrefix("Resolving packages"))
+        #expect(!operation.spinner.isHidden)
+        #expect(operation.cancelButton.isEnabled)
+        let content = try #require(operation.window.contentView)
+        content.layoutSubtreeIfNeeded()
+        let cancelFrame = operation.cancelButton.convert(operation.cancelButton.bounds, to: content)
+        #expect(content.bounds.contains(cancelFrame))
         let request = Task { try await operation.review(review(), managed: [.gh], willPresent: {}) }
         while operation.confirmButton.isHidden { await Task.yield() }
         #expect(operation.window.level == .floating)
+        #expect(abs(operation.window.frame.maxX - resolvingFrame.maxX) <= 1)
+        #expect(abs(operation.window.frame.maxY - resolvingFrame.maxY) <= 1)
+        #expect(operation.window.frame.height > resolvingFrame.height)
         operation.approve()
         try await request.value
         operation.progress("Publishing packages…")

@@ -8,6 +8,7 @@ import IrnBruAuthorization
     private static var active: PackageOperationWindow?
     private let stack = NSStackView()
     private let margin: CGFloat = 16
+    private let progressHeight: CGFloat = 200
     let window: NSWindow
     private let title = NSTextField(labelWithString: "")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
@@ -29,7 +30,7 @@ import IrnBruAuthorization
     init(name: String, action: String, approvalOnly: Bool = false, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
-        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: PackageReviewDetails.width + 2 * margin, height: 200),
+        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: PackageReviewDetails.width + 2 * margin, height: progressHeight),
                          styleMask: approvalOnly ? [.titled, .closable, .nonactivatingPanel] : [.titled, .closable],
                          backing: .buffered, defer: false)
         super.init()
@@ -68,17 +69,34 @@ import IrnBruAuthorization
             status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -30)
         ])
         spinner.startAnimation(nil)
-        window.center()
-        if !approvalOnly { window.makeKeyAndOrderFront(nil); NSApp.activate() }
+        if !approvalOnly { showApprovalPanel() }
     }
     func beginApprovedOperation() {
         approved = true
         cancelButton.isEnabled = false
+        window.level = .normal
+        window.setContentSize(NSSize(width: window.frame.width, height: progressHeight))
     }
     func progress(_ message: String) {
         guard !finished, !canceled, decision == nil else { return }
         status.stringValue = message
         spinner.isHidden = false; spinner.startAnimation(nil)
+        if !approved && !approvalOnly { fitApprovalPanel() }
+    }
+    private func fitApprovalPanel() {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let frame = window.frame
+        let height = ceil(stack.fittingSize.height) + 2 * margin
+        guard window.contentRect(forFrameRect: frame).height != height else { return }
+        window.setContentSize(NSSize(width: frame.width, height: height))
+        window.setFrameTopLeftPoint(NSPoint(x: frame.minX, y: frame.maxY))
+    }
+    private func showApprovalPanel() {
+        let screen = (window.isVisible ? window.screen ?? NSScreen.main : NSScreen.main)?.visibleFrame
+        fitApprovalPanel()
+        PackageReview.positionApproval(window, within: screen)
+        if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
+        else { window.orderFrontRegardless() }
     }
     func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, publishing: Bool = false, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
@@ -169,11 +187,7 @@ import IrnBruAuthorization
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
             confirmButton.isHidden = false
-            window.contentView?.layoutSubtreeIfNeeded()
-            window.setContentSize(NSSize(width: window.frame.width, height: ceil(stack.fittingSize.height) + 2 * margin))
-            PackageReview.positionApproval(window)
-            if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
-            else { window.orderFrontRegardless() }
+            showApprovalPanel()
             ApprovalChime.play()
             willPresent()
         }
@@ -182,11 +196,10 @@ import IrnBruAuthorization
     @objc func approve() {
         guard let decision, !canceled, !finished else { return }
         selectedHooks = reviewDetails?.selectedHooks ?? []
-        self.decision = nil; approved = true
-        timedButton.isHidden = true; confirmButton.isHidden = true; cancelButton.isEnabled = false
+        self.decision = nil
+        timedButton.isHidden = true; confirmButton.isHidden = true
         details.isHidden = true
-        window.level = .normal
-        window.setContentSize(NSSize(width: window.frame.width, height: 200))
+        beginApprovedOperation()
         if approvalOnly { window.orderOut(nil) }
         progress("Authenticating approval…")
         decision.resume()
