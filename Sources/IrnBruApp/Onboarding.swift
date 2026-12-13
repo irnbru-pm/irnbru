@@ -65,12 +65,17 @@ struct OnboardingDiscovery {
             }
             for token in casks where token != ".DS_Store" {
                 let receipt = URL(fileURLWithPath: prefix).appendingPathComponent("Caskroom/\(token)/.metadata/INSTALL_RECEIPT.json")
+                let fields = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
                 if ["gcloud-cli", "google-cloud-sdk"].contains(token),
-                   let data = try? Data(contentsOf: receipt),
-                   let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   (fields["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
+                   (fields?["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
                     credentialPackages.insert(ManagedPackage.gcloud.packageName)
-                } else { notes.append("\(token): unsupported cask; migrate manually.") }
+                } else {
+                    let artifacts = fields?["uninstall_artifacts"] as? [[String: Any]] ?? []
+                    let pkg = artifacts.contains { artifact in
+                        (artifact["uninstall"] as? [[String: Any]])?.contains { $0["pkgutil"] != nil } == true
+                    }
+                    notes.append("\(token) — unsupported " + (pkg ? ".pkg cask" : "cask"))
+                }
             }
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
@@ -163,8 +168,12 @@ struct OnboardingDiscovery {
     private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
     private let packagePopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
-    private let trashHomebrew: (UInt64, [String]) async throws -> Void
+    private let trashHomebrew: (UInt64, [String], Bool) async throws -> [String]
+    private var migrationFailures: [String: String] = [:]
+    private var cleanupNotes: [String] = []
+    private var chosePackages = false
     private var migratedPackages = Set<String>()
+    private var cleanupApproved = Set<String>()
     private var homebrewTrashed = false
     private var trashRequested = true
     private weak var trashCheckbox: NSButton?
@@ -173,7 +182,7 @@ struct OnboardingDiscovery {
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !accountTools.isEmpty) }
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
-         trashHomebrew: @escaping (UInt64, [String]) async throws -> Void = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
+         trashHomebrew: @escaping (UInt64, [String], Bool) async throws -> [String] = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         self.trashHomebrew = trashHomebrew
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
@@ -320,7 +329,7 @@ struct OnboardingDiscovery {
                 add(migrationProgress)
                 break
             }
-            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to move Homebrew to the Trash after a full migration.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
+            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to move the Homebrew copies to Trash.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
             migrationChoice("Migrate hardened tools", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingCredentialTools.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
         case .tools:
@@ -330,6 +339,18 @@ struct OnboardingDiscovery {
             }
         case .finish:
             add(OnboardingArt())
+            if chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty) {
+                let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
+                let skipped = remaining.subtracting(migrationFailures.keys)
+                let failed = remaining.sorted().compactMap { name in migrationFailures[name].map { name + " — " + $0 } }
+                let issues = discovery.notes + failed
+                if !issues.isEmpty || !skipped.isEmpty || !cleanupNotes.isEmpty {
+                    add(GlossaryLabel("Homebrew migration report", font: .boldSystemFont(ofSize: NSFont.systemFontSize)))
+                    if !issues.isEmpty { note("Couldn’t migrate\n" + issues.joined(separator: "\n")) }
+                    if !skipped.isEmpty { note("Skipped by choice\n" + skipped.sorted().joined(separator: ", ")) }
+                    for line in cleanupNotes { note(line) }
+                }
+            }
             note("Open a new Terminal window and run /opt/bru/bin/bru doctor to check helper setup and see where your tools resolve.")
             note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
             let commands = movedCredentialTools.sorted().compactMap { ManagedPackage(installName: $0)?.command }
@@ -400,7 +421,7 @@ struct OnboardingDiscovery {
         if !credentialToolsOnly, discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
             trashCheckbox = checkbox
-            table.addTrashOption(checkbox, blocker: discovery.notes.first)
+            table.addTrashOption(checkbox)
         }
         alert.accessoryView = table
         let action = alert.addButton(withTitle: credentialToolsOnly ? "Install Selected Tools" : "Migrate")
@@ -542,9 +563,7 @@ struct OnboardingDiscovery {
         closeButton.isEnabled = !migrating
         next.isHidden = progress.step == .homebrew
         let selected = pickerBoxes.filter { $0.state == .on }.count
-        let allSelected = selected > 0 && selected == pickerBoxes.count && discovery.notes.isEmpty
-        trashCheckbox?.isEnabled = allSelected
-        trashCheckbox?.state = allSelected && trashRequested ? .on : .off
+        trashCheckbox?.state = trashRequested ? .on : .off
         pickerAction?.isEnabled = selected > 0
         if let action = pickerAction, action.title.hasPrefix("Migrate") {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
@@ -644,15 +663,20 @@ struct OnboardingDiscovery {
         guard migrating else { return }
         migrationProgress.report(message)
     }
-    private static func moveHomebrewToTrash(_ inode: UInt64, names: [String]) async throws {
+    @concurrent private static func moveHomebrewToTrash(_ inode: UInt64, names: [String], complete: Bool) async throws -> [String] {
         let current = OnboardingDiscovery.scan(paths: [])
-        guard current.homebrewInode == inode, current.notes.isEmpty,
-              Set(current.formulae + current.credentialPackages).isSubset(of: names) else {
-            throw InstallError.message("Homebrew changed during migration. Review the remaining packages.")
+        guard current.homebrewInode == inode else { throw InstallError.message("Homebrew changed during migration.") }
+        let remaining = Set(current.formulae + current.credentialPackages).subtracting(names)
+        if complete, current.notes.isEmpty, remaining.isEmpty {
+            try await LifecycleConnection.trashHomebrew(inode)
+            return []
         }
-        let connection = LifecycleConnection(InstallationIdentity.lifecycle)
-        defer { connection.close() }
-        _ = try await connection.request(.trashHomebrew(inode))
+        let eligible = OnboardingDiscovery.scan(prefixes: ["/opt/homebrew"], paths: [])
+        let selected = Set(eligible.formulae + eligible.credentialPackages).intersection(names)
+        let cleanup = HomebrewCleanup(prefix: URL(fileURLWithPath: "/opt/homebrew"))
+        return ["Homebrew stayed in place."] + (try cleanup.moveFormulae(selected) { url in
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        })
     }
 
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
@@ -662,7 +686,19 @@ struct OnboardingDiscovery {
         install(names.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
-                guard result != nil, failure == nil else {
+                let installed = Set(result?.components(separatedBy: "\n") ?? []).intersection(names)
+                if failure != InstallError.canceled.localizedDescription && !hardenedToolsOnly {
+                    self.chosePackages = true
+                    let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: names[...]) }
+                    for name in names where !installed.contains(name) {
+                        if let failures {
+                            self.migrationFailures[name] = failures[name]
+                        } else {
+                            self.migrationFailures[name] = failure ?? "Installation did not complete."
+                        }
+                    }
+                }
+                guard !installed.isEmpty else {
                     if let failure, let report = MigrationCheck.preparationFailures(failure, requested: names[...]) {
                         self.reviewMigrationFailures(report)
                     } else {
@@ -670,27 +706,28 @@ struct OnboardingDiscovery {
                     }
                     return
                 }
-                self.installedDuringSetup.formUnion(names.compactMap { name in
+                self.installedDuringSetup.formUnion(installed.compactMap { name in
                     guard let package = ManagedPackage(installName: name), package != .jq else { return nil }
                     return package.rawValue
                 })
-                self.migratedPackages.formUnion(names)
-                var cleanupError: String?
+                self.migratedPackages.formUnion(installed)
                 if moveToTrash, !hardenedToolsOnly, let inode = self.discovery.homebrewInode {
-                    self.reportMigrationProgress("Moving Homebrew to the Trash…")
+                    self.reportMigrationProgress("Moving migrated Homebrew packages to the Trash…")
+                    self.cleanupApproved.formUnion(installed)
+                    let complete = failure == nil && self.discovery.notes.isEmpty &&
+                        Set(self.discovery.formulae + self.discovery.credentialPackages).isSubset(of: self.cleanupApproved)
                     do {
-                        try await self.trashHomebrew(inode, self.migratedPackages.sorted())
-                        self.homebrewTrashed = true
-                    } catch { cleanupError = error.localizedDescription }
+                        let notes = try await self.trashHomebrew(inode, self.cleanupApproved.sorted(), complete)
+                        self.homebrewTrashed = complete && notes.isEmpty
+                        if self.homebrewTrashed { self.cleanupNotes = [] }
+                        else { self.cleanupNotes.append(contentsOf: notes) }
+                    } catch { self.cleanupNotes.append("Homebrew cleanup failed: " + error.localizedDescription) }
                     guard self.migrationID == id else { return }
                 }
-                self.packageCheckboxes.removeAll { names.contains($0.title) }
+                self.packageCheckboxes.removeAll { installed.contains($0.title) }
                 self.migrating = false
                 self.migrationProgress.stop()
                 self.advance()
-                if let cleanupError {
-                    Self.showError("Packages migrated, but IrnBru couldn’t move /opt/homebrew to the Trash. " + cleanupError, in: self.window)
-                }
             }
         }
     }

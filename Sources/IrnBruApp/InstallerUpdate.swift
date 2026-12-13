@@ -21,6 +21,12 @@ private struct LifecycleError: LocalizedError {
     }
     func close() { connection.invalidate() }
 
+    static func trashHomebrew(_ inode: UInt64) async throws {
+        let connection = LifecycleConnection(InstallationIdentity.lifecycle)
+        defer { connection.close() }
+        _ = try await connection.request(.trashHomebrew(inode))
+    }
+
     func releaseIdle() async {
         await withCheckedContinuation { continuation in
             let completed = Mutex(false)

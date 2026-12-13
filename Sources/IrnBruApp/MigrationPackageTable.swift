@@ -49,8 +49,8 @@ import AppKit
         ])
     }
 
-    func addTrashOption(_ checkbox: NSButton, blocker: String?) {
-        let condition = blocker.map { "Homebrew must stay in place. " + $0 } ?? "Requires a successful migration of all packages."
+    func addTrashOption(_ checkbox: NSButton) {
+        let condition = "If any packages stay behind, only migrated formulae they don’t need move to Trash."
         let note = NSTextField(wrappingLabelWithString: condition + " If you keep Homebrew, some apps may use its tools instead of IrnBru’s. You’re responsible for putting /opt/bru/bin first in PATH and updating app settings.")
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor

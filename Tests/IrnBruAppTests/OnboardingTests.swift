@@ -220,7 +220,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         choose.performClick(nil)
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
-        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && !$0.isEnabled && $0.state == .off })
+        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && $0.isEnabled && $0.state == .on })
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
@@ -301,7 +301,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var respond: Onboarding.InstallReply?
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: [], homebrewInode: 42),
-                            trashHomebrew: { _, _ in Issue.record("Canceled migration moved Homebrew") }, finished: {})
+                            trashHomebrew: { _, _, _ in Issue.record("Canceled migration moved Homebrew"); return [] }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
@@ -459,7 +459,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var moves: [UInt64] = []
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq", "tree"], notes: [], homebrewInode: 42),
-                            trashHomebrew: { inode, _ in moves.append(inode) }, finished: {})
+                            trashHomebrew: { inode, _, complete in #expect(complete); moves.append(inode); return [] }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
@@ -472,7 +472,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
     let tree = try #require(controls.first { $0.title == "tree" })
     toggle(tree)
-    #expect(!trash.isEnabled && trash.state == .off)
+    #expect(trash.isEnabled && trash.state == .on)
     toggle(tree)
     #expect(trash.isEnabled && trash.state == .on)
     toggle(trash)
@@ -484,8 +484,45 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try await Task.sleep(for: .milliseconds(100))
     let reply = try #require(respond)
     #expect(moves.isEmpty)
-    reply("Installed", nil)
+    reply("jq\ntree", nil)
     await Task.yield()
     #expect(moves == [42])
     #expect(progress.step == .finish)
+}
+
+@Test @MainActor func partialMigrationReportsSkippedFailedAndUnsupportedPackages() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-partial-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    var cleaned: [String] = []
+    let discovery = OnboardingDiscovery(tools: [], formulae: ["jq", "tree", "wget"],
+                                        notes: ["git-credential-manager — unsupported .pkg cask"], homebrewInode: 42)
+    let wizard = Onboarding(peer: { nil }, install: { names, reply in
+        #expect(names == "jq\nwget")
+        reply("jq", "Download failed")
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, trashHomebrew: { _, names, complete in
+        #expect(!complete)
+        cleaned = names
+        return ["Moved to Trash: jq"]
+    }, finished: {})
+    let root = try #require(wizard.window.contentView)
+    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
+    let picker = try #require(wizard.window.attachedSheet)
+    let tree = try #require(migrationButtons(picker.contentView!).first { $0.title == "tree" })
+    tree.state = .off
+    tree.sendAction(tree.action, to: tree.target)
+    wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(cleaned == ["jq"])
+    #expect(progress.step == .finish)
+    let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
+    let stack = try #require(document.subviews.first as? NSStackView)
+    let report = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")
+    #expect(report.contains("git-credential-manager — unsupported .pkg cask"))
+    #expect(report.contains("wget — Download failed"))
+    #expect(report.contains("Skipped by choice\ntree"))
+    #expect(report.contains("Moved to Trash: jq"))
 }

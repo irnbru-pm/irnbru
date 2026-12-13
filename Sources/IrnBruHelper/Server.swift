@@ -481,6 +481,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func installBottleWithProgress(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: false, showProgressWindow: true, reply: reply)
     }
+    func migrateHomebrewPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(names, upgrading: false, migration: true, reply: reply)
+    }
+
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         if name.hasPrefix("npm:") || name.hasPrefix("go:") || name.hasPrefix("cargo:") || name.hasPrefix("rustup:") {
             do {
@@ -556,7 +560,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:], reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
+                              migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requester = removing ? ((try? scriptRequester()) ?? (try? scriptRequester(kind: .scriptRunner))) : nil
         var seen = Set<String>()
@@ -590,6 +595,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = []
+            var completed = Set<String>()
             let caller = callerReview()
             defer { caller.finish() }
             var approvalRevision: UUID?
@@ -630,6 +636,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard !operation.canceled else { throw InstallError.canceled }
                 if review?.current != false && candidates.isEmpty {
                     operation.complete()
+                    if migration { reply(name, nil); return }
                     reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(review?.goPackagePath ?? review?.cargoCrateName ?? names.joined(separator: ", ")).", nil); return
                 }
                 func checkRunning(_ review: BottleReview?) throws {
@@ -695,6 +702,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         results.append(result)
                     }
                 }
+                // Bottle publication is transactional. Managed tools publish one at a time.
+                completed = Set(names).subtracting(candidates.map(\.packageName))
                 for package in candidates {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
@@ -708,19 +717,25 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     } else {
                         results.append(try await publishManagedPackage(package, window: operation))
                     }
+                    completed.insert(package.packageName)
                 }
                 let result = results.joined(separator: "\n")
                 operation.complete()
                 if let matchedWindow { approvals.renewReview(matchedWindow) }
                 else if operation.rememberApproval { approvals.openReview(ticket) }
                 ApprovalCounts.shared.record(matchedWindow != nil ? .automaticApproval : .manualApproval)
-                reply(result, nil)
+                reply(migration ? name : result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }
                 else {
                     let message = (results + [error.localizedDescription]).joined(separator: "\n")
                     operation.fail(message)
-                    reply(nil, message)
+                    if migration, !completed.isEmpty {
+                        let installed = items.filter { completed.contains(ManagedPackage(installName: $0)?.packageName ?? $0) }
+                        reply(installed.joined(separator: "\n"), error.localizedDescription)
+                    } else {
+                        reply(nil, message)
+                    }
                 }
             }
         }

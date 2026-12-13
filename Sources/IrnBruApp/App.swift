@@ -316,7 +316,7 @@ import ServiceManagement
                 reply(nil, "Reconnect to the helper before migrating.")
                 return
             }
-            peer.installBottle(names, reply: reply)
+            peer.migrateHomebrewPackages(names, reply: reply)
         }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
