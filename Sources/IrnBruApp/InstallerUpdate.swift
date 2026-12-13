@@ -41,6 +41,7 @@ private struct LifecycleError: LocalizedError {
         case generation
         case waitForIdle(retiring: Bool)
         case refreshCLI(String)
+        case trashHomebrew(UInt64)
     }
 
     func request(_ request: Request) async throws -> String {
@@ -64,6 +65,7 @@ private struct LifecycleError: LocalizedError {
             switch request {
             case .waitForIdle(let retiring): peer.waitForIdle(retiring: retiring, reply: reply)
             case .refreshCLI(let expected): peer.refreshCLI(expectedGeneration: expected, reply: reply)
+            case .trashHomebrew(let inode): peer.trashHomebrew(expectedInode: inode, reply: reply)
             case .generation:
                 peer.generation { finish(.success($0)) }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(.failure(LifecycleError("Installer identity check timed out."))) }

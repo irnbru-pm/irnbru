@@ -49,6 +49,23 @@ import AppKit
         ])
     }
 
+    func addTrashOption(_ checkbox: NSButton, blocker: String?) {
+        let condition = blocker.map { "Homebrew must stay in place. " + $0 } ?? "Requires a successful migration of all packages."
+        let note = NSTextField(wrappingLabelWithString: condition + " If you keep Homebrew, some apps may use its tools instead of IrnBru’s. You’re responsible for putting /opt/bru/bin first in PATH and updating app settings.")
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        note.textColor = .secondaryLabelColor
+        note.preferredMaxLayoutWidth = frame.width - 34
+        let option = NSStackView(views: [checkbox, note])
+        option.orientation = .vertical
+        option.alignment = .leading
+        option.spacing = 4
+        option.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 4, right: 6)
+        note.widthAnchor.constraint(equalToConstant: note.preferredMaxLayoutWidth).isActive = true
+        addArrangedSubview(option)
+        option.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        frame.size.height += option.fittingSize.height
+    }
+
     required init?(coder: NSCoder) { nil }
     func numberOfRows(in tableView: NSTableView) -> Int { boxes.count }
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }

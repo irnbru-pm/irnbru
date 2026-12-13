@@ -178,13 +178,13 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(enabled == 0)
     var sheet = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
-    for _ in 0..<20 where wizard.window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<20 where wizard.window.attachedSheet != nil { await Task.yield() }
     #expect(enabled == 0)
     #expect(progress.step == .welcome)
     next.performClick(nil)
     sheet = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
-    for _ in 0..<20 where enabled == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<20 where enabled == 0 { await Task.yield() }
     #expect(enabled == 1)
     wizard.setHelperBusy(true)
     #expect(!next.isEnabled)
@@ -211,7 +211,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     progress.step = .homebrew
     let names = (0..<count).map { "package-\($0)" }
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                            discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."]), finished: {})
+                            discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."], homebrewInode: 42), finished: {})
     let buttons = migrationButtons(wizard.window.contentView!)
     let choose = try #require(buttons.first { $0.title == "Choose Packages…" })
     #expect(choose.isEnabled == (count > 0))
@@ -220,6 +220,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         choose.performClick(nil)
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
+        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && !$0.isEnabled && $0.state == .off })
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
@@ -285,7 +286,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(entries.contains { $0.title == "Install Selected Tools" && $0.isEnabled })
     #expect(entries.contains { $0.title == "gh" && $0.state == .on })
     #expect(entries.contains { $0.title == "gcloud" && $0.state == .on })
-    #expect(!entries.contains { $0.title == "ripgrep" })
+    #expect(!entries.contains { $0.title == "ripgrep" || $0.title == "Move /opt/homebrew to Trash" })
     wizard.window.endSheet(tools, returnCode: .alertSecondButtonReturn)
     #expect(progress.step == .homebrew)
 }
@@ -299,7 +300,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     progress.step = .homebrew
     var respond: Onboarding.InstallReply?
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
-                            defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: []), finished: {})
+                            defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: [], homebrewInode: 42),
+                            trashHomebrew: { _, _ in Issue.record("Canceled migration moved Homebrew") }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
@@ -444,4 +446,46 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(label.isDefinitionVisible)
     try move(to: "and")
     #expect(!label.isDefinitionVisible)
+}
+
+@Test @MainActor func onboardingTrashesHomebrewOnlyAfterCompleteMigration() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-trash-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    var respond: Onboarding.InstallReply?
+    var moves: [UInt64] = []
+    let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
+                            defaults: defaults, discovery: .init(tools: [], formulae: ["jq", "tree"], notes: [], homebrewInode: 42),
+                            trashHomebrew: { inode, _ in moves.append(inode) }, finished: {})
+    let root = try #require(wizard.window.contentView)
+    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
+    let picker = try #require(wizard.window.attachedSheet)
+    let controls = migrationButtons(picker.contentView!)
+    let trash = try #require(controls.first { $0.title == "Move /opt/homebrew to Trash" })
+    #expect(trash.isEnabled && trash.state == .on)
+    func toggle(_ button: NSButton) {
+        button.state = button.state == .on ? .off : .on
+        button.sendAction(button.action, to: button.target)
+    }
+    let tree = try #require(controls.first { $0.title == "tree" })
+    toggle(tree)
+    #expect(!trash.isEnabled && trash.state == .off)
+    toggle(tree)
+    #expect(trash.isEnabled && trash.state == .on)
+    toggle(trash)
+    toggle(tree)
+    toggle(tree)
+    #expect(trash.state == .off)
+    toggle(trash)
+    wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    try await Task.sleep(for: .milliseconds(100))
+    let reply = try #require(respond)
+    #expect(moves.isEmpty)
+    reply("Installed", nil)
+    await Task.yield()
+    #expect(moves == [42])
+    #expect(progress.step == .finish)
 }

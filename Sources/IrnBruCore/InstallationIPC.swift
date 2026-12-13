@@ -46,6 +46,7 @@ public enum InstallationIdentity {
 // The management app gets only lifecycle operations. Package publication stays
 // on the separate menu-helper interface.
 @objc public protocol InstallerLifecycleService {
+    func trashHomebrew(expectedInode: UInt64, reply: @escaping @Sendable (String?) -> Void)
     func refreshCLI(expectedGeneration: String, reply: @escaping @Sendable (String?) -> Void)
     func generation(reply: @escaping @Sendable (String) -> Void)
     func releaseIdle(reply: @escaping @Sendable () -> Void)

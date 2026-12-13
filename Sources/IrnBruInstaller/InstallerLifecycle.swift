@@ -14,6 +14,17 @@ final class LifecycleSession: NSObject, InstallerLifecycleService, Sendable {
         reply(ProcessInfo.processInfo.environment[InstallationIdentity.generationKey] ?? "")
     }
 
+    func trashHomebrew(expectedInode: UInt64, reply: @escaping @Sendable (String?) -> Void) {
+        guard installer != nil, let caller = NSXPCConnection.current() else {
+            reply("The installer is unavailable.")
+            return
+        }
+        do {
+            try HomebrewTrash.move(for: caller.effectiveUserIdentifier, expectedInode: expectedInode)
+            reply(nil)
+        } catch { reply(error.localizedDescription) }
+    }
+
     func refreshCLI(expectedGeneration: String, reply: @escaping @Sendable (String?) -> Void) {
         guard let installer, !expectedGeneration.isEmpty,
               expectedGeneration == ProcessInfo.processInfo.environment[InstallationIdentity.generationKey] else {
