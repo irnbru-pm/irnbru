@@ -1,7 +1,14 @@
 import Foundation
 
 /// Identity and publication rules specific to third-party formulae.
-struct SandboxedFormula {
+package struct SandboxedFormula {
+    package static func storeName(for qualified: String) -> String? {
+        let store = "formula." + qualified.replacingOccurrences(of: "/", with: ".")
+        guard BottlePlan.validName(store), let formula = Self(store),
+              formula.source + "/" + formula.name == qualified else { return nil }
+        return store
+    }
+
     let owner: String
     let tap: String
     let name: String

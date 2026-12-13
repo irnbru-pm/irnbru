@@ -38,6 +38,32 @@ struct OnboardingDiscovery {
     var credentialPackages: [String] = []
     var homebrewInode: UInt64?
 
+    // The installer resolves owner/tap on GitHub. A local tap can use the same
+    // label for a different repository, so check its origin before offering it.
+    private static func hasGitHubOrigin(_ tap: String, prefix: String) -> Bool {
+        let repo = tap.replacingOccurrences(of: "/", with: "/homebrew-")
+        let path = prefix + "/Library/Taps/" + repo + "/.git/config"
+        guard let config = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        var origin = false
+        var urls: [String] = []
+        for raw in config.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") { origin = line == #"[remote "origin"]"# }
+            guard origin else { continue }
+            let pair = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            if pair.count == 2, pair[0] == "url" { urls.append(pair[1]) }
+        }
+        return urls.count == 1 && ["https://github.com/", "git@github.com:", "ssh://git@github.com/"].contains {
+            urls[0] == $0 + repo || urls[0] == $0 + repo + ".git"
+        }
+    }
+
+    func migratedRacks(in installed: Set<String>) -> Set<String> {
+        // Match the full source before reducing to a Cellar directory name.
+        let matches = Set(formulae + credentialPackages).intersection(installed)
+        return Set(matches.map { ($0 as NSString).lastPathComponent })
+    }
+
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
         let fm = FileManager.default
@@ -98,11 +124,20 @@ struct OnboardingDiscovery {
                     let requested = receipts.filter { $0["installed_on_request"] as? Bool == true }
                     if !requested.isEmpty {
                         explicit.insert(name)
-                        // Only core receipts can safely map a local name to the core installer.
-                        if requested.allSatisfy({ ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core" }) {
+                        guard receipts.count == versions.count else { continue }
+                        let taps = receipts.compactMap { ($0["source"] as? [String: Any])?["tap"] as? String }
+                        guard let tap = taps.first, taps.count == receipts.count, taps.allSatisfy({ $0 == tap }) else {
+                            notes.append("\(name): missing or conflicting tap information; review manually.")
+                            continue
+                        }
+                        let qualified = tap + "/" + name
+                        if tap == "homebrew/core", !name.hasPrefix("formula.") {
                             if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
                             else { formulae.insert(name) }
-                        } else { notes.append("\(name): custom tap; migrate manually.") }
+                        } else if tap != "homebrew/core", SandboxedFormula.storeName(for: qualified) != nil {
+                            if hasGitHubOrigin(tap, prefix: prefix) { formulae.insert(qualified) }
+                            else { notes.append("\(qualified): could not verify the GitHub tap origin; migrate manually.") }
+                        } else { notes.append("\(name): unsupported formula or tap name; migrate manually.") }
                     } else if !receipts.isEmpty && receipts.allSatisfy({
                         $0["installed_on_request"] as? Bool == false || $0["installed_as_dependency"] as? Bool == true
                     }) {
@@ -674,7 +709,7 @@ struct OnboardingDiscovery {
             return []
         }
         let eligible = OnboardingDiscovery.scan(prefixes: ["/opt/homebrew"], paths: [])
-        let selected = Set(eligible.formulae + eligible.credentialPackages).intersection(names)
+        let selected = eligible.migratedRacks(in: Set(names))
         let cleanup = HomebrewCleanup(prefix: URL(fileURLWithPath: "/opt/homebrew"))
         return ["Homebrew stayed in place."] + (try cleanup.moveFormulae(selected) { url in
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
@@ -685,10 +720,12 @@ struct OnboardingDiscovery {
         guard !names.isEmpty else { return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
         let id = migrationID
-        install(names.joined(separator: "\n")) { [weak self] result, failure in
+        let stores = names.map(MigrationCheck.storeName)
+        install(stores.joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
-                let installed = Set(result?.components(separatedBy: "\n") ?? []).intersection(names)
+                let completed = Set(result?.components(separatedBy: "\n") ?? [])
+                let installed = Set(names.filter { completed.contains(MigrationCheck.storeName($0)) })
                 if failure != InstallError.canceled.localizedDescription && !hardenedToolsOnly {
                     self.chosePackages = true
                     let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: names[...]) }

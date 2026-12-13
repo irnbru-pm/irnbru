@@ -26,10 +26,14 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
-@Test func onboardingDiscoveryKeepsCustomTapsOutOfCoreMigration() throws {
+@Test func onboardingDiscoveryPreservesCustomTapIdentity() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    for (name, tap) in [("jq", "homebrew/core"), ("custom", "someone/tap"), ("gh", "homebrew/core"), ("awscli", "homebrew/core")] {
+    let git = root.appendingPathComponent("Library/Taps/buildkite/homebrew-buildkite/.git")
+    try FileManager.default.createDirectory(at: git, withIntermediateDirectories: true)
+    let config = git.appendingPathComponent("config")
+    try Data("[remote \"origin\"]\n\turl = https://github.com/buildkite/homebrew-buildkite.git\n".utf8).write(to: config)
+    for (name, tap) in [("buildkite-agent@3", "buildkite/buildkite"), ("jq", "homebrew/core"), ("custom", "someone/tap"), ("gh", "homebrew/core"), ("awscli", "homebrew/core")] {
         let version = root.appendingPathComponent("Cellar/\(name)/1.0")
         try FileManager.default.createDirectory(at: version, withIntermediateDirectories: true)
         let receipt = try JSONSerialization.data(withJSONObject: ["source": ["tap": tap], "installed_on_request": true])
@@ -42,7 +46,11 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
     let found = OnboardingDiscovery.scan(prefixes: [root.path], paths: [bin.path])
     #expect(found.tools == ["gh"])
-    #expect(found.formulae == ["jq"])
+    #expect(found.formulae == ["buildkite/buildkite/buildkite-agent@3", "jq"])
+    #expect(found.migratedRacks(in: ["buildkite-agent@3", "other/tap/buildkite-agent@3"]).isEmpty)
+    #expect(found.migratedRacks(in: ["buildkite/buildkite/buildkite-agent@3"]) == ["buildkite-agent@3"])
+    try Data("[remote \"origin\"]\nurl = https://example.com/buildkite/homebrew-buildkite\n".utf8).write(to: config)
+    #expect(OnboardingDiscovery.scan(prefixes: [root.path], paths: []).formulae == ["jq"])
     #expect(found.credentialPackages == ["awscli", "gh"])
     #expect(found.notes.count == 1)
     #expect(found.notes.first?.contains("custom") == true)
@@ -512,15 +520,15 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let progress = OnboardingProgress(defaults: defaults)
     progress.step = .homebrew
     var cleaned: [String] = []
-    let discovery = OnboardingDiscovery(tools: [], formulae: ["jq", "tree", "wget"],
+    let discovery = OnboardingDiscovery(tools: [], formulae: ["jq", "openai/tools/tart-guest-agent", "tree", "wget"],
                                         notes: ["git-credential-manager — unsupported .pkg cask"], homebrewInode: 42)
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
-        #expect(names == "jq\nwget")
-        reply("jq", "Download failed")
+        #expect(names == "jq\nformula.openai.tools.tart-guest-agent\nwget")
+        reply("jq\nformula.openai.tools.tart-guest-agent", "Download failed")
     }, enableHelper: {}, defaults: defaults, discovery: discovery, trashHomebrew: { _, names, complete in
         #expect(!complete)
         cleaned = names
-        return ["Moved to Trash: jq"]
+        return ["Moved to Trash: jq, tart-guest-agent"]
     }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
@@ -530,7 +538,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     tree.sendAction(tree.action, to: tree.target)
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     try await Task.sleep(for: .milliseconds(100))
-    #expect(cleaned == ["jq"])
+    #expect(cleaned == ["jq", "openai/tools/tart-guest-agent"])
     #expect(progress.step == .finish)
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
@@ -538,5 +546,13 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.contains("git-credential-manager — unsupported .pkg cask"))
     #expect(report.contains("wget — Download failed"))
     #expect(report.contains("Skipped by choice\ntree"))
-    #expect(report.contains("Moved to Trash: jq"))
+    #expect(report.contains("Moved to Trash: jq, tart-guest-agent"))
+}
+
+@Test func tapMigrationMatchesWorkerFailuresToQualifiedSelections() {
+    let selected = ["jq", "equinix-labs/otel-cli/otel-cli", "openai/tools/tart-guest-agent"]
+    #expect(selected.map(MigrationCheck.storeName) == ["jq", "formula.equinix-labs.otel-cli.otel-cli", "formula.openai.tools.tart-guest-agent"])
+    #expect(MigrationCheck.preparationFailures("Affected packages: formula.openai.tools.tart-guest-agent\nDownload failed", requested: selected[...]) == [selected[2]: "Download failed"])
+    #expect(SandboxedFormula.storeName(for: "openai.tools/tart-guest-agent") == nil)
+    #expect(SandboxedFormula.storeName(for: "openai/tools/../gh") == nil)
 }
