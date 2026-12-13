@@ -30,7 +30,7 @@ import IrnBruAuthorization
             (remember, Self.rememberExplanation),
             (flash, Self.flashExplanation),
             (sync, "Sync new credentials across your devices using iCloud Keychain."),
-            (unlocked, "Keep new credentials available after the first unlock, even when this Mac is locked."),
+            (unlocked, "Keeps Hardened Tools working behind the lock screen. If you use Agents you probably want this."),
             (deferMajors, Self.majorUpgradeExplanation)
         ] {
             addArrangedSubview(button)
