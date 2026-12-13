@@ -1,6 +1,6 @@
 # Generic preparation and reviewed script exemptions
 
-The installer launches the signed Rust worker as a dedicated unprivileged preparation account in a private job directory. The CLI supplies formula names. The helper approves the resolution, and the installer verifies and seals the worker’s output before publication. Package code must never acquire the installer’s root authority.
+The installer launches the signed Rust worker as a dedicated unprivileged preparation account in a private job directory. The CLI supplies formula names. The helper approves the resolution, and the installer verifies and seals the worker’s output before installing it. Package code must never acquire the installer’s root authority.
 
 ## Declarative operations
 
@@ -13,7 +13,7 @@ bounded source globs, checks ancestors and each resolved operand, replaces only
 an explicitly permitted leaf, and emits relative targets. It never follows a
 symlink to write. Configuration link inputs may be copied from an unambiguous
 regular file in a declared dependency's prepared configuration examples; this
-copies a snapshot rather than granting writes to another keg. Activation publishes prepared configuration in `/opt/bru/etc`. Variable data stays in `var.example`. Unknown or ambiguous inputs fail.
+copies a snapshot rather than granting writes to another keg. Activation installs prepared configuration in `/opt/bru/etc`. Variable data stays in `var.example`. Unknown or ambiguous inputs fail.
 
 ## Script exemptions
 
@@ -41,9 +41,9 @@ macOS rejects applying a different second Seatbelt profile; we do not grant an
 unsandboxed launch exception to work around it.
 The environment is cleared, PATH fixed, startup-file loading disabled, execution
 bounded, and descendants remain in the installer's worker process group. The
-outer worker sandbox remains in force. No script may publish or approve files.
+outer worker sandbox remains in force. Only the installer can put files into the live prefix after approval.
 
 For relocation, receipt identity and dependency links, see [versioned Homebrew kegs](0055-versioned-homebrew-kegs.md).
 Third-party tap formulae use the sandboxed Ruby path described in the
 [tap compatibility guide](../Packages/package-compatibility.md#third-party-formulae)
-and the [package approval ADR](0048-approve-resolved-bottles-before-preparation.md#tap-inputs-and-publication).
+and the [package approval ADR](0048-approve-resolved-bottles-before-preparation.md#tap-inputs-and-installation-review).

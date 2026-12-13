@@ -37,7 +37,7 @@ edit your shell startup files, or replace another global command during install.
 
 Review the resolved version and proposed command paths in IrnBru. Only after
 approval does the helper copy the reviewed files into the root-owned store and
-publish the commands. Uninstall also requires approval. Neither operation needs
+install the commands. Uninstall also requires approval. Neither operation needs
 sudo. When you later run an approved CLI, it runs with your user permissions.
 
 | TypeScript example | Full path |

@@ -173,7 +173,7 @@ with an `opt` link that points to the active version.
 
 - **Who owns the install?** You run `bru` as your normal user. A dedicated
   account prepares packages in a sandbox, and a privileged macOS helper
-  publishes the approved files under `/opt/bru`. The files belong to root,
+  installs the approved files under `/opt/bru`. The files belong to root,
   so an agent (or supply chain attach) running as you can’t overwrite an
   installed tool.
 - **What runs during installation?** We install Homebrew Core formulae from bottles
@@ -198,13 +198,13 @@ with an `opt` link that points to the active version.
 > worker cannot access your user Keychain or write to your home directory
 > or the live install prefix.
 >
-> Bru handles supported hooks as file operations scoped to the unpublished
+> Bru handles supported hooks as file operations scoped to the staged
 > keg. A script needs an individually reviewed exception covering the exact
 > script and how it is called. It still runs as the preparation account
 > with the worker’s network restrictions. Unsupported hooks stop the install.
 >
 > A separate privileged helper checks the staged files against the install
-> review before publishing root-owned kegs and links under `/opt/bru`.
+> review before installing root-owned kegs and links under `/opt/bru`.
 > See the [package compatibility guide](./Docs/Packages/package-compatibility.md#hooks-and-runtime-configuration)
 > and [Homebrew’s sandboxing documentation](https://docs.brew.sh/Supply-Chain-Security).
 >

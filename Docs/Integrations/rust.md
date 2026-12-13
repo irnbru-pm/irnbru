@@ -13,7 +13,7 @@ bru i rustup
 Bru uses the minimal profile by default. For Clippy, rustfmt and the standard
 documentation, pass `--profile default`. IrnBru prepares the native toolchain
 in an isolated worker. Review the version, release date, components and targets
-before publishing it for all users. Your first successful install selects that toolchain as your default.
+before installing it for all users of this Mac. Your first successful install selects that toolchain as your default.
 Later installs preserve your selection. Use `rustup default TOOLCHAIN` to change it. An existing rustup installation keeps its own settings.
 
 ```sh
@@ -38,7 +38,7 @@ distribution mirrors are outside this workflow.
 ## Cargo tools
 
 When Bru’s Cargo is on PATH, `cargo install` downloads the crate and its
-dependencies, builds offline, and asks for approval before publishing the
+dependencies, builds offline, and asks for approval before installing the
 executables under `/opt/bru/bin`.
 
 ```sh

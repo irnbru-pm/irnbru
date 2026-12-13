@@ -16,19 +16,19 @@ any selected tap hooks. The worker has no writable approval file and proceeds
 with the original resolution. The child closes the inherited parent endpoint.
 EOF, cancellation or disconnect fails closed.
 
-Before publication the daemon compares every prepared package's name, version,
+Before installation the daemon compares every prepared package's name, version,
 bottle URL/checksum/tag, metadata checksum, dependency names and notices against
 the approved resolution. The existing manifest, dependency-generation, path,
 content verification and running-tool checks remain. Inventory changes during
-review/preparation require a new review. Publication still binds the exact final
-manifest and public-link state after the worker completes the approved preparation.
+review or preparation require a new review. The installation approval binds the
+exact final manifest and public-link state after the worker completes preparation.
 
 Approval covers the exact source artifacts and permitted preparation. The worker remains
 isolated, and generated public paths remain subject to the existing allowlist and
 collision checks. Scripts remain exact-content reviewed exemptions. Uninstall
 continues to review its existing protected receipts and concrete public links.
 
-## Tap inputs and publication
+## Tap inputs and installation review
 
 Third-party tap formulae resolve at a pinned tap revision. The first review
 covers the formula source, declared inputs, private build tools and any offered
@@ -36,10 +36,10 @@ post-install hook. When preparation discovers an input or redirect destination
 outside that approval, the worker pauses for review. Ruby and build subprocesses
 stay offline. Downloads go through the worker’s broker.
 
-Before publishing a changed tap formula, IrnBru requires a second review of
+Before installing a changed tap formula, IrnBru requires a second review of
 the staged commands and their destinations. The installer binds that approval
 to the prepared plan, job and connection, then rechecks installed state before
-publishing. The initial review authorizes preparation. The publication review
+installing. The initial review authorizes preparation. The final review
 authorizes the resulting files.
 [Tap compatibility](../Packages/package-compatibility.md#third-party-formulae)
 
@@ -49,7 +49,7 @@ The helper creates the operation window before contacting the installer.
 App-initiated package operations can show preflight, review, authentication,
 preparation and errors in that window. Compact approval cards hide after the
 user approves and can reappear for a subsequent review. Canceling a pending
-review closes the connection. Once publication starts, the interface offers no
+review closes the connection. Once installation starts, the interface offers no
 rollback. Progress messages are display data and carry no authority.
 
 The privileged installer checks the requested installed upgrade before starting

@@ -15,7 +15,7 @@ normally expose only `opt`. Keep formula-private `libexec` inside the keg.
 Recipe `full-bottle-v7` separates the directory name from the receipt identity.
 The receipt hashes source metadata, artifact identity, preparation inputs/results,
 and dependency names. It does not recursively incorporate dependency hashes.
-The approved resolution and publication plan still bind every selected package's
+The approved resolution and installation plan still bind every selected package's
 exact inputs and manifest. Dependency updates need not change an unchanged
 consumer's identity. Preserve content verification, protected ownership, confined
 preparation, one-use approval and stale-state checks.
@@ -27,7 +27,7 @@ receipt differs only in the catalog metadata digest. Keep the original receipt
 and bind the current metadata digest during resolution and approval. Journal the
 exact receipt selected by sealing. Activation and uninstall recovery require
 byte-for-byte receipt matches. Supporting reviewed same-version replacement for
-Homebrew requires separate publication work. Check artifact identity independently
+Homebrew requires changes to the installer. Check artifact identity independently
 of version equality.
 
 Public links change individually under the existing durable recovery journal.
@@ -37,17 +37,17 @@ consumers and running processes. Process inspection remains advisory. Retaining
 an executable does not promise its original dependency environment or independent
 rollback. Continue checking active dependents before uninstall.
 
-Ordinary user processes cannot modify published code. Managed packages,
+Ordinary user processes cannot modify installed code. Managed packages,
 including gh, AWS and gcloud, also use versioned install directories. Managed
-and ecosystem packages that publish different contents under the same version
-use a separate install revision such as `1.100.1_2`. Their receipts still bind
+and ecosystem packages can install different contents under the same version
+using a separate revision such as `1.100.1_2`. Their receipts still bind
 the installed contents, and the AWS launcher and vendor executable stay in the
 same generation. The bundled `bru` command is installed directly at
 `/opt/bru/bin/bru`.
 
 ## Supplied configuration and variable data
 
-Publish bottle configuration defaults under `/opt/bru/etc` so configuration
+Install bottle configuration defaults under `/opt/bru/etc` so configuration
 can persist across keg versions. On upgrade, replace an untouched default.
 Preserve a locally edited file and write its incoming default alongside it
 with a `.default` suffix.
@@ -59,7 +59,7 @@ runtime directory creation to the tool or its operator.
 
 ## Validation
 
-Validation covers versioned publication, upgrade, conflicting same-version
+Validation covers versioned installation, upgrade, conflicting same-version
 contents, keg-only/private linking, unsafe version components, dependency recovery,
 retained consumers following an updated opt link, uninstall, and actual herdr
 0.9.5 preparation plus Swift receipt validation/sealing in a temporary store.

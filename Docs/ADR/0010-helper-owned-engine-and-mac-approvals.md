@@ -1,6 +1,6 @@
 # 0010. The menu bar helper owns local approval
 
-The main app presents accounts, policies, packages and pending requests. Closing its windows must leave credential gates available to command-line clients. The per-user menu bar helper therefore owns the approval engine and the private Data Protection Keychain group. The app obtains display data and requests changes over authenticated XPC. The root installer owns publication under the shared prefix. Root installation authority and per-user credential authority belong to different processes.
+The main app presents accounts, policies, packages and pending requests. Closing its windows must leave credential gates available to command-line clients. The per-user menu bar helper therefore owns the approval engine and the private Data Protection Keychain group. The app obtains display data and requests changes over authenticated XPC. The root installer installs and activates packages in the shared prefix. Root installation authority and per-user credential authority belong to different processes.
 
 IrnBru uses the Developer ID team `ZU76A67LGU` and the `dev.mxcl.irnbru` family of signing identities. Each service authenticates its own callers and limits the operations they may request. A command name, bundle identifier string or environment variable alone cannot establish the identity of a live caller. A package installation grants no ongoing permission to use a credential.
 

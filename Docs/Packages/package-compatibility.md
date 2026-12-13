@@ -18,7 +18,7 @@ bru upgrade  # all installed packages eligible for bulk upgrade
 
 Installation and upgrade resolve a fresh concrete candidate
 and its dependencies and request approval in IrnBru. Only after approval does
-the isolated job download, extract and prepare the reviewed bottles for publication. An unsupported bottle or dependency can make the whole
+the isolated job download, extract and prepare the reviewed bottles for installation. An unsupported bottle or dependency can make the whole
 candidate fail; being listed by Homebrew does not guarantee compatibility.
 Installing a new package can also update installed dependencies. Those old/new
 generations and link changes appear in the same review; old payloads are retained.
@@ -58,7 +58,7 @@ full inventory. The badge counts the upgrades the button will request.
 
 IrnBru checks post-install recipes for core bottles and their runtime dependencies
 during preflight. If a recipe requires an unsupported operation, direct installs
-and upgrades that resolve that formula stop before downloading or publishing a
+and upgrades that resolve that formula stop before downloading or installing a
 keg. An already installed generation stays available.
 
 The December 9, 2026 audit examined the [Homebrew core formula index](https://formulae.brew.sh/api/formula.json)
@@ -129,15 +129,15 @@ of any bundled post-install script the handling depends on.
 
 ## Third-party formulae
 
-Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before publication.
+Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before installation.
 
-A Ruby `post_install` is optional. The install review shows the method from the pinned formula next to an unchecked box for that package. Selecting it runs the method in the unprivileged staging sandbox before the helper reviews the resulting files for publication. A hook that needs network access, writes to the live prefix, or tries to launch an unavailable program can still fail. The selection applies only to this installation. Upstream-disabled formulae report Homebrew’s disable reason.
+A Ruby `post_install` is optional. The install review shows the method from the pinned formula next to an unchecked box for that package. Selecting it runs the method in the unprivileged staging sandbox before the helper reviews the resulting files for installation. A hook that needs network access, writes to the live prefix, or tries to launch an unavailable program can still fail. The selection applies only to this installation. Upstream-disabled formulae report Homebrew’s disable reason.
 
 The download worker verifies the source checksum before unpacking. Gzip, XZ, bzip2, Zstandard, and plain tar payloads use the same tar member checks. Other file containers supported by the system archive reader, including 7-Zip, XAR and cpio, are materialized as bounded regular files and directories. Disk images requiring a mount and legacy formats requiring an external unpacker remain unsupported.
 
 Before preparation, bru shows the pinned formula source, declared inputs and private build tool bottles. A short metadata probe can also supply the primary download size and redirect destinations. When a supported build tool discovers more inputs, the worker asks for approval before fetching them. A redirect to a new host also requires approval unless the initial review already covered that destination for the same input and pin. Ruby and build subprocesses stay offline.
 
-Git sources may use a public smart HTTPS server and a full commit ID. The worker verifies the commit, its trees and blobs, including the filenames, link targets and executable bits. The publication receipt records the commit and the SHA-256 of the resulting source archive. Tag-only Git sources lack a verifiable pin.
+Git sources may use a public smart HTTPS server and a full commit ID. The worker verifies the commit, its trees and blobs, including the filenames, link targets and executable bits. The installation receipt records the commit and the SHA-256 of the resulting source archive. Tag-only Git sources lack a verifiable pin.
 
 A source build that declares Xcode as a build requirement checks the selected Xcode version. A compatible bottle skips that build-only requirement. For Xcode builds from pinned Git sources, the worker can prepare read-only local mirrors for versioned dependencies with full Git pins in `Package.resolved`. SwiftPM then builds offline with the selected Xcode.
 
@@ -146,7 +146,7 @@ When a formula declares core `node` and uses Homebrew’s standard npm install h
 A tap formula can invoke its declared, versioned Python directly to create a virtual environment. The source build worker runs those commands offline. Calling Homebrew’s virtualenv installation helper starts a separate offline wheel builder with the formula’s selected Python, its checksummed resources and IrnBru’s pinned build tools. Including the Ruby mixin alone does not start a Python build.
 
 
-For tap source builds, plain `:build` dependencies and their runtime dependencies come from verified core bottles. Build commands run offline with read-only access to those tools. Tap source builds that invoke Apple compilers require the standalone Command Line Tools (install with `xcode-select --install`). The build worker sets `DEVELOPER_DIR` to `/Library/Developer/CommandLineTools` for its subprocesses. The job discards build-only kegs after staging. A dependency also needed at runtime is published once. Go builds use vendored modules or a private file proxy populated from the verified source archive’s `go.sum`. The download worker checks module hashes and includes those downloads and the build tool bottles in the publication review. Pouring a tap bottle skips build-only dependencies.
+For tap source builds, plain `:build` dependencies and their runtime dependencies come from verified core bottles. Build commands run offline with read-only access to those tools. Tap source builds that invoke Apple compilers require the standalone Command Line Tools (install with `xcode-select --install`). The build worker sets `DEVELOPER_DIR` to `/Library/Developer/CommandLineTools` for its subprocesses. The job discards build-only kegs after staging. A dependency also needed at runtime is installed once. Go builds use vendored modules or a private file proxy populated from the verified source archive’s `go.sum`. The download worker checks module hashes and includes those downloads and the build tool bottles in the installation review. Pouring a tap bottle skips build-only dependencies.
 
 Homebrew can generate shell completions with an executable from the source build. After a successful build, bru matches the installed executable’s digest to a native binary in the build output and copies it into the offline completion runner. Each shell receives the arguments specified by Homebrew and the formula.
 
@@ -179,7 +179,7 @@ on every upgrade. A rejected upgrade leaves the installed version active.
 Installed packages use version directories under `/opt/bru/pkg/<name>`.
 Homebrew includes the formula revision in its version, and IrnBru releases include
 their integration revision. npm, Go, Cargo, Rust toolchains, and managed tools
-that publish different contents under the same version get a separate directory
+that ship different contents under the same version get a separate directory
 with an install revision such as `1.100.1_2`. This layout also applies to
 gcloud. The `bru` command itself is installed in `/opt/bru/bin`.
 
@@ -211,12 +211,12 @@ keg writable as a workaround.
 ## Hooks and runtime configuration
 
 Preparation uses formula JSON through a generic confined file-operation runner.
-Unsupported steps abort before publication. Script execution requires a reviewed
+Unsupported steps abort before installation. Script execution requires a reviewed
 exact-content and exact-invocation exemption; the CA bundle script is the first.
 It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
-configuration is published under `/opt/bru/etc`.
+configuration is installed under `/opt/bru/etc`.
 
-For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also publish versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby’s review explains how to remove an obsolete Bundler from a gem home you manage if it shadows the bundled version. These instructions appear for direct installs and dependencies.
+For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also install versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby’s review explains how to remove an obsolete Bundler from a gem home you manage if it shadows the bundled version. These instructions appear for direct installs and dependencies.
 
 For fontconfig, the install review reports that font cache creation is deferred
 until first use. To use the bottle's supplied font directories and matching
@@ -242,7 +242,7 @@ reference when its full path does not fit.
   Discovery alone does not install anything.
 - **Approval canceled or connection lost:** refresh inventory before retrying.
   A new attempt requires its own concrete review.
-- **Timeout:** refresh inventory first; publication may have completed.
+- **Timeout:** Refresh inventory first. Installation may have completed.
 - **Tool running.** To upgrade the active generation, confirm the named packages in the app or pass `--allow-running` to `bru upgrade`. Restart the processes to use the new generation. Unattended updates wait until the tool exits.
 - **Signature, receipt, content or ownership validation failed:** stop and report
   the error. Do not bypass checks, change ownership, or re-sign the installed

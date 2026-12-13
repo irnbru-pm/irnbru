@@ -1,6 +1,6 @@
 # Architecture decisions for IrnBru 1.0
 
-IrnBru gives a user on this Mac two points of control: installing code into a protected prefix and authorizing a managed tool to use a credential. The menu bar helper makes the approval decision. The installer alone can publish into the prefix. These records describe the implemented baseline for the 1.0 discussion.
+IrnBru gives a user on this Mac two points of control: installing code into a protected prefix and authorizing a managed tool to use a credential. The menu bar helper makes the approval decision. Only the installer can install and activate packages in the prefix. These records describe the implemented baseline for the 1.0 discussion.
 
 ## Who can authorize an operation?
 
@@ -15,7 +15,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 
 | Decision | Why it matters |
 | --- | --- |
-| [0033 · Shared package store and installation intent](0033-unified-package-store.md) | The app and CLI use the same protected prefix and publisher. The store records which packages the user requested. |
+| [0033 · Shared package store and installation intent](0033-unified-package-store.md) | The app and CLI use the same protected prefix and installer. The store records which packages the user requested. |
 | [0037 · Isotope distribution](0037-reentrant-isotope-release-maintenance.md) | Installation uses a reviewed GitHub asset or a pinned vendor distribution assembled with IrnBru components. |
 | [0048 · Approve the resolved bottle plan](0048-approve-resolved-bottles-before-preparation.md) | The user can review the exact dependency graph before the worker downloads or prepares bottles. |
 | [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Core bottle recipes can use supported file operations. Running a script on that path requires an exemption for its exact invocation and bytes. |
@@ -36,7 +36,7 @@ For the other credential-integrated CLIs, the [Isotope inventory](../../Isotopes
 
 The implemented approval path is local. Cross-device approval would need an enrollment and revocation design.
 
-The 1.0 installer handles [supported Homebrew formulae](../Packages/package-compatibility.md), [eligible binary casks](../Packages/package-compatibility.md#binary-casks) and reviewed Isotopes. [Third-party tap formulae](../Packages/package-compatibility.md#third-party-formulae) use pinned Ruby recipes and staged publication review. Managed launchers mediate supported [global npm installs](../Integrations/node.md#global-commands), Go tool installs, [Cargo tools and Rust toolchains](../Integrations/rust.md). The scope of broader ecosystem mediation, including `uv`, remains open. [Supported ecosystem entry points](../../README.md#global-installs-with-ecosystem-package-managers)
+The 1.0 installer handles [supported Homebrew formulae](../Packages/package-compatibility.md), [eligible binary casks](../Packages/package-compatibility.md#binary-casks) and reviewed Isotopes. [Third-party tap formulae](../Packages/package-compatibility.md#third-party-formulae) use pinned Ruby recipes and review of prepared files. Managed launchers mediate supported [global npm installs](../Integrations/node.md#global-commands), Go tool installs, [Cargo tools and Rust toolchains](../Integrations/rust.md). The scope of broader ecosystem mediation, including `uv`, remains open. [Supported ecosystem entry points](../../README.md#global-installs-with-ecosystem-package-managers)
 
 The preference for signed vendor distributions and delegation of requested runtimes to ecosystem managers are planned for [v2](../Planning/irnbru-integration-plan.md#v2-prefer-signed-vendor-packages-and-delegate-to-ecosystems). Each reviewed Isotope continues to specify its own distribution in 1.0.
 

@@ -27,7 +27,7 @@ regular-file reads, and an exclusive IrnBru lock. Refuse symlinks, hard-linked
 config files, unsafe permissions and unowned files. Before modifying an
 existing config, save its original bytes to a unique mode-600
 `.config.irnbru-backup.<UUID>` inside `~/.ssh`. If no config exists, enabling
-the agent creates one. Publish a mode-600 replacement with atomic rename after
+the agent creates one. Write a mode-600 replacement with atomic rename after
 checking the original state again. Avoid validating the user's config with
 `ssh -G` because `Match exec` directives could execute arbitrary commands.
 

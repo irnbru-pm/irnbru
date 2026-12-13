@@ -1,8 +1,16 @@
-# 0033. Publish packages through a shared, root-owned prefix
+# 0033. Install packages into a shared, root-owned prefix
 
 Enabling the elevated helper registers the installer, establishes the protected `/opt/bru` prefix, ensures `/etc/paths.d/bru` names `/opt/bru/bin`, and installs the verified bundled Rust CLI at `/opt/bru/bin/bru`. Onboarding and later setup use the same installation path. Root-owned commands must stay trustworthy even when the caller can write its home directory.
 
-The main app and `bru` request package operations through the menu bar helper. The privileged installer owns protected receipts and public links. Ordinary Homebrew core formulas, including `jq`, use versioned kegs and active `opt` links. Credential-integrated packages use their reviewed artifact identities. Sharing a prefix gives users one command path while preserving the verification each distribution needs.
+The main app and `bru` request package operations through the menu bar helper.
+The privileged installer owns protected receipts and public links. Installation
+places verified files in the shared prefix. Activation makes an installed version
+current by updating its managed links under `/opt/bru`.
+
+Ordinary Homebrew core formulas, including `jq`, use versioned kegs and active
+`opt` links. Credential-integrated packages use their reviewed artifact
+identities. Sharing a prefix gives users one command path while preserving the
+verification each distribution needs.
 
 Refresh discovers candidates without granting approval. Install and upgrade review
 the transition from the installed state, including affected dependencies. The
