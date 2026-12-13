@@ -130,7 +130,7 @@ extension InstallationStore {
             _ = fsync(tree)
         }
         if let previous { guard try !isRunning(base.appendingPathComponent("pkg/awscli/" + previous).path) else { throw InstallError.message("Update deferred while AWS CLI is running.") } }
-        guard try awsActive(bin) == previous else { throw InstallError.message("AWS command changed during publication.") }
+        guard try awsActive(bin) == previous else { throw InstallError.message("AWS command changed during installation.") }
         let next = ".aws-next-" + UUID().uuidString
         guard symlinkat("../pkg/awscli/\(directory)/bin/aws", bin, next) == 0 else { throw Self.failure() }
         defer { _ = unlinkat(bin, next, 0) }

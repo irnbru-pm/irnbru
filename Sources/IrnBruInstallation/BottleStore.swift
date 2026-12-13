@@ -173,7 +173,7 @@ extension InstallationStore {
                 let previousCommands = old.map { formula.commandPaths(in: $0.manifest.entries) } ?? []
                 let added = Set(formula.commandPaths(in: item.manifest.entries)).subtracting(previousCommands)
                 if !added.isEmpty {
-                    changes.append("Publish " + added.sorted().map { "/opt/bru/" + $0 }.joined(separator: ", "))
+                    changes.append("Add command links at " + added.sorted().map { "/opt/bru/" + $0 }.joined(separator: ", "))
                 }
                 if let old {
                     let before = old.identity.formula_review?.hosts ?? Set([URL(string: old.identity.bottle_url)?.host].compactMap { $0 })
@@ -181,18 +181,25 @@ extension InstallationStore {
                     if !addedHosts.isEmpty { changes.append("New download hosts for " + formula.name + ": " + addedHosts.sorted().joined(separator: ", ")) }
                 }
             }
+            var rustChanges: BottleReview.RustChanges?
             if let next = plan.generations.first, next.identity.recipe == "rust-toolchain-v1",
                let old = transition.previous.first(where: { $0.identity.name == next.identity.name }) {
                 let before = RustToolchain.installedArtifacts(old.manifest)
                 let after = RustToolchain.installedArtifacts(next.manifest)
-                for (label, artifacts) in [("Add", after.subtracting(before)), ("Remove", before.subtracting(after))] where !artifacts.isEmpty {
-                    changes.append(label + " " + artifacts.sorted().joined(separator: ", "))
+                let added = after.subtracting(before).sorted()
+                let removed = before.subtracting(after).sorted()
+                if !added.isEmpty || !removed.isEmpty {
+                    rustChanges = .init(added: added, removed: removed)
+                    if !added.isEmpty { changes.append("Add " + added.joined(separator: ", ")) }
+                    if !removed.isEmpty { changes.append("Remove " + removed.joined(separator: ", ")) }
                 }
             }
-            return try plan.review(job: job, state: transition.state, running: runningReplacements(plan, transition), changes: changes, previous: transition.previous.map {
+            var review = try plan.review(job: job, state: transition.state, running: runningReplacements(plan, transition), changes: changes, previous: transition.previous.map {
                 BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
                     generation: $0.manifest.generation, bottleDigest: $0.identity.bottle_digest)
             }, removedDestinations: transition.oldLinks.keys.filter { plan.links[$0] == nil }.sorted().map { "/opt/bru/" + $0 }, current: current, addingPythonAlias: transition.pythonAlias == true, selectedCommands: transition.selections.selectedCommands)
+            review.rustChanges = rustChanges
+            return review
         }
     }
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }

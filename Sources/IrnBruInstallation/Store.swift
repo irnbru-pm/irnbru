@@ -246,7 +246,7 @@ public final class InstallationStore {
     }
 
     public func remove(digest: String) throws -> String {
-        throw InstallError.message("This legacy removal operation is disabled; use reviewed link removal. Published generations are never deleted.")
+        throw InstallError.message("This legacy removal operation is disabled; use reviewed link removal. Installed package files are kept for running processes.")
     }
 
     private func validateGeneration(_ fd: Int32, directory: String, catalog: Catalog) throws {

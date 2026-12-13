@@ -62,7 +62,7 @@ pub(super) fn run(args: Vec<OsString>) -> Result<()> {
             "{}",
             reply["result"]
                 .as_str()
-                .ok_or("invalid Go publication reply")?
+                .ok_or("invalid Go installation reply")?
         );
         return Ok(());
     }

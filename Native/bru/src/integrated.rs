@@ -158,7 +158,7 @@ pub fn run() -> Result<()> {
                     _ => return Err("invalid npm operation".into()),
                 };
                 let reply = request(op, &name)?;
-                println!("{}", reply["result"].as_str().ok_or("invalid npm publication reply")?);
+                println!("{}", reply["result"].as_str().ok_or("invalid npm installation reply")?);
             }
         }
         [route, name, version, generation] if route == "--service-exec" => return services::execute(name, version, generation),

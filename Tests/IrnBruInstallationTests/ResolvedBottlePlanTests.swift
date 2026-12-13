@@ -189,7 +189,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
         let manifest = PreparedGeneration(format: 1, identity: encoded, entries: [dir] + files + extra)
         let plan = try BottlePlan(requested: store, manifests: [JSONEncoder().encode(manifest)])
         let paths = commands.map { "/opt/bru/" + directory + "/" + $0 }.joined(separator: ", ")
-        #expect(plan.commandPublicationNotices == (commands == ["widget"] && directory == "bin" ? [] : ["Publish vendor/tools/widget commands at " + paths]))
+        #expect(plan.commandPublicationNotices == (commands == ["widget"] && directory == "bin" ? [] : ["Install vendor/tools/widget commands at " + paths]))
         return try plan.review(job: job, state: "fixture")
     }
     let expected = try review(["widget", "widget-helper"]), changed = try review(["widget", "widget-other"])

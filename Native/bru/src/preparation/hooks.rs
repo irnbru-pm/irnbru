@@ -144,7 +144,7 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
     }
     if name == "rustup" {
         let recipe: serde_json::Value = serde_json::from_str(include_str!("../../preparation/rustup.json"))?;
-        if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup publication recipe".into()); }
+        if metadata["post_install_steps"] != recipe { return Err("unreviewed rustup installation recipe".into()); }
         return Ok(vec![PostInstallStep { guards: vec![], action: StepAction::Warn {
             message: "# Bru publishes launchers for rustup and the Rust toolchain commands.".into(),
         }}]);

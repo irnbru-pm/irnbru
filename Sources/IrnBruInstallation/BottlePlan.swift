@@ -8,6 +8,10 @@ public enum BottleApprovalResult: Codable, Sendable {
 }
 
 public struct BottleReview: Codable, Sendable {
+    public struct RustChanges: Codable, Sendable {
+        public let added: [String]
+        public let removed: [String]
+    }
     public struct Package: Codable, Sendable {
         public let name: String
         public let version: String
@@ -28,6 +32,7 @@ public struct BottleReview: Codable, Sendable {
     public var removalPlanDigest: String? = nil
     public var resolved: Bool? = nil
     public var removing: Bool? = nil
+    public var rustChanges: RustChanges? = nil
     public let current: Bool
     public let upgrading: Bool
     public let previous: [Package]
@@ -54,7 +59,7 @@ public struct BottlePlan: Sendable {
             let commands = formula.commandPaths(in: item.manifest.entries)
             guard !commands.isEmpty, commands != ["bin/" + formula.name] else { return nil }
             let paths = commands.map { "/opt/bru/" + $0 }
-            return "Publish " + formula.source + "/" + formula.name + " commands at " + paths.joined(separator: ", ")
+            return "Install " + formula.source + "/" + formula.name + " commands at " + paths.joined(separator: ", ")
         }
     }
     let links: [String: String]

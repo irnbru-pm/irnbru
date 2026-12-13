@@ -98,18 +98,19 @@ import IrnBruAuthorization
         if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
         else { window.orderFrontRegardless() }
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, publishing: Bool = false, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, followUp: Bool = false, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
-        if publishing {
+        if followUp {
             approved = false
             cancelButton.isEnabled = true
             for view in details.arrangedSubviews { details.removeArrangedSubview(view); view.removeFromSuperview() }
-            window.title = "Publish commands"
+            confirmButton.title = review?.upgrading == true ? "Upgrade" : "Install"
+            window.title = "\(confirmButton.title) Prepared Packages"
             title.stringValue = window.title
-            confirmButton.title = "Publish"
         }
-        let content = PackageReviewDetails(review: review, managed: managed, installing: confirmButton.title == "Install")
+        let initialInstall = !followUp && confirmButton.title == "Install"
+        let content = PackageReviewDetails(review: review, managed: managed, installing: initialInstall)
         reviewDetails = content
         let total = content.packageCount
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -117,8 +118,9 @@ import IrnBruAuthorization
                                      content.heightAnchor.constraint(equalToConstant: content.frame.height)])
         details.addArrangedSubview(content); details.isHidden = false
         status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
+        if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
         spinner.stopAnimation(nil); spinner.isHidden = true
-        if confirmButton.title == "Install" {
+        if initialInstall {
             let subject = total > 1 ? "\(total) packages" : managed.first?.name ?? review?.requested ?? ""
             window.title = "Install \(subject)"
             title.stringValue = window.title
@@ -144,7 +146,7 @@ import IrnBruAuthorization
             title.stringValue = window.title
             status.stringValue = removing ? "Remove this global npm package for all users." :
                 (name == "npm" ? "Activate this prepared version of npm and npx for all users." :
-                 "Publish this prepared npm package under /opt/bru for all users.")
+                 "Install this global npm package under /opt/bru for all users of this Mac.")
         }
         if let name = review?.goPackagePath ?? review?.cargoCrateName {
             let packageKind = review?.cargoCrateName == nil ? "Go command" : "Cargo package"
@@ -153,19 +155,14 @@ import IrnBruAuthorization
             window.title = "\(removing ? "Uninstall" : "Install") \(name)@\(version)"
             title.stringValue = window.title
             status.stringValue = removing ? "Remove this \(packageKind) for all users." :
-                "Publish this prepared \(packageKind) under /opt/bru for all users."
+                "Install this \(packageKind) under /opt/bru for all users of this Mac."
         }
-        if let channel = review?.rustChannel {
-            let removing = review?.removing == true
-            let version = review?.packages.first?.version ?? ""
-            window.title = "\(removing ? "Uninstall" : "Publish") Rust \(version) (\(channel))"
-            title.stringValue = window.title
-            status.stringValue = removing ? "Remove this Rust toolchain for all users." : "Publish this prepared toolchain for all users."
+        if let review, let channel = review.rustChannel, let package = review.packages.first {
+            describeRustChange(review, channel: channel, package: package)
         }
         if review?.formulaReviews != nil {
-            status.stringValue = "Review the downloads, pinned formula source and staged paths before publishing under /opt/bru."
+            status.stringValue = "Review the downloads, pinned formula source and staged paths before installing under /opt/bru on this Mac."
         }
-        if publishing { status.stringValue = "Review the prepared commands before publishing them under /opt/bru." }
         if let size = review?.downloadSize {
             window.title = size.inputs == nil ? "Approve larger download" : "Review additional downloads"
             title.stringValue = window.title
@@ -173,10 +170,14 @@ import IrnBruAuthorization
             status.stringValue = size.inputs.map { "Review the " + String($0.count) + " additional download destinations before continuing." } ?? ("Allow up to " + size.formattedLimit + " for this artifact?")
         }
         if let running = review?.running, !running.isEmpty {
-            window.title = "Upgrade Running Packages"
-            title.stringValue = window.title
-            confirmButton.title = "Upgrade Anyway"
-            status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart these processes after upgrading to use the new version."
+            if review?.rustChannel != nil {
+                status.stringValue += "\nRunning on the current toolchain: " + running.joined(separator: ", ") + ". Restart these processes to use the updated toolchain."
+            } else {
+                window.title = "Upgrade Running Packages"
+                title.stringValue = window.title
+                confirmButton.title = "Upgrade Anyway"
+                status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart these processes after upgrading to use the new version."
+            }
         }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
@@ -191,6 +192,32 @@ import IrnBruAuthorization
             ApprovalChime.play()
             willPresent()
         }
+    }
+    private func describeRustChange(_ review: BottleReview, channel: String, package: BottleReview.Package) {
+        let version = package.version
+        let toolchain = version == channel ? "Rust \(version)" : "Rust \(version) (\(channel))"
+        let previous = review.previous.first { $0.name == package.name }
+        if review.removing == true {
+            window.title = "Uninstall \(toolchain)"
+            confirmButton.title = "Uninstall"
+            status.stringValue = "Remove this toolchain for all users of this Mac."
+        } else if previous?.version == version, let changes = review.rustChanges {
+            if changes.added == ["rust-src"], changes.removed.isEmpty {
+                window.title = "Add Rust standard library source to Rust \(version)"
+                confirmButton.title = "Add rust-src"
+                status.stringValue = "Install rust-src for the \(channel) toolchain for all users of this Mac."
+            } else {
+                window.title = "Change components for \(toolchain)"
+                confirmButton.title = "Apply Changes"
+                status.stringValue = "Apply the component and target changes listed below for all users of this Mac."
+            }
+        } else {
+            let action = previous == nil ? "Install" : previous?.version == version ? "Reinstall" : "Update"
+            window.title = "\(action) \(toolchain)"
+            confirmButton.title = action
+            status.stringValue = "\(action) this toolchain for all users of this Mac."
+        }
+        title.stringValue = window.title
     }
     @objc private func approveTimed() { rememberApproval = true; approve() }
     @objc func approve() {

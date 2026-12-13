@@ -12,6 +12,7 @@ import IrnBruUI
     private let packageNames: [String]
     var packageCount: Int { packageNames.count }
     let installedNames: Set<String>
+    private let showsInformation: Bool
     private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: PackageReviewDetails.width, height: 92))
     private let sourceLinks: Set<String>
     private let highlightedRows: Set<Int>
@@ -19,6 +20,8 @@ import IrnBruUI
     private var rows: [String] { sections[tabs.selectedSegment] }
 
     init(review: BottleReview?, managed: [ManagedPackage] = [], installing: Bool = false) {
+        let rustChannel = review?.rustChannel
+        showsInformation = rustChannel == nil
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
@@ -52,11 +55,15 @@ import IrnBruUI
             }
             if let bytes = package.stagedBytes, let count = package.entryCount {
                 high = high || bytes > 1 << 30 || count > 32_000
-                measurements.append(amount(bytes) + " staged, " + count.formatted() + " entries")
+                let staged = rustChannel == nil ? " staged, " : " staged toolchain, "
+                measurements.append(amount(bytes) + staged + count.formatted() + " entries")
             }
             if high { highRows.insert(managed.count + index) }
             let usage = measurements.isEmpty ? "" : "    ·    " + (high ? "Large · " : "") + measurements.joined(separator: " · ")
-            return "\(package.goPackagePath ?? review?.npmPackageName ?? review?.cargoCrateName ?? package.name)    \(previous[package.name].map { $0.version + " → " } ?? "")\(package.version)\(usage)\(role)"
+            let name = rustChannel.map { "Rust (\($0))" } ?? package.goPackagePath ?? review?.npmPackageName ?? review?.cargoCrateName ?? package.name
+            let oldVersion = previous[package.name]?.version
+            let version = oldVersion == package.version ? package.version : oldVersion.map { "\($0) → \(package.version)" } ?? package.version
+            return "\(name)    \(version)\(usage)\(role)"
         }
         let summary: String?
         let summaryHigh: Bool
@@ -86,7 +93,7 @@ import IrnBruUI
         let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in
             [name] + source.components(separatedBy: "\n")
         }
-        sections = [packageRows, paths + (review?.resolved == true ? ["Bottle paths are determined during preparation after approval; publication remains confined to /opt/bru."] : []),
+        sections = [packageRows, paths + (review?.resolved == true ? ["IrnBru determines file paths under /opt/bru while preparing the approved packages."] : []),
             verification + ordered.flatMap { package in
                 let name = package.goPackagePath ?? review?.cargoCrateName ?? package.name
                 return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
@@ -107,7 +114,8 @@ import IrnBruUI
         let hooks = review?.postInstallHooks ?? [:]
         let width = Self.width
         let tableHeight = CGFloat(min(5, max(3, packageRows.count))) * 25 + 2
-        let tabsY = information.frame.maxY + tableHeight + 4
+        let tableY = showsInformation ? information.frame.maxY : 0
+        let tabsY = tableY + tableHeight + 4
         let summaryY = tabsY + 28
         let notesY = summaryY + (summary == nil ? 0 : 22)
         let hooksY = notesY + (notices.isEmpty ? 0 : 112)
@@ -152,7 +160,8 @@ import IrnBruUI
                 .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor
             ]
             let shellFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-            for notice in notices {
+            for rawNotice in notices {
+                let notice = Self.displayNotice(rawNotice)
                 if content.length > 0 { content.append(NSAttributedString(string: "\n\n", attributes: prose)) }
                 let parts = notice.split(separator: ":", maxSplits: 1)
                 let snippet = parts.count == 2 ? parts[1].dropFirst() : Substring()
@@ -206,17 +215,27 @@ import IrnBruUI
         let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
         copy.target = self
         table.menu = menu
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: information.frame.maxY, width: width, height: tableHeight))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: tableY, width: width, height: tableHeight))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.documentView = table
         addSubview(scroll)
-        addSubview(information)
+        if showsInformation { addSubview(information) }
         if let index = packageNames.firstIndex(where: { requested.contains($0) }) ?? packageNames.indices.first {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    private static func displayNotice(_ notice: String) -> String {
+        // These disclosures are also stored verbatim in package receipts.
+        notice
+            .replacingOccurrences(of: "Review the staged files and public destinations before publication.",
+                                  with: "Review the prepared files and where they’ll be installed on this Mac.")
+            .replacingOccurrences(of: "Publish the CLI and shell completions from this tap.",
+                                  with: "Install the CLI and shell completions from this tap.")
+            .replacingOccurrences(of: "Bru publishes launchers for rustup and the Rust toolchain commands.",
+                                  with: "Bru installs launchers for rustup and the Rust toolchain commands.")
+    }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let identifier = NSUserInterfaceItemIdentifier("detail")
@@ -231,6 +250,7 @@ import IrnBruUI
         return label
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
+        guard showsInformation else { return }
         information.show(package: tabs.selectedSegment == 0 && table.selectedRow >= 0 ? packageNames[table.selectedRow] : nil)
     }
     @objc private func changeSection() {

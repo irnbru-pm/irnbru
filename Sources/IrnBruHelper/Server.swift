@@ -667,7 +667,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             throw InstallError.message("Unexpected download approval.")
                         }
                         caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
-                        try await operation.review(download, publishing: true, willPresent: packageApprovalNotice)
+                        try await operation.review(download, followUp: true, willPresent: packageApprovalNotice)
                         try await approvals.authenticate()
                         guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                             throw InstallError.message("Approval settings changed or requester disconnected.")
@@ -680,17 +680,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     case .completed(let result): results.append(result)
                     case .reviewCommands(let prepared):
                         guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
-                              prepared.resolved != true else { throw InstallError.message("Unexpected publication review.") }
+                              prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                         try checkRunning(prepared)
-                        caller.begin(prepared.running == nil ? "Publish commands" : "Upgrade Running Packages")
-                        try await operation.review(prepared, publishing: true, willPresent: packageApprovalNotice)
+                        caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
+                        try await operation.review(prepared, followUp: true, willPresent: packageApprovalNotice)
                         try await approvals.authenticate()
                         guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                             throw InstallError.message("Approval settings changed or requester disconnected.")
                         }
                         try caller.accept()
                         guard case .completed(let result) = try await client.approve(prepared) else {
-                            throw InstallError.message("Unexpected additional publication review.")
+                            throw InstallError.message("Unexpected additional review of prepared packages.")
                         }
                         results.append(result)
                     }

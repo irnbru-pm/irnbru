@@ -5,7 +5,7 @@ import Testing
 
 private let stableToolchain = "rustup.stable"
 
-private func rustManifest(_ version: String, link: String? = nil, contents: String? = nil) throws -> Data {
+private func rustManifest(_ version: String, link: String? = nil, contents: String? = nil, rustSource: Bool = false) throws -> Data {
     let bytes = Data((contents ?? version).utf8)
     var entries: [[String: Any]] = [["kind": "directory", "path": "bin"]]
     for command in ["cargo", "rustc", "rustdoc"] {
@@ -13,6 +13,11 @@ private func rustManifest(_ version: String, link: String? = nil, contents: Stri
                         "digest": TreeManifest.hash(bytes), "executable": true])
     }
     if let link { entries.append(["kind": "symlink", "path": "bin/alias", "target": link]) }
+    if rustSource {
+        entries += [["kind": "directory", "path": "lib"], ["kind": "directory", "path": "lib/rustlib"],
+                    ["kind": "file", "path": "lib/rustlib/manifest-rust-src", "size": 0,
+                     "digest": TreeManifest.hash(Data()), "executable": false]]
+    }
 
     let digest = TreeManifest.hash(try JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys]))
     let identity: [String: Any] = ["recipe": "rust-toolchain-v1", "name": stableToolchain, "version": version,
@@ -23,13 +28,18 @@ private func rustManifest(_ version: String, link: String? = nil, contents: Stri
                                                        "entries": entries], options: [.sortedKeys])
 }
 
-private func stagedRust(_ version: String, source: URL, updating: Bool = false, contents: String? = nil) throws -> BottlePlan {
-    let data = try rustManifest(version, contents: contents)
+private func stagedRust(_ version: String, source: URL, updating: Bool = false, contents: String? = nil, rustSource: Bool = false) throws -> BottlePlan {
+    let data = try rustManifest(version, contents: contents, rustSource: rustSource)
     let plan = try BottlePlan(requested: stableToolchain, manifests: [data], upgrading: updating)
     let bin = source.appendingPathComponent("pkg/\(stableToolchain)/\(plan.generations[0].manifest.generation)/bin")
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     for command in ["cargo", "rustc", "rustdoc"] {
         try Data((contents ?? version).utf8).write(to: bin.appendingPathComponent(command))
+    }
+    if rustSource {
+        let rustlib = bin.deletingLastPathComponent().appendingPathComponent("lib/rustlib")
+        try FileManager.default.createDirectory(at: rustlib, withIntermediateDirectories: true)
+        try Data().write(to: rustlib.appendingPathComponent("manifest-rust-src"))
     }
     return plan
 }
@@ -61,8 +71,11 @@ private func stagedRust(_ version: String, source: URL, updating: Bool = false, 
     #expect(mode?.intValue == 0o555)
     #expect(try store.publicLink("bin/rustc") == nil)
 
-    let rebuild = try stagedRust("1.99.0", source: source, updating: true, contents: "with new component")
-    _ = try store.publishBottle(rebuild, source: source, expectedState: store.bottleState(for: rebuild)) { true }
+    let rebuild = try stagedRust("1.99.0", source: source, updating: true, contents: "with new component", rustSource: true)
+    let rebuildReview = try store.bottleReview(rebuild, job: UUID())
+    #expect(rebuildReview.rustChanges?.added == ["rust-src"])
+    #expect(rebuildReview.rustChanges?.removed == [])
+    _ = try store.publishBottle(rebuild, source: source, expectedState: rebuildReview.state) { true }
     #expect(try store.publicLink(selected) == "../pkg/rustup.stable/1.99.0_2")
     let retained = prefix.appendingPathComponent("pkg/rustup.stable/1.99.0/bin/rustc")
     #expect(try Data(contentsOf: retained) == Data("1.99.0".utf8))

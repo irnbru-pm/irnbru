@@ -133,10 +133,32 @@ extension PackageReviewDetailsTests {
         defer { operation.complete() }
         var manifest = try review()
         manifest.running = ["node"]
-        try await operation.review(manifest, publishing: true) {
+        try await operation.review(manifest, followUp: true) {
             #expect(operation.confirmButton.title == "Upgrade Anyway")
             #expect(operation.status.stringValue.contains("Currently running: node"))
             Task { @MainActor in operation.approve() }
+        }
+    }
+    @Test func rustSourceReviewNamesTheComponentAndShowsVersionOnce() async throws {
+        _ = NSApplication.shared
+        let name = "rustup.1.100"
+        let package = ["name": name, "version": "1.100.1", "generation": "new", "bottleDigest": "digest"]
+        let manifest = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
+            "current": false, "upgrading": false, "previous": [package], "job": UUID().uuidString,
+            "requested": name, "packages": [package], "rustChanges": ["added": ["rust-src"], "removed": []],
+            "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest"
+        ]))
+        let details = PackageReviewDetails(review: manifest, installing: true)
+        let row = try #require(details.tableView(details.table, viewFor: nil, row: 0) as? NSTextField)
+        #expect(row.stringValue == "Rust (1.100)    1.100.1")
+
+        let operation = try PackageOperationWindow(name: name, action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        try await operation.review(manifest) {
+            #expect(operation.window.title == "Add Rust standard library source to Rust 1.100.1")
+            #expect(operation.confirmButton.title == "Add rust-src")
+            #expect(operation.status.stringValue.contains("all users of this Mac"))
+            operation.approve()
         }
     }
     @Test func cliPreflightFailureStaysHidden() throws {

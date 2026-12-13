@@ -155,7 +155,7 @@ pub(super) fn dispatch(channel: &str, args: &[OsString]) -> Result<bool> {
         "{}",
         reply["result"]
             .as_str()
-            .ok_or("invalid Cargo publication reply")?
+            .ok_or("invalid Cargo installation reply")?
     );
     Ok(true)
 }

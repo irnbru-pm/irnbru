@@ -69,7 +69,10 @@ import Testing
         let json: [String: Any] = [
             "current": false, "upgrading": false, "previous": [], "job": UUID().uuidString,
             "requested": name, "packages": [["name": name, "version": "1", "generation": digest, "bottleDigest": digest]],
-            "preparationNotices": ["postgresql@19: $ initdb-19 -D /var/postgresql@19\n\n# Run as the database owner."],
+            "preparationNotices": [
+                "\(name): Download \(download). Review the staged files and public destinations before publication.",
+                "postgresql@19: $ initdb-19 -D /var/postgresql@19\n\n# Run as the database owner."
+            ],
             "removedDestinations": [], "destinations": ["/opt/bru/bin/widget"], "state": "state", "digest": digest,
             "formulaFiles": [name: ["bin/widget"]],
             "formulaReviews": [name: ["source": "def install\n  bin.install 'widget'\nend",
@@ -81,6 +84,8 @@ import Testing
         let notes = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
         #expect(notes?.string.contains(download) == true)
         let content = try #require(notes?.attributedString())
+        #expect(content.string.contains("Review the prepared files and where they’ll be installed on this Mac."))
+        #expect(!content.string.contains("publication"))
         let command = (content.string as NSString).range(of: "$ initdb-19")
         let comment = (content.string as NSString).range(of: "# Run as the database owner.")
         #expect(content.string.contains("postgresql@19\n$ initdb-19 -D /var/postgresql@19\n\n# Run as the database owner."))

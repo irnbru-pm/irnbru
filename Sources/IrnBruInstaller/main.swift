@@ -183,7 +183,7 @@ actor Installer {
                 inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
             return .reviewCommands(finalReview)
         }
-        connection.progress("Publishing protected packages and checking activation…")
+        connection.progress("Installing packages under /opt/bru…")
         let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
         return try finish(result, keeping: value.alreadyInstalled, store: store)
     }
