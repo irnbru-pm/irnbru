@@ -241,6 +241,20 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .finish)
 }
 
+@Test func onboardingDistinguishesUnrequestedFormulaeFromMissingInstallReasons() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for (name, json) in [("gettext", #"{"installed_on_request":false}"#), ("unknown", "{}")] {
+        let version = root.appendingPathComponent("Cellar/\(name)/1.0")
+        try FileManager.default.createDirectory(at: version, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: version.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    let found = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
+    #expect(found.formulae.isEmpty)
+    #expect(found.indirectDependencyCount == 1)
+    #expect(found.notes == ["unknown: installation reason unavailable; review manually."])
+}
+
 @Test func onboardingSeparatesExplicitPackagesFromSharedDependencies() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

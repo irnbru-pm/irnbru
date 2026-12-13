@@ -103,7 +103,9 @@ struct OnboardingDiscovery {
                             if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
                             else { formulae.insert(name) }
                         } else { notes.append("\(name): custom tap; migrate manually.") }
-                    } else if receipts.contains(where: { $0["installed_as_dependency"] as? Bool == true }) {
+                    } else if !receipts.isEmpty && receipts.allSatisfy({
+                        $0["installed_on_request"] as? Bool == false || $0["installed_as_dependency"] as? Bool == true
+                    }) {
                         dependencies.insert(name)
                     } else { notes.append("\(name): installation reason unavailable; review manually.") }
                 }
