@@ -134,6 +134,10 @@ else
   keg = Pathname(work)/"keg"
   archive = Pathname(work)/"archive"
   formula.define_singleton_method(:prefix) { keg }
+  # Never hand a formula a writable live prefix. These names also bind the
+  # staged defaults and runtime directory requests to this tap at publication.
+  formula.define_singleton_method(:etc) { keg/"etc"/store }
+  formula.define_singleton_method(:var) { keg/"var"/store }
   formula.define_singleton_method(:buildpath) { archive }
   formula.define_singleton_method(:opt_prefix) { Pathname("/opt/bru/opt")/store }
   # Creating share and etc ahead of time changes Pathname#install's directory

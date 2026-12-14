@@ -294,6 +294,7 @@ public struct BottlePlan: Sendable {
             stagedBytes: $0.manifest.entries.reduce(0) { $0 + UInt64($1.size ?? 0) },
             entryCount: $0.manifest.entries.count, bottleDigest: $0.identity.bottle_digest) }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
+        destinations += tapStateDirectories.keys.sorted().map { "/opt/bru/var/" + $0 }
         if installsDBus { destinations.append("/opt/bru/" + Self.dbusMachineID) }
         if generations.contains(where: { $0.identity.recipe == "npm-global-v1" && $0.identity.name == "npm.npm" }) {
             destinations += ["/opt/bru/bin/npm", "/opt/bru/bin/npx"]

@@ -92,7 +92,7 @@ extension BottlePlan {
 }
 
 extension InstallationStore {
-    private func configurationParent(_ parts: [String], create: Bool) throws -> Int32? {
+    func configurationParent(_ parts: [String], create: Bool) throws -> Int32? {
         if create { return try treeParent(parts, root: root, create: true, protected: true) }
         var fd = dup(root)
         guard fd >= 0 else { throw Self.failure() }

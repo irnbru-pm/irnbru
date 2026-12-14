@@ -256,11 +256,51 @@ func sealsRustPreparedBottleArtifacts() throws {
     }
 }
 
+@Test func tapStateIsPrivateAndNeverRepopulatedThroughUserLinks() throws {
+    let name = "formula.vendor.tools.widget", tag = "commit-" + String(repeating: "a", count: 40)
+    let url = "https://example.com/widget.zip", digest = String(repeating: "b", count: 64)
+    let notices = ["Run vendor/tools/widget from \(tag) in a file-only sandbox.",
+                   "Download \(url). Review the staged files and public destinations before publication."]
+    let identity = PreparedGeneration.Identity(recipe: "homebrew-formula-v1", name: name, version: "1.0",
+        bottle_url: url, bottle_digest: digest, bottle_tag: tag, metadata_digest: digest, dependencies: [],
+        preparation_digest: digest, preparation_notices: notices, keg_only: false)
+    var entries = ["var", "var/" + name, "var/" + name + "/widget", "var/" + name + "/widget/builds", "bin"].map {
+        PreparedGeneration.Entry(path: $0, kind: "directory", digest: nil, size: nil, executable: nil, target: nil)
+    }
+    entries.append(.init(path: "bin/widget", kind: "file", digest: digest, size: 8, executable: true, target: nil))
+    let manifest = PreparedGeneration(format: 1, identity: String(decoding: try JSONEncoder().encode(identity), as: UTF8.self), entries: entries)
+    let plan = try BottlePlan(requested: name, manifests: [JSONEncoder().encode(manifest)])
+    try generationFixture { root, store, _, _ in
+        let fm = FileManager.default
+        let state = root.appendingPathComponent("store/var/" + name)
+        let widget = state.appendingPathComponent("widget")
+        try store.installTapState(plan, user: getuid(), publish: false)
+        #expect(!fm.fileExists(atPath: state.path))
+        try store.installTapState(plan, user: getuid(), publish: true)
+        #expect(fm.isWritableFile(atPath: widget.appendingPathComponent("builds").path))
+        #expect((try fm.attributesOfItem(atPath: state.path)[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+        try fm.removeItem(at: widget)
+        try fm.createSymbolicLink(at: widget, withDestinationURL: root)
+        try store.installTapState(plan, user: getuid(), publish: true)
+        #expect(!fm.fileExists(atPath: root.appendingPathComponent("builds").path))
+        try fm.removeItem(at: state)
+        try fm.createSymbolicLink(at: state, withDestinationURL: root)
+        #expect(throws: (any Error).self) { try store.installTapState(plan, user: getuid(), publish: false) }
+    }
+}
+
 @Test func sandboxedFormulaPublicationBindsTheCommandAndCompletionPaths() throws {
     let formula = try #require(SandboxedFormula("formula.example.tools.widget"))
     func entry(_ path: String, _ kind: String = "file", executable: Bool = false) -> PreparedGeneration.Entry {
         .init(path: path, kind: kind, digest: nil, size: 16, executable: executable, target: nil)
     }
+    let namespace = "formula.example.tools.widget"
+    #expect(formula.valid(entries: [entry("etc/\(namespace)/hooks/bootstrap.sh", executable: true),
+                                    entry("var/\(namespace)/builds", "directory")]))
+    #expect(!formula.valid(entries: [entry("etc/\(namespace)/config", "symlink")]))
+    #expect(!formula.valid(entries: [entry("etc/\(namespace)-other/config")]))
+    #expect(!formula.valid(entries: [entry("var/\(namespace)/seed")]))
+    #expect(!formula.valid(entries: [entry("var/another", "directory")]))
     let binary = entry("bin/widget", executable: true)
     let completion = entry("etc/bash_completion.d/widget")
     #expect(formula.valid(entries: [binary, completion]))

@@ -8,7 +8,8 @@ final class InstallerConnection: Sendable {
     let id = UUID()
     var progress: @Sendable (String) -> Void { report }
     private let report: @Sendable (String) -> Void
-    init(report: @escaping @Sendable (String) -> Void = { _ in }) { self.report = report }
+    let uid: uid_t
+    init(uid: uid_t, report: @escaping @Sendable (String) -> Void) { self.uid = uid; self.report = report }
     let alive = Mutex(true)
     var connected: Bool { alive.withLock { $0 } }
 }
@@ -147,7 +148,7 @@ actor Installer {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
             guard try store.bottleInventory() == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
-            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, allowedRunning: Set(jobState.review.running ?? [])) { connection.connected }
+            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, runtimeOwner: connection.uid, allowedRunning: Set(jobState.review.running ?? [])) { connection.connected }
             return try finish(result, keeping: jobState.alreadyInstalled, store: store)
         }
         if var removal = removals.removeValue(forKey: connection.id) {
@@ -184,7 +185,7 @@ actor Installer {
             return .reviewCommands(finalReview)
         }
         connection.progress("Installing packages under /opt/bru…")
-        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state) { connection.connected }
+        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state, runtimeOwner: connection.uid) { connection.connected }
         return try finish(result, keeping: value.alreadyInstalled, store: store)
     }
 
@@ -347,8 +348,8 @@ actor Installer {
 final class Session: NSObject, InstallationService, Sendable {
     let installer: Installer
     let connection: InstallerConnection
-    init(_ installer: Installer, report: @escaping @Sendable (String) -> Void) {
-        self.installer = installer; connection = InstallerConnection(report: report)
+    init(_ installer: Installer, uid: uid_t, report: @escaping @Sendable (String) -> Void) {
+        self.installer = installer; connection = InstallerConnection(uid: uid, report: report)
     }
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.prepareUninstall(names, connection: connection), nil) }
@@ -468,7 +469,7 @@ final class Delegate: NSObject, NSXPCListenerDelegate {
         connection.exportedInterface = NSXPCInterface(with: InstallationService.self)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationProgress.self)
         let progressPeer = ProgressPeer(connection: connection)
-        let session = Session(installer) { message in
+        let session = Session(installer, uid: connection.effectiveUserIdentifier) { message in
             (progressPeer.connection.remoteObjectProxyWithErrorHandler { _ in } as? InstallationProgress)?.installationProgress(message)
         }
         connection.exportedObject = session

@@ -133,6 +133,7 @@ extension InstallationStore {
         var pixbufCache: Data? = nil
         var glibIndexes: [SharedIndex: Data]? = nil // Journal key predates the GTK index.
         var upgrading: Bool? = nil
+        var runtimeOwner: uid_t? = nil
         var sharedEtc: Bool? = nil
         var pythonAlias: Bool? = nil
     }
@@ -282,7 +283,7 @@ extension InstallationStore {
         }
         return names.sorted()
     }
-    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, allowedRunning: Set<String> = [], connected: () -> Bool) throws -> String {
+    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
@@ -310,8 +311,9 @@ extension InstallationStore {
             }
             let indexes = try sharedIndexes(installing: installed.generations, removing: [], changes: changedLinks)
             try installConfiguration(installed, previous: transition.previous, publish: false)
+            try installTapState(installed, user: runtimeOwner, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, sharedEtc: true, pythonAlias: transition.pythonAlias)
+                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, runtimeOwner: runtimeOwner, sharedEtc: true, pythonAlias: transition.pythonAlias)
             let data = try JSONEncoder().encode(record)
             guard data.count <= BottlePlan.maximumJournalBytes else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -361,6 +363,7 @@ extension InstallationStore {
         var explicit = try explicitPackages()
         let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
+        if let user = journal.runtimeOwner { try installTapState(plan, user: user, publish: true) }
         if journal.sharedEtc == true { try installConfiguration(plan, previous: previous, publish: true) }
         // Relocation aliases are immutable and retained with their generations, never upgraded in place.
         for (path, target) in plan.aliases.sorted(by: { $0.key < $1.key }) {

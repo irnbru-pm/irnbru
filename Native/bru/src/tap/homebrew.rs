@@ -1297,7 +1297,13 @@ impl Job {
         }
         let keg_path = keg.to_str().ok_or("invalid staging path")?;
         let opt_path = format!("/opt/bru/opt/{}", package.formula.name);
-        let mut paths = vec![(keg_path.to_owned(), opt_path.clone())];
+        // Rewrite embedded paths in generated configuration before the broader
+        // keg substitution, including copies installed under share.
+        let mut paths = vec![
+            (format!("{keg_path}/etc/"), "/opt/bru/etc/".to_owned()),
+            (format!("{keg_path}/var/"), "/opt/bru/var/".to_owned()),
+            (keg_path.to_owned(), opt_path.clone()),
+        ];
         if build_count > 0 {
             paths.push((path.join("build-work/prefix").to_str().ok_or("invalid build path")?.into(), opt_path.clone()));
             for (dep, selected) in &build_kegs {
@@ -2122,6 +2128,36 @@ mod tests {
         end"#.into();
         let error = job.package(store, &"a".repeat(40)).err().expect("incompatible CPU");
         assert!(error.to_string().contains("requires x86_64 architecture"), "{error}");
+    }
+
+    #[test]
+    #[ignore = "requires the signed FormulaRuby runtime"]
+    fn formula_stages_configuration_and_runtime_directories() {
+        let work = tempfile::tempdir().unwrap();
+        let mut jobs = Jobs::default();
+        let store = "formula.example.tools.widget@3";
+        jobs.start(&work.path().join("out"), store).unwrap();
+        let job = jobs.jobs.get_mut(store).unwrap();
+        let root = job.root.path();
+        fs::create_dir(root.join("archive")).unwrap();
+        fs::create_dir(root.join("keg")).unwrap();
+        let source = r#"class WidgetAT3 < Formula
+          version "3.0"
+          url "https://example.org/widget"
+          def install
+            (etc/"widget").mkpath
+            (var/"widget/builds").mkpath
+            (etc/"widget/config").write((var/"widget/builds").to_s)
+          end
+        end"#;
+        job.install.take().unwrap().run(
+            json!({"store": store, "source": source, "path": job.source_path}),
+            || Ok(()),
+        ).unwrap();
+        let builds = root.join("keg/var").join(store).join("widget/builds");
+        assert!(builds.is_dir());
+        let config = root.join("keg/etc").join(store).join("widget/config");
+        assert_eq!(fs::read_to_string(config).unwrap(), builds.to_str().unwrap());
     }
 
     #[test]

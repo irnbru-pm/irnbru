@@ -89,6 +89,7 @@ package struct SandboxedFormula {
     // The common manifest validator checks the entire sealed tree. Extra restrictions
     // apply where a path installs a command, changes live configuration or feeds a shell.
     func valid(entries: [PreparedGeneration.Entry]) -> Bool {
+        let namespace = "formula.\(owner).\(tap).\(name)"
         let commands = commandPaths(in: entries).map { ($0 as NSString).lastPathComponent }
         let completions = completionPaths(commands)
         let shellRoots = ["share/zsh", "share/fish", "share/bash-completion"]
@@ -105,6 +106,15 @@ package struct SandboxedFormula {
                     (entry.kind == "symlink" || entry.kind == "file")
             }
             let path = entry.path.lowercased()
+            // Tap defaults may contain executable hooks, but may never supply
+            // links or write another formula's live configuration or state.
+            if entry.path == "etc/" + namespace || entry.path.hasPrefix("etc/" + namespace + "/") {
+                return entry.kind == "directory" || (parts.count > 2 && entry.kind == "file")
+            }
+            if root == "var" {
+                return entry.kind == "directory" && (entry.path == "var" || entry.path == "var/" + namespace ||
+                    entry.path.hasPrefix("var/" + namespace + "/"))
+            }
             if root == "etc" || root == "etc.example" || shellRoots.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
                 if entry.kind == "directory" { return completionDirs.contains(entry.path) }
                 return completions.contains(entry.path) && Self.validCompletion(entry)
