@@ -33,6 +33,8 @@ public struct BottleReview: Codable, Sendable {
         public var entryCount: Int? = nil
         public var retained: Bool? = nil
         public let bottleDigest: String
+        public var plannedInputs: [ReviewedInput]? = nil
+        public var buildInputs: [ReviewedInput]? = nil
     }
     public var downloadSize: DownloadSizeRequest? = nil
     public var running: [String]? = nil

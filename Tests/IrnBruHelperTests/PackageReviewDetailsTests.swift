@@ -5,6 +5,43 @@ import Testing
 @testable import IrnBruHelper
 
 @Suite(.serialized) struct PackageReviewDetailsTests {
+    @Test @MainActor func resolvedDownloadsAppearOnlyInVerification() throws {
+        _ = NSApplication.shared
+        let digest = String(repeating: "a", count: 64)
+        let url = "https://ghcr.io/v2/homebrew/core/cargo-binstall/blobs/sha256:" + digest
+        let tool = "https://example.org/compiler"
+        let package: [String: Any] = [
+            "name": "cargo-binstall", "version": "1.30.0", "bottle_url": url,
+            "bottle_digest": digest, "bottle_tag": "arm64_tahoe", "metadata_digest": digest,
+            "dependencies": [], "notices": [], "keg_only": false, "download_bytes": 5_000_000,
+            "planned_inputs": [["url": url, "pin": digest]],
+            "build_inputs": [["url": tool, "pin": String(repeating: "b", count: 64)]]
+        ]
+        let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
+        let review = try plan.review(requested: "cargo-binstall", upgrading: true, job: UUID(),
+                                     inventory: Data(#"{"packages":[]}"#.utf8))
+        #expect(review.preparationNotices?.isEmpty == true)
+        let view = PackageReviewDetails(review: try JSONDecoder().decode(BottleReview.self, from: JSONEncoder().encode(review)))
+        let window = NSWindow(contentRect: view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        #expect(view.table.enclosingScrollView?.frame.minY == 0)
+        #expect(!view.subviews.contains { $0 is PackageInformationView })
+        #expect(!view.subviews.contains { ($0 as? NSTextField)?.stringValue == "Installation notes" })
+        let label = try #require(view.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTextField)
+        let cell = try #require(label.cell)
+        #expect(abs(cell.drawingRect(forBounds: label.bounds).midY - label.bounds.midY) < 1)
+        view.tabs.selectedSegment = 2
+        _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
+        let rows = (0..<view.table.numberOfRows).compactMap {
+            (view.tableView(view.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue
+        }
+        #expect(rows.contains("cargo-binstall · Download: " + url))
+        #expect(rows.contains("cargo-binstall · Build dependency: " + tool))
+        #expect(rows.contains("cargo-binstall · Bottle SHA-256: " + digest))
+        #expect(rows.allSatisfy { !$0.contains("\n") })
+    }
+
     @Test @MainActor func largePackageReviewUsesReusableRows() throws {
         _ = NSApplication.shared
         let paths = (0..<16_384).map { "/opt/bru/libexec/container-plugins/plugin-\($0)/bin/command" }
@@ -84,6 +121,7 @@ import Testing
         let view = PackageReviewDetails(review: review)
         let notes = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
         #expect(notes?.string.contains(download) == true)
+        #expect(notes?.string.contains(digest) == false)
         let content = try #require(notes?.attributedString())
         #expect(content.string.contains("Review the prepared files and where they’ll be installed on this Mac."))
         #expect(!content.string.contains("publication"))
@@ -96,7 +134,7 @@ import Testing
             let color = content.attribute(.foregroundColor, at: comment.location, effectiveRange: nil) as? NSColor
             #expect(color == .secondaryLabelColor)
         }
-        for (tab, expected) in [(3, "  bin.install 'widget'"), (4, "bin/widget")] {
+        for (tab, expected) in [(2, name + " · SHA-256: " + digest), (3, "  bin.install 'widget'"), (4, "bin/widget")] {
             view.tabs.selectedSegment = tab
             _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
             let values = (0..<view.table.numberOfRows).compactMap { row in

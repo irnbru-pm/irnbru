@@ -132,11 +132,13 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let state = TreeManifest.hash(inventory)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
-            packages: packages.map { .init(name: $0.name, version: $0.version, generation: "", downloadBytes: $0.download_bytes, retained: $0.retained, bottleDigest: $0.bottle_digest) },
+            packages: packages.map {
+                .init(name: $0.name, version: $0.version, generation: "", downloadBytes: $0.download_bytes,
+                      retained: $0.retained, bottleDigest: $0.bottle_digest,
+                      plannedInputs: $0.planned_inputs, buildInputs: $0.build_inputs)
+            },
             preparationNotices: packages.flatMap { package in
-                let inputs = (package.planned_inputs ?? []).map { $0.description }
-                let tools = (package.build_inputs ?? []).map { "Build dependency · " + $0.description }
-                return (package.notices + inputs + tools).map { "\(package.name): \($0)" }
+                package.notices.map { "\(package.name): \($0)" }
             },
             removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))

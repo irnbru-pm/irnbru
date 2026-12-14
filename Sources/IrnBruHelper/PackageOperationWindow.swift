@@ -138,7 +138,7 @@ import IrnBruUI
         content.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
         content.heightAnchor.constraint(equalToConstant: content.frame.height).isActive = true
         details.isHidden = false
-        status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
+        status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Downloads begin after approval. No credential access is granted."
         if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
         spinner.stopAnimation(nil); spinner.isHidden = true
         if initialInstall {

@@ -12,8 +12,6 @@ import IrnBruUI
     private let packageNames: [String]
     var packageCount: Int { packageNames.count }
     let installedNames: Set<String>
-    private let showsInformation: Bool
-    private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: PackageReviewDetails.width, height: 32), compact: true)
     private let sourceLinks: Set<String>
     private let highlightedRows: Set<Int>
     private let sections: [[String]]
@@ -21,7 +19,6 @@ import IrnBruUI
 
     init(review: BottleReview?, managed: [ManagedPackage] = [], installing: Bool = false) {
         let rustChannel = review?.rustChannel
-        showsInformation = rustChannel == nil
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
@@ -93,30 +90,33 @@ import IrnBruUI
         let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in
             [name] + source.components(separatedBy: "\n")
         }
+        let downloads = formulae.flatMap { name, evidence in
+            evidence.downloads.flatMap { download in
+                ["\(name) · Download: " + download.urls.joined(separator: " → "),
+                 "\(name) · SHA-256: " + download.sha256]
+            }
+        }
         sections = [packageRows, paths + (review?.resolved == true ? ["IrnBru determines file paths under /opt/bru while preparing the approved packages."] : []),
             verification + ordered.flatMap { package in
                 let name = package.goPackagePath ?? review?.cargoCrateName ?? package.name
+                let inputs = Self.verificationRows(package.plannedInputs, name: name, kind: "Download", digest: package.bottleDigest)
+                let tools = Self.verificationRows(package.buildInputs, name: name, kind: "Build dependency", digest: package.bottleDigest)
                 return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
                  "\(name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
-            }] + (formulae.isEmpty ? (preview.isEmpty ? [] : [preview]) : [formulae.flatMap { name, evidence in
+                    + inputs + tools
+            } + downloads] + (formulae.isEmpty ? (preview.isEmpty ? [] : [preview]) : [formulae.flatMap { name, evidence in
                 [name, evidence.source_url] + evidence.source.components(separatedBy: "\n")
             }, (review?.formulaFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { name, files in
                 [name] + files
             }])
         tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? (preview.isEmpty ? [] : ["Formula source"]) : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
-        let downloads = formulae.flatMap { name, evidence in
-            evidence.downloads.map { download in
-                name + "\n" + download.urls.joined(separator: " → ") + "\nSHA-256 " + download.sha256
-            }
-        }
-        let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
+        let notices = managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         let hooks = review?.postInstallHooks ?? [:]
         let width = Self.width
         let visibleRows = min(10, max(1, packageRows.count))
         let tableHeight = CGFloat(visibleRows) * 24 + 2
-        let tableY = showsInformation ? information.frame.maxY : 0
-        let tabsY = tableY + tableHeight + 4
+        let tabsY = tableHeight + 4
         let summaryY = tabsY + 28
         let notesY = summaryY + (summary == nil ? 0 : 22)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: notesY))
@@ -222,7 +222,7 @@ import IrnBruUI
         let copy = menu.addItem(withTitle: "Copy Selected Rows", action: #selector(copyRows), keyEquivalent: "c")
         copy.target = self
         table.menu = menu
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: tableY, width: width, height: tableHeight))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: tableHeight))
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
         scroll.borderType = .noBorder
@@ -235,13 +235,21 @@ import IrnBruUI
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.documentView = table
         addSubview(scroll)
-        if showsInformation { addSubview(information) }
         for view in subviews { view.autoresizingMask.insert(.width) }
         if let index = packageNames.firstIndex(where: { requested.contains($0) }) ?? packageNames.indices.first {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    private static func verificationRows(_ inputs: [ReviewedInput]?, name: String, kind: String, digest: String) -> [String] {
+        (inputs ?? []).flatMap { input in
+            let route = input.origin.map { $0 + " → " + input.url } ?? input.url
+            var rows = ["\(name) · \(kind): \(route)"]
+            if input.pin != digest { rows.append("\(name) · \(kind) pin: \(input.pin)") }
+            return rows
+        }
+    }
+
     private static func displayNotice(_ notice: String) -> String {
         // These disclosures are also stored verbatim in package receipts.
         notice
@@ -255,8 +263,17 @@ import IrnBruUI
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let identifier = NSUserInterfaceItemIdentifier("detail")
-        let label = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField ?? NSTextField(labelWithString: "")
-        label.identifier = identifier
+        let label: NSTextField
+        if let existing = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField {
+            label = existing
+        } else {
+            label = NSTextField(labelWithString: "")
+            label.cell = CenteredLabelCell(textCell: "")
+            label.isBordered = false
+            label.isEditable = false
+            label.drawsBackground = false
+            label.identifier = identifier
+        }
         label.font = tabs.selectedSegment == 0 ? .systemFont(ofSize: 13) : .monospacedSystemFont(ofSize: 11, weight: .regular)
         label.lineBreakMode = .byClipping
         label.stringValue = rows[row]
@@ -265,12 +282,7 @@ import IrnBruUI
         label.toolTip = isLink ? "Double-click to open the pinned formula on GitHub" : rows[row]
         return label
     }
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard showsInformation else { return }
-        information.show(package: tabs.selectedSegment == 0 && table.selectedRow >= 0 ? packageNames[table.selectedRow] : nil)
-    }
     @objc private func changeSection() {
-        information.isHidden = tabs.selectedSegment != 0
         table.deselectAll(nil)
         table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification", "Pinned formula source", "Staged formula files"][tabs.selectedSegment])
         table.tableColumns.first?.width = max(Self.width, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
@@ -288,5 +300,15 @@ import IrnBruUI
         guard !selection.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(selection.map { rows[$0] }.joined(separator: "\n"), forType: .string)
+    }
+}
+
+private final class CenteredLabelCell: NSTextFieldCell {
+    override func drawingRect(forBounds bounds: NSRect) -> NSRect {
+        var rect = super.drawingRect(forBounds: bounds)
+        let height = min(rect.height, cellSize.height)
+        rect.origin.y += (rect.height - height) / 2
+        rect.size.height = height
+        return rect
     }
 }
