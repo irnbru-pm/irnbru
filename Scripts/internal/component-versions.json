@@ -1,9 +1,9 @@
 {
-  "IrnBruAWS": 6,
-  "IrnBruGPG": 5,
+  "IrnBruAWS": 5,
+  "IrnBruGPG": 4,
   "IrnBruGPGKey": 2,
-  "IrnBruHelper": 8,
-  "IrnBruInstaller": 8,
+  "IrnBruHelper": 7,
+  "IrnBruInstaller": 7,
   "IrnBruSSHKey": 2,
   "bru": 7,
   "bru-prepare": 5,

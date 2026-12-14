@@ -75,8 +75,7 @@ previous_commit=
 if [[ -n $previous ]]; then
   git fetch --quiet "$public_repo" "refs/tags/$previous"
   previous_commit=$(git rev-parse 'FETCH_HEAD^{commit}')
-  # A rebase can leave the published tag off main. Compare the shipped tree below.
-  git merge-base "$previous_commit" "$head" >/dev/null || fail 'previous release shares no history with main'
+  git merge-base --is-ancestor "$previous_commit" "$head" || fail 'previous release is outside main history'
 fi
 python3 Scripts/internal/check-component-versions.py "$head" --previous "$previous_commit"
 
