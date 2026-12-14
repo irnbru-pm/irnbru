@@ -34,7 +34,8 @@ struct OnboardingDiscovery {
     let tools: [String]
     let formulae: [String]
     let notes: [String]
-    var indirectDependencyCount = 0
+    var indirectDependencies = Set<String>()
+    var indirectDependencyCount: Int { indirectDependencies.count }
     var credentialPackages: [String] = []
     var caskOnlyPackages = Set<String>()
     var homebrewInode: UInt64?
@@ -167,7 +168,7 @@ struct OnboardingDiscovery {
                             if hasGitHubOrigin(tap, prefix: prefix) { formulae.insert(qualified) }
                             else { notes.append("\(qualified): could not verify the GitHub tap origin; migrate manually.") }
                         } else { notes.append("\(name): unsupported formula or tap name; migrate manually.") }
-                    } else if !receipts.isEmpty && receipts.allSatisfy({
+                    } else if !receipts.isEmpty && receipts.count == versions.count && receipts.allSatisfy({
                         $0["installed_on_request"] as? Bool == false || $0["installed_as_dependency"] as? Bool == true
                     }) {
                         dependencies.insert(name)
@@ -175,7 +176,7 @@ struct OnboardingDiscovery {
                 }
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
-        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count, credentialPackages: credentialPackages.union(managedCasks).sorted(),
+        return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencies: dependencies.subtracting(explicit), credentialPackages: credentialPackages.union(managedCasks).sorted(),
                     caskOnlyPackages: managedCasks.subtracting(credentialPackages),
                     homebrewInode: brewInode("/opt/homebrew"), intelHomebrewInode: brewInode("/usr/local"), hasAutomicVaultTap: hasAutomicVaultTap)
     }
@@ -498,7 +499,7 @@ struct OnboardingDiscovery {
         let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated formulae with brew rm", target: nil, action: nil)
         if !credentialToolsOnly, !discovery.brewPrefixes.isEmpty, !homebrewTrashed {
             uninstall.state = uninstallRequested ? .on : .off
-            table.addCleanupOption(uninstall, "Permanently remove each successfully migrated formula after installation, even if others fail. Homebrew keeps dependencies still in use.")
+            table.addCleanupOption(uninstall, "Permanently remove each successfully migrated formula and its unused dependencies, even if other migrations fail. Packages still needed by Homebrew stay installed.")
         }
         if !credentialToolsOnly, discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))

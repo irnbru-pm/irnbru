@@ -62,7 +62,7 @@ struct HomebrewCleanup {
             guard !selected.isEmpty else { continue }
             let cleanup = Self(prefix: URL(fileURLWithPath: path))
             do {
-                let result = try cleanup.removeFormulae(selected, remove: cleanup.brewRemove)
+                let result = try cleanup.removeFormulae(selected, indirect: current.indirectDependencies, remove: cleanup.brewRemove)
                 report.notes += result.notes
                 report.failed = report.failed || result.failed
             } catch {
@@ -103,7 +103,7 @@ struct HomebrewCleanup {
         throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
     }
 
-    func removeFormulae(_ migrated: Set<String>, remove: (String) throws -> Void) throws -> Report {
+    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], remove: (String) throws -> Void) throws -> Report {
         let cellar = prefix.appendingPathComponent("Cellar")
         var graph: [String: Set<String>] = [:]
         for rack in try directories(cellar) {
@@ -119,7 +119,16 @@ struct HomebrewCleanup {
                 requiredBy[dependency] = cask.lastPathComponent
             }
         }
-        let candidates = migrated.intersection(graph.keys)
+        // Limit cleanup to the migrated roots and their dependency-only descendants.
+        // A global brew autoremove would also remove unrelated pre-existing orphans.
+        var candidates = migrated.intersection(graph.keys)
+        var frontier = candidates
+        while let name = frontier.popFirst() {
+            for dependency in graph[name] ?? [] where indirect.contains(dependency) && graph[dependency] != nil {
+                if candidates.insert(dependency).inserted { frontier.insert(dependency) }
+            }
+        }
+        // Walk back from everything staying in Homebrew, including casks.
         var remaining = Set(graph.keys).subtracting(candidates).union(requiredBy.keys)
         var visited = Set<String>()
         while let name = remaining.popFirst() {
@@ -130,7 +139,7 @@ struct HomebrewCleanup {
             }
         }
 
-        var notes = candidates.intersection(requiredBy.keys).sorted().map {
+        var notes = migrated.intersection(requiredBy.keys).sorted().map {
             "Kept \($0) for \(requiredBy[$0]!)."
         }
         var pending = candidates.subtracting(requiredBy.keys)

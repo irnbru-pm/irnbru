@@ -73,3 +73,32 @@ import Testing
     #expect(report.notes.contains("Uninstalled with Homebrew: tool"))
     #expect(try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8) == "broken\npinned\ntool\n")
 }
+
+@Test func brewCleanupOnlyRemovesNewlyUnusedTransitiveDependencies() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    func receipt(_ name: String, _ deps: [String], requested: Bool = false, tap: String = "homebrew/core") throws {
+        let dir = root.appendingPathComponent("Cellar/\(name)/1")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fields: [String: Any] = ["source": ["tap": tap], "installed_on_request": requested,
+                                     "runtime_dependencies": deps.map { ["full_name": $0] }]
+        try JSONSerialization.data(withJSONObject: fields).write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    try receipt("tool", ["middle", "explicit", "av"], requested: true)
+    try receipt("middle", ["leaf", "shared"])
+    try receipt("leaf", [])
+    try receipt("shared", ["shared-child"])
+    try receipt("shared-child", [])
+    try receipt("skipped", ["shared"], requested: true)
+    try receipt("explicit", [], requested: true)
+    try receipt("av", [], tap: "automic-vault/isotopes")
+    try receipt("unrelated", [])
+    let discovery = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
+    var removed: [String] = []
+    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tool"], indirect: discovery.indirectDependencies) {
+        removed.append($0)
+    }
+    #expect(removed == ["tool", "middle", "leaf"])
+    #expect(!report.failed)
+}
