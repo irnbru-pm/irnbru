@@ -40,6 +40,41 @@ fn packet(line: &str) -> String {
     format!("{:04x}{line}", line.len() + 4)
 }
 
+const UPLOAD_PACK_ADVERTISEMENT: &[u8] = b"001e# service=git-upload-pack\n0000";
+
+async fn read_advertisement(mut response: reqwest::Response) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if chunk.len() > (16 << 20) - bytes.len() {
+            return Err("oversized Git advertisement".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !bytes.starts_with(UPLOAD_PACK_ADVERTISEMENT) {
+        return Err("invalid Git advertisement".into());
+    }
+    Ok(bytes)
+}
+
+pub(crate) async fn advertised_head(response: reqwest::Response) -> Result<String> {
+    let bytes = read_advertisement(response).await?;
+    let refs = &bytes[UPLOAD_PACK_ADVERTISEMENT.len()..];
+    let packet_len = refs
+        .get(..4)
+        .and_then(|len| std::str::from_utf8(len).ok())
+        .and_then(|len| usize::from_str_radix(len, 16).ok())
+        .ok_or("invalid Git ref packet length")?;
+    let first = refs.get(4..packet_len).ok_or("truncated Git ref packet")?;
+    let (oid, name) = first.split_at_checked(40).ok_or("missing Git HEAD")?;
+    if !(name.starts_with(b" HEAD\0") || name == b" HEAD\n" || name == b" HEAD")
+        || !oid.iter().all(u8::is_ascii_hexdigit)
+        || oid.iter().all(|&byte| byte == b'0')
+    {
+        return Err("missing or invalid Git HEAD".into());
+    }
+    Ok(std::str::from_utf8(oid)?.to_ascii_lowercase())
+}
+
 pub(crate) fn discovery_url(remote: &str) -> Result<Url> {
     let mut url = Url::parse(remote)?;
     if url.query().is_some() || url.fragment().is_some() { return Err("invalid Git remote".into()); }
@@ -55,17 +90,12 @@ pub(super) async fn snapshot(
     let oid = git2::Oid::from_str(revision)?;
     if oid.to_string() != revision { return Err("expected full Git commit pin".into()); }
     let discovery = discovery_url(remote)?;
-    let (mut advert, mut urls) = reviewed_response(discovery, revision, gate).await?;
+    let (advert, mut urls) = reviewed_response(discovery, revision, gate).await?;
     let mut endpoint = advert.url().clone();
     let base = endpoint.path().strip_suffix("/info/refs").ok_or("unexpected Git discovery redirect")?;
     endpoint.set_path(&format!("{base}/git-upload-pack"));
     endpoint.set_query(None);
-    let mut capabilities = Vec::new();
-    while let Some(chunk) = advert.chunk().await? {
-        if capabilities.len() + chunk.len() > 16 << 20 { return Err("oversized Git advertisement".into()); }
-        capabilities.extend(chunk);
-    }
-    if !capabilities.starts_with(b"001e# service=git-upload-pack\n0000") { return Err("invalid Git advertisement".into()); }
+    let capabilities = read_advertisement(advert).await?;
     let shallow = capabilities.split(|b| b.is_ascii_whitespace() || *b == 0).any(|s| s == b"shallow");
     let mut body = packet(&format!("want {revision}\n"));
     if shallow { body += &packet("deepen 1\n"); }
