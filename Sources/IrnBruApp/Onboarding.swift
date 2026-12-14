@@ -225,6 +225,7 @@ struct OnboardingDiscovery {
     private lazy var closeButton = standardClose ?? NSButton(title: "Close", target: nil, action: nil)
     private var helperRegistrationStatus = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status
     private var helperEnabled = false
+    private var helperChecking = false
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
@@ -348,6 +349,10 @@ struct OnboardingDiscovery {
     func updateHelperStatus(_ message: String) {
         helperStatus.stringValue = message
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+    }
+    func setHelperChecking(_ checking: Bool) {
+        helperChecking = checking
+        updateMigrationControls()
     }
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
@@ -605,12 +610,12 @@ struct OnboardingDiscovery {
         progress.step = steps[index - 1]; render()
     }
     @objc private func goNext() {
-        guard !migrating, !helperBusy, !settingsBusy else { return }
+        guard !migrating, !helperBusy, !settingsBusy, progress.step != .welcome || !helperChecking else { return }
         if progress.step == .keychain { chooseSettings(configuring: false); return }
         if progress.step == .welcome && !helperEnabled {
             guard window.attachedSheet == nil else { return }
             Self.helperConfirmation().beginSheetModal(for: window) { [weak self] response in
-                guard response == .alertFirstButtonReturn, let self, !self.helperBusy else { return }
+                guard response == .alertFirstButtonReturn, let self, !self.helperBusy, !self.helperChecking else { return }
                 self.enableHelper()
             }
             return
@@ -649,8 +654,10 @@ struct OnboardingDiscovery {
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
         next.title = progress.step == .finish ? "Finish" : "Continue"
         if progress.step == .welcome {
-            next.title = helperBusy ? "Enabling…" : helperEnabled ? "Continue" : "Enable Helper"
-            next.isEnabled = !helperBusy
+            if helperBusy { next.title = "Enabling…" }
+            else if helperChecking { next.title = "Checking…" }
+            else { next.title = helperEnabled ? "Continue" : "Enable Helper" }
+            next.isEnabled = !helperBusy && !helperChecking
         }
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy

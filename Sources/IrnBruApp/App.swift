@@ -329,6 +329,8 @@ import ServiceManagement
             self.presentHelperSetupIfNeeded()
         }
         onboarding = wizard
+        wizard.setHelperChecking(checkingInstaller)
+        wizard.setHelperBusy(registeringInstaller)
         wizard.updateHelperStatus(connection == nil ? "Connect to the menu helper to continue setup." : status.stringValue)
         window.beginSheet(wizard.window)
     }
@@ -631,9 +633,15 @@ import ServiceManagement
         SMAppService.openSystemSettingsLoginItems()
         return "Approve the IrnBru installer in System Settings, then click Refresh."
     }
+    // The launch check is scheduled before the welcome sheet is presented.
+    private var checkingInstaller = true {
+        didSet { onboarding?.setHelperChecking(checkingInstaller) }
+    }
     private var requestedCLIRefresh = false
     private func refreshBundledCLIIfNeeded(restartMenu: Bool = false) async throws {
         guard (restartMenu || !requestedCLIRefresh), !registeringInstaller else { return }
+        checkingInstaller = true
+        defer { checkingInstaller = false }
         let refreshPackages = try await InstallerUpdate.ensureCurrent()
         requestedCLIRefresh = InstallerUpdate.setupComplete
         onboarding?.updateHelperStatus("")
