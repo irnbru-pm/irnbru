@@ -26,6 +26,36 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
+@Test func onboardingSilentlyLeavesAutomicVaultWithHomebrew() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: root) }
+    func scan() -> OnboardingDiscovery { .scan(prefixes: [root.path], paths: []) }
+    func receipt(_ path: String, _ tap: String) throws {
+        let dir = root.appendingPathComponent(path)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let data = try JSONSerialization.data(withJSONObject: ["source": ["tap": tap], "installed_on_request": true])
+        try data.write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    try receipt("Cellar/jq/1", "homebrew/core")
+    #expect(scan().canTrashPrefix)
+    try receipt("Cellar/gh/1", "automic-vault/isotopes")
+    try receipt("Cellar/gh/2", "homebrew/core")
+    let found = scan()
+    #expect(found.formulae == ["jq"])
+    #expect(found.credentialPackages.isEmpty)
+    #expect(found.notes.isEmpty)
+    #expect(!found.canTrashPrefix)
+    #expect(found.migratedRacks(in: ["gh", "jq"]) == ["jq"])
+    try fm.removeItem(at: root.appendingPathComponent("Cellar/gh"))
+    try receipt("Caskroom/automic-vault/.metadata", "automic-vault/isotopes")
+    #expect(scan().notes.isEmpty)
+    #expect(!scan().canTrashPrefix)
+    try fm.removeItem(at: root.appendingPathComponent("Caskroom"))
+    try fm.createDirectory(at: root.appendingPathComponent("Library/Taps/automic-vault/homebrew-isotopes"), withIntermediateDirectories: true)
+    #expect(!scan().canTrashPrefix)
+}
+
 @Test func onboardingDiscoveryPreservesCustomTapIdentity() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

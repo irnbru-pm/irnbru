@@ -37,6 +37,14 @@ struct OnboardingDiscovery {
     var indirectDependencyCount = 0
     var credentialPackages: [String] = []
     var homebrewInode: UInt64?
+    var hasAutomicVaultTap = false
+
+    var canTrashPrefix: Bool { !hasAutomicVaultTap && notes.isEmpty }
+
+    private static func isAutomicVault(_ receipt: [String: Any]) -> Bool {
+        let tap = (receipt["source"] as? [String: Any])?["tap"] as? String
+        return tap?.lowercased().hasPrefix("automic-vault/") == true
+    }
 
     // The installer resolves owner/tap on GitHub. A local tap can use the same
     // label for a different repository, so check its origin before offering it.
@@ -77,11 +85,16 @@ struct OnboardingDiscovery {
         }.map(\.rawValue)
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         var credentialPackages = Set<String>()
+        var hasAutomicVaultTap = false
         var prefixInfo = stat()
         let hasHomebrew = prefixes.contains("/opt/homebrew") &&
             lstat("/opt/homebrew", &prefixInfo) == 0 && prefixInfo.st_mode & S_IFMT == S_IFDIR &&
             fm.isExecutableFile(atPath: "/opt/homebrew/bin/brew")
         for prefix in prefixes {
+            // Leave AV to its users, including a tapped repository with no installed packages.
+            if fm.fileExists(atPath: prefix + "/Library/Taps/automic-vault/homebrew-isotopes") {
+                hasAutomicVaultTap = true
+            }
             // Only this cask has a reviewed managed replacement.
             let caskroom = prefix + "/Caskroom"
             var casks: [String] = []
@@ -92,6 +105,10 @@ struct OnboardingDiscovery {
             for token in casks where token != ".DS_Store" {
                 let receipt = URL(fileURLWithPath: prefix).appendingPathComponent("Caskroom/\(token)/.metadata/INSTALL_RECEIPT.json")
                 let fields = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                if let fields, isAutomicVault(fields) {
+                    hasAutomicVaultTap = true
+                    continue
+                }
                 if ["gcloud-cli", "google-cloud-sdk"].contains(token),
                    (fields?["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
                     credentialPackages.insert(ManagedPackage.gcloud.packageName)
@@ -117,6 +134,11 @@ struct OnboardingDiscovery {
                     let receipts = versions.compactMap { version -> [String: Any]? in
                         guard let data = try? Data(contentsOf: version.appendingPathComponent("INSTALL_RECEIPT.json")) else { return nil }
                         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    }
+                    // Cleanup moves whole racks, so retain every version if any belongs to AV.
+                    if receipts.contains(where: isAutomicVault) {
+                        hasAutomicVaultTap = true
+                        continue
                     }
                     if receipts.count != versions.count {
                         notes.append("\(name): unreadable installation receipt; review manually.")
@@ -147,7 +169,7 @@ struct OnboardingDiscovery {
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
         return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencyCount: dependencies.subtracting(explicit).count, credentialPackages: credentialPackages.sorted(),
-                    homebrewInode: hasHomebrew ? prefixInfo.st_ino : nil)
+                    homebrewInode: hasHomebrew ? prefixInfo.st_ino : nil, hasAutomicVaultTap: hasAutomicVaultTap)
     }
 }
 
@@ -704,7 +726,7 @@ struct OnboardingDiscovery {
         let current = OnboardingDiscovery.scan(paths: [])
         guard current.homebrewInode == inode else { throw InstallError.message("Homebrew changed during migration.") }
         let remaining = Set(current.formulae + current.credentialPackages).subtracting(names)
-        if complete, current.notes.isEmpty, remaining.isEmpty {
+        if complete, current.canTrashPrefix, remaining.isEmpty {
             try await LifecycleConnection.trashHomebrew(inode)
             return []
         }
@@ -753,7 +775,7 @@ struct OnboardingDiscovery {
                 if moveToTrash, !hardenedToolsOnly, let inode = self.discovery.homebrewInode {
                     self.reportMigrationProgress("Moving migrated Homebrew packages to the Trash…")
                     self.cleanupApproved.formUnion(installed)
-                    let complete = failure == nil && self.discovery.notes.isEmpty &&
+                    let complete = failure == nil && self.discovery.canTrashPrefix &&
                         Set(self.discovery.formulae + self.discovery.credentialPackages).isSubset(of: self.cleanupApproved)
                     do {
                         let notes = try await self.trashHomebrew(inode, self.cleanupApproved.sorted(), complete)
