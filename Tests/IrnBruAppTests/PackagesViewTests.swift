@@ -897,12 +897,9 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
             #expect(try value("Description", index).string == "Evaluated at installation")
             #expect(packages.displayedRows[index].tapHomepage?.absoluteString == "https://example.org/opencode")
         }
-        for (offset, character) in prefix.enumerated() {
-            let isTapSlash = source.contains("/") && character == "/"
-            let expectedColor: NSColor = isTapSlash ? .tertiaryLabelColor : .secondaryLabelColor
-            let expectedFont = isTapSlash ? NSFont.boldSystemFont(ofSize: 13) : NSFont.systemFont(ofSize: 13)
-            #expect(package.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor == expectedColor)
-            #expect(package.attribute(.font, at: offset, effectiveRange: nil) as? NSFont == expectedFont)
+        for offset in 0..<prefix.utf16.count {
+            #expect(package.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+            #expect(package.attribute(.font, at: offset, effectiveRange: nil) as? NSFont == NSFont.systemFont(ofSize: 13))
         }
         #expect(package.attribute(.foregroundColor, at: prefix.utf16.count, effectiveRange: nil) as? NSColor == .labelColor)
         #expect(package.attribute(.font, at: prefix.utf16.count, effectiveRange: nil) as? NSFont == NSFont.systemFont(ofSize: 13))

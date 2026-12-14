@@ -892,15 +892,6 @@ import SwiftUI
         if column.identifier.rawValue == "Package", !item.packagePrefix.isEmpty {
             value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                range: NSRange(location: 0, length: item.packagePrefix.utf16.count))
-            if item.source.contains("/") {
-                let slashAttributes: [NSAttributedString.Key: Any] = [
-                    .foregroundColor: NSColor.tertiaryLabelColor,
-                    .font: NSFont.boldSystemFont(ofSize: font.pointSize),
-                ]
-                for slash in item.packagePrefix.ranges(of: "/") {
-                    value.addAttributes(slashAttributes, range: NSRange(slash, in: item.packagePrefix))
-                }
-            }
         }
         if let sizeUnit {
             value.append(NSAttributedString(string: " " + sizeUnit, attributes: [
