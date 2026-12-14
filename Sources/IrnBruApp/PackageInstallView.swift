@@ -90,12 +90,11 @@ import IrnBruUI
             return
         }
         guard let candidate = package.candidate else { return }
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
         information.show(package: package.rawValue)
-        let approval = ApprovalConfirmation(title: "Install \(package.name) \(candidate.version)?",
-            details: "Source: \(package.source)\nIncludes the existing credential-aware gh integration.\n" +
-                "Installation grants no credential access.\n\nCandidate: \(candidate.digest)",
-            confirm: "Install GitHub CLI", accessory: information, isSheet: true)
+        let approval = ApprovalConfirmation(package: package.name, version: candidate.version, size: candidate.size,
+            verification: "\(package.source) → \(package.command)\nIncludes the gh integration. Installation grants no credential access.", digest: candidate.digest,
+            information: information, upgrade: false, isSheet: true)
         window.beginSheet(approval) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn, !self.busy else { return }
             self.busy = true; self.install.isEnabled = false; self.request = UUID()

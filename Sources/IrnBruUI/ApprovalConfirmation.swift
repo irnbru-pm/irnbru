@@ -3,10 +3,10 @@ import AppKit
 /// A compact decision panel for requests without a dedicated review view.
 @MainActor package final class ApprovalConfirmation: NSPanel, NSWindowDelegate {
     package init(title heading: String, details: String, confirm: String, cancel: String = "Cancel",
-         alternative: String? = nil, accessory: NSView? = nil,
+         alternative: String? = nil,
          defaultToCancel: Bool = false, destructive: Bool = false, isSheet: Bool = false,
          confirmOnReturn: Bool = true) {
-        let width = accessory == nil ? ApprovalLayout.compactWidth : ApprovalLayout.reviewWidth
+        let width = ApprovalLayout.compactWidth
         let innerWidth = width - 2 * ApprovalLayout.margin - 26
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
                    styleMask: isSheet ? [.titled] : [.titled, .closable], backing: .buffered, defer: false)
@@ -40,17 +40,71 @@ import AppKit
         }
         let other = alternative.map { NSButton(title: $0, target: self, action: #selector(chooseAlternative)) }
         let actions = ApprovalLayout.actions(leading: [cancelButton] + (other.map { [$0] } ?? []), trailing: [approve])
-        var views: [NSView] = [ApprovalLayout.card(summary)]
-        if let accessory {
-            accessory.heightAnchor.constraint(equalToConstant: accessory.frame.height).isActive = true
-            views.append(accessory)
-        }
-        views += [ApprovalLayout.divider(), actions]
+        let views = [ApprovalLayout.card(summary), ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
         ApprovalLayout.fit(stack, in: self, maxHeight: (NSScreen.main?.visibleFrame.height ?? 700) - 32)
         center()
+    }
+
+    private var packageDetails: (card: NSView, stack: NSStackView)?
+
+    package init(package name: String, version: String, previous: String? = nil, size: Int,
+                 verification: String, digest: String, information: PackageInformationView, upgrade: Bool, isSheet: Bool = false) {
+        let width = ApprovalLayout.reviewWidth
+        super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
+                   styleMask: isSheet ? [.titled] : [.titled, .closable], backing: .buffered, defer: false)
+        let action = upgrade ? "Upgrade" : "Install"
+        title = action + " " + name
+        ApprovalLayout.style(self)
+        delegate = self
+        let change = previous.map { $0 + " → " + version } ?? version
+        let amount = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary)
+        let subtitle = NSTextField(wrappingLabelWithString: change + "   ·   " + amount + " download")
+        subtitle.textColor = .secondaryLabelColor
+        let header = ApprovalLayout.packageHeading(ApprovalLayout.title(title), subtitle: subtitle)
+        let evidence = NSTextField(wrappingLabelWithString: verification)
+        evidence.isSelectable = true
+        evidence.font = .systemFont(ofSize: 12)
+        evidence.preferredMaxLayoutWidth = width - 2 * ApprovalLayout.margin - 26
+        information.heightAnchor.constraint(equalToConstant: information.frame.height).isActive = true
+        let hash = NSTextField(wrappingLabelWithString: digest)
+        hash.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        hash.isSelectable = true
+        hash.textColor = .secondaryLabelColor
+        let fields = [information, evidence, ApprovalLayout.divider(), ApprovalLayout.section("SHA-256"), hash]
+        let details = ApprovalLayout.stack(fields, spacing: 6)
+        ApprovalLayout.fill(fields, in: details)
+        let card = ApprovalLayout.card(details)
+        card.isHidden = true
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(decline))
+        cancel.keyEquivalent = "\u{1b}"
+        let approve = NSButton(title: action, target: self, action: #selector(accept))
+        defaultButtonCell = approve.cell as? NSButtonCell
+        let disclosure = NSButton(title: "", target: self, action: #selector(togglePackageDetails))
+        let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancel, approve: approve)
+        let views = [header, card, buttons]
+        let stack = ApprovalLayout.stack(views)
+        ApprovalLayout.install(stack, in: contentView!)
+        ApprovalLayout.fill(views, in: stack)
+        packageDetails = (card, stack)
+        fitPackage(stack)
+        center()
+    }
+
+    @objc private func togglePackageDetails(_ sender: NSButton) {
+        guard let packageDetails else { return }
+        packageDetails.card.isHidden = sender.state == .off
+        let top = NSPoint(x: frame.minX, y: frame.maxY)
+        fitPackage(packageDetails.stack)
+        if sheetParent == nil { setFrameTopLeftPoint(top) }
+    }
+
+    private func fitPackage(_ stack: NSStackView) {
+        contentView?.layoutSubtreeIfNeeded()
+        setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
+                              height: ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets))
     }
 
     private func finish(_ response: NSApplication.ModalResponse) {

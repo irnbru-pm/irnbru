@@ -9,10 +9,11 @@ import IrnBruUI
     var selectedHooks: [String] { hookButtons.filter { $0.value.state == .on }.keys.sorted() }
     let table = NSTableView()
     let tabs: NSSegmentedControl
-    private let packageNames: [String]
-    var packageCount: Int { packageNames.count }
+    let packageCount: Int
     let installedNames: Set<String>
+    let compactSummary: String?
     private let sourceLinks: Set<String>
+    private let packageStyle: NSParagraphStyle
     private let highlightedRows: Set<Int>
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
@@ -27,7 +28,7 @@ import IrnBruUI
         let batch = installing && managed.count + bottles.count > 1
         let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
         let visible = ordered.filter { !installed.contains($0.name) }
-        packageNames = managed.map(\.packageName) + visible.map(\.name)
+        packageCount = managed.count + visible.count
         var highRows = Set<Int>()
         func amount(_ bytes: UInt64) -> String {
             guard let value = Int64(exactly: bytes) else { return "\(bytes) bytes" }
@@ -37,10 +38,14 @@ import IrnBruUI
             let candidate = package.candidate!
             let size = UInt64(candidate.size)
             if size > 512 << 20 { highRows.insert(index) }
-            return "\(package.name)    \(candidate.version)    ·    \(package.source)    ·    Download " + amount(size)
+            return [package.name, candidate.version, amount(size), package.source]
         }
-        let packageRows = managedRows + visible.enumerated().map { index, package in
-            let role = batch ? (requested.contains(package.name) ? "    ·    Requested" : "    ·    Dependency") : ""
+        func versionChange(_ package: BottleReview.Package) -> String {
+            guard let old = previous[package.name]?.version, old != package.version else { return package.version }
+            return old + " → " + package.version
+        }
+        let fields = managedRows + visible.enumerated().map { index, package in
+            let role = batch && !requested.contains(package.name) ? "Dependency" : ""
             var measurements: [String] = []
             var high = false
             if let size = review?.downloadSize, size.inputs == nil, size.package == package.name {
@@ -48,7 +53,7 @@ import IrnBruUI
                 measurements.append("Download up to " + amount(size.limit))
             } else if let bytes = package.downloadBytes {
                 high = bytes > 512 << 20
-                measurements.append("Download " + amount(bytes))
+                measurements.append(amount(bytes))
             }
             if let bytes = package.stagedBytes, let count = package.entryCount {
                 high = high || bytes > 1 << 30 || count > 32_000
@@ -56,18 +61,30 @@ import IrnBruUI
                 measurements.append(amount(bytes) + staged + count.formatted() + " entries")
             }
             if high { highRows.insert(managed.count + index) }
-            let usage = measurements.isEmpty ? "" : "    ·    " + (high ? "Large · " : "") + measurements.joined(separator: " · ")
+            let usage = (high ? "Large · " : "") + measurements.joined(separator: " · ")
             let name = rustChannel.map { "Rust (\($0))" } ?? package.goPackagePath ?? review?.npmPackageName ?? review?.cargoCrateName ?? package.name
-            let oldVersion = previous[package.name]?.version
-            let version = oldVersion == package.version ? package.version : oldVersion.map { "\($0) → \(package.version)" } ?? package.version
-            return "\(name)    \(version)\(usage)\(role)"
+            let version = versionChange(package)
+            return [name, version, usage, role]
         }
+        // Align version changes, sizes and dependency labels across the list.
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byClipping
+        var stops: [NSTextTab] = []
+        var offset: CGFloat = 0
+        let packageRows = fields.map { $0.joined(separator: "\t").trimmingCharacters(in: .whitespaces) }
+        for index in 0..<3 {
+            let widest = fields.map { ($0[index] as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width }.max() ?? 0
+            offset += ceil(widest) + 20
+            stops.append(NSTextTab(textAlignment: .left, location: offset))
+        }
+        style.tabStops = stops
+        packageStyle = style
         let summary: String?
         let summaryHigh: Bool
         if let offer = review?.downloadSize, offer.inputs == nil {
             summary = "Download up to " + amount(offer.limit)
             summaryHigh = offer.limit > 512 << 20
-        } else if review?.resolved == true || !managed.isEmpty {
+        } else if packageRows.count > 1 && (review?.resolved == true || !managed.isEmpty) {
             let sizes = managed.compactMap { $0.candidate.map { UInt64($0.size) } } + visible.compactMap(\.downloadBytes)
             let unknown = packageRows.count - sizes.count
             // An untrusted Content-Length can be any UInt64.
@@ -84,7 +101,7 @@ import IrnBruUI
         }
         highlightedRows = highRows
         let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { "Remove link: \($0)" }
-        let verification = managed.map { "\($0.name) · Candidate: \($0.candidate!.digest)" } + (review.map { ["Approval: \($0.digest)"] } ?? [])
+        let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \($0.candidate!.digest)"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
         sourceLinks = Set(formulae.map { $0.value.source_url })
         let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in
@@ -110,12 +127,26 @@ import IrnBruUI
             }, (review?.formulaFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { name, files in
                 [name] + files
             }])
-        tabs = NSSegmentedControl(labels: ["Packages (\(packageRows.count))", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? (preview.isEmpty ? [] : ["Formula source"]) : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
-        let notices = managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
+        tabs = NSSegmentedControl(labels: ["Packages", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? (preview.isEmpty ? [] : ["Formula source"]) : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
+        let notices = review?.preparationNotices ?? []
         let hooks = review?.postInstallHooks ?? [:]
+        // Only collapse a routine, fully identified download. Warnings, optional
+        // scripts and choices about additional access must remain visible.
+        if let review, review.resolved == true, review.downloadSize == nil,
+           review.removing != true, review.running?.isEmpty != false, rustChannel == nil,
+           review.npmPackageName == nil, review.cargoCrateName == nil, review.goPackagePath == nil,
+           managed.isEmpty, visible.count == 1, let package = visible.first,
+           review.requested == package.name, installed.isEmpty, highRows.isEmpty,
+           package.stagedBytes == nil, notices.isEmpty, hooks.isEmpty,
+           formulae.isEmpty, preview.isEmpty, review.removedDestinations.isEmpty {
+            compactSummary = [versionChange(package), package.downloadBytes.map { amount($0) + " download" }]
+                .compactMap { $0 }.joined(separator: "   ·   ")
+        } else {
+            compactSummary = nil
+        }
         let width = Self.width
-        let visibleRows = min(10, max(1, packageRows.count))
-        let tableHeight = CGFloat(visibleRows) * 24 + 2
+        let visibleRows = min(8, max(compactSummary == nil ? 1 : 4, packageRows.count))
+        let tableHeight = CGFloat(visibleRows) * 28
         let tabsY = tableHeight + 4
         let summaryY = tabsY + 28
         let notesY = summaryY + (summary == nil ? 0 : 22)
@@ -200,18 +231,20 @@ import IrnBruUI
         tabs.target = self; tabs.action = #selector(changeSection)
         if let summary {
             let label = NSTextField(labelWithString: (summaryHigh ? "Large · " : "") + summary)
-            label.textColor = summaryHigh ? .systemRed : .labelColor
+            label.textColor = summaryHigh ? .systemRed : .secondaryLabelColor
             label.font = .systemFont(ofSize: 12, weight: .semibold)
-            label.frame = NSRect(x: 4, y: summaryY, width: width - 8, height: 22)
+            label.frame = NSRect(x: 2, y: summaryY, width: width - 4, height: 22)
             addSubview(label)
         }
-        tabs.frame = NSRect(x: 0, y: tabsY, width: width, height: 28)
+        tabs.controlSize = .small
+        tabs.segmentStyle = .rounded
+        tabs.frame = NSRect(x: 0, y: tabsY, width: width, height: 26)
         addSubview(tabs)
         let column = NSTableColumn(identifier: .init("detail"))
-        column.width = max(width, CGFloat(packageRows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
+        column.width = packageColumnWidth
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 24
+        table.rowHeight = 28
         table.intercellSpacing = NSSize(width: 12, height: 0)
         table.usesAlternatingRowBackgroundColors = packageRows.count > 1
         table.allowsMultipleSelection = true
@@ -236,9 +269,6 @@ import IrnBruUI
         scroll.documentView = table
         addSubview(scroll)
         for view in subviews { view.autoresizingMask.insert(.width) }
-        if let index = packageNames.firstIndex(where: { requested.contains($0) }) ?? packageNames.indices.first {
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     private static func verificationRows(_ inputs: [ReviewedInput]?, name: String, kind: String, digest: String) -> [String] {
@@ -276,16 +306,32 @@ import IrnBruUI
         }
         label.font = tabs.selectedSegment == 0 ? .systemFont(ofSize: 13) : .monospacedSystemFont(ofSize: 11, weight: .regular)
         label.lineBreakMode = .byClipping
-        label.stringValue = rows[row]
+        if tabs.selectedSegment == 0 {
+            label.attributedStringValue = NSAttributedString(string: rows[row], attributes: [
+                .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: packageStyle
+            ])
+        } else {
+            label.stringValue = rows[row]
+        }
         let isLink = tabs.selectedSegment == 3 && sourceLinks.contains(rows[row])
         label.textColor = tabs.selectedSegment == 0 && highlightedRows.contains(row) ? .systemRed : (isLink ? .linkColor : .labelColor)
         label.toolTip = isLink ? "Double-click to open the pinned formula on GitHub" : rows[row]
         return label
     }
+    private var packageColumnWidth: CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: packageStyle]
+        return max(Self.width - 12, ceil(sections[0].map { ($0 as NSString).size(withAttributes: attributes).width }.max() ?? 0) + 8)
+    }
+
+    func showVerification() {
+        tabs.selectedSegment = 2
+        changeSection()
+    }
+
     @objc private func changeSection() {
         table.deselectAll(nil)
         table.setAccessibilityLabel(["Installation packages", "Installation paths", "Installation verification", "Pinned formula source", "Staged formula files"][tabs.selectedSegment])
-        table.tableColumns.first?.width = max(Self.width, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
+        table.tableColumns.first?.width = tabs.selectedSegment == 0 ? packageColumnWidth : max(Self.width, CGFloat(rows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.reloadData()
         table.scrollRowToVisible(0)
     }

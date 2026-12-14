@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruUI
 import IrnBruInstallation
 import Testing
 @testable import IrnBruHelper
@@ -41,6 +42,7 @@ extension PackageReviewDetailsTests {
         let button = try #require(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first)
         let labels = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(labels.contains(source))
+        #expect(view.compactSummary == nil)
         #expect(view.selectedHooks.isEmpty)
         button.performClick(nil)
         #expect(view.selectedHooks == [name])
@@ -69,6 +71,51 @@ extension PackageReviewDetailsTests {
             Task { @MainActor in operation.approve() }
         }
     }
+    @Test func managedPackageVerificationExpandsAndCollapses() throws {
+        _ = NSApplication.shared
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
+        information.show(description: "GitHub command-line tool", homepage: "https://cli.github.com")
+        let window = ApprovalConfirmation(package: "GitHub CLI", version: "2.103", previous: "2.102", size: 54_000_000,
+            verification: "IrnBru catalog · No credential access granted.", digest: String(repeating: "a", count: 64),
+            information: information, upgrade: true)
+        defer { window.close() }
+        let stack = try #require(window.contentView?.subviews.first as? NSStackView)
+        let footer = try #require(stack.arrangedSubviews.last as? NSStackView)
+        let disclosure = try #require(footer.arrangedSubviews.first as? NSButton)
+        let frame = window.frame
+        disclosure.performClick(nil)
+        #expect(window.frame.height > frame.height)
+        #expect(window.frame.maxY == frame.maxY)
+        #expect(!information.isHiddenOrHasHiddenAncestor)
+        disclosure.performClick(nil)
+        #expect(window.frame == frame)
+    }
+
+    @Test func routineUpgradeDisclosesVerificationOnDemand() async throws {
+        _ = NSApplication.shared
+        let name = "cargo-binstall"
+        let operation = try PackageOperationWindow(name: name, action: "Upgrade", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        var data = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(review())) as? [String: Any])
+        data["requested"] = name
+        data["previous"] = [["name": name, "version": "1.29.0", "generation": "previous", "bottleDigest": "old"]]
+        data["packages"] = [["name": name, "version": "1.30.0", "generation": "", "bottleDigest": String(repeating: "a", count: 64), "downloadBytes": 5_000_000]]
+        let manifest = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: data))
+        try await operation.review(manifest) {
+            defer { operation.approve() }
+            let frame = operation.window.frame
+            #expect(frame.height < 160)
+            #expect(!operation.disclosure.isHiddenOrHasHiddenAncestor)
+            #expect(operation.status.stringValue.contains("1.29.0 → 1.30.0"))
+            #expect(operation.status.stringValue.contains("download"))
+            operation.disclosure.performClick(nil)
+            #expect(operation.window.frame.height > frame.height)
+            #expect(operation.window.frame.maxY == frame.maxY)
+            operation.disclosure.performClick(nil)
+            #expect(operation.window.frame == frame)
+        }
+    }
+
     @Test func cliShowsOnlyCompactFloatingApproval() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
@@ -115,8 +162,9 @@ extension PackageReviewDetailsTests {
             try await operation.review(manifest, managed: [.gh], requested: ["node", "gh", "ca-certificates", "jq"]) { notices += 1 }
         }
         while operation.confirmButton.isHidden { await Task.yield() }
+        #expect(operation.disclosure.isHidden)
         #expect(operation.window.title == "Install 3 packages")
-        #expect(operation.confirmButton.title == "Install 3 Packages")
+        #expect(operation.confirmButton.title == "Install")
         #expect(operation.status.stringValue.hasPrefix("2 requested, 1 dependency, 2 already installed."))
         #expect(notices == 1)
         let details = PackageReviewDetails(review: manifest, managed: [.gh], installing: true)
@@ -124,8 +172,8 @@ extension PackageReviewDetailsTests {
             (details.tableView(details.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue
         }
         #expect(rows.first?.contains("GitHub CLI") == true)
-        #expect(details.tabs.label(forSegment: 0) == "Packages (3)")
-        #expect(rows.last?.contains("libuv    1 → 2    ·    Dependency") == true)
+        #expect(details.tabs.label(forSegment: 0) == "Packages")
+        #expect(rows.last?.contains("libuv\t1 → 2\t\tDependency") == true)
         #expect(!rows.contains { $0.contains("ca-certificates") })
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }
@@ -159,6 +207,7 @@ extension PackageReviewDetailsTests {
         var manifest = try review()
         manifest.running = ["node"]
         try await operation.review(manifest, followUp: true) {
+            #expect(operation.disclosure.isHidden)
             #expect(operation.confirmButton.title == "Upgrade Anyway")
             #expect(operation.status.stringValue.contains("Currently running: node"))
             Task { @MainActor in operation.approve() }
@@ -175,7 +224,7 @@ extension PackageReviewDetailsTests {
         ]))
         let details = PackageReviewDetails(review: manifest, installing: true)
         let row = try #require(details.tableView(details.table, viewFor: nil, row: 0) as? NSTextField)
-        #expect(row.stringValue == "Rust (1.100)    1.100.1")
+        #expect(row.stringValue == "Rust (1.100)\t1.100.1")
 
         let operation = try PackageOperationWindow(name: name, action: "Install", approvalOnly: true, cancel: {})
         defer { operation.complete() }

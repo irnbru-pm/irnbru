@@ -21,6 +21,7 @@ import IrnBruUI
     let confirmButton = NSButton(title: "", target: nil, action: nil)
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private let details = NSStackView()
+    let disclosure = NSButton()
     private var decision: CheckedContinuation<Void, any Error>?
     private var cancelOperation: (() -> Void)?
     private(set) var canceled = false
@@ -58,16 +59,18 @@ import IrnBruUI
         cancelButton.bezelStyle = .rounded; cancelButton.target = self; cancelButton.action = #selector(Self.cancel)
         cancelButton.keyEquivalent = "\u{1b}"
         timedButton.isHidden = true; timedButton.target = self; timedButton.action = #selector(approveTimed)
-        let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
-        let heading = ApprovalLayout.heading(title, symbol: "shippingbox")
-        let header = ApprovalLayout.stack([heading, progress], spacing: 6)
-        ApprovalLayout.fill([heading, progress], in: header)
-        let sections = [ApprovalLayout.card(header), details]
+        disclosure.isHidden = true
+        disclosure.target = self
+        disclosure.action = #selector(toggleDetails)
+        let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancelButton,
+                                                    approve: confirmButton, timed: timedButton)
+        let header = ApprovalLayout.packageHeading(title, subtitle: progress)
+        let sections = [header, details]
         body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
         for section in sections { body.addArrangedSubview(section) }
         ApprovalLayout.fill(sections, in: body)
         bodyHeight.isActive = true
-        let views = [viewport, ApprovalLayout.divider(), buttons]
+        let views = [viewport, buttons]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
         ApprovalLayout.install(stack, in: window.contentView!)
@@ -90,6 +93,7 @@ import IrnBruUI
     }
     func beginApprovedOperation() {
         approved = true
+        disclosure.isHidden = true
         cancelButton.isEnabled = false
         window.level = .normal
         fitApprovalPanel(height: progressHeight)
@@ -137,15 +141,23 @@ import IrnBruUI
         details.addArrangedSubview(content)
         content.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
         content.heightAnchor.constraint(equalToConstant: content.frame.height).isActive = true
-        details.isHidden = false
-        status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Downloads begin after approval. No credential access is granted."
-        if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
+        let compact = !followUp && content.compactSummary != nil
+        disclosure.isHidden = !compact
+        disclosure.state = .off
+        details.isHidden = compact
+        if compact, let review {
+            window.title = confirmButton.title + " " + review.requested
+            title.stringValue = window.title
+            content.showVerification()
+        }
+        status.stringValue = review?.removing == true ? "Removes installed files and links." :
+            (content.compactSummary ?? "No credential access granted.")
+        if followUp { status.stringValue = "Prepared files and install locations" }
         spinner.stopAnimation(nil); spinner.isHidden = true
         if initialInstall {
             let subject = total > 1 ? "\(total) packages" : managed.first?.name ?? review?.requested ?? ""
             window.title = "Install \(subject)"
             title.stringValue = window.title
-            if total > 1 { confirmButton.title = "Install \(total) Packages" }
             let requestedBottles = Set(review?.requested.components(separatedBy: "\n") ?? [])
             let requestedCount = managed.count + requestedBottles.subtracting(content.installedNames).count
             let alreadyInstalled = requested.subtracting(managed.map(\.packageName)).subtracting(review?.packages.map(\.name) ?? [])
@@ -156,7 +168,7 @@ import IrnBruUI
                 var counts = ["\(requestedCount) requested"]
                 if dependencies > 0 { counts.append("\(dependencies) \(noun)") }
                 if alreadyInstalled > 0 { counts.append("\(alreadyInstalled) already installed") }
-                status.stringValue = "\(counts.joined(separator: ", ")). Downloads begin after approval. No credential access is granted."
+                status.stringValue = "\(counts.joined(separator: ", "))."
             }
         }
         if let name = review?.npmPackageName {
@@ -182,7 +194,7 @@ import IrnBruUI
             describeRustChange(review, channel: channel, package: package)
         }
         if review?.formulaReviews != nil {
-            status.stringValue = "Review the downloads, pinned formula source and staged paths before installing under /opt/bru on this Mac."
+            status.stringValue = "Installs the staged files under /opt/bru."
         }
         if let size = review?.downloadSize {
             window.title = size.inputs == nil ? "Approve larger download" : "Review additional downloads"
@@ -197,7 +209,7 @@ import IrnBruUI
                 window.title = "Upgrade Running Packages"
                 title.stringValue = window.title
                 confirmButton.title = "Upgrade Anyway"
-                status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart these processes after upgrading to use the new version."
+                status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
             }
         }
         if let windowSummary {
@@ -240,6 +252,11 @@ import IrnBruUI
         }
         title.stringValue = window.title
     }
+    @objc private func toggleDetails() {
+        details.isHidden = disclosure.state == .off
+        fitApprovalPanel()
+    }
+
     @objc private func approveTimed() { rememberApproval = true; approve() }
     @objc func approve() {
         guard let decision, !canceled, !finished else { return }
@@ -265,6 +282,7 @@ import IrnBruUI
         releaseReview()
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
+        disclosure.isHidden = true
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
         window.level = .normal

@@ -78,13 +78,12 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let name = ManagedPackage(rawValue: tool)?.name ?? tool
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
         information.show(package: tool == "aws" ? "awscli" : tool)
-        let window = ApprovalConfirmation(
-            title: "Upgrade \(name)?",
-            details: "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)",
-            confirm: "Upgrade \(name)", accessory: information
-        )
+        let window = ApprovalConfirmation(package: name, version: state.candidate.version,
+            previous: state.installed?.version, size: state.candidate.size,
+            verification: "IrnBru catalog · No credential access granted.", digest: state.candidate.digest,
+            information: information, upgrade: true)
         let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
@@ -93,15 +92,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
         defer { reviewing = false }
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
         information.show(package: package == .aws ? "awscli" : package.rawValue)
-        let window = ApprovalConfirmation(
-            title: "Install \(package.name) \(candidate.version)?",
-            details: "Source: \(package.source)\nDestination: \(package.command)\n" +
-                "Includes the credential-aware \(package.rawValue) integration.\n" +
-                "Installation grants no credential access.\n\nCandidate: \(candidate.digest)",
-            confirm: "Install \(package.name)", accessory: information
-        )
+        let window = ApprovalConfirmation(package: package.name, version: candidate.version, size: candidate.size,
+            verification: "\(package.source) → \(package.command)\nIncludes the \(package.rawValue) integration. Installation grants no credential access.", digest: candidate.digest,
+            information: information, upgrade: false)
         let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
