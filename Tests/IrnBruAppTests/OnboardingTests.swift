@@ -353,7 +353,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var respond: Onboarding.InstallReply?
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: [], homebrewInode: 42),
-                            trashHomebrew: { _, _, _ in Issue.record("Canceled migration moved Homebrew"); return [] }, finished: {})
+                            trashHomebrew: { _, _ in Issue.record("Canceled migration moved Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
@@ -511,7 +511,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var moves: [UInt64] = []
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq", "tree"], notes: [], homebrewInode: 42),
-                            trashHomebrew: { inode, _, complete in #expect(complete); moves.append(inode); return [] }, finished: {})
+                            uninstallHomebrew: { _, _ in Issue.record("Uninstall was off"); return .init() },
+                            trashHomebrew: { inode, _ in moves.append(inode); return true }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
@@ -555,14 +556,16 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
         #expect(names == "jq\nformula.openai.tools.tart-guest-agent\nwget")
         reply("jq\nformula.openai.tools.tart-guest-agent", "Download failed")
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, trashHomebrew: { _, names, complete in
-        #expect(!complete)
-        cleaned = names
-        return ["Moved to Trash: jq, tart-guest-agent"]
-    }, finished: {})
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, names in
+        cleaned = names.sorted()
+        return .init(notes: ["Uninstalled with Homebrew: jq, tart-guest-agent"])
+    }, trashHomebrew: { _, _ in Issue.record("Partial migration trashed Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
+    let uninstall = try #require(migrationButtons(picker.contentView!).first { $0.title.contains("brew rm") })
+    #expect(uninstall.state == .off)
+    uninstall.state = .on
     let tree = try #require(migrationButtons(picker.contentView!).first { $0.title == "tree" })
     tree.state = .off
     tree.sendAction(tree.action, to: tree.target)
@@ -576,7 +579,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.contains("git-credential-manager — unsupported .pkg cask"))
     #expect(report.contains("wget — Download failed"))
     #expect(report.contains("Skipped by choice\ntree"))
-    #expect(report.contains("Moved to Trash: jq, tart-guest-agent"))
+    #expect(report.contains("Uninstalled with Homebrew: jq, tart-guest-agent"))
 }
 
 @Test func tapMigrationMatchesWorkerFailuresToQualifiedSelections() {
@@ -585,4 +588,30 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(MigrationCheck.preparationFailures("Affected packages: formula.openai.tools.tart-guest-agent\nDownload failed", requested: selected[...]) == [selected[2]: "Download failed"])
     #expect(SandboxedFormula.storeName(for: "openai.tools/tart-guest-agent") == nil)
     #expect(SandboxedFormula.storeName(for: "openai/tools/../gh") == nil)
+}
+
+@Test(arguments: [true, false]) @MainActor func uninstallFailureKeepsHomebrewAndFinishesOnboarding(trash: Bool) async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-uninstall-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    var removed = Set<String>()
+    let wizard = Onboarding(peer: { nil }, install: { names, reply in reply(names, nil) }, enableHelper: {},
+        defaults: defaults, discovery: .init(tools: [], formulae: ["tree"], notes: [], homebrewInode: 42),
+        uninstallHomebrew: { _, names in
+            removed = names
+            return .init(notes: ["Couldn’t uninstall tree."], failed: true)
+        }, trashHomebrew: { _, _ in Issue.record("Uninstall failure must preserve Homebrew"); return false }, finished: {})
+    let root = try #require(wizard.window.contentView)
+    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
+    let picker = try #require(wizard.window.attachedSheet)
+    let controls = migrationButtons(picker.contentView!)
+    try #require(controls.first { $0.title.contains("brew rm") }).state = .on
+    try #require(controls.first { $0.title == "Move /opt/homebrew to Trash" }).state = trash ? .on : .off
+    wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    try await Task.sleep(for: .milliseconds(150))
+    #expect(removed == ["tree"])
+    #expect(progress.step == .finish)
 }

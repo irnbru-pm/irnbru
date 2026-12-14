@@ -49,9 +49,8 @@ import AppKit
         ])
     }
 
-    func addTrashOption(_ checkbox: NSButton) {
-        let condition = "If any packages stay behind, only migrated formulae they don’t need move to Trash."
-        let note = NSTextField(wrappingLabelWithString: condition + " If you keep Homebrew, some apps may use its tools instead of IrnBru’s. You’re responsible for putting /opt/bru/bin first in PATH and updating app settings.")
+    func addCleanupOption(_ checkbox: NSButton, _ explanation: String) {
+        let note = NSTextField(wrappingLabelWithString: explanation)
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor
         note.preferredMaxLayoutWidth = frame.width - 34

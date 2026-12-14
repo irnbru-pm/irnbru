@@ -1,7 +1,7 @@
 import Foundation
 import IrnBruInstallation
 
-/// Partial migrations operate as the user. Only the whole-prefix move needs the installer.
+/// Formula uninstalls run as the user. Only the whole-prefix move needs the installer.
 struct HomebrewCleanup {
     let prefix: URL
     private let fm = FileManager.default
@@ -44,7 +44,66 @@ struct HomebrewCleanup {
         })
     }
 
-    func moveFormulae(_ migrated: Set<String>, trash: (URL) throws -> Void) throws -> [String] {
+    struct Report: Sendable {
+        var notes: [String] = []
+        var failed = false
+    }
+
+    @concurrent static func uninstall(prefixes: [String: UInt64], installed: Set<String>) async -> Report {
+        var report = Report()
+        for path in prefixes.keys.sorted() {
+            let current = OnboardingDiscovery.scan(prefixes: [path], paths: [])
+            guard current.brewPrefixes[path] == prefixes[path] else {
+                report.notes.append("Skipped uninstall because Homebrew changed at \(path).")
+                report.failed = true
+                continue
+            }
+            let selected = current.migratedRacks(in: installed)
+            guard !selected.isEmpty else { continue }
+            let cleanup = Self(prefix: URL(fileURLWithPath: path))
+            do {
+                let result = try cleanup.removeFormulae(selected, remove: cleanup.brewRemove)
+                report.notes += result.notes
+                report.failed = report.failed || result.failed
+            } catch {
+                report.notes.append("Couldn’t check Homebrew dependencies at \(path). " + error.localizedDescription)
+                report.failed = true
+            }
+        }
+        return report
+    }
+
+    // Let Homebrew unlink its own files. Never force removal or implicitly remove
+    // unrelated dependencies, and never invoke the privileged installer here.
+    func brewRemove(_ name: String) throws {
+        let task = Process()
+        task.executableURL = prefix.appendingPathComponent("bin/brew")
+        task.arguments = ["rm", "--formula", name]
+        task.environment = [
+            "HOME": fm.homeDirectoryForCurrentUser.path,
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_AUTOREMOVE": "1",
+            "HOMEBREW_NO_INSTALL_CLEANUP": "1", "HOMEBREW_NO_ANALYTICS": "1"
+        ]
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = FileHandle.nullDevice
+        guard let output = tmpfile() else { throw POSIXError(.EIO) }
+        defer { fclose(output) }
+        let errors = FileHandle(fileDescriptor: fileno(output), closeOnDealloc: false)
+        task.standardError = errors
+        try task.run()
+        task.waitUntilExit()
+        // Some brew versions report a pinned formula on stderr and still exit zero.
+        let retained = fm.fileExists(atPath: prefix.appendingPathComponent("Cellar/" + name).path)
+        guard task.terminationStatus != 0 || retained else { return }
+        try errors.seek(toOffset: 0)
+        let lines = String(decoding: try errors.read(upToCount: 8192) ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline)
+        let reason = lines.first { $0.hasPrefix("Error:") } ?? lines.first
+        let fallback = task.terminationStatus == 0 ? "Homebrew retained a version of this formula." : "brew rm exited with status \(task.terminationStatus)."
+        throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
+    }
+
+    func removeFormulae(_ migrated: Set<String>, remove: (String) throws -> Void) throws -> Report {
         let cellar = prefix.appendingPathComponent("Cellar")
         var graph: [String: Set<String>] = [:]
         for rack in try directories(cellar) {
@@ -75,9 +134,9 @@ struct HomebrewCleanup {
             "Kept \($0) for \(requiredBy[$0]!)."
         }
         var pending = candidates.subtracting(requiredBy.keys)
-        let links = try linksByFormula(in: cellar, candidates: pending)
-        // Remove dependents first. If a move fails, keep its entire dependency chain.
-        var moved: [String] = []
+        // Remove dependents first. If an uninstall fails, keep its entire dependency chain.
+        var removed: [String] = []
+        var failed = false
         while !pending.isEmpty {
             let needed = Set(graph.values.joined())
             let ready = pending.subtracting(needed)
@@ -88,42 +147,16 @@ struct HomebrewCleanup {
             for name in ready.sorted() {
                 pending.remove(name)
                 do {
-                    try trash(cellar.appendingPathComponent(name))
+                    try remove(name)
                     graph.removeValue(forKey: name)
-                    moved.append(name)
+                    removed.append(name)
                 } catch {
-                    notes.append("Couldn’t move \(name) to Trash: \(error.localizedDescription)")
-                    continue
-                }
-                for (link, target) in links[name] ?? [] {
-                    do {
-                        guard try fm.destinationOfSymbolicLink(atPath: link.path) == target else { continue }
-                        if unlink(link.path) != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-                    } catch { notes.append("Couldn’t unlink \(link.path): \(error.localizedDescription)") }
+                    failed = true
+                    notes.append("Couldn’t uninstall \(name) from Homebrew. \(error.localizedDescription)")
                 }
             }
         }
-        if !moved.isEmpty { notes.insert("Moved to Trash: " + moved.sorted().joined(separator: ", "), at: 0) }
-        return notes
-    }
-
-    private func linksByFormula(in cellar: URL, candidates: Set<String>) throws -> [String: [(URL, String)]] {
-        var links: [String: [(URL, String)]] = [:]
-        guard !candidates.isEmpty else { return links }
-        let base = cellar.resolvingSymlinksInPath().path + "/"
-        for path in ["bin", "sbin", "opt", "lib", "include", "share", "Frameworks", "var/homebrew/linked", "var/homebrew/pinned"] {
-            let root = prefix.appendingPathComponent(path)
-            guard root.resolvingSymlinksInPath().path == prefix.resolvingSymlinksInPath().path + "/" + path,
-                  let entries = fm.enumerator(at: root, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { continue }
-            for case let link as URL in entries {
-                guard try link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true else { continue }
-                let resolved = link.resolvingSymlinksInPath().path
-                guard resolved.hasPrefix(base), let rack = resolved.dropFirst(base.count).split(separator: "/").first,
-                      candidates.contains(String(rack)) else { continue }
-                let target = try fm.destinationOfSymbolicLink(atPath: link.path)
-                links[String(rack), default: []].append((link, target))
-            }
-        }
-        return links
+        if !removed.isEmpty { notes.insert("Uninstalled with Homebrew: " + removed.sorted().joined(separator: ", "), at: 0) }
+        return Report(notes: notes, failed: failed)
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import IrnBruApp
 
-@Test func partialCleanupKeepsSharedDependenciesAndRemovesOnlyMigratedLinks() throws {
+@Test func partialCleanupKeepsSharedDependenciesAndRemovesOnlyMigratedFormulae() throws {
     let fm = FileManager.default
     let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: root) }
@@ -24,17 +24,52 @@ import Testing
     try receipt("Cellar/caskdep/1", [])
     try receipt("Cellar/tree/1", [])
     try receipt("Caskroom/unsupported/.metadata", ["caskdep"], cask: true)
-    let bin = try directory("bin")
-    for name in ["tree", "shared"] {
-        try fm.createSymbolicLink(atPath: bin.appendingPathComponent(name).path, withDestinationPath: "../Cellar/\(name)/1")
+    var removed: [String] = []
+    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tree", "middle", "shared", "caskdep"]) {
+        removed.append($0)
     }
-    let trash = try directory("Trash")
-    let notes = try HomebrewCleanup(prefix: root).moveFormulae(["tree", "middle", "shared", "caskdep"]) { url in
-        try fm.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))
-    }
-    #expect(try fm.contentsOfDirectory(atPath: trash.path) == ["tree"])
-    #expect(try fm.contentsOfDirectory(atPath: bin.path) == ["shared"])
+    #expect(removed == ["tree"])
+    #expect(!report.failed)
+    let notes = report.notes
     #expect(notes.contains("Kept caskdep for unsupported."))
     #expect(notes.contains("Kept shared for middle."))
     #expect(notes.contains("Kept middle for skipped."))
+}
+
+@Test func brewRemovalContinuesAfterFailuresAndPreservesTheirDependencies() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let brew = root.appendingPathComponent("bin/brew")
+    try fm.createDirectory(at: brew.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let script = #"""
+    #!/bin/sh
+    set -eu
+    cd "$(dirname "$0")/.."
+    test "$1" = rm && test "$2" = --formula && test "$#" = 3 || exit 5
+    test "$HOMEBREW_NO_AUTOREMOVE" = 1 || exit 6
+    echo "$3" >> calls
+    case "$3" in
+      broken) echo "Error: uninstall failed" >&2; exit 1 ;;
+      pinned) echo "Error: formula is pinned" >&2; exit 0 ;;
+      tool) mv Cellar/tool removed ;;
+    esac
+    """#
+    try Data(script.utf8).write(to: brew)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+    let packages: Set<String> = ["broken", "dependency", "pinned", "tool"]
+    for name in packages {
+        let path = root.appendingPathComponent("Cellar/\(name)/1")
+        try fm.createDirectory(at: path, withIntermediateDirectories: true)
+        let deps = name == "broken" ? [["full_name": "dependency"]] : []
+        try JSONSerialization.data(withJSONObject: ["runtime_dependencies": deps])
+            .write(to: path.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    let cleanup = HomebrewCleanup(prefix: root)
+    let report = try cleanup.removeFormulae(packages, remove: cleanup.brewRemove)
+    #expect(report.failed)
+    #expect(report.notes.contains { $0.contains("formula is pinned") })
+    #expect(report.notes.contains { $0.contains("uninstall failed") })
+    #expect(report.notes.contains("Uninstalled with Homebrew: tool"))
+    #expect(try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8) == "broken\npinned\ntool\n")
 }
