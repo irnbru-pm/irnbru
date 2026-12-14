@@ -167,7 +167,7 @@ pub fn run() -> Result<()> {
         [command] if command == "doctor" => crate::doctor::run()?,
         [flag] if flag == "--help" || flag == "-h" => help(),
         [flag] if flag == "--version" || flag == "-v" => {
-            println!("bru {} (IrnBru integration)", env!("CARGO_PKG_VERSION"))
+            println!("bru {}", include_str!("../../../VERSION").trim())
         }
         [flag] if flag == "--prefix" => println!("{}", crate::PREFIX),
         #[cfg(debug_assertions)]
