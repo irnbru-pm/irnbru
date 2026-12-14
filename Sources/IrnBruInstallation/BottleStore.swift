@@ -326,6 +326,12 @@ extension InstallationStore {
             let approved = try bottleTransition(plan)
             guard connected(), approved.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
             let transition = blocked.isEmpty ? approved : try bottleTransition(installed)
+            // Dropping a root must never select a different command provider or
+            // remove a public link that the original plan intended to keep.
+            guard transition.selections.allSatisfy(approved.selections.contains),
+                  transition.pythonAlias == nil || transition.pythonAlias == approved.pythonAlias,
+                  transition.oldLinks.keys.allSatisfy({ installed.links[$0] != nil || plan.links[$0] == nil })
+            else { throw InstallError.message("Package selection changed. Review the remaining upgrades separately.") }
             try verifyBottleGenerations(installed)
             let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }

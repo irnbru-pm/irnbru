@@ -276,6 +276,14 @@ extension PackageReviewDetailsTests {
         #expect(operation.window.isVisible)
         #expect(operation.window.level == .normal)
         #expect(!operation.cancelButton.isEnabled)
+        operation.retryPackages(["node"], upgrading: true)
+        #expect(operation.cancelButton.isEnabled)
+        #expect(operation.window.title == "Upgrade node")
+        #expect(operation.selectedHooks.isEmpty)
+        let retry = Task { try await operation.review(review(), willPresent: {}) }
+        while operation.confirmButton.isHidden { await Task.yield() }
+        operation.approve()
+        try await retry.value
         operation.complete()
         #expect(!operation.window.isVisible)
     }

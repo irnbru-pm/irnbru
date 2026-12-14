@@ -48,19 +48,26 @@ import Synchronization
         defer { timeout?.cancel() }
         return try await withCheckedThrowingContinuation { continuation in
             let completed = Mutex(false)
-            let finish: @Sendable (Data?, String?) -> Void = { data, error in
+            let finish: @Sendable (Result<Data, any Error>) -> Void = { result in
                 guard completed.withLock({ done in if done { return false }; done = true; return true }) else { return }
-                if let data, error == nil { continuation.resume(returning: data) }
-                else { continuation.resume(throwing: InstallError.message(error ?? "Installer disconnected.")) }
+                continuation.resume(with: result)
             }
-            connection.invalidationHandler = { @Sendable in finish(nil, "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.") }
-            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + $0.localizedDescription) }) as? InstallationService else {
-                finish(nil, "Installer unavailable."); return
+            connection.invalidationHandler = { @Sendable in
+                finish(.failure(InstallError.message("Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.")))
             }
-            send(peer, finish)
+            guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in
+                finish(.failure(InstallError.message("Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + $0.localizedDescription)))
+            }) as? InstallationService else {
+                finish(.failure(InstallError.message("Installer unavailable."))); return
+            }
+            send(peer) { data, error in
+                if let error { finish(.failure(PackageRequestFailure(message: error))) }
+                else if let data { finish(.success(data)) }
+                else { finish(.failure(InstallError.message("Installer disconnected."))) }
+            }
             timeout = Task {
                 do { try await Task.sleep(for: .seconds(13 * 3600)) } catch { return }
-                finish(nil, "Installation request timed out. Refresh Packages to check its status.")
+                finish(.failure(InstallError.message("Installation request timed out. Refresh Packages to check its status.")))
             }
         }
     }

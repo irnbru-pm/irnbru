@@ -77,6 +77,17 @@ import IrnBruUI
         spinner.startAnimation(nil)
         if !approvalOnly { showApprovalPanel() }
     }
+    func retryPackages(_ names: [String], upgrading: Bool) {
+        approved = false
+        cancelButton.isEnabled = true
+        selectedHooks = []
+        reviewDetails = nil
+        for view in details.arrangedSubviews { view.removeFromSuperview() }
+        confirmButton.title = upgrading ? "Upgrade" : "Install"
+        window.title = confirmButton.title + " " + (names.count == 1 ? names[0] : "\(names.count) packages")
+        title.stringValue = window.title
+        progress("Retrying after a package failed…")
+    }
     func beginApprovedOperation() {
         approved = true
         cancelButton.isEnabled = false

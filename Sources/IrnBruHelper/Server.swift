@@ -593,7 +593,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
             } catch { reply(nil, error.localizedDescription); client.close(); return }
-            var results: [String] = []
+            var results: [String] = [], failures: [String] = []
             var completed = Set<String>()
             let caller = callerReview()
             defer { caller.finish() }
@@ -616,121 +616,159 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     operation?.progress(message)
                     packageProgress(message)
                 }
+                let batch = !removing && packageRequest == nil && bottles.count + managed.count > 1
                 var candidates: [ManagedPackage] = []
                 for package in managed {
-                    let state = try await installation.state(tool: package.rawValue)
-                    guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
-                    if let replacing = toolUpgrades[package] {
-                        guard state.installed?.digest == replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
-                        candidates.append(package)
-                    } else if state.installed == nil { candidates.append(package) }
-                }
-                let review = bottles.isEmpty ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
-                if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
-                    throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
+                    do {
+                        let state = try await installation.state(tool: package.rawValue)
+                        guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
+                        if let replacing = toolUpgrades[package] {
+                            guard state.installed?.digest == replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
+                            candidates.append(package)
+                        } else if state.installed == nil { candidates.append(package) }
+                        else { completed.insert(package.packageName) }
+                    } catch InstallError.canceled { throw InstallError.canceled }
+                    catch is CancellationError { throw CancellationError() }
+                    catch where batch {
+                        failures.append("Skipped \(package.name) — \(error.localizedDescription)")
+                    }
                 }
                 let revision = approvals.currentRevision
                 approvalRevision = revision
-                guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
-                guard !operation.canceled else { throw InstallError.canceled }
-                if review?.current != false && candidates.isEmpty {
-                    operation.complete()
-                    if migration { reply(name, nil); return }
-                    reply(removing ? "Already uninstalled." : upgrading ? "\(name) and its dependencies are already current." : "Already installed: \(review?.goPackagePath ?? review?.cargoCrateName ?? names.joined(separator: ", ")).", nil); return
-                }
-                func checkRunning(_ review: BottleReview?) throws {
-                    if cliPackageRequest, !allowRunning, let running = review?.running, !running.isEmpty {
-                        throw InstallError.message("Running packages: " + running.joined(separator: ", ") + ". Retry with bru upgrade --allow-running.")
-                    }
-                }
-                try checkRunning(review)
-                let pending = review?.current == false ? review : nil
+                var reviewed = false
                 var ticket: ToolApprovals.ReviewWindow?
-                if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
-                    try requester.validate()
-                    ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
-                        revision: nil, binding: [digest])
-                }
-                let matchedWindow = approvals.matchingReview(ticket)
-                if matchedWindow != nil {
-                    operation.beginApprovedOperation()
-                } else {
-                    caller.begin(operation.window.title)
-                    try await operation.review(pending, managed: candidates, requested: Set(names), windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
-                    packageProgress("Authenticating approval…")
-                    try await approvals.authenticate()
-                }
-                if ticket != nil { try requester?.validate() }
-                guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
-                    throw InstallError.message("Approval settings changed or requester disconnected.")
-                }
-                try caller.accept()
-                if let pending {
-                    if pending.resolved == true { packagePreparationNotice() }
-                    var next = try await client.approve(pending, hooks: operation.selectedHooks)
-                    while case .reviewDownload(let download) = next {
-                        guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
-                            throw InstallError.message("Unexpected download approval.")
-                        }
-                        caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
-                        try await operation.review(download, followUp: true, willPresent: packageApprovalNotice)
-                        try await approvals.authenticate()
-                        guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
-                            throw InstallError.message("Approval settings changed or requester disconnected.")
-                        }
-                        try caller.accept()
-                        next = try await client.approve(download)
+                var matchedWindow: UUID?
+                var retrying = false
+                @MainActor func attempt(_ bottles: [String]) async throws {
+                    guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision,
+                          !operation.canceled else { throw InstallError.canceled }
+                    let pendingTools = reviewed ? [] : candidates
+                    let subjects = bottles + pendingTools.map(\.name)
+                    if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
+                    retrying = true
+                    let review = bottles.isEmpty ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
+                    if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
+                        throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
                     }
-                    switch next {
-                    case .reviewDownload: throw InstallError.message("Unexpected download approval.")
-                    case .partial(let outcome): throw outcome
-                    case .completed(let result): results.append(result)
-                    case .reviewCommands(let prepared):
-                        guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
-                              prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
-                        try checkRunning(prepared)
-                        caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
-                        try await operation.review(prepared, followUp: true, willPresent: packageApprovalNotice)
-                        try await approvals.authenticate()
-                        guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
-                            throw InstallError.message("Approval settings changed or requester disconnected.")
-                        }
-                        try caller.accept()
-                        let final = try await client.approve(prepared)
-                        if case .partial(let outcome) = final { throw outcome }
-                        guard case .completed(let result) = final else {
-                            throw InstallError.message("Unexpected additional review of prepared packages.")
-                        }
-                        results.append(result)
+                    guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
+                    guard !operation.canceled else { throw InstallError.canceled }
+                    if review?.current != false && pendingTools.isEmpty {
+                        completed.formUnion(bottles)
+                        if migration { return }
+                        let subject = bottles.isEmpty ? name : bottles.joined(separator: ", ")
+                        if removing { results.append("Already uninstalled.") }
+                        else if upgrading { results.append("\(subject) and its dependencies are already current.") }
+                        else { results.append("Already installed: \(review?.goPackagePath ?? review?.cargoCrateName ?? subject).") }
+                        return
                     }
+                    func checkRunning(_ review: BottleReview?) throws {
+                        if cliPackageRequest, !allowRunning, let running = review?.running, !running.isEmpty {
+                            throw InstallError.message("Running packages: " + running.joined(separator: ", ") + ". Retry with bru upgrade --allow-running.")
+                        }
+                    }
+                    try checkRunning(review)
+                    let pending = review?.current == false ? review : nil
+                    if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
+                        try requester.validate()
+                        ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
+                            revision: nil, binding: [digest])
+                    }
+                    matchedWindow = approvals.matchingReview(ticket)
+                    if matchedWindow != nil {
+                        operation.beginApprovedOperation()
+                    } else {
+                        caller.begin(operation.window.title)
+                        let requested = Set(bottles + (reviewed ? [] : managed.map(\.packageName)))
+                        try await operation.review(pending, managed: pendingTools, requested: requested,
+                                                   windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
+                        packageProgress("Authenticating approval…")
+                        try await approvals.authenticate()
+                    }
+                    if ticket != nil { try requester?.validate() }
+                    guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                        throw InstallError.message("Approval settings changed or requester disconnected.")
+                    }
+                    try caller.accept()
+                    reviewed = true
+                    if let pending {
+                        if pending.resolved == true { packagePreparationNotice() }
+                        var next = try await client.approve(pending, hooks: operation.selectedHooks)
+                        while case .reviewDownload(let download) = next {
+                            guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
+                                throw InstallError.message("Unexpected download approval.")
+                            }
+                            caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
+                            try await operation.review(download, followUp: true, willPresent: packageApprovalNotice)
+                            try await approvals.authenticate()
+                            guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                                throw InstallError.message("Approval settings changed or requester disconnected.")
+                            }
+                            try caller.accept()
+                            next = try await client.approve(download)
+                        }
+                        switch next {
+                        case .reviewDownload: throw InstallError.message("Unexpected download approval.")
+                        case .partial(let outcome): throw outcome
+                        case .completed(let result): results.append(result)
+                        case .reviewCommands(let prepared):
+                            guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
+                                  prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
+                            try checkRunning(prepared)
+                            caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
+                            try await operation.review(prepared, followUp: true, willPresent: packageApprovalNotice)
+                            try await approvals.authenticate()
+                            guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
+                                throw InstallError.message("Approval settings changed or requester disconnected.")
+                            }
+                            try caller.accept()
+                            let final = try await client.approve(prepared)
+                            if case .partial(let outcome) = final { throw outcome }
+                            guard case .completed(let result) = final else {
+                                throw InstallError.message("Unexpected additional review of prepared packages.")
+                            }
+                            results.append(result)
+                        }
+                    }
+                    completed.formUnion(bottles)
                 }
-                // Bottle publication is transactional. Managed tools publish one at a time.
-                completed = Set(names).subtracting(candidates.map(\.packageName))
+                if !bottles.isEmpty || !candidates.isEmpty || failures.isEmpty {
+                    failures += try await runPackageBatch(bottles, isolateFailures: batch, attempt: attempt)
+                }
+                // Resolution may have failed for every bottle before the combined review.
+                if !reviewed && !candidates.isEmpty { try await attempt([]) }
+
                 for package in candidates {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }
-                    if let replacing = toolUpgrades[package], let candidate = package.candidate {
-                        operation.progress("Upgrading \(package.name)…")
-                        let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false) { message in
-                            Task { @MainActor in operation.progress(message) }
+                    do {
+                        if let replacing = toolUpgrades[package], let candidate = package.candidate {
+                            operation.progress("Upgrading \(package.name)…")
+                            let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false) { message in
+                                Task { @MainActor in operation.progress(message) }
+                            }
+                            results.append(result)
+                        } else {
+                            results.append(try await publishManagedPackage(package, window: operation))
                         }
-                        results.append(result)
-                    } else {
-                        results.append(try await publishManagedPackage(package, window: operation))
+                        completed.insert(package.packageName)
+                    } catch InstallError.canceled { throw InstallError.canceled }
+                    catch is CancellationError { throw CancellationError() }
+                    catch where batch {
+                        failures.append("Skipped \(package.name) — \(error.localizedDescription)")
                     }
-                    completed.insert(package.packageName)
                 }
+                if !failures.isEmpty { throw InstallError.message(failures.joined(separator: "\n")) }
                 let result = results.joined(separator: "\n")
                 operation.complete()
                 if let matchedWindow { approvals.renewReview(matchedWindow) }
                 else if operation.rememberApproval { approvals.openReview(ticket) }
-                ApprovalCounts.shared.record(matchedWindow != nil ? .automaticApproval : .manualApproval)
+                if reviewed { ApprovalCounts.shared.record(matchedWindow != nil ? .automaticApproval : .manualApproval) }
                 reply(migration ? name : result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }
                 else {
-                    let message = (results + [error.localizedDescription]).joined(separator: "\n")
+                    let message = ([error.localizedDescription] + results).joined(separator: "\n")
                     operation.fail(message)
                     if migration, !completed.isEmpty {
                         let installed = items.filter { completed.contains(ManagedPackage(installName: $0)?.packageName ?? $0) }
