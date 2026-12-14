@@ -34,7 +34,7 @@ COMPONENTS = {
         "Sources/IrnBruInstaller/", "Isotopes/", "Scripts/internal/installer-unchanged.py",
     ),
     "IrnBruSSHKey": RUST + ("Native/SSHKey/",),
-    "bru": RUST + NATIVE + SWIFT + AUTHORIZATION + CORE + ("Sources/IrnBruScriptRunner/",),
+    "bru": ("VERSION",) + RUST + NATIVE + SWIFT + AUTHORIZATION + CORE + ("Sources/IrnBruScriptRunner/",),
     "bru-prepare": RUST + NATIVE,
     "FormulaRuby": RUBY,
 }
@@ -60,22 +60,34 @@ def matches(path, inputs):
     return any(path.startswith(item) if item.endswith("/") else path == item for item in inputs)
 
 
-def check(base, candidate):
+def check(base, candidate, review=None, version=None):
     current = catalog(candidate)
     if current.keys() != COMPONENTS.keys():
         raise ValueError("Component version catalog does not match the tracked build inputs")
-    if not base:
-        return []
-    previous = catalog(base)
-    paths = changed_inputs(base, candidate)
+    previous = catalog(base) if base else {}
+    paths = changed_inputs(base, candidate) if base else []
+    requested = set()
+    if review is not None:
+        if not isinstance(review["bump"], list) or not set(review["bump"]) <= COMPONENTS.keys():
+            raise ValueError("Invalid component list in release review")
+        requested = set(review["bump"])
+        if version != Path("VERSION").read_text().strip():
+            paths.append("VERSION")
     errors = []
     for component, inputs in COMPONENTS.items():
         old = previous.get(component, 0)
         changed = next((path for path in paths if matches(path, inputs + SHARED_BUILD)), None)
         if current[component] < old:
             errors.append(f"{component}: version decreased from {old} to {current[component]}")
-        elif current[component] == old and changed:
+        elif current[component] == old and (changed or component in requested):
+            if review is not None:
+                if old >= 2**31 - 1:
+                    raise ValueError(f"{component}: internal version exhausted")
+                current[component] += 1
+                continue
             errors.append(f"{component}: increase internal version above {old} ({changed} changed)")
+    if review is not None and not errors and current != catalog(candidate):
+        Path(CATALOG).write_text(json.dumps(current, indent=2) + "\n")
     return errors
 
 
@@ -83,8 +95,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate")
     parser.add_argument("--previous", default="")
+    parser.add_argument("--apply-review", nargs=2, metavar=("JSON", "VERSION"))
     args = parser.parse_args()
-    errors = check(args.previous, args.candidate)
+    review, version = args.apply_review or (None, None)
+    errors = check(args.previous, args.candidate, json.loads(Path(review).read_text()) if review else None, version)
     for error in errors:
         print(error, file=sys.stderr)
     sys.exit(bool(errors))

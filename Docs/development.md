@@ -196,10 +196,17 @@ published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
 The repository uses mutable releases during the 0.x rollout.
 
-Bump affected entries in
-[`component-versions.json`](../Scripts/internal/component-versions.json) when
-their build inputs change. The publisher checks them against the previous
-public release.
+Start with a clean, pushed `main`. The publisher runs `codex exec` read-only
+to draft release notes and identify components that changed since the previous
+public release. Set `IRNBRU_RELEASE_MODEL` to select a model or
+`IRNBRU_RELEASE_NOTES_FILE` to supply your own notes.
+
+The publisher also checks tracked build inputs and preserves existing bumps.
+It commits [`VERSION`](../VERSION) and any required changes to
+[`component-versions.json`](../Scripts/internal/component-versions.json)
+together, then pushes the commit to `main` before building. The commit body
+supplies the GitHub release notes. Rerunning at that commit reuses the notes
+and versions. Local builds and `bru --version` also read `VERSION` at build time.
 
 **Check for Updates…** is available in the app and status-bar menus. The helper
 checks one minute after startup and daily afterward, including when the app

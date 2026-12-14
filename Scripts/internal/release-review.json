@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["notes", "bump"],
+  "properties": {
+    "notes": {"type": "string"},
+    "bump": {"type": "array", "items": {"type": "string"}}
+  }
+}
