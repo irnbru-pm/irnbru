@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import Security
 @testable import IrnBruAuthorization
 
 @Test func awsProfilesMergeFilesAndBindImportsToExactProfile() throws {
@@ -75,50 +74,8 @@ import Security
     #expect(profiles.rows(stored: []).first?.importDigest == nil)
 }
 
-@Test func onboardingMovesAWSKeysOnlyAfterAllVaultWritesSucceed() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let file = dir.appendingPathComponent("credentials")
-    let source = "[work]\naws_access_key_id=TEST\naws_secret_access_key=value\nregion=us-east-1\n"
-    try Data(source.utf8).write(to: file)
-    #expect(throws: AuthorizationFailure.self) {
-        try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { true }) { _, _ in throw AuthorizationFailure("Canceled") }
-    }
-    #expect(try String(contentsOf: file, encoding: .utf8) == source)
-    var stored: [String: String] = [:]
-    try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { false }) { value, key in stored[key] = value }
-    #expect(!stored.isEmpty)
-    #expect(try String(contentsOf: file, encoding: .utf8) == source)
-    try HomebrewCredentialMigration.moveAWS(directory: dir.path, confirmCleanup: { true }) { value, key in stored[key] = value }
-    let key = try AWSProfiles.key("work")
-    let value = try #require(stored[key])
-    #expect(try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8)).secretAccessKey == "value")
-    #expect(try String(contentsOf: file, encoding: .utf8) == "[work]\nregion=us-east-1\n")
-}
-
-@Test func onboardingMigratesGitHubActiveAndNamedTokenSlots() throws {
-    let input = "github.com:\n    user: alice\n    oauth_token: EXAMPLE\n    users:\n        alice:\n            oauth_token: EXAMPLE\n"
-    let plan = try HomebrewCredentialMigration.githubFile(input)
-    #expect(plan.tokens == ["GH_TOKEN_GITHUB_COM": "EXAMPLE", "GH_TOKEN_GITHUB_COM_ALICE": "EXAMPLE"])
-    #expect(plan.accounts["GH_TOKEN_GITHUB_COM_ALICE"] == [.init(host: "github.com", login: "alice")])
-    #expect(plan.accounts["GH_TOKEN_GITHUB_COM"] == [.init(host: "github.com", login: nil)])
-    #expect(plan.cleaned == "github.com:\n    user: alice\n    users:\n        alice:\n")
-    #expect(throws: AuthorizationFailure.self) {
-        try HomebrewCredentialMigration.githubFile("github.com:\n    oauth_token: |\n        EXAMPLE")
-    }
-}
-
-@Test func onboardingCanFinishToolMigrationWithoutSavedAWSKeys() throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try HomebrewCredentialMigration.moveAWS(directory: directory.path, confirmCleanup: { Issue.record("No plaintext to delete"); return false }) { _, _ in
-        Issue.record("An unconfigured tool has no keys to move.")
-    }
-}
-
-
 @Test func githubAccountLabelsPreserveEnterpriseHostsAndDetectAmbiguousSlots() throws {
-    let plan = try HomebrewCredentialMigration.githubFile("""
+    let plan = try GitHubAccount.labels("""
     git.example.com:
         user: Mona-Lisa
         users:
@@ -126,12 +83,12 @@ import Security
             Mona_Lisa: {}
             Bob: {}
     """)
-    #expect(plan.accounts["GH_TOKEN_GIT_EXAMPLE_COM_MONA_LISA"] == [.init(host: "git.example.com", login: "Mona-Lisa"), .init(host: "git.example.com", login: "Mona_Lisa")])
-    #expect(plan.accounts["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == [.init(host: "git.example.com", login: "Bob")])
+    #expect(plan["GH_TOKEN_GIT_EXAMPLE_COM_MONA_LISA"] == [.init(host: "git.example.com", login: "Mona-Lisa"), .init(host: "git.example.com", login: "Mona_Lisa")])
+    #expect(plan["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == [.init(host: "git.example.com", login: "Bob")])
 }
 
 @Test func githubHostDefaultRequiresOneVerifiedAccountOnTheSameHost() throws {
-    let accounts = try HomebrewCredentialMigration.githubFile("""
+    let accounts = try GitHubAccount.labels("""
     github.com:
         users:
             mxcl: {}
@@ -139,7 +96,7 @@ import Security
     github.com.example:
         users:
             mxcl: {}
-    """).accounts
+    """)
     let host = "GH_TOKEN_GITHUB_COM", login = host + "_MXCL", other = host + "_OTHER"
     let enterprise = host + "_EXAMPLE_MXCL"
     let keys = [host, login, other, enterprise]
@@ -160,24 +117,4 @@ import Security
     tokens[login] = "rotated"
     tokens[other] = nil
     #expect(rows().map(\.key) == keys)
-}
-
-@Test func gitHubMigrationReadsEachKeychainAccountSeparately() throws {
-    let host = "migration-" + UUID().uuidString.lowercased()
-    let service: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + host
-    ]
-    defer { SecItemDelete(service as CFDictionary) }
-    var imported: [String: String] = [:]
-    try HomebrewCredentialMigration.copyGitHubService(host) { imported[$1] = $0 }
-    #expect(imported.isEmpty)
-    for (account, value) in [("", "example-active"), ("alice", "go-keyring-base64:ZXhhbXBsZQ==")] {
-        var item = service
-        item[kSecAttrAccount as String] = account
-        item[kSecValueData as String] = Data(value.utf8)
-        try #require(SecItemAdd(item as CFDictionary, nil) == errSecSuccess)
-    }
-    try HomebrewCredentialMigration.copyGitHubService(host) { imported[$1] = $0 }
-    let key = "GH_TOKEN_" + host.uppercased().replacingOccurrences(of: "-", with: "_")
-    #expect(imported == [key: "example-active", key + "_ALICE": "example"])
 }

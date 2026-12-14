@@ -75,33 +75,41 @@ public struct CredentialCleanup: Sendable {
         }
         files(.aws, [home + "/.aws/config", home + "/.aws/credentials",
                      environment["AWS_CONFIG_FILE"], environment["AWS_SHARED_CREDENTIALS_FILE"]].compactMap { $0 }, .aws)
-        let awsCaches = [home + "/.aws/sso/cache", home + "/.aws/cli/cache",
-                         environment["AWS_LOGIN_CACHE_DIRECTORY"] ?? home + "/.aws/login/cache"]
-        json(.aws, awsCaches.flatMap { children($0, suffix: ".json") },
-             ["accessToken", "refreshToken", "SecretAccessKey", "SessionToken", "secretAccessKey", "sessionToken", "clientSecret"])
+        if tools.contains(.aws) {
+            let awsCaches = [home + "/.aws/sso/cache", home + "/.aws/cli/cache",
+                             environment["AWS_LOGIN_CACHE_DIRECTORY"] ?? home + "/.aws/login/cache"]
+            json(.aws, awsCaches.flatMap { children($0, suffix: ".json") },
+                 ["accessToken", "refreshToken", "SecretAccessKey", "SessionToken", "secretAccessKey", "sessionToken", "clientSecret"])
+        }
 
         let azure = environment["AZURE_CONFIG_DIR"] ?? home + "/.azure"
         json(.az, ["msal_token_cache.json", "accessTokens.json", "service_principal_entries.json"].map { azure + "/" + $0 },
              ["secret", "accessToken", "refreshToken", "access_token", "refresh_token", "client_secret", "clientSecret", "password"])
-        let cloudflare = [preferences + "/cloudflare/config", config + "/cloudflare/config"]
-        json(.cf, cloudflare.flatMap { children($0, suffix: ".json") }, ["oauth_token", "refresh_token", "api_token"])
-        for path in Set(cloudflare.flatMap { children($0, suffix: ".enc") }).sorted() {
-            let account = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-            if let contents = read(path), !contents.isEmpty { legacy(.cf, "cloudflare", account) }
+        if tools.contains(.cf) {
+            let cloudflare = [preferences + "/cloudflare/config", config + "/cloudflare/config"]
+            json(.cf, cloudflare.flatMap { children($0, suffix: ".json") }, ["oauth_token", "refresh_token", "api_token"])
+            var accounts = Set<String>()
+            for path in Set(cloudflare.flatMap { children($0, suffix: ".enc") }).sorted() {
+                let account = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                if let contents = read(path), !contents.isEmpty, accounts.insert(account).inserted {
+                    legacy(.cf, "cloudflare", account)
+                }
+            }
         }
+
         files(.doctl, [support + "/doctl/config.yaml", config + "/doctl/config.yaml", home + "/.config/doctl/config.yaml"], .doctl)
         json(.firebase, [config + "/configstore/firebase-tools.json", home + "/.config/configstore/firebase-tools.json"],
              ["access_token", "refresh_token"])
         let fly = environment["FLY_CONFIG_DIR"] ?? home + "/.fly"
         files(.fly, [fly + "/config.yml"], .fly)
-        let google = environment["CLOUDSDK_CONFIG"] ?? home + "/.config/gcloud"
-        let legacyGoogle = children(google + "/legacy_credentials").flatMap { account in
-            [account + "/adc.json", account + "/.boto"]
-        }
-        json(.gcloud, [google + "/application_default_credentials.json"] + legacyGoogle.filter { $0.hasSuffix(".json") },
-             ["refresh_token", "private_key"])
-        files(.gcloud, legacyGoogle.filter { $0.hasSuffix("/.boto") }, .boto)
         if tools.contains(.gcloud) {
+            let google = environment["CLOUDSDK_CONFIG"] ?? home + "/.config/gcloud"
+            let legacyGoogle = children(google + "/legacy_credentials").flatMap { account in
+                [account + "/adc.json", account + "/.boto"]
+            }
+            json(.gcloud, [google + "/application_default_credentials.json"] + legacyGoogle.filter { $0.hasSuffix(".json") },
+                 ["refresh_token", "private_key"])
+            files(.gcloud, legacyGoogle.filter { $0.hasSuffix("/.boto") }, .boto)
             for table in ["credentials", "access_tokens"] {
                 let path = google + "/" + table + ".db"
                 guard let digest = try? database(path, table: table, deleting: nil) else { continue }
@@ -147,8 +155,24 @@ public struct CredentialCleanup: Sendable {
             let separator: Character = [.aws, .boto, .keyring].contains(self) ? "=" : ":"
             var inContexts = false
             let lines = text.components(separatedBy: "\n")
+            // A public access key ID alone is not an exposed credential.
+            var secretSections = Set<Int>()
+            var section = 0
+            if self == .aws {
+                for line in lines {
+                    let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if field.hasPrefix("[") { section += 1 }
+                    guard let split = field.firstIndex(of: "="),
+                          ["aws_secret_access_key", "aws_session_token", "aws_security_token"].contains(
+                            field[..<split].trimmingCharacters(in: .whitespaces).lowercased()),
+                          isSecret(String(field[field.index(after: split)...])) else { continue }
+                    secretSections.insert(section)
+                }
+                section = 0
+            }
             let kept = lines.filter { line in
                 let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if field.hasPrefix("[") { section += 1 }
                 guard !field.hasPrefix("#"), !field.hasPrefix(";"), !field.hasPrefix("["),
                       let split = field.firstIndex(of: separator) else { return true }
                 let key = field[..<split].trimmingCharacters(in: .whitespaces)
@@ -156,7 +180,7 @@ public struct CredentialCleanup: Sendable {
                 if self == .doctl && line.first?.isWhitespace == false { inContexts = key == "auth-contexts" }
                 guard isSecret(value) else { return true }
                 switch self {
-                case .aws: return !["aws_access_key_id", "aws_secret_access_key", "aws_session_token", "aws_security_token"].contains(key.lowercased())
+                case .aws: return !secretSections.contains(section) || !["aws_access_key_id", "aws_secret_access_key", "aws_session_token", "aws_security_token"].contains(key.lowercased())
                 case .github: return key != "oauth_token"
                 case .doctl: return key != "access-token" && !(inContexts && line.first?.isWhitespace == true)
                 case .fly: return key != "access_token"

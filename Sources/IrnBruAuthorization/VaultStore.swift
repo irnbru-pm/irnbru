@@ -68,15 +68,6 @@ public struct VaultStore: Sendable {
             throw AuthorizationFailure("IrnBru already has different credentials for this account. The original was kept.")
         }
     }
-    func insertGoogleCredential(_ data: Data, account: String) throws {
-        try insertIfAbsent(data, account: account)
-        guard let existing = try read(account),
-              let stored = try JSONSerialization.jsonObject(with: existing) as? NSDictionary,
-              let imported = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
-              stored == imported else {
-            throw AuthorizationFailure("IrnBru already has a different Google credential for this account. The source record was kept.")
-        }
-    }
     private func insertIfAbsent(_ data: Data, account: String) throws {
         guard try existingQuery(account) == nil else { return }
         var attributes = query(account)

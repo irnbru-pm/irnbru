@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import IrnBruAuthorization
+@testable import IrnBruAuthorization
 import IrnBruInstallation
 import Testing
 @testable import IrnBruApp
@@ -87,11 +87,6 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(OnboardingDiscovery.scan(prefixes: [], paths: []).tools.isEmpty)
 }
 
-@Test func accountMigrationIdentifiesToolsThatRequireFreshSignIn() {
-    let commands = CredentialTool.allCases.compactMap(\.freshLoginCommand)
-    #expect(Set(commands) == Set(["az login", "doctl auth login", "cf auth login", "flyctl auth login",
-                                  "vercel login", "firebase login", "supabase login", "railway login"].map { "/opt/bru/bin/" + $0 }))
-}
 @Test func accountDiscoveryIncludesInstalledHardenedToolsAndAliases() throws {
     let bin = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -136,7 +131,8 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     for step in OnboardingProgress.Step.allCases {
         progress.step = step
         let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                                discovery: .init(tools: ["gh", "aws", "gcloud"], formulae: ["jq"], notes: []), finished: {})
+                                discovery: .init(tools: ["gh", "aws", "gcloud"], formulae: ["jq"], notes: []),
+                                scanCredentials: { _ in [] }, finished: {})
         wizard.window.contentView?.layoutSubtreeIfNeeded()
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -150,9 +146,9 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         #expect(progress.step == step)
         if step == .tools {
             let stack = try #require(document.subviews.first as? NSStackView)
-            #expect(stack.arrangedSubviews.count == 3)
-            #expect(migrationButtons(root).filter { $0.title == "Migrate…" }.count == 3)
-            #expect(!migrationButtons(root).contains { $0.title == "Migrate…" && $0.isEnabled })
+            #expect(stack.arrangedSubviews.count == 4)
+            #expect(migrationButtons(root).filter { $0.title == "Delete…" }.count == 3)
+            #expect(!migrationButtons(root).contains { $0.title == "Delete…" && $0.isEnabled })
 
         }
     }
@@ -161,6 +157,50 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     #expect(progress.step == .finish)
     #expect(wizard.window.title == "IrnBru Onboarding")
+}
+
+@Test @MainActor func onboardingDeletesOnlyTheConfirmedToolsCredentials() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-cleanup-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: home)
+    }
+    let aws = home.appendingPathComponent(".aws/credentials")
+    let fly = home.appendingPathComponent(".fly/config.yml")
+    for file in [aws, fly] {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    try Data("[work]\naws_secret_access_key = fixture\n".utf8).write(to: aws)
+    try Data("access_token: fixture\n".utf8).write(to: fly)
+    OnboardingProgress(defaults: defaults).step = .tools
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: ["aws", "fly", "az"], formulae: [], notes: []),
+                            scanCredentials: { CredentialCleanup.scan(tools: $0, home: home.path, environment: [:]) }, finished: {})
+    func button(_ tool: String) -> NSButton? {
+        migrationButtons(wizard.window.contentView!).first { $0.identifier?.rawValue == tool && $0.title == "Delete…" }
+    }
+    for _ in 0..<200 where button("aws")?.isEnabled != true { try await Task.sleep(for: .milliseconds(10)) }
+    let remove = try #require(button("aws"))
+    #expect(remove.isEnabled)
+    #expect(button("az")?.isEnabled == false)
+    remove.performClick(nil)
+    let sheet = try #require(wizard.window.attachedSheet)
+    #expect(migrationButtons(sheet.contentView!).contains { $0.title == "Delete Credentials" && $0.hasDestructiveAction })
+    wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+    for _ in 0..<200 where wizard.window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(try String(contentsOf: aws, encoding: .utf8).contains("fixture"))
+    remove.performClick(nil)
+    wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertSecondButtonReturn)
+    for _ in 0..<200 where button("aws") === remove || button("fly")?.isEnabled != true {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(try String(contentsOf: aws, encoding: .utf8) == "[work]\n")
+    #expect(try String(contentsOf: fly, encoding: .utf8) == "access_token: fixture\n")
+    #expect(button("aws")?.isEnabled == false)
+    #expect(button("fly")?.isEnabled == true)
 }
 
 @Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {

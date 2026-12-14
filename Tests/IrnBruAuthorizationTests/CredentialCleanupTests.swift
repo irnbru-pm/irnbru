@@ -61,9 +61,8 @@ import Testing
         try Data(contents.utf8).write(to: url)
     }
 
-    try fixture(".config/gh/hosts.yml", "github.com:\n    user: alice\ninternal.example:\n    user: bob\n")
     try fixture(".azure/msal_token_cache.json", #"{"AccessToken":{"one":{"secret":"example"}}}"#)
-    try fixture(".aws/credentials", "[work]\naws_secret_access_key = example\n")
+    try fixture(".aws/credentials", "[work]\naws_access_key_id = id\naws_secret_access_key = example\n[other]\naws_access_key_id = keep\n")
     try fixture(".config/cloudflare/config/work.json", #"{"oauth_token":"example"}"#)
     try fixture(".config/doctl/config.yaml", "auth-contexts:\n  work: example\n")
     try fixture(".config/configstore/firebase-tools.json", #"{"tokens":{"refresh_token":"example"}}"#)
@@ -93,6 +92,7 @@ import Testing
     func contents(_ path: String) throws -> String {
         try String(contentsOf: home.appendingPathComponent(path), encoding: .utf8)
     }
+    #expect(try contents(".aws/credentials") == "[work]\n[other]\naws_access_key_id = keep\n")
     #expect(try contents(".aws/config") == "[default]\nregion = eu-west-1\n")
     #expect(try contents(".config/gh/hosts.yml") == "github.com:\n    user: alice\n")
     #expect(try contents(".railway/config.json").contains("project metadata"))
@@ -137,4 +137,20 @@ private func temporaryKeychain(_ directory: URL) throws -> SecKeychain {
                                     kSecReturnAttributes as String: true]
         #expect(SecItemCopyMatching(query as CFDictionary, nil) == expected)
     }
+}
+
+@Test func cleanupRefusesReplacedFilesAndSymlinks() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appendingPathComponent(".fly/config.yml")
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let body = Data("access_token: fixture\n".utf8)
+    try body.write(to: file)
+    let target = try #require(CredentialCleanup.scan(tools: [.fly], home: root.path, environment: [:]).first)
+    let other = root.appendingPathComponent("other")
+    try FileManager.default.moveItem(at: file, to: other)
+    try FileManager.default.createSymbolicLink(at: file, withDestinationURL: other)
+    #expect(throws: AuthorizationFailure.self) { try target.delete() }
+    #expect(CredentialCleanup.scan(tools: [.fly], home: root.path, environment: [:]).isEmpty)
+    #expect(try Data(contentsOf: other) == body)
 }

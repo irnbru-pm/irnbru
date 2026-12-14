@@ -1,5 +1,7 @@
 # Bring existing CLI accounts into IrnBru
 
+> Superseded. Onboarding now offers optional [local credential cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift) for each detected tool. This document records the earlier import proposal.
+
 A user who installs a hardened tool should be able to keep working as the same account, in the same project or context, without looking up a token. Use the existing **Bring your Accounts** step. Aim for one deliberate **Migrate** action per tool and zero password prompts wherever the source supports an authorized noninteractive import. Keeping a usable login and retiring the exposed local copy are separate outcomes. Show both.
 
 ## What the user sees
@@ -14,7 +16,7 @@ A user who installs a hardened tool should be able to keep working as the same a
 
 The reported first-run case has a stock Keychain login that works in Terminal while migration presents an IrnBru Helper password dialog. The product target is that a stock login transfers without a redundant password prompt wherever supported. The current direct helper read can prompt. Prompt-free transfer for that case is an open implementation decision and needs a signed-app test on a fresh Mac user or VM.
 
-Cover host defaults, named accounts, enterprise hosts, file-backed logins, and refreshable sessions. Preserve which account is active. One access token cannot stand in for an entire refreshable session. Before cleanup, verify the imported account mapping and the protected data for each source record. Track the original item individually so cleanup of one account cannot remove another account on the same host. Existing cleanup handles plaintext configuration only. Extend it to verified original Keychain items with the user's consent. [Current importer](../../Sources/IrnBruAuthorization/HomebrewCredentialMigration.swift)
+Cover host defaults, named accounts, enterprise hosts, file-backed logins, and refreshable sessions. Preserve which account is active. One access token cannot stand in for an entire refreshable session. Before cleanup, verify the imported account mapping and the protected data for each source record. Track the original item individually so cleanup of one account cannot remove another account on the same host. Existing cleanup handles plaintext configuration only. Extend it to verified original Keychain items with the user's consent.
 
 ## Coverage by tool
 

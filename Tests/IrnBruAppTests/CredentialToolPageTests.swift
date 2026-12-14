@@ -528,7 +528,7 @@ import Testing
     let gate = GitHubView(tool: "gh") { nil }
     let table = gate.accountTable.table
     let host = "GH_TOKEN_GITHUB_COM", login = host + "_MXCL"
-    let labels = try HomebrewCredentialMigration.githubFile("github.com:\n    user: mxcl").accounts
+    let labels = try GitHubAccount.labels("github.com:\n    user: mxcl")
     var snapshot = ApprovalSnapshot(requests: [], credentials: [host, login], policy: GateConfiguration(), error: nil)
     var selected: String?
     gate.accountTable.selectionChanged = { selected = $0 }

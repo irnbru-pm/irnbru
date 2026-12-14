@@ -265,52 +265,6 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await awsApprovals.awsProfiles(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func credentialMigrationStatus(_ package: String, reply: @escaping @Sendable (Bool, Bool, String?) -> Void) {
-        do {
-            guard let tool = CredentialTool.allCases.first(where: { $0.packageName == package }),
-                  tool != .keyring else { throw IPCError.invalidSnapshot }
-            if tool.freshLoginCommand == nil, try HomebrewCredentialMigration.available(package) {
-                reply(true, false, nil)
-                return
-            }
-            let protected: Bool
-            if let service = tool.oauthService {
-                protected = try !service.store.names().compactMap(service.profileName).isEmpty
-            } else if tool == .aws {
-                protected = try VaultStore().names().contains { AWSProfiles.name(forKey: $0) != nil }
-                    || !VaultStore.CredentialService.awsLogin.store.names().isEmpty
-                    || !VaultStore.CredentialService.awsSSO.store.names().isEmpty
-            } else {
-                protected = try !VaultStore().secretSummaries(accountPrefix: "GH_TOKEN_").isEmpty
-            }
-            reply(false, protected, nil)
-        } catch { reply(false, false, error.localizedDescription) }
-    }
-
-    func moveHomebrewCredentials(_ tool: String, reply: @escaping @Sendable (String?) -> Void) {
-        Task { @MainActor in do {
-            guard ["awscli", "gh", "gcloud"].contains(tool) else { throw IPCError.invalidSnapshot }
-            let revision = approvals.currentRevision
-            try await approvals.authenticate()
-            guard connected.withLock({ $0 }), approvals.currentRevision == revision else { throw IPCError.invalidSnapshot }
-            let confirmCleanup = {
-                let name = ManagedPackage(installName: tool)?.name ?? tool
-                let window = ApprovalConfirmation(title: "Delete the plaintext credentials for \(name)?",
-                    details: "Your accounts have been copied to IrnBru’s Keychain. Other installations may need to sign in again if you delete their local credentials.",
-                    confirm: "Delete Plaintext Credentials", cancel: "Keep Original", defaultToCancel: true, destructive: true)
-                NSApp.activate()
-                let response = NSApp.runModal(for: window)
-                window.orderOut(nil)
-                return response == .alertFirstButtonReturn && self.connected.withLock { $0 } && self.approvals.currentRevision == revision
-            }
-            if tool == "gh" { try HomebrewCredentialMigration.moveGitHub(confirmCleanup: confirmCleanup) }
-            else if tool == "gcloud" {
-                guard try SignedCLIPackage.gcloud.isActive() else { throw AuthorizationFailure("Install the managed Google Cloud CLI before moving credentials.") }
-                try HomebrewCredentialMigration.moveGcloud(confirmCleanup: confirmCleanup)
-            } else { try HomebrewCredentialMigration.moveAWS(confirmCleanup: confirmCleanup) }
-            reply(nil)
-        } catch { reply(error.localizedDescription) } }
-    }
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do { try await awsApprovals.importAWS(profile: profile, digest: digest); reply(nil) } catch { reply(error.localizedDescription) } }
     }

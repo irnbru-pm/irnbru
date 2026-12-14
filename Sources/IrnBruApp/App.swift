@@ -242,7 +242,6 @@ import ServiceManagement
         onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
         else {
-            if receivedSnapshot { onboarding?.connected() }
             Task {
                 do { try await refreshBundledCLIIfNeeded() }
                 catch { installerRefreshFailed(error.localizedDescription) }
@@ -528,7 +527,6 @@ import ServiceManagement
         }
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
         onboarding?.updateHelperStatus(status.stringValue)
-        onboarding?.connected()
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
@@ -588,7 +586,6 @@ import ServiceManagement
             packagesView.installerSetupFinished(message: registrationMessage)
             if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
             else { onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.") }
-            onboarding?.connected()
         }
         do {
             try await InstallerUpdate.ensureCurrent(enable: true, repair: true)
