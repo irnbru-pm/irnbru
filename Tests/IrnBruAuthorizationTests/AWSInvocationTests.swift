@@ -100,3 +100,16 @@ import Testing
         #expect(AWSInvocation.classification(args + ["--debug"], chain: chain) == .unknown)
     }
 }
+@Test func awsLauncherRelayRequiresMatchingManagedGeneration() {
+    let generation = "/opt/bru/pkg/awscli/2.43.6_3"
+    let launcher = generation + "/bin/aws"
+    let vendor = generation + "/vendor/aws"
+
+    #expect(ProcessExecution.isManagedAWSLauncherPath(launcher, for: vendor))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath(launcher, for: "/opt/bru/pkg/awscli/2.43.6_2/vendor/aws"))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath(launcher, for: generation + "/vendor/aws_completer"))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath(vendor, for: vendor))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath("/opt/bru/bin/aws", for: vendor))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath("/tmp/IrnBruAWS", for: vendor))
+    #expect(!ProcessExecution.isManagedAWSLauncherPath("/opt/bru/pkg/awscli/../bin/aws", for: "/opt/bru/pkg/awscli/../vendor/aws"))
+}

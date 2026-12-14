@@ -161,8 +161,12 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
         var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
         var inGitSSHChain = kind == .sshClient
+        var isDirectParent = true
         let ancestors = try originalAncestors(of: target) { execution in
+            defer { isDirectParent = false }
             guard blocked == nil else { return }
+            // The managed AWS launcher stays alive while its matching vendor CLI runs.
+            if isDirectParent, kind == .aws, try execution.isManagedAWSRelay(for: target) { return }
             // Git can start another Git process before launching SSH (for example, pull starts fetch).
             if inGitSSHChain || (launchers.isEmpty && python == nil && kind == .gpg) {
                 if try execution.isGitSSHParent() { return }
@@ -316,9 +320,25 @@ extension ProcessExecution {
             return ProtectedLauncher.accepts(URL(fileURLWithPath: path))
         }
         if path == "/usr/bin/login" { return try matchesAppleTool("com.apple.login") }
-        guard URL(fileURLWithPath: path).lastPathComponent == "IrnBruAWS" else { return false }
+        return false
+    }
+
+    fileprivate func isManagedAWSRelay(for target: ProcessExecution) throws -> Bool {
+        guard Self.isManagedAWSLauncherPath(path, for: target.path) else { return false }
         let expected = try requirement(ManagedTarget.awsLauncher.requirement)
-        return liveProcessSigningInformation(pid: pid, requirement: expected)?.matchesRequirement == true
+        guard let signing = liveProcessSigningInformation(pid: pid, requirement: expected),
+              signing.matchesRequirement,
+              launcherRuntimeProtection(signingInformation: signing.information) == .hardened,
+              (signing.information[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]).isEmpty
+        else { return false }
+        try validate()
+        return true
+    }
+
+    static func isManagedAWSLauncherPath(_ launcher: String, for target: String) -> Bool {
+        guard let match = launcher.wholeMatch(of: #/\/opt\/bru\/pkg\/awscli\/([a-zA-Z0-9_+@-][a-zA-Z0-9._+@-]{0,254})\/bin\/aws/#),
+              !match.1.contains("..") else { return false }
+        return target == "/opt/bru/pkg/awscli/\(match.1)/vendor/aws"
     }
 
     func isApplePythonIntermediary() throws -> Bool {
